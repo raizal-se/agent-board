@@ -334,4 +334,6 @@ body { font: 13px/1.45 system-ui, -apple-system, sans-serif; color: var(--ink); 
 /* On a phone the board shows one column at about 2/3 size: buttons in the parts get 48 scene px, 32 px or more on screen. */
 @media (max-width: 640px) {
   .part .flow-btn, .part .icon-btn, .part .answer-text { min-height: 48px; min-width: 48px; font-size: 16px; }
+  /* The bar is wider than the screen: its buttons go on a line of their own, at the left, in view. */
+  .flow-bar .bar-actions { margin-left: 0; flex-basis: 100%; }
 }
