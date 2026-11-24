@@ -1,6 +1,6 @@
 import type * as Y from 'yjs';
 import { boardIdOf, type Side } from './board-maps';
-import { devicePk, fromB64url, isDevicePk, newSecret, normalizeName, signFor, toB64url, verifyFor, type DeviceKey } from './device';
+import { devicePk, fromB64url, isDevicePk, newNonce, normalizeName, signFor, toB64url, verifyFor, type DeviceKey } from './device';
 import type { MemberList } from './members';
 
 /**
@@ -91,7 +91,8 @@ export function ticketTerms(a: TicketAsk): { name: string; side: Side; uses: num
 /** Make and sign a ticket. It does not write the board: see `recordTicket`. */
 export function makeTicket(device: DeviceKey, boardId: string, ask: TicketAsk, now = Date.now()): Ticket {
   const { name, side, uses, ms } = ticketTerms(ask);
-  const tid = newSecret().slice(0, 16);
+  // Hex: an id never starts with '-', so `invite --cancel <id>` reads it as a value.
+  const tid = newNonce().slice(0, 16);
   const body: Omit<Ticket, 'sig'> = { v: 1, boardId, tid, name, side, uses, exp: now + ms, by: devicePk(device) };
   return { ...body, sig: signFor(device, TICKET, payload(body)) };
 }

@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { boardIdOf, boardMap, ensureBoardId, type Device } from '@agent-board/model';
-import { devicePk, type DeviceKey } from '@agent-board/sync/peer';
+import { devicePk, inviteUrl, parseDuration, type DeviceKey } from '@agent-board/sync/peer';
 import type * as Y from 'yjs';
 import { BoardWriter } from './board-writer';
 import type { Identity } from './config';
@@ -19,6 +19,7 @@ import {
   type NetworkConfig,
 } from './network';
 import { startServer, type BoardServer } from './server';
+import { applyOutbox } from './tickets';
 import { autoExport, autoSave, autoSettle, DOC_FILE, writeExport, EXPORT_FILE, loadDoc, STATE_DIR, type AutoSave } from './store';
 import { autoImport } from './milestones';
 import { fileExists, watchFolder } from './watcher';
@@ -140,6 +141,7 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
         opts.onRejected?.();
       },
     });
+    if (net.peer.member) applyOutbox(doc, folder, device);
     netOff = net.peer.onChange(() => {
       const names = online()?.join('|') ?? '';
       if (names !== lastOnline) {
@@ -179,6 +181,7 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
             appUrl: cfg?.appUrl ?? opts.appUrl ?? null,
             link: cfg && s?.member ? linkOf(cfg) : null,
             peer: s ?? null,
+            ticketLink,
           };
         },
         onChange: (h) => {
@@ -198,7 +201,27 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
     throw err;
   }
 
-  type Command = { cmd?: string; pk?: unknown; cursor?: unknown; appUrl?: unknown };
+  type Command = { cmd?: string; pk?: unknown; cursor?: unknown; appUrl?: unknown; rid?: unknown; name?: unknown; side?: unknown; uses?: unknown; expires?: unknown; tid?: unknown };
+  /** The last personal invite made from a page, for the page that asked (by its request id). */
+  let ticketLink: { rid: string; link: string } | { rid: string; error: string } | null = null;
+  const makeTicketFor = (c: Command) => {
+    const rid = typeof c.rid === 'string' ? c.rid.slice(0, 64) : '';
+    try {
+      const p = net?.peer;
+      if (!p || !cfg) throw new Error('Share the board first.');
+      const ms = typeof c.expires === 'string' ? parseDuration(c.expires) : undefined;
+      if (ms === null) throw new Error('Bad end time.');
+      const { ticket } = p.makeTicket({
+        name: String(c.name ?? ''),
+        side: c.side as 'product' | 'engineering',
+        uses: typeof c.uses === 'number' ? c.uses : undefined,
+        expiresInMs: ms,
+      });
+      ticketLink = { rid, link: inviteUrl(cfg.appUrl, { boardId: cfg.boardId, secret: cfg.secret, root: cfg.root, ticket }) };
+    } catch (e) {
+      ticketLink = { rid, error: (e as Error).message };
+    }
+  };
   const onCommand = (c: Command) => {
     const p = net?.peer;
     // A pointer moves often and changes nothing in the snapshot: no new snapshot for it.
@@ -206,6 +229,8 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
     if (c.cmd === 'approve' && typeof c.pk === 'string') p?.approve(c.pk);
     else if (c.cmd === 'deny' && typeof c.pk === 'string') p?.deny(c.pk);
     else if (c.cmd === 'revoke' && typeof c.pk === 'string') p?.revoke(c.pk);
+    else if (c.cmd === 'ticket') makeTicketFor(c);
+    else if (c.cmd === 'cancel-ticket' && typeof c.tid === 'string') p?.cancelTicket(c.tid);
     else if (c.cmd === 'share') void share(typeof c.appUrl === 'string' ? c.appUrl : undefined).catch((e: Error) => log(e.message));
     changed();
   };
@@ -228,6 +253,8 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
   const shareCheck =
     (opts.shareCheckMs ?? 2000) > 0
       ? setInterval(() => {
+          // `agent-board invite --for` and `--cancel` write tickets.json: put it into the board.
+          if (net?.peer.member && device) applyOutbox(doc, folder, device);
           if (net || starting) return;
           const c = loadNetwork(folder);
           if (c) {

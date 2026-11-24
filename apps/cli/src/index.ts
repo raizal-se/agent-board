@@ -2,6 +2,7 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { DEFAULT_WEB_DIR, startBoard } from './board';
 import { inviteFolder, joinFolder, setupIdentity } from './commands';
+import { cancelTicketCli, inviteTicket, listTickets, ticketLine } from './tickets';
 import { resolveIdentity } from './config';
 import { relayUrlsFromEnv } from './network';
 import { startAppServer } from './server';
@@ -12,6 +13,11 @@ Commands:
   setup --name <name> --side <side>   save your name and side, and make this device's key
   watch <folder>                      show the folder as a board in the browser, live
   invite <folder> --app-url <URL>     share the board of the folder: print the invite link
+  invite <folder> --for <name> --side <side>
+                                      print a personal invite for one person: they get in
+                                      with no click while a member device is online
+  invite <folder> --list              show the personal invites that are still open
+  invite <folder> --cancel <id>       cancel a personal invite before it is used
   join <invite link> <folder>         join a shared board into the folder, then watch it
   app                                 serve the web app alone (the page an invite link opens)
 
@@ -22,6 +28,13 @@ Options for watch and join:
   --app-url <URL>  where the web app is served, for invite links made from the page
   --poll           poll the folder instead of native file events
   --quiet          do not log each file change
+
+Options for invite --for:
+  --side <side>     product or engineering: the person can not change it, nor the name
+  --uses <n>        how many devices it lets in (default 1)
+  --expires <time>  how long it works, for example 7d or 12h (default 7d, at most 30d)
+  A personal invite works for whoever has the link first. If a link leaks, cancel it,
+  or remove the device that used it on the board page.
 
 Options for app:
   --port <n>       port (default 4748)
@@ -88,15 +101,48 @@ async function joinCommand(args: string[]) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: WATCH_OPTIONS });
   if (positionals.length !== 2) throw new Error(`join takes the invite link and a folder.\n\n${USAGE}`);
   const root = here(positionals[1]!);
-  joinFolder(positionals[0]!, root, { appUrl: values['app-url'] });
-  out(`Asking to join. A member of the board must let you in (on their board page).`);
+  const cfg = joinFolder(positionals[0]!, root, { appUrl: values['app-url'] });
+  out(cfg.ticket ? 'Joining with a personal invite.' : `Asking to join. A member of the board must let you in (on their board page).`);
   await watch(root, values);
 }
 
 function inviteCommand(args: string[]) {
-  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { 'app-url': { type: 'string' } } });
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      'app-url': { type: 'string' },
+      for: { type: 'string' },
+      side: { type: 'string' },
+      uses: { type: 'string' },
+      expires: { type: 'string' },
+      list: { type: 'boolean', default: false },
+      cancel: { type: 'string' },
+    },
+  });
   if (positionals.length !== 1) throw new Error(`invite takes one folder.\n\n${USAGE}`);
-  const { link, isNew } = inviteFolder(here(positionals[0]!), { appUrl: values['app-url'] });
+  const folder = here(positionals[0]!);
+  if (values.list) {
+    const open = listTickets(folder);
+    if (!open.length) out('No open personal invites.');
+    for (const t of open) out(ticketLine(t));
+    return;
+  }
+  if (values.cancel !== undefined) {
+    const t = cancelTicketCli(folder, values.cancel);
+    out(`Cancelled the invite for ${t.name}. A running watch tells the others within 2 s.`);
+    return;
+  }
+  if (values.for !== undefined) {
+    const { link, ticket } = inviteTicket(folder, { appUrl: values['app-url'], forName: values.for, side: values.side, uses: values.uses, expires: values.expires });
+    out(link);
+    out('');
+    out(`A personal invite for ${ticket.name} (${ticket.side}): ${ticket.usesLeft} ${ticket.usesLeft === 1 ? 'use' : 'uses'}, until ${new Date(ticket.exp).toISOString().slice(0, 16).replace('T', ' ')} UTC. Id: ${ticket.tid}`);
+    out('They get in with no click while a member device is online (a running watch counts).');
+    out('Whoever has this link first can use it. Send it to that person only.');
+    return;
+  }
+  const { link, isNew } = inviteFolder(folder, { appUrl: values['app-url'] });
   out(link);
   out('');
   out(isNew ? 'Send this link to the people you work with. You approve each person on the board page.' : 'This board is already shared. This is its link.');

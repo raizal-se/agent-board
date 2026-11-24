@@ -13,6 +13,7 @@ import { newDeviceKey } from '@agent-board/sync/peer';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startBoard, type RunningBoard } from './board';
 import { inviteFolder } from './commands';
+import { inviteTicket } from './tickets';
 import { STATE_DIR } from './store';
 import { fakeWebDir, tempDir, until, write } from './test-helpers';
 
@@ -26,10 +27,12 @@ let link: string;
 const webDir = fakeWebDir();
 const procs: ChildProcess[] = [];
 
-function guest(name: string, side: string) {
+let hostDevice: ReturnType<typeof newDeviceKey>;
+
+function guest(name: string, side: string, invite = link) {
   const folder = join(tempDir('ab-guest-'), 'board');
   const out: string[] = [];
-  const proc = spawn(process.execPath, ['--import', tsx, bin, 'join', link, folder, '--port', '0', '--name', name, '--side', side, '--poll'], {
+  const proc = spawn(process.execPath, ['--import', tsx, bin, 'join', invite, folder, '--port', '0', '--name', name, '--side', side, '--poll'], {
     env: { ...process.env, AGENT_BOARD_HOME: tempDir('ab-home-'), AGENT_BOARD_RELAYS: relay.url, AGENT_BOARD_WEB_DIR: webDir, INIT_CWD: '' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -53,6 +56,7 @@ beforeAll(async () => {
   hostFolder = tempDir('ab-host-');
   write(hostFolder, 'spec/login.md', '# Login');
   const device = newDeviceKey();
+  hostDevice = device;
   link = inviteFolder(hostFolder, { appUrl: 'http://127.0.0.1:4748/', device: () => device }).link;
   host = await startBoard({
     folder: hostFolder,
@@ -97,5 +101,18 @@ describe('a shared board between CLIs', () => {
     await until(() => /said no/.test(g.text()), 20_000, `denied; log:\n${g.text()}`);
     await new Promise((r) => setTimeout(r, 1500));
     expect(g.exported()?.items?.some((i: { path?: string }) => i.path === 'spec/login.md') ?? false).toBe(false);
+  }, 60_000);
+
+  it('a guest CLI with a personal invite gets in with no click; the name and side come from the ticket', async () => {
+    const { link: personal } = inviteTicket(hostFolder, { forName: 'Budi', side: 'engineering', device: () => hostDevice });
+    const g = guest('Somebody', 'product', personal);
+    await until(() => /You're in\. Raizal invited you\./.test(g.text()), 30_000, `guest in; log:\n${g.text()}`);
+    expect(g.text()).toContain('Joining with a personal invite.');
+    const m = await until(() => host.network()?.state().members.find((x) => x.name === 'Budi'), 10_000, 'Budi on the list');
+    expect(m).toMatchObject({ side: 'engineering', kind: 'cli' });
+    expect(host.network()!.state().requests.find((r) => r.name === 'Budi' || r.name === 'Somebody')).toBeUndefined();
+    expect(host.network()!.state().closed.find((c) => c.name === 'Budi')?.invitedBy).toBe('Raizal');
+    // The ticket (1 use) is used: no longer open.
+    expect(host.network()!.state().tickets.find((t) => t.name === 'Budi')).toBeUndefined();
   }, 60_000);
 });
