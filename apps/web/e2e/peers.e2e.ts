@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { startLocalNostrRelay, type LocalRelay } from '../../../packages/sync/src/testing/local-nostr-relay';
-import { block, canvasUp, fitAll, idOf, question, questionsOf, showColumn, sliceHead } from './canvas';
+import { block, canvasUp, fitAll, frameEl, idOf, question, questionsOf, scene, showColumn, showTop, sliceHead } from './canvas';
 import { HostCli, JoinCli, startApp, type Proc } from './peers';
 
 /**
@@ -232,7 +232,12 @@ test('two browsers and two CLIs see the same slices, questions and ✓; agree ne
     await expect(sliceHead(page, PAY)).toHaveAttribute('data-status', 'agreed', { timeout: 15_000 });
     await expect(sliceHead(page, PAY).getByTestId('agreed-by')).toContainText('Raizal (engineering)');
     await expect(sliceHead(page, PAY).getByTestId('agreed-by')).toContainText('Dewi (product)');
-    await expect(page.getByTestId('copy-tickets').first()).toBeVisible();
+  }
+  // "Copy as tickets" is in the session bar, over the columns: show the bar, then look.
+  for (const page of [hostPage, dewi]) {
+    await showTop(page, 'checkout');
+    const f = frameEl(await scene(page), 'checkout')!.id;
+    await expect(page.locator(`[data-testid="session-bar"][data-frame="${f}"]`).getByTestId('copy-tickets')).toBeVisible();
   }
   for (const folder of [host.folder, mei.folder]) {
     await expect.poll(() => exportOf(folder)?.slices?.find((x) => x.id === PAY)?.status, { timeout: 20_000 }).toBe('agreed');
