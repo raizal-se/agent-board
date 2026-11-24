@@ -2,68 +2,75 @@ import { createBoardDoc, type AgentState, type FileItem, type Person, type Side 
 import { createContext, useContext } from 'react';
 import type * as Y from 'yjs';
 
-/** What nodes and edges can do. Kept in context so node data stays plain. */
+/** What the parts of the board can do. Kept in context so their data stays plain. */
 export interface BoardActions {
   doc: Y.Doc;
-  /** Who acts in this tab: the person running the CLI. */
+  /** Who acts in this tab: the person running the CLI, or this browser's person on a shared board. */
   me: Person;
+  /** 'peer' once two people are on the board: each side then agrees and answers for itself. */
+  mode: 'solo' | 'peer';
   /** What a person's agent does now (an \`agent-board wait\` runs, or it works on an answer). Default: nothing. */
   agentOf?(owner: string): AgentState | null;
   open(item: FileItem): void;
   /** Open the comment thread on an item. */
   openThread(target: string): void;
-  /** Open "compare" for an agreed file block. */
-  compare(itemId: string): void;
   /** Select an edge someone drew, to edit its label or delete it. */
   selectEdge(id: string): void;
-  /** "✓ Agree" on a file block: one click. */
-  agree(itemId: string): void;
-  /** "✗ Reject" on a file block: asks for the reason. */
-  reject(itemId: string): void;
-  /** A person moves a file block to the Product or Engineering area. */
-  switchArea(itemId: string, side: Side): void;
-  /** Can this person change the card (its area)? On a shared board only its owner can. Default: yes. */
-  canChange?(item: FileItem): boolean;
-  /** A card measured its content: its height follows it (a layout id: a block's or a snapshot card's). */
-  fitHeight(layoutId: string, h: number): void;
-  /** Select a thing on the board and bring it into view ("from snapshot"). */
-  show(id: string): void;
-  /** "✓ Agree" on a story. */
-  agreeStory(storyId: string): void;
-  /** "✗ Reject" on a story: asks for the reason. */
-  rejectStory(storyId: string): void;
-  /** Edit a story's fields. */
-  editStory(storyId: string): void;
-  /** Pick the cards a story covers. */
-  pickCovers(storyId: string): void;
-  /** "+ story" in a milestone. */
-  addStory(milestoneId: string): void;
-  /** "+ story" in an empty Milestone area: makes Milestone 1 and a story in it. */
-  startMilestone(frameId: string): void;
-  editMilestone(milestoneId: string): void;
-  /** Import a milestone file block: the first time, or its new entries. */
-  importMilestone(fileId: string): void;
+  /** A part measured its content: the board lays it out with this height (this page only). */
+  fitHeight(id: string, h: number): void;
+  /** Write or edit the brief of a frame. */
+  editBrief(frame: string): void;
+  /** "Mark ready", and its undo. */
+  setBriefReady(frame: string, ready: boolean): void;
+  /** "Use this" on a `brief.md` proposal. */
+  useBrief(frame: string): void;
+  /** "Use this" on a `slices.md` proposal. */
+  useSlices(frame: string): void;
+  dismissSlices(frame: string): void;
+  addSlice(frame: string): void;
+  /** Rename a slice and change its goal. */
+  editSlice(frame: string, slice: string): void;
+  /** One place left (-1) or right (+1). */
+  moveSlice(frame: string, slice: string, by: -1 | 1): void;
+  mergeSlice(frame: string, slice: string): void;
+  /** Asks first: its cards move to Unsorted. */
+  deleteSlice(frame: string, slice: string): void;
+  /** A ✓ for one side. */
+  agree(frame: string, slice: string, side: Side): void;
+  /** The agreed snapshot against now. */
+  compare(frame: string, slice: string): void;
+  ask(frame: string, slice: string): void;
+  answer(question: string, text: string): void;
+  acceptSuggestion(question: string, item: string): void;
+  followUp(question: string): void;
+  copyTickets(frame: string): void;
 }
 
+const noop = () => {};
 export const BoardActionsContext = createContext<BoardActions>({
   doc: createBoardDoc(),
   me: { name: 'me', side: 'product' },
-  open: () => {},
-  openThread: () => {},
-  compare: () => {},
-  selectEdge: () => {},
-  agree: () => {},
-  reject: () => {},
-  switchArea: () => {},
-  fitHeight: () => {},
-  show: () => {},
-  agreeStory: () => {},
-  rejectStory: () => {},
-  editStory: () => {},
-  pickCovers: () => {},
-  addStory: () => {},
-  startMilestone: () => {},
-  editMilestone: () => {},
-  importMilestone: () => {},
+  mode: 'solo',
+  open: noop,
+  openThread: noop,
+  selectEdge: noop,
+  fitHeight: noop,
+  editBrief: noop,
+  setBriefReady: noop,
+  useBrief: noop,
+  useSlices: noop,
+  dismissSlices: noop,
+  addSlice: noop,
+  editSlice: noop,
+  moveSlice: noop,
+  mergeSlice: noop,
+  deleteSlice: noop,
+  agree: noop,
+  compare: noop,
+  ask: noop,
+  answer: noop,
+  acceptSuggestion: noop,
+  followUp: noop,
+  copyTickets: noop,
 });
 export const useBoardActions = () => useContext(BoardActionsContext);

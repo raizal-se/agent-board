@@ -1,4 +1,4 @@
-import { AREA_PAD, BLOCK_W } from '@agent-board/model';
+import { COL_W } from '../board/flowLayout';
 
 /**
  * The view of the board: the first view opens on the first feature board, readable; "Fit all"
@@ -84,12 +84,12 @@ export function inView(
 export const DESKTOP_READABLE_ZOOM = 0.45;
 
 /**
- * The smallest zoom at which cards can be read. On a phone that is one card (with its area's
- * padding) across the width; on a desktop about half size.
+ * The smallest zoom at which cards can be read. On a phone that is one slice column across the
+ * width; on a desktop about half size.
  */
 export function readableZoom(s: Pick<ViewSpace, 'width' | 'pad'>, narrow: boolean): number {
   if (!narrow) return DESKTOP_READABLE_ZOOM;
-  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, (s.width - 2 * s.pad) / (BLOCK_W + 2 * AREA_PAD)));
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, (s.width - 2 * s.pad) / COL_W));
 }
 
 interface SceneBox {
@@ -103,21 +103,21 @@ interface SceneBox {
 }
 
 /**
- * Where the first view looks: the Product and Engineering areas of the first feature board (the
- * leftmost frame, then the topmost). With no frames, the whole board.
+ * Where the first view looks: the session bar, the brief and the slice columns of the first
+ * feature frame (the leftmost, then the topmost). With no frames, the whole board.
  */
 export function firstBoardBounds(els: readonly SceneBox[]): Bounds | null {
   const live = els.filter((e) => !e.isDeleted);
   const first = live.filter((e) => e.type === 'frame').sort((a, b) => a.x - b.x || a.y - b.y || a.id.localeCompare(b.id))[0];
   if (!first) return contentBounds(live);
-  const top = live.filter((e) => e.id === `${first.id}~zone:product` || e.id === `${first.id}~zone:engineering`);
+  const top = live.filter((e) => e.id === `${first.id}~bar` || e.id === `${first.id}~brief` || e.id.startsWith(`${first.id}~col:`));
   return contentBounds(top.length ? top : [first]);
 }
 
 /**
  * The first view: the bounds across the width, from their top just under the bars, but never
- * below `minZoom`. When they do not fit across at that zoom, they start at the left edge (Product
- * whole, Engineering off to the right) instead of being centred.
+ * below `minZoom`. When they do not fit across at that zoom, they start at the left edge (the first
+ * columns whole, the others off to the right) instead of being centred.
  */
 export function firstView(b: Bounds, s: ViewSpace, minZoom: number): Fit {
   const w = Math.max(1, b.maxX - b.minX);

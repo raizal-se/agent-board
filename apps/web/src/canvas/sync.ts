@@ -1,6 +1,7 @@
 import { boardMap, canvasMap, type Device, type Person } from '@agent-board/model';
 import type * as Y from 'yjs';
 import { views } from '../board/derive';
+import type { Heights } from '../board/heights';
 import { readBoard } from '../board/useBoard';
 import { EMBED_KINDS, EMBED_SCHEME, kindOf, type El, type Measure } from './elements';
 import { docElements, heldIds, inGesture, mergeScene, type GestureState } from './scene';
@@ -45,13 +46,16 @@ export class BoardSync {
   constructor(
     private readonly doc: Y.Doc,
     private readonly api: SceneApi,
-    private readonly opts: { measure: Measure; delayMs?: number } ,
+    private readonly opts: { measure: Measure; delayMs?: number; heights?: Heights },
   ) {}
 
   private readonly onUpdate = () => this.schedule();
+  private offHeights: (() => void) | null = null;
 
   start(): () => void {
     this.doc.on('update', this.onUpdate);
+    // A part measured a new height: lay the board out again.
+    this.offHeights = this.opts.heights?.subscribe(this.onUpdate) ?? null;
     this.run();
     return () => this.stop();
   }
@@ -59,6 +63,7 @@ export class BoardSync {
   stop(): void {
     this.stopped = true;
     this.doc.off('update', this.onUpdate);
+    this.offHeights?.();
     if (this.timer) clearTimeout(this.timer);
     if (this.flushTimer) clearTimeout(this.flushTimer);
   }
@@ -141,7 +146,8 @@ export class BoardSync {
     const held = inGesture(app, this.pointerDown) ? heldIds(app, local, this.pointerDown) : new Set<string>();
     const state = readBoard(this.doc);
     const localById = new Map(local.map((e) => [e.id, e]));
-    const desired = docElements(state, views(state), localById, this.opts.measure, this.embedded);
+    const heights = this.opts.heights;
+    const desired = docElements(state, views(state), localById, this.opts.measure, this.embedded, heights ? (id) => heights.get(id) : undefined);
     const stored = new Map(canvasMap(this.doc).entries());
     const { elements, changed } = mergeScene({ desired, stored, local, held, known: this.known });
     for (const id of stored.keys()) this.known.add(id);

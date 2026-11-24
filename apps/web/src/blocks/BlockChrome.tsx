@@ -1,29 +1,12 @@
-import { acceptsMap, agentStateText, fileName, waitingAccepts, waitingText, type Side } from '@agent-board/model';
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react';
-import type * as Y from 'yjs';
+import { agentStateText, fileName } from '@agent-board/model';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { useBoardActions } from '../board/actions';
 import type { BlockData } from '../board/derive';
 import { useCardFit } from './cardFit';
 import { CommentPin } from './CommentPin';
-import { shortTime } from './DecisionCard';
 
-const SIDES: { side: Side; label: string }[] = [
-  { side: 'product', label: 'Product' },
-  { side: 'engineering', label: 'Engineering' },
-];
-
-/** "1 of 2 · waiting for engineering" while one side accepted this version. */
-function useWaiting(doc: Y.Doc, itemId: string, hash: string): string | null {
-  const text = useSyncExternalStore(
-    (cb) => {
-      const m = acceptsMap(doc);
-      m.observe(cb);
-      return () => m.unobserve(cb);
-    },
-    () => waitingText(waitingAccepts(doc, itemId)),
-  );
-  void hash; // a new version re-renders the card
-  return text;
+export function shortTime(at: number): string {
+  return new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 /** A dot on a card for a few seconds after its file changed. */
@@ -38,13 +21,6 @@ function useEditing(hash: string): boolean {
     return () => clearTimeout(t);
   }, [hash]);
   return on;
-}
-
-/** Why a block is in its area, for the switch's tooltip. */
-function areaWhy(data: BlockData): string {
-  if (data.areaSource === 'human' && data.areaBy) return `Moved here by ${data.areaBy.name} · ${shortTime(data.areaBy.at)}`;
-  if (data.areaSource === 'file') return 'Set by the file (area)';
-  return `${data.item.owner}'s side`;
 }
 
 /**
@@ -93,21 +69,17 @@ export function CardBody({
 }
 
 /**
- * The card around a file block: name and type, agent mark and open in the header; the
- * Product/Engineering switch, ✓ Agree, ✗ Reject and the comment pin below it; then its marks
- * (agreed, changes requested, changed after agreement) and the content. A file block is always
- * agent work: it carries the agent mark and the owner's colour.
+ * The card around a file block: name and type, agent mark and open in the header, the comment pin,
+ * then the content. A file block is always agent work: it carries the agent mark and the owner's
+ * colour. The board places it in its slice column; agree, reject and the side switch are gone (to
+ * push back, people ask a question on the slice).
  */
 export function BlockChrome({ data, children }: { data: BlockData; children: ReactNode }) {
-  const { doc, open, compare, agree, reject, switchArea, canChange, importMilestone, agentOf } = useBoardActions();
-  const { item, missing, agreement, changed, area, pin, mark, review } = data;
-  const waiting = useWaiting(doc, item.id, item.hash);
+  const { open, agentOf } = useBoardActions();
+  const { item, missing, pin } = data;
   const editing = useEditing(item.hash);
-  const movable = canChange ? canChange(item) : true;
   const { card, body, content, overflow } = useCardFit(item.id);
   const agentNow = agentOf?.(item.owner) ?? null;
-  const state = agreement ? 'agreed' : 'draft';
-  const agreedNow = !!agreement && !changed;
   const stop = (fn: () => void) => (e: { stopPropagation(): void }) => {
     // A button on a card does not select the card.
     e.stopPropagation();
@@ -116,15 +88,12 @@ export function BlockChrome({ data, children }: { data: BlockData; children: Rea
   return (
     <div
       ref={card}
-      className={`block block-${item.type} area-${area}${changed ? ' is-changed' : ''}`}
+      className={`block block-${item.type} side-${data.side}`}
       data-testid="block"
       data-path={item.path}
       data-id={item.id}
-      data-area={area}
-      data-area-source={data.areaSource}
-      data-state={state}
-      data-changed={changed ? 'yes' : 'no'}
-      data-mark={mark ?? 'none'}
+      data-column={data.column}
+      data-side={data.side}
       style={{ '--agent': data.agentColor } as CSSProperties}
     >
       <div className="block-title" title={item.path}>
@@ -140,91 +109,11 @@ export function BlockChrome({ data, children }: { data: BlockData; children: Rea
             </span>
           )}
         </span>
+        <CommentPin target={item.id} name={item.path} pin={pin} />
         <button type="button" className="block-open" onClick={stop(() => open(item))} aria-label={`open ${item.path}`}>
           open
         </button>
       </div>
-      <div className="block-actions">
-        <div
-          className="area-switch"
-          role="group"
-          aria-label={`area of ${item.path}`}
-          title={movable ? areaWhy(data) : `${areaWhy(data)}. Only ${item.owner} can move it.`}
-          data-testid="area-switch"
-        >
-          {SIDES.map(({ side, label }) => (
-            <button
-              key={side}
-              type="button"
-              className={`area-option area-option-${side}`}
-              aria-pressed={area === side}
-              disabled={!movable}
-              onClick={stop(() => area !== side && switchArea(item.id, side))}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <button
-          type="button"
-          className="card-btn card-agree"
-          data-testid="agree"
-          aria-pressed={agreedNow}
-          disabled={agreedNow}
-          onClick={stop(() => agree(item.id))}
-          aria-label={agreedNow ? `${item.path} is agreed` : `agree on ${item.path}`}
-        >
-          {agreedNow ? '✓ Agreed' : '✓ Agree'}
-        </button>
-        <button type="button" className="card-btn card-reject" data-testid="reject" onClick={stop(() => reject(item.id))} aria-label={`reject ${item.path}`}>
-          ✗ Reject
-        </button>
-        <CommentPin target={item.id} name={item.path} pin={pin} />
-      </div>
-      {(agreement || mark || waiting) && (
-        <div className="block-meta">
-          {waiting && (
-            <span className="waiting-mark" data-testid="waiting">
-              {waiting}
-            </span>
-          )}
-          {agreement && (
-            <span className="agreed-badge" data-testid="agreed-badge" title={`Agreed by ${agreement.accepts.map((a) => a.name).join(', ')}`}>
-              agreed
-            </span>
-          )}
-          {mark && (
-            <span className={`review-mark review-${mark === 'changes requested' ? 'requested' : 'updated'}`} data-testid="review-mark" title={review?.reason}>
-              {mark}
-              {review && mark === 'changes requested' ? `: ${review.reason}` : ''}
-            </span>
-          )}
-        </div>
-      )}
-      {data.milestoneFile && (
-        <div className="milestone-file" data-testid="milestone-file">
-          {data.milestoneFile.milestone ? (
-            <span data-testid="milestone-imported">
-              imported · {data.milestoneFile.stories} {data.milestoneFile.stories === 1 ? 'story' : 'stories'}
-            </span>
-          ) : (
-            <span>milestone file, not imported yet</span>
-          )}
-          {data.milestoneFile.fresh > 0 && (
-            <button type="button" className="card-btn" data-testid="import-new" onClick={stop(() => importMilestone(item.id))}>
-              {data.milestoneFile.milestone ? `import new entries (${data.milestoneFile.fresh})` : 'import'}
-            </button>
-          )}
-        </div>
-      )}
-      {changed && (
-        <div className="changed-mark" data-testid="changed-mark">
-          <span>changed after agreement</span>
-          <button type="button" onClick={stop(() => compare(item.id))} aria-label={`compare ${item.path} with the agreed snapshot`}>
-            Compare
-          </button>
-        </div>
-      )}
       <CardBody body={body} content={content} overflow={overflow} name={item.path} onOpen={() => open(item)}>
         {children}
       </CardBody>

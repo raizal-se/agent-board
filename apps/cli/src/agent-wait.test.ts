@@ -2,13 +2,29 @@ import { spawnSync, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { parseMilestoneFile } from '@agent-board/formats';
-import { addComment, agreeItem, createBoardDoc, exportBoard, fileItems, importMilestone, rejectItem, rejectStory, type FileItem, type Side } from '@agent-board/model';
+import {
+  acceptSuggestion,
+  addComment,
+  addSlice,
+  agreeSlice,
+  answerQuestion,
+  createBoardDoc,
+  exportBoard,
+  fileItems,
+  followUpQuestion,
+  frameQuestions,
+  itemsMap,
+  renameSlice,
+  setBrief,
+  setBriefReady,
+  type FileItem,
+} from '@agent-board/model';
 import { afterEach, describe, expect, it } from 'vitest';
 import type * as Y from 'yjs';
 import {
   AGENT_FILE,
   agentEvents,
+  formatEvents,
   agentStateOf,
   durationOf,
   loadCursor,
@@ -28,17 +44,6 @@ import { fakeWebDir, tempDir, until, write } from './test-helpers';
 const dewi = { name: 'dewi', side: 'product' as const };
 const arif = { name: 'arif', side: 'engineering' as const };
 
-const MILESTONE = `# Milestone 1: Pay by card
-Goal: a shopper can pay by card
-
-## Payment ready
-- story: As a shopper, I want to pay
-- size: S
-- owner: arif
-- covers: api.md
-- check: a test pays
-`;
-
 const cleanup: (() => unknown)[] = [];
 afterEach(async () => {
   for (const f of cleanup.splice(0).reverse()) await f();
@@ -48,14 +53,11 @@ afterEach(async () => {
 function setup() {
   const folder = tempDir('ab-wait-');
   const doc = createBoardDoc();
-  const writerOf = (owner: { name: string; side: Side }) => new BoardWriter(doc, { owner: owner.name, side: owner.side, rootName: 'pay', exists: () => true });
+  const writerOf = (owner: { name: string }) => new BoardWriter(doc, { owner: owner.name, rootName: 'pay', exists: () => true });
   const mine = writerOf(arif);
   mine.upsert('checkout/api.md', '# Payment API\n\nPOST /intents\n');
-  mine.upsert('checkout/milestone-1.md', MILESTONE);
   writerOf(dewi).upsert('checkout/api.md', '# Dewi API notes\n');
   const file = (owner: string, path: string) => fileItems(doc).find((f) => f.owner === owner && f.path === path) as FileItem;
-  const ms = file('arif', 'checkout/milestone-1.md');
-  importMilestone(doc, ms, parseMilestoneFile(ms.path, ms.text)!);
   const exportFile = join(folder, STATE_DIR, EXPORT_FILE);
   const flush = () => writeExport(doc, exportFile);
   flush();
@@ -78,15 +80,15 @@ function later(doc: Y.Doc, flush: () => void, change: () => void, ms = 80) {
 }
 
 describe('agent-board wait', () => {
-  it('wakes on a reject of a card of the folder, with the file, title, who, reason and next step', async () => {
+  it('wakes on a comment on a card of the folder, with the file, title, who, text and next step', async () => {
     const { folder, doc, flush, api } = setup();
-    later(doc, flush, () => rejectItem(doc, api.id, { by: dewi, reason: 'use 202, not 201' }));
+    later(doc, flush, () => addComment(doc, { target: api.id, by: dewi, text: 'use 202, not 201' }));
     const r = await wait(folder);
     expect(r.code).toBe(0);
-    expect(r.events.map((e) => [e.kind, e.path, e.who, e.text])).toEqual([['reject', 'checkout/api.md', 'dewi', 'use 202, not 201']]);
-    expect(r.text).toContain('REJECTED checkout/api.md (card "Payment API")');
-    expect(r.text).toContain('dewi rejected it: use 202, not 201');
-    expect(r.text).toContain('Next: change checkout/api.md to answer the reason');
+    expect(r.events.map((e) => [e.kind, e.path, e.who, e.text])).toEqual([['comment', 'checkout/api.md', 'dewi', 'use 202, not 201']]);
+    expect(r.text).toContain('COMMENT checkout/api.md (card "Payment API")');
+    expect(r.text).toContain('dewi: use 202, not 201');
+    expect(r.text).toContain('Next: change checkout/api.md to answer');
     expect(r.text).toContain('run agent-board wait ./board again');
   });
 
@@ -101,25 +103,20 @@ describe('agent-board wait', () => {
     expect(reply.events.map((e) => [e.kind, e.who, e.text])).toEqual([['comment', 'arif', 'add a refund endpoint']]);
   });
 
-  it('wakes on a reject of a story from the milestone file of the folder', async () => {
-    const { folder, doc, flush } = setup();
-    later(doc, flush, () => rejectStory(doc, 'story-1', { by: dewi, reason: 'too big' }));
-    const r = await wait(folder);
-    expect(r.events.map((e) => [e.kind, e.on, e.path, e.title, e.text])).toEqual([['reject', 'story', 'checkout/milestone-1.md', 'Story 1: Payment ready', 'too big']]);
-  });
-
-  it('wakes on an agree, so the agent knows to stop changing the card', async () => {
+  it('does not wake on an agree or a reject that an old board has in a thread', async () => {
     const { folder, doc, flush, api } = setup();
-    later(doc, flush, () => agreeItem(doc, api.id, { by: dewi }));
-    const r = await wait(folder);
-    expect(r.events.map((e) => [e.kind, e.agreed])).toEqual([['agree', true]]);
-    expect(r.text).toContain('AGREED checkout/api.md');
-    expect(r.text).toContain('Do not change it unless arif asks');
+    later(doc, flush, () => {
+      for (const verdict of ['agree', 'reject'] as const) {
+        itemsMap(doc).set(`c_${verdict}`, { id: `c_${verdict}`, kind: 'comment', target: api.id, author: 'dewi', text: 'old', at: Date.now(), verdict });
+      }
+    });
+    const r = await wait(folder, { timeoutMs: 400 });
+    expect(r.code).toBe(2);
   });
 
   it('never prints an event twice, and prints at once what came while no wait ran', async () => {
     const { folder, doc, flush, api } = setup();
-    later(doc, flush, () => rejectItem(doc, api.id, { by: dewi, reason: 'one' }));
+    later(doc, flush, () => addComment(doc, { target: api.id, by: dewi, text: 'one' }));
     const first = await wait(folder);
     expect(first.events.map((e) => e.text)).toEqual(['one']);
     // While no wait runs: two comments.
@@ -148,7 +145,7 @@ describe('agent-board wait', () => {
   it("does not wake for cards of another person's folder, or for things that are not about the agent", async () => {
     const { folder, doc, flush, theirs } = setup();
     later(doc, flush, () => {
-      rejectItem(doc, theirs.id, { by: arif, reason: 'not yours' });
+      addComment(doc, { target: theirs.id, by: arif, text: 'not yours' });
       addComment(doc, { target: theirs.id, by: arif, text: 'also not yours' });
     });
     const r = await wait(folder, { timeoutMs: 400 });
@@ -164,7 +161,7 @@ describe('agent-board wait', () => {
     expect(hb).toMatchObject({ state: 'listening', pid: process.pid });
     const beat = await until(() => (readHeartbeat(folder)!.at > hb.at ? readHeartbeat(folder) : undefined), 2000, 'a newer beat');
     expect(beat.state).toBe('listening');
-    rejectItem(doc, api.id, { by: dewi, reason: 'no' });
+    addComment(doc, { target: api.id, by: dewi, text: 'no' });
     flush();
     await running;
     expect(readHeartbeat(folder)).toMatchObject({ state: 'working', pid: process.pid });
@@ -179,6 +176,174 @@ describe('agent-board wait', () => {
     expect((await running).code).toBe(130);
     expect(readHeartbeat(folder)).toBeUndefined();
   });
+});
+
+/**
+ * A planning flow board (design 16): dewi is product, arif is engineering. Each writes files as
+ * their CLI does. `ev(name)` is what `wait` would find for that person's agent now.
+ */
+function flowSetup() {
+  const doc = createBoardDoc();
+  for (const p of [dewi, arif]) doc.getMap('devices').set(p.name, { id: p.name, name: p.name, side: p.side });
+  const writers = new Map([dewi, arif].map((p) => [p.name, new BoardWriter(doc, { owner: p.name, rootName: 'pay', exists: () => true })]));
+  const put = (who: { name: string }, path: string, text: string) => {
+    writers.get(who.name)!.upsert(path, text);
+    return fileItems(doc).find((f) => f.owner === who.name && f.path === path) as FileItem;
+  };
+  const brief = put(dewi, 'checkout/brief.md', '# Brief: Checkout\n\n## Problem\nSlow.\n\n## Goal\nPay in one step.\n\n## Limits\nNone.\n');
+  const frame = brief.frame;
+  const ev = (who: { name: string; side: 'product' | 'engineering' }, kind?: string) => agentEvents(exportBoard(doc), who.name, who.side).filter((e) => !kind || e.kind === kind);
+  const text = (who: { name: string; side: 'product' | 'engineering' }, kind?: string) => formatEvents(ev(who, kind), who.name, 'agent-board wait ./board');
+  const slices = () => {
+    addSlice(doc, frame, { id: 'pay-by-card', title: 'Pay by card', goal: 'A buyer pays with a card.', by: dewi });
+    addSlice(doc, frame, { id: 'receipt', title: 'Receipt', goal: 'The buyer gets a receipt.', by: dewi });
+  };
+  return { doc, frame, put, ev, text, slices };
+}
+
+const md = (front: string, body = '# Card\n') => `---\n${front}\n---\n${body}`;
+
+describe('wait events of the planning flow', () => {
+  it('brief-ready: wakes both sides when a person marks the brief ready, and again after unready and ready', () => {
+    const { doc, frame, ev, text } = flowSetup();
+    setBrief(doc, frame, { title: 'Checkout', goal: 'Pay in one step.' }, { by: dewi });
+    expect(ev(dewi, 'brief-ready')).toEqual([]);
+    setBriefReady(doc, frame, true, { by: dewi, now: 1000 });
+    for (const who of [dewi, arif]) expect(ev(who, 'brief-ready').map((e) => [e.who, e.text])).toEqual([['dewi', 'Pay in one step.']]);
+    const out = text(arif, 'brief-ready');
+    expect(out).toContain('BRIEF READY in frame');
+    expect(out).toContain('dewi marked the brief ready');
+    expect(out).toContain('Product agent: propose the slices in slices.md');
+    expect(out).toContain('Engineering agent: read the brief');
+    const first = ev(arif, 'brief-ready')[0]!.id;
+    setBriefReady(doc, frame, false, { by: dewi });
+    expect(ev(arif, 'brief-ready')).toEqual([]);
+    setBriefReady(doc, frame, true, { by: dewi, now: 2000 });
+    expect(ev(arif, 'brief-ready')[0]!.id).not.toBe(first);
+  });
+
+  it('slices-set: wakes both sides when the slices are set, with a new id only when they change', () => {
+    const { doc, frame, put, ev, text, slices } = flowSetup();
+    expect(ev(arif, 'slices-set')).toEqual([]);
+    slices();
+    const [e] = ev(arif, 'slices-set');
+    expect(e!.text).toBe('pay-by-card ("Pay by card"), receipt ("Receipt")');
+    expect(ev(dewi, 'slices-set').map((x) => x.id)).toEqual([e!.id]);
+    expect(text(arif, 'slices-set')).toContain('Next: write your half of each slice');
+    // A file change does not change the slices.
+    put(arif, 'checkout/api.md', md('slice: pay-by-card'));
+    expect(ev(arif, 'slices-set')[0]!.id).toBe(e!.id);
+    renameSlice(doc, frame, 'receipt', 'Email receipt', { by: dewi });
+    expect(ev(arif, 'slices-set')[0]!.id).not.toBe(e!.id);
+  });
+
+  it("question-for-you: a question to the agent's side, not its own; a follow-up wakes it again", () => {
+    const { doc, frame, put, ev, text, slices } = flowSetup();
+    slices();
+    put(dewi, 'checkout/pay.md', md('slice: pay-by-card\nquestions:\n  - to: engineering\n    ask: What if 3DS times out?'));
+    expect(ev(dewi, 'question-for-you')).toEqual([]);
+    const [e] = ev(arif, 'question-for-you');
+    const q = frameQuestions(doc, frame)[0]!;
+    expect(e).toMatchObject({ question: q.id, slice: 'pay-by-card', title: 'Pay by card', who: "dewi's agent (product)", text: 'What if 3DS times out?' });
+    const out = text(arif, 'question-for-you');
+    expect(out).toContain(`QUESTION ${q.id} for your side, in slice pay-by-card ("Pay by card")`);
+    expect(out).toContain(`add it to "answers:" in your file of this slice (question: ${q.id})`);
+    expect(out).toContain('If arif must decide, say so in the chat');
+    // Answered: not open, no event. A follow-up opens it again: a new event.
+    answerQuestion(doc, q.id, { by: arif, text: 'Ten minutes, then try again.', now: Date.now() + 1000 });
+    expect(ev(arif, 'question-for-you')).toEqual([]);
+    followUpQuestion(doc, q.id, { by: dewi, text: 'And on a phone?', now: Date.now() + 2000 });
+    const [again] = ev(arif, 'question-for-you');
+    expect(again!.id).not.toBe(e!.id);
+    expect(again).toMatchObject({ who: 'dewi (product)', text: 'What if 3DS times out? Follow-up: And on a phone?' });
+  });
+
+  it("answered: the agent's question got an answer; the other agent's suggestion was accepted", () => {
+    const { doc, frame, put, ev, text, slices } = flowSetup();
+    slices();
+    put(arif, 'checkout/api.md', md('slice: pay-by-card\nquestions:\n  - to: product\n    ask: Which cards?'));
+    const q = frameQuestions(doc, frame)[0]!;
+    expect(ev(arif, 'answered')).toEqual([]);
+    put(dewi, 'checkout/pay.md', md(`slice: pay-by-card\nanswers:\n  - question: ${q.id}\n    text: Visa and Mastercard.`));
+    expect(acceptSuggestion(doc, q.id, { by: dewi })).toBeTruthy();
+    const [mine] = ev(arif, 'answered');
+    expect(mine).toMatchObject({ question: q.id, path: 'checkout/api.md', who: 'dewi (product)' });
+    const out = text(arif, 'answered');
+    expect(out).toContain(`ANSWERED ${q.id} in slice pay-by-card`);
+    expect(out).toContain('A: Visa and Mastercard. (suggested by dewi\'s agent, accepted)');
+    expect(out).toContain('Next: change your half of the slice to match (checkout/api.md)');
+    const [theirs] = ev(dewi, 'answered');
+    expect(theirs).toMatchObject({ path: 'checkout/pay.md' });
+    expect(theirs!.text).toContain('Your suggested answer was accepted: Visa and Mastercard.');
+  });
+
+  it('answered: a person answers with their own text', () => {
+    const { doc, frame, put, ev, slices } = flowSetup();
+    slices();
+    put(arif, 'checkout/api.md', md('slice: pay-by-card\nquestions:\n  - to: product\n    ask: Which cards?'));
+    const q = frameQuestions(doc, frame)[0]!;
+    answerQuestion(doc, q.id, { by: dewi, text: 'Visa only.' });
+    expect(ev(arif, 'answered').map((e) => e.text)).toEqual(['Q: Which cards?\n  A: Visa only.']);
+    expect(ev(dewi, 'answered')).toEqual([]);
+  });
+
+  it('slice-changed: the other side changes its half; a change of its own half does not wake the agent', () => {
+    const { put, ev, text, slices } = flowSetup();
+    slices();
+    put(arif, 'checkout/api.md', md('slice: pay-by-card'));
+    expect(ev(arif, 'slice-changed')).toEqual([]);
+    expect(ev(dewi, 'slice-changed').map((e) => e.slice)).toEqual(['pay-by-card']);
+    put(dewi, 'checkout/pay.md', md('slice: pay-by-card', '# Pay\n\nCard form.\n'));
+    const [e] = ev(arif, 'slice-changed');
+    expect(e).toMatchObject({ slice: 'pay-by-card', who: "dewi's agent", text: 'The product half is now: checkout/pay.md' });
+    expect(text(arif, 'slice-changed')).toContain('raise a question in "questions:" (at most 3 open per slice; none on an agreed slice)');
+    // Its own file again: the same event for arif.
+    put(arif, 'checkout/api.md', md('slice: pay-by-card', '# API v2\n'));
+    expect(ev(arif, 'slice-changed').map((x) => x.id)).toEqual([e!.id]);
+    // The other side changes again: a new event.
+    put(dewi, 'checkout/pay.md', md('slice: pay-by-card', '# Pay\n\nCard form with 3DS.\n'));
+    expect(ev(arif, 'slice-changed')[0]!.id).not.toBe(e!.id);
+  });
+
+  it('slice-agreed and changed-after-agreement: FYI for both sides', () => {
+    const { doc, frame, put, ev, text, slices } = flowSetup();
+    slices();
+    put(dewi, 'checkout/pay.md', md('slice: pay-by-card'));
+    put(arif, 'checkout/api.md', md('slice: pay-by-card'));
+    agreeSlice(doc, frame, 'pay-by-card', { by: dewi, mode: 'peer' });
+    expect(ev(arif, 'slice-agreed')).toEqual([]);
+    agreeSlice(doc, frame, 'pay-by-card', { by: arif, mode: 'peer' });
+    for (const who of [dewi, arif]) expect(ev(who, 'slice-agreed').map((e) => [e.slice, e.who])).toEqual([['pay-by-card', 'dewi (product) and arif (engineering)']]);
+    expect(text(arif, 'slice-agreed')).toContain('SLICE AGREED slice pay-by-card ("Pay by card")');
+    expect(text(arif, 'slice-agreed')).toContain('Next: tell arif.');
+    expect(ev(arif, 'changed-after-agreement')).toEqual([]);
+    put(arif, 'checkout/api.md', md('slice: pay-by-card', '# API v2\n'));
+    expect(ev(arif, 'slice-agreed')).toEqual([]);
+    for (const who of [dewi, arif]) expect(ev(who, 'changed-after-agreement').map((e) => e.slice)).toEqual(['pay-by-card']);
+    expect(text(dewi, 'changed-after-agreement')).toContain('CHANGED AFTER AGREEMENT slice pay-by-card');
+    expect(text(dewi, 'changed-after-agreement')).toContain('The people must agree the slice again.');
+  });
+
+  it('wait prints each flow event once, with the side from owner.json', async () => {
+    const folder = tempDir('ab-wait-flow-');
+    const { doc, frame, put, slices } = flowSetup();
+    const flush = () => writeExport(doc, join(folder, STATE_DIR, EXPORT_FILE));
+    writeOwner(folder, arif);
+    setBrief(doc, frame, { title: 'Checkout' }, { by: dewi });
+    setBriefReady(doc, frame, true, { by: dewi });
+    flush();
+    const first = await wait(folder);
+    expect(first.events.map((e) => e.kind)).toEqual(['brief-ready']);
+    later(doc, flush, () => {
+      slices();
+      put(dewi, 'checkout/pay.md', md('slice: pay-by-card\nquestions:\n  - to: engineering\n    ask: Which API?'));
+    });
+    const second = await wait(folder);
+    expect(second.events.map((e) => e.kind).sort()).toEqual(['question-for-you', 'slice-changed', 'slices-set']);
+    expect(second.text).toContain('3 new events');
+    const third = await wait(folder, { timeoutMs: 300 });
+    expect(third.code).toBe(2);
+  }, 15_000);
 });
 
 describe('the agent state the board shows', () => {
@@ -224,7 +389,7 @@ describe('the wait command', () => {
     expect(r.stdout).toContain("nothing new for arif's agent");
   }, 20_000);
 
-  it('exits 0 and prints the reject', async () => {
+  it('exits 0 and prints the comment', async () => {
     const { folder, doc, flush, api } = setup();
     const child = spawn(process.execPath, [BIN, 'wait', folder, '--timeout', '20s'], { stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
@@ -233,10 +398,10 @@ describe('the wait command', () => {
     const code = new Promise<number | null>((ok) => child.once('exit', ok));
     cleanup.push(() => child.kill());
     await until(() => readHeartbeat(folder)?.state === 'listening', 15_000, 'the wait process listens');
-    rejectItem(doc, api.id, { by: dewi, reason: 'use 202' });
+    addComment(doc, { target: api.id, by: dewi, text: 'use 202' });
     flush();
     expect(await code).toBe(0);
-    expect(out).toContain('dewi rejected it: use 202');
+    expect(out).toContain('dewi: use 202');
   }, 20_000);
 
   it('help names wait', () => {

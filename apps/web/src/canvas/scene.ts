@@ -1,5 +1,18 @@
-import { AREAS, MILESTONE_H, MILESTONE_W, snapItemOf, STORY_H, STORY_W, type Area, type CanvasShape, type Layout } from '@agent-board/model';
-import { AREA_START, cardSize, milestoneStartId, sizeIn, type BoardState, type FrameView, type Views } from '../board/derive';
+import type { CanvasShape, Layout } from '@agent-board/model';
+import {
+  barId,
+  briefId,
+  columnId,
+  halfLabelId,
+  headId,
+  proposalId,
+  questionsId,
+  stickySize,
+  type BoardState,
+  type Views,
+} from '../board/derive';
+import type { Box as PlaceBox } from '../board/flowLayout';
+import { placeBoard, type HeightOf, type PlacedFrame } from '../board/place';
 import {
   arrowEl,
   arrowGeometry,
@@ -24,37 +37,21 @@ import {
  * the user (an element being dragged, resized or typed in stays as the user has it).
  */
 
-/** Area tints: soft, so cards read on top of them (design screen "1 · Board — converge"). */
-export const ZONE_TINT: Record<Area, string> = {
-  product: 'rgba(37, 99, 235, 0.09)',
-  engineering: 'rgba(234, 88, 12, 0.09)',
-  agreed: 'rgba(22, 163, 74, 0.10)',
-  milestone: 'rgba(109, 40, 217, 0.09)',
-};
-/** Area label colours. */
-export const AREA_INK: Record<Area, string> = {
-  product: '#1E40AF',
-  engineering: '#9A3412',
-  agreed: '#14532D',
-  milestone: '#4C1D95',
-};
-const SNAP_LINK = '#86a98f';
+/** Column tints: soft, so cards read on top of them. Unsorted is grey. */
+export const COLUMN_TINT = 'rgba(37, 99, 235, 0.06)';
+export const UNSORTED_TINT = 'rgba(111, 110, 105, 0.08)';
+/** Half labels. */
+export const HALF_INK = { product: '#1E40AF', engineering: '#9A3412' } as const;
 export const STICKY_BG = '#fff3a8';
 const STICKY_STROKE = '#e3cd5b';
 const BLOCK_STROKE = '#d6d3cc';
 const FRAME_STROKE = '#bbb8b0';
 const STICKY_FONT = 16;
 const LABEL_FONT = 14;
-/** Area labels: small next to the cards, readable when the whole board is in view. */
-const ZONE_FONT = 20;
-/** The "blocks" arrows between stories. */
-const STORY_EDGE = '#6D28D9';
-export const BLOCKS_LABEL = 'blocks';
-/** The "start a milestone" card in an empty Milestone area. */
-export const MILESTONE_START_H = 170;
+const HALF_FONT = 16;
 
 /** Doc-owned kinds that are bound text in a container. */
-const BOUND_TEXT_KINDS = new Set<Kind>(['sticky-text', 'file-edge-label', 'link-label', 'story-edge-label']);
+const BOUND_TEXT_KINDS = new Set<Kind>(['sticky-text', 'file-edge-label', 'link-label']);
 
 /** The id of the live text bound to `containerId`, if the canvas has one. */
 function boundTextId(local: ReadonlyMap<string, El>, containerId: string): string | undefined {
@@ -63,16 +60,13 @@ function boundTextId(local: ReadonlyMap<string, El>, containerId: string): strin
 }
 
 /**
- * What the canvas should show for the doc, in z-order: per frame its four areas, labels, blocks,
- * snapshot cards, decisions, notes
- * and then the frame itself (Excalidraw keeps a frame just above its children); then notes outside
- * frames; then arrows and their labels. Arrows go from box to box here; `mergeScene` keeps the
- * geometry the canvas has when neither end moved.
- */
-/**
- * The doc as canvas elements. `embedded`: blocks Excalidraw has already accepted as embeds. They
- * drop their link: Excalidraw checks an embed's link once per element id and keeps the answer, and
- * it draws a link icon on every element that has a link.
+ * The doc as canvas elements, in z-order: per frame its column tints, half labels, the parts (bar,
+ * brief, proposal, column heads, questions), the cards and the notes, then the frame itself
+ * (Excalidraw keeps a frame just above its children); then notes outside frames; then arrows and
+ * their labels. The board places everything in a frame (see flowLayout.ts): `heightOf` gives the
+ * heights this page measured. `embedded`: embeds Excalidraw has already accepted. They drop their
+ * link: Excalidraw checks an embed's link once per element id and keeps the answer, and it draws a
+ * link icon on every element that has a link.
  */
 export function docElements(
   state: BoardState,
@@ -80,8 +74,10 @@ export function docElements(
   local: ReadonlyMap<string, El>,
   measure: Measure,
   embedded: ReadonlySet<string> = new Set(),
+  heightOf: HeightOf = () => undefined,
+  placed: PlacedFrame[] = placeBoard(v, state.layout, heightOf),
 ): El[] {
-  const frameById = new Map<string, FrameView>(v.frames.map((f) => [f.frame.id, f]));
+  const frameById = new Map<string, PlacedFrame>(placed.map((f) => [f.view.frame.id, f]));
   const boxes = new Map<string, Box>();
   const bound = new Map<string, BoundRef[]>();
   const bind = (id: string, ref: BoundRef) => bound.set(id, [...(bound.get(id) ?? []), ref]);
@@ -101,20 +97,6 @@ export function docElements(
       bind(e.id, { id: labelId, type: 'text' });
     }
   }
-  // "blocks" arrows between stories.
-  for (const e of v.storyEdges) {
-    bind(e.from, { id: e.id, type: 'arrow' });
-    bind(e.to, { id: e.id, type: 'arrow' });
-    bind(e.id, { id: `${e.id}~label`, type: 'text' });
-  }
-  // A thin line from each snapshot card to its live block.
-  const snapLinks: { id: string; from: string; to: string }[] = [];
-  for (const id of v.snapshots.keys()) {
-    const link = { id: `${id}~link`, from: id, to: snapItemOf(id) };
-    snapLinks.push(link);
-    bind(link.from, { id: link.id, type: 'arrow' });
-    bind(link.to, { id: link.id, type: 'arrow' });
-  }
   const stickyTextIds = new Map<string, string>();
   for (const { sticky } of v.stickies.values()) {
     if (!sticky.text) continue;
@@ -130,7 +112,7 @@ export function docElements(
       if (sticky.frame !== frame) continue;
       const l = state.layout.get(sticky.id);
       const p = at(l, frame);
-      const size = sizeIn(l, 'sticky');
+      const size = stickySize(l);
       boxes.set(sticky.id, { ...p, ...size });
       out.push(
         base(sticky.id, 'rectangle', 'sticky', {
@@ -166,190 +148,93 @@ export function docElements(
   };
 
   const out: El[] = [];
-  for (const fv of v.frames) {
+  for (const pf of placed) {
+    const fv = pf.view;
     const fid = fv.frame.id;
-    const rects = fv.areas;
-    // A card's place is relative to its area.
-    const inArea = (id: string, l: Layout | undefined) => {
-      const r = rects[v.areaOf.get(id) ?? 'product'];
-      const p = l ?? AREA_START;
-      return { x: fv.x + r.x + p.x, y: fv.y + r.y + p.y };
-    };
-    for (const z of AREAS) {
-      const r = rects[z];
+    const abs = (b: PlaceBox) => ({ x: pf.x + b.x, y: pf.y + b.y, width: b.w, height: b.h });
+    /** An embed the board places and people cannot move. */
+    const part = (id: string, kind: Kind, b: PlaceBox, extra: Record<string, unknown> = {}, locked = true): El =>
+      base(id, 'embeddable', kind, {
+        ...abs(b),
+        strokeColor: 'transparent',
+        backgroundColor: 'transparent',
+        link: embedded.has(id) ? null : embedLink(id),
+        locked,
+        frameId: fid,
+        customData: { ab: kind, id, frame: fid, ...extra },
+      });
+
+    for (const [i, c] of pf.place.columns.entries()) {
+      const col = fv.columns[i]!;
       out.push(
-        base(`${fid}~zone:${z}`, 'rectangle', 'zone', {
-          x: fv.x + r.x,
-          y: fv.y + r.y,
-          width: r.w,
-          height: r.h,
-          backgroundColor: ZONE_TINT[z],
+        base(columnId(fid, c.id), 'rectangle', 'column', {
+          ...abs(c.box),
+          backgroundColor: col.slice ? COLUMN_TINT : UNSORTED_TINT,
           strokeColor: 'transparent',
           strokeWidth: 0,
           roundness: { type: 3 },
           locked: true,
           frameId: fid,
-          customData: { ab: 'zone', zone: z, frame: fid },
+          customData: { ab: 'column', frame: fid, column: c.id },
         }),
       );
-      out.push(
-        textEl(`${fid}~zonelabel:${z}`, 'zone-label', {
-          text: z.toUpperCase(),
-          x: fv.x + r.x + 24,
-          y: fv.y + r.y + 20,
-          fontSize: ZONE_FONT,
-          measure,
-          color: AREA_INK[z],
-          locked: true,
-          frameId: fid,
-          customData: { zone: z, frame: fid },
-        }),
-      );
+      for (const side of ['product', 'engineering'] as const) {
+        const lb = side === 'product' ? c.productLabel : c.engineeringLabel;
+        const n = col[side].length;
+        out.push(
+          textEl(halfLabelId(fid, c.id, side), 'half-label', {
+            text: `${side.toUpperCase()}${n ? ` · ${n}` : ''}`,
+            x: pf.x + lb.x,
+            y: pf.y + lb.y + 8,
+            fontSize: HALF_FONT,
+            measure,
+            color: HALF_INK[side],
+            locked: true,
+            frameId: fid,
+            customData: { frame: fid, column: c.id, side },
+          }),
+        );
+      }
     }
-    if (v.noMilestone.has(fid)) {
-      const id = milestoneStartId(fid);
-      const r = rects.milestone;
-      out.push(
-        base(id, 'embeddable', 'milestone-start', {
-          x: fv.x + r.x + AREA_START.x,
-          y: fv.y + r.y + AREA_START.y,
-          width: MILESTONE_W,
-          height: MILESTONE_START_H,
-          strokeColor: 'transparent',
-          backgroundColor: 'transparent',
-          link: embedded.has(id) ? null : embedLink(id),
-          locked: true,
-          frameId: fid,
-          customData: { ab: 'milestone-start', id, frame: fid },
-        }),
-      );
+    out.push(part(barId(fid), 'bar', pf.place.bar, { phase: fv.summary.phase }));
+    out.push(part(briefId(fid), 'brief', pf.place.brief, { ready: !!fv.flow.brief?.ready }));
+    if (pf.place.proposal) out.push(part(proposalId(fid), 'slice-proposal', pf.place.proposal));
+    for (const [i, c] of pf.place.columns.entries()) {
+      const col = fv.columns[i]!;
+      // A slice head can be dragged sideways to reorder the slices; Unsorted stays last.
+      out.push(part(headId(fid, c.id), 'slice-head', c.head, { column: c.id, status: col.slice?.status ?? 'unsorted', index: i }, !col.slice));
+      if (c.questions) out.push(part(questionsId(fid, c.id), 'questions', c.questions, { column: c.id }));
     }
-    for (const [id, b] of v.blocks) {
-      if (b.item.frame !== fid) continue;
-      const l = state.layout.get(id);
-      const p = inArea(id, l);
-      const size = cardSize(l, b.item);
-      boxes.set(id, { ...p, ...size });
-      out.push(
-        base(id, 'embeddable', 'file', {
-          ...p,
-          width: size.w,
-          height: size.h,
-          strokeColor: BLOCK_STROKE,
-          backgroundColor: '#ffffff',
-          link: embedded.has(id) ? null : embedLink(id),
-          frameId: fid,
-          boundElements: refs(id),
-          customData: {
-            ab: 'file',
-            id,
-            path: b.item.path,
-            owner: b.item.owner,
-            state: b.agreement ? 'agreed' : 'draft',
-            area: b.area,
-            areaSource: b.areaSource,
-            mark: b.mark,
-            changed: b.changed,
-          },
-        }),
-      );
-    }
-    for (const [id, sn] of v.snapshots) {
-      if (sn.item.frame !== fid) continue;
-      const l = state.layout.get(id);
-      const p = inArea(id, l);
-      const size = cardSize(l, sn.agreement.snapshot);
-      boxes.set(id, { ...p, ...size });
-      out.push(
-        base(id, 'embeddable', 'snapshot', {
-          ...p,
-          width: size.w,
-          height: size.h,
-          strokeColor: BLOCK_STROKE,
-          backgroundColor: '#ffffff',
-          link: embedded.has(id) ? null : embedLink(id),
-          frameId: fid,
-          boundElements: refs(id),
-          customData: { ab: 'snapshot', id, item: sn.item.id, path: sn.item.path, changed: sn.changed },
-        }),
-      );
-    }
-    for (const [id, d] of v.decisions) {
-      if (d.decision.frame !== fid) continue;
-      const l = state.layout.get(id);
-      const p = inArea(id, l);
-      const size = sizeIn(l, 'decision');
-      boxes.set(id, { ...p, ...size });
-      out.push(
-        base(id, 'embeddable', 'decision', {
-          ...p,
-          width: size.w,
-          height: size.h,
-          strokeColor: BLOCK_STROKE,
-          backgroundColor: '#ffffff',
-          link: embedded.has(id) ? null : embedLink(id),
-          frameId: fid,
-          boundElements: refs(id),
-          customData: { ab: 'decision', id, author: d.decision.author },
-        }),
-      );
-    }
-    for (const [id, m] of v.milestones) {
-      if (m.milestone.frame !== fid) continue;
-      const l = state.layout.get(id);
-      const p = inArea(id, l);
-      const size = { w: l?.w ?? MILESTONE_W, h: l?.h ?? MILESTONE_H };
-      boxes.set(id, { ...p, ...size });
-      out.push(
-        base(id, 'embeddable', 'milestone', {
-          ...p,
-          width: size.w,
-          height: size.h,
-          strokeColor: BLOCK_STROKE,
-          backgroundColor: '#ffffff',
-          link: embedded.has(id) ? null : embedLink(id),
-          frameId: fid,
-          boundElements: refs(id),
-          customData: { ab: 'milestone', id, number: m.milestone.number, count: m.count },
-        }),
-      );
-    }
-    for (const [id, st] of v.stories) {
-      if (st.story.frame !== fid) continue;
-      const l = state.layout.get(id);
-      const p = inArea(id, l);
-      const size = { w: l?.w ?? STORY_W, h: l?.h ?? STORY_H };
-      boxes.set(id, { ...p, ...size });
-      out.push(
-        base(id, 'embeddable', 'story', {
-          ...p,
-          width: size.w,
-          height: size.h,
-          strokeColor: BLOCK_STROKE,
-          backgroundColor: '#ffffff',
-          link: embedded.has(id) ? null : embedLink(id),
-          frameId: fid,
-          boundElements: refs(id),
-          customData: {
-            ab: 'story',
-            id,
-            milestone: st.story.milestone,
-            number: st.story.number,
-            approved: st.facts.approved,
-            canStart: st.facts.canStart,
-            blockedBy: st.facts.blockers.map((b) => b.id),
-          },
-        }),
-      );
+    for (const [i, c] of pf.place.columns.entries()) {
+      const col = fv.columns[i]!;
+      for (const side of ['product', 'engineering'] as const) {
+        for (const item of col[side]) {
+          const b = c.cards.get(item.id)!;
+          const box = abs(b);
+          boxes.set(item.id, { x: box.x, y: box.y, w: box.width, h: box.height });
+          out.push(
+            base(item.id, 'embeddable', 'file', {
+              ...box,
+              strokeColor: BLOCK_STROKE,
+              backgroundColor: '#ffffff',
+              link: embedded.has(item.id) ? null : embedLink(item.id),
+              frameId: fid,
+              boundElements: refs(item.id),
+              customData: { ab: 'file', id: item.id, path: item.path, owner: item.owner, frame: fid, column: c.id, side },
+            }),
+          );
+        }
+      }
     }
     out.push(...stickyEls(fid));
     out.push(
       base(fid, 'frame', 'frame', {
-        x: fv.x,
-        y: fv.y,
-        width: fv.w,
-        height: fv.h,
+        x: pf.x,
+        y: pf.y,
+        width: pf.place.w,
+        height: pf.place.h,
         strokeColor: FRAME_STROKE,
+        locked: true,
         name: fv.frame.name,
         customData: { ab: 'frame', id: fid, name: fv.frame.name, count: fv.count },
       }),
@@ -357,41 +242,7 @@ export function docElements(
   }
   out.push(...stickyEls(null));
 
-  for (const k of snapLinks) {
-    const a = boxes.get(k.from);
-    const b = boxes.get(k.to);
-    if (!a || !b) continue;
-    const arrow = arrowEl(k.id, 'snapshot-link', { from: k.from, to: k.to, a, b, dashed: true, locked: true, customData: { id: k.from } });
-    out.push({ ...arrow, strokeColor: SNAP_LINK, strokeWidth: 1, strokeStyle: 'dashed', endArrowhead: null, boundElements: null });
-  }
-
   const labels: El[] = [];
-  for (const e of v.storyEdges) {
-    const a = boxes.get(e.from);
-    const b = boxes.get(e.to);
-    if (!a || !b) continue;
-    const arrow = arrowEl(e.id, 'story-edge', { from: e.from, to: e.to, a, b, locked: true, customData: { id: e.id, from: e.from, to: e.to } });
-    arrow.strokeColor = STORY_EDGE;
-    arrow.boundElements = refs(e.id);
-    out.push(arrow);
-    const mid = arrowMiddle(arrow);
-    const t = textEl(`${e.id}~label`, 'story-edge-label', {
-      text: BLOCKS_LABEL,
-      x: 0,
-      y: 0,
-      fontSize: LABEL_FONT,
-      measure,
-      containerId: e.id,
-      color: STORY_EDGE,
-      locked: true,
-      align: 'center',
-      verticalAlign: 'middle',
-      customData: { id: e.id },
-    });
-    t.x = mid.x - t.width / 2;
-    t.y = mid.y - t.height / 2;
-    labels.push(t);
-  }
   for (const e of v.edges) {
     const a = boxes.get(e.from);
     const b = boxes.get(e.to);
@@ -493,7 +344,7 @@ const sortedIds = (refs: readonly BoundRef[] | null | undefined) =>
 const bindingId = (b: unknown) => (b && typeof b === 'object' ? ((b as { elementId?: string }).elementId ?? null) : null);
 
 /** Labels bound to an arrow: the bridge keeps them at the arrow's middle (Excalidraw does not move them when it is given a new arrow). */
-const ARROW_LABEL_KINDS = new Set<Kind>(['file-edge-label', 'link-label', 'story-edge-label']);
+const ARROW_LABEL_KINDS = new Set<Kind>(['file-edge-label', 'link-label']);
 
 /**
  * Whether the canvas element already shows what the doc wants. Text size is left out: the canvas

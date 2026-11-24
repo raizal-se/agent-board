@@ -1,61 +1,108 @@
-import { AREA_PAD, AREA_TOP, BLOCK_H, BLOCK_W, createBoardDoc, FRAME_PAD, GRID_GAP, framesMap, itemsMap, layoutMap, STICKY_H, STICKY_W, type FileItem } from '@agent-board/model';
+import { addSlice, addSticky, createBoardDoc, FRAME_GAP, framesMap, itemsMap, STICKY_H, STICKY_W, type FileItem, type Person } from '@agent-board/model';
 import { describe, expect, it } from 'vitest';
 import { readBoard } from './useBoard';
-import { views } from './derive';
-import { noteSpot } from './place';
+import { barId, cardGuess, headId, UNSORTED, views } from './derive';
+import { DEFAULT_H } from './flowLayout';
+import { frameAt, noteSpot, placeBoard } from './place';
 
-// A card's place is relative to its area (Product here, at the frame's top left); a note's to its frame.
-const ZONE_TOP = AREA_TOP;
-const zoneX = (_: 'product') => AREA_PAD;
-/** A card's box, relative to the frame. */
-const inFrame = (x: number, y: number) => ({ x: FRAME_PAD + x, y: FRAME_PAD + y });
+const dewi: Person = { name: 'dewi', side: 'product' };
+const file = (id: string, frame: string, slice: string | null = null): FileItem => ({
+  id,
+  kind: 'file',
+  path: `${id}.md`,
+  frame,
+  type: 'markdown',
+  text: `# ${id}\n\nsome text`,
+  hash: '',
+  owner: 'dewi',
+  gone: false,
+  updatedAt: 0,
+  flow: { slice, questions: [], answers: [], problems: [] },
+});
 
-function board(blockY = ZONE_TOP) {
+function board() {
   const doc = createBoardDoc();
-  doc.transact(() => {
-    framesMap(doc).set('frame:a', { id: 'frame:a', name: 'a' });
-    layoutMap(doc).set('frame:a', { x: 1000, y: 0 });
-    const x: FileItem = { id: 'x', kind: 'file', path: 'a/x.md', frame: 'frame:a', type: 'markdown', text: '', hash: '', owner: 'me', gone: false, updatedAt: 0 };
-    itemsMap(doc).set('x', x);
-    layoutMap(doc).set('x', { x: zoneX('product'), y: blockY, w: BLOCK_W, h: BLOCK_H });
-  });
+  framesMap(doc).set('frame:b', { id: 'frame:b', name: 'b' });
+  framesMap(doc).set('frame:a', { id: 'frame:a', name: 'a' });
+  addSlice(doc, 'frame:a', { title: 'Pay', by: dewi });
+  itemsMap(doc).set('x', file('x', 'frame:a', 'pay'));
+  itemsMap(doc).set('y', file('y', 'frame:a'));
   return doc;
 }
+const place = (doc: ReturnType<typeof board>, heightOf: (id: string) => number | undefined = () => undefined) => {
+  const s = readBoard(doc);
+  return placeBoard(views(s), s.layout, heightOf);
+};
 
-describe('a new note', () => {
-  it('goes in the middle of the view, in the frame there, when that spot is free', () => {
-    // The block sits low in the frame, so the top of the column is free.
-    const doc = board(ZONE_TOP + 2 * STICKY_H + 40);
-    const frames = views(readBoard(doc)).frames;
-    const top = inFrame(zoneX('product'), ZONE_TOP);
-    const c = { x: 1000 + top.x + 100, y: top.y + STICKY_H / 2 };
-    expect(noteSpot(doc, frames, c)).toEqual({ frame: 'frame:a', x: top.x + 100 - STICKY_W / 2, y: top.y });
+describe('placeBoard', () => {
+  it('puts the frames side by side by name, the first at 0,0', () => {
+    const [a, b] = place(board());
+    expect(a!.view.frame.id).toBe('frame:a');
+    expect([a!.x, a!.y]).toEqual([0, 0]);
+    expect([b!.x, b!.y]).toEqual([a!.place.w + FRAME_GAP, 0]);
   });
 
-  it('does not land on a block: it takes the free spot nearest the centre, not one far down the column', () => {
-    // Two blocks stacked in the product column; the view centred where they meet.
-    const doc = board();
-    const second: FileItem = { id: 'y', kind: 'file', path: 'a/y.md', frame: 'frame:a', type: 'markdown', text: '', hash: '', owner: 'me', gone: false, updatedAt: 0 };
-    doc.transact(() => {
-      itemsMap(doc).set('y', second);
-      layoutMap(doc).set('y', { x: zoneX('product'), y: ZONE_TOP + BLOCK_H + GRID_GAP, w: BLOCK_W, h: BLOCK_H });
-    });
-    const frames = views(readBoard(doc)).frames;
-    const left = inFrame(zoneX('product'), 0).x;
-    const c = { x: 1000 + left + BLOCK_W / 2, y: inFrame(0, ZONE_TOP + BLOCK_H + GRID_GAP / 2).y };
-    const spot = noteSpot(doc, frames, c);
-    expect(spot.frame).toBe('frame:a');
-    for (const top of [ZONE_TOP, ZONE_TOP + BLOCK_H + GRID_GAP].map((y) => inFrame(0, y).y)) {
-      const hit = spot.x < left + BLOCK_W && left < spot.x + STICKY_W && spot.y < top + BLOCK_H && top < spot.y + STICKY_H;
-      expect(hit, `clear of the block at y ${top}`).toBe(false);
-    }
-    // Beside the blocks, level with the centre: not under both, out of the first view.
-    expect(spot.x).toBeGreaterThanOrEqual(left + BLOCK_W);
-    expect(Math.abs(spot.y + STICKY_H / 2 - c.y)).toBeLessThan(STICKY_H);
+  it('a card goes in the column of its slice; one with no slice in Unsorted', () => {
+    const [a] = place(board());
+    const [pay, unsorted] = a!.place.columns;
+    expect(pay!.id).toBe('pay');
+    expect(unsorted!.id).toBe(UNSORTED);
+    expect(pay!.cards.has('x')).toBe(true);
+    expect(unsorted!.cards.has('y')).toBe(true);
+    expect(pay!.cards.get('x')!.h).toBe(cardGuess(file('x', 'frame:a')));
   });
 
-  it('outside every frame it stays where the view is', () => {
+  it('uses the heights the page measured, and a guess before that', () => {
     const doc = board();
-    expect(noteSpot(doc, views(readBoard(doc)).frames, { x: -500, y: -500 })).toEqual({ frame: null, x: -500 - STICKY_W / 2, y: -500 - STICKY_H / 2 });
+    const [guess] = place(doc);
+    expect(guess!.place.bar.h).toBe(DEFAULT_H.bar);
+    const [measured] = place(doc, (id) => (id === barId('frame:a') ? 100 : id === headId('frame:a', 'pay') ? 300 : id === 'x' ? 400 : undefined));
+    expect(measured!.place.bar.h).toBe(100);
+    expect(measured!.place.columns[0]!.head.h).toBe(300);
+    expect(measured!.place.columns[0]!.cards.get('x')!.h).toBe(400);
+    // The rows line up: the product half of Unsorted starts where the one of Pay does.
+    expect(measured!.place.columns[1]!.productLabel.y).toBe(measured!.place.columns[0]!.productLabel.y);
+  });
+
+  it('a frame grows to hold a note people put far in it', () => {
+    const doc = board();
+    const [before] = place(doc);
+    addSticky(doc, { by: dewi, frame: 'frame:a', x: before!.place.w + 500, y: 10 });
+    const [after] = place(doc);
+    expect(after!.place.w).toBeGreaterThanOrEqual(before!.place.w + 500 + STICKY_W);
+  });
+
+  it('frameAt finds the frame under a point', () => {
+    const placed = place(board());
+    expect(frameAt(placed, { x: 10, y: 10 })?.view.frame.id).toBe('frame:a');
+    expect(frameAt(placed, { x: placed[1]!.x + 10, y: 10 })?.view.frame.id).toBe('frame:b');
+    expect(frameAt(placed, { x: -10, y: 10 })).toBeUndefined();
   });
 });
+
+describe('a new note', () => {
+  it('goes on the free canvas in the middle of the view', () => {
+    const placed = place(board());
+    expect(noteSpot(placed, { x: -500, y: -500 })).toEqual({ frame: null, x: -500 - STICKY_W / 2, y: -500 - STICKY_H / 2 });
+  });
+
+  it('a note that would land in a frame goes just under it', () => {
+    const placed = place(board());
+    const a = placed[0]!;
+    const spot = noteSpot(placed, { x: 300, y: 300 });
+    expect(spot.frame).toBeNull();
+    expect(spot.x).toBe(300 - STICKY_W / 2);
+    expect(spot.y).toBeGreaterThanOrEqual(a.place.h);
+  });
+
+  it('a new note does not cover a note that is there: it goes to the right of it', () => {
+    const first = noteSpot([], { x: 0, y: 0 });
+    const box = { x: first.x, y: first.y, w: STICKY_W, h: STICKY_H };
+    const second = noteSpot([], { x: 0, y: 0 }, [box]);
+    expect(second.y).toBe(first.y);
+    expect(second.x).toBeGreaterThanOrEqual(first.x + STICKY_W);
+    const third = noteSpot([], { x: 0, y: 0 }, [box, { ...box, x: second.x }]);
+    expect(third.x).toBeGreaterThanOrEqual(second.x + STICKY_W);
+  });
+});
+

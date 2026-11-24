@@ -1,49 +1,31 @@
-import { isMilestonePath, parseMilestoneFile } from '@agent-board/formats';
 import {
-  AREA_PAD,
-  AREA_TOP,
-  BLOCK_W,
-  boardGeometry,
-  changedAfterAgreement,
-  DECISION_H,
-  DECISION_W,
   estimateCardH,
-  resolveArea,
-  reviewMark,
-  snapId,
   STICKY_H,
   STICKY_W,
-  type Agreement,
-  type Area,
-  type AreaOverride,
-  type AreaSource,
   type CanvasShape,
   type CommentItem,
-  type DecisionItem,
   type Device,
   type FileEdge,
   type FileItem,
   type Frame,
-  type Grid,
+  type FrameFlow,
   type HumanEdge,
   type Layout,
-  type MilestoneItem,
-  type Rect,
-  type Review,
-  type ReviewMark,
+  type Question,
+  type SessionSummary,
   type Side,
-  type Snapshot,
+  type SliceFacts,
   type StickyItem,
-  type StoryFacts,
-  type StoryItem,
   type ThreadItem,
-  milestoneCount,
-  newEntries,
-  storiesOf,
-  storyFacts,
-  type CoverFact,
-  type StoryWorld,
 } from '@agent-board/model';
+
+/** The flow of one frame, as the model works it out from the doc (see useBoard.readBoard). */
+export interface FlowData {
+  flow: FrameFlow;
+  summary: SessionSummary;
+  /** "Copy as tickets": one markdown text for the agreed slices. */
+  tickets: string;
+}
 
 export interface BoardState {
   frames: Frame[];
@@ -57,25 +39,18 @@ export interface BoardState {
   /** The person running the CLI. */
   owner?: string;
   stickies?: StickyItem[];
-  decisions?: DecisionItem[];
   comments?: CommentItem[];
   /** Thread state by target id. */
   threads?: ReadonlyMap<string, ThreadItem>;
   /** Edges people drew. */
   humanEdges?: HumanEdge[];
-  /** Agreements by file item id. */
-  agreements?: ReadonlyMap<string, Agreement>;
   devices?: ReadonlyMap<string, Device>;
   /** Free drawing, by element id. */
   canvas?: ReadonlyMap<string, CanvasShape>;
-  /** People's area switches, by file item id. */
-  sides?: ReadonlyMap<string, AreaOverride>;
-  /** The grid each frame has grown to, by frame id. */
-  grids?: ReadonlyMap<string, Grid>;
-  /** Rejects, by file item id. */
-  reviews?: ReadonlyMap<string, Review>;
-  milestones?: MilestoneItem[];
-  stories?: StoryItem[];
+  /** The planning flow of each frame, by frame id. */
+  flows?: ReadonlyMap<string, FlowData>;
+  /** 'peer' once two people are on the board: agreeing then needs both sides. */
+  mode?: 'solo' | 'peer';
 }
 
 /** The comment pin of an item: how many comments, and whether its thread is resolved. */
@@ -84,75 +59,22 @@ export interface Pin {
   resolved: boolean;
 }
 
+/** The id of the Unsorted column, in the place of a slice id. */
+export const UNSORTED = '~unsorted';
+
 export type BlockData = {
   item: FileItem;
   missing: string[];
-  agreement?: Agreement;
-  changed: boolean;
-  /** Product or Engineering, and who said so. */
-  area: Side;
-  areaSource: AreaSource;
-  /** Who switched it and when, for a person's switch. */
-  areaBy?: { name: string; at: number };
-  review?: Review;
-  /** "changes requested" after a reject, "updated, review again" once the file is saved. */
-  mark: ReviewMark | null;
   pin: Pin;
   /** The agent's colour: one per owner. */
   agentColor: string;
-  /** For a milestone file: what was imported from it, and how many entries are new since. */
-  milestoneFile?: MilestoneFileData;
+  /** The column it is in: a slice id, or UNSORTED. */
+  column: string;
+  /** Its half: the side of the person whose CLI watches it. */
+  side: Side;
 };
-export interface MilestoneFileData {
-  /** The milestone made from it, if it was imported. */
-  milestone: string | null;
-  /** Stories in that milestone now. */
-  stories: number;
-  /** Entries in the file with a title not imported yet. */
-  fresh: number;
-}
-/** One covered card in a story half: its facts, and the text to preview (the snapshot when agreed). */
-export interface CoverView extends CoverFact {
-  snapshot: Snapshot | null;
-  /** What the preview shows: the agreed snapshot, else the file as it is now. */
-  preview: { type: FileItem['type']; text: string } | null;
-}
-export type StoryData = {
-  story: StoryItem;
-  milestone: MilestoneItem;
-  facts: StoryFacts;
-  product: CoverView[];
-  engineering: CoverView[];
-  /** Covered cards that are gone. */
-  gone: CoverView[];
-  /** "Story N" of each open blocker. */
-  blockerNames: string[];
-  pin: Pin;
-};
-export type MilestoneData = {
-  milestone: MilestoneItem;
-  /** "4 stories · 2 approved · 1 can start" */
-  count: string;
-  stories: string[];
-  pin: Pin;
-};
-/** A "blocks" arrow: from the blocker to the story that waits on it. */
-export interface StoryEdge {
-  id: string;
-  from: string;
-  to: string;
-}
+
 export type StickyData = { sticky: StickyItem; pin: Pin };
-export type DecisionData = { decision: DecisionItem; covers: string[]; pin: Pin };
-/** The frozen copy of an agreed block, as a card in Agreed. */
-export type SnapshotData = {
-  /** `snap:<item id>`. */
-  id: string;
-  item: FileItem;
-  agreement: Agreement;
-  /** The live file changed after the agreement. */
-  changed: boolean;
-};
 
 /** A link drawn between two things on the board. */
 export interface DrawnEdge {
@@ -163,91 +85,63 @@ export interface DrawnEdge {
   kind: 'file' | 'human';
 }
 
+/** One column of a frame: a slice, or Unsorted (then `slice` is null). */
+export interface ColumnView {
+  /** A slice id, or UNSORTED. */
+  id: string;
+  frame: string;
+  slice: SliceFacts | null;
+  title: string;
+  product: FileItem[];
+  engineering: FileItem[];
+  questions: Question[];
+  /** Its place among the slices (Unsorted: the count of slices). */
+  index: number;
+}
+
 export interface FrameView {
   frame: Frame;
   /** Visible file blocks in it. */
   count: number;
-  /** Position (absolute) and size: room for its four areas and every note in it. */
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  /** Its four areas, relative to it. */
-  areas: Record<Area, Rect>;
+  flow: FrameFlow;
+  summary: SessionSummary;
+  tickets: string;
+  /** The slices in order, then Unsorted. */
+  columns: ColumnView[];
 }
+
+/** The parts of a frame the board draws as embeds besides the cards. */
+export type PartData =
+  | { kind: 'bar'; frame: FrameView }
+  | { kind: 'brief'; frame: FrameView }
+  | { kind: 'slice-proposal'; frame: FrameView }
+  | { kind: 'slice-head'; frame: FrameView; column: ColumnView }
+  | { kind: 'questions'; frame: FrameView; column: ColumnView };
 
 export interface Views {
   frames: FrameView[];
-  /** File blocks on the board, by item id (not gone, in a known frame). */
+  /** File blocks on the board, by item id (not gone, in a known frame, not a proposal file). */
   blocks: Map<string, BlockData>;
-  decisions: Map<string, DecisionData>;
-  /** Snapshot cards, by `snap:<item id>`. */
-  snapshots: Map<string, SnapshotData>;
   stickies: Map<string, StickyData>;
-  /** The area of each block, snapshot card and decision, by id: its place is relative to it. */
-  areaOf: Map<string, Area>;
   /** Edges with both ends on the board. */
   edges: DrawnEdge[];
   /** Blocks of deleted files, for the "hidden blocks" list. */
   hidden: FileItem[];
-  milestones: Map<string, MilestoneData>;
-  stories: Map<string, StoryData>;
-  storyEdges: StoryEdge[];
-  /** Frames with no milestone yet: their Milestone area offers to start one, by frame id. */
-  noMilestone: Set<string>;
+  /** The bar, brief, proposal, column heads and questions, by element id. */
+  parts: Map<string, PartData>;
+  mode: 'solo' | 'peer';
 }
 
-/** The id of the "start a milestone" card in a frame's empty Milestone area. */
-export const milestoneStartId = (frame: string) => `${frame}~milestone-start`;
-export const isMilestoneStartId = (id: string) => id.endsWith('~milestone-start');
-export const frameOfMilestoneStart = (id: string) => id.slice(0, -'~milestone-start'.length);
-/** The id of the "blocks" arrow from `blocker` to `story`. */
-export const storyEdgeId = (blocker: string, story: string) => `${blocker}~blocks~${story}`;
-/** Stories are named by number: "Story 3". */
-export const storyName = (s: Pick<StoryItem, 'number' | 'title'>, withTitle = true) => `Story ${s.number}${withTitle && s.title ? ` · ${s.title}` : ''}`;
-export const milestoneName = (m: Pick<MilestoneItem, 'number' | 'name'>) => `Milestone ${m.number}${m.name ? ` · ${m.name}` : ''}`;
-const quoted = (t: string) => (t ? ` '${t}'` : '');
-const nStories = (n: number) => `${n} ${n === 1 ? 'story' : 'stories'}`;
+// Element ids of the parts. A frame id has no "~" in it.
+export const barId = (frame: string) => `${frame}~bar`;
+export const briefId = (frame: string) => `${frame}~brief`;
+export const proposalId = (frame: string) => `${frame}~proposal`;
+export const headId = (frame: string, column: string) => `${frame}~head:${column}`;
+export const questionsId = (frame: string, column: string) => `${frame}~questions:${column}`;
+export const columnId = (frame: string, column: string) => `${frame}~col:${column}`;
+export const halfLabelId = (frame: string, column: string, side: Side) => `${frame}~half:${column}:${side}`;
 
-/**
- * The question before a delete of stories and milestones: "Delete Story 3 'Pay by card'? This can
- * not be undone." A milestone says how many stories go with it.
- */
-export function deleteQuestion(
-  ids: readonly string[],
-  stories: readonly Pick<StoryItem, 'id' | 'number' | 'title' | 'milestone'>[],
-  milestones: readonly Pick<MilestoneItem, 'id' | 'number' | 'name'>[],
-): { title: string; text: string } | null {
-  const ms = milestones.filter((m) => ids.includes(m.id));
-  const gone = new Set(ms.map((m) => m.id));
-  // A story in a selected milestone goes with the milestone.
-  const sts = stories.filter((st) => ids.includes(st.id) && !gone.has(st.milestone));
-  const withM = stories.filter((st) => gone.has(st.milestone)).length;
-  const end = '? This can not be undone.';
-  if (ms.length === 0 && sts.length === 0) return null;
-  if (ms.length === 0 && sts.length === 1) {
-    const st = sts[0]!;
-    return { title: 'Delete story', text: `Delete Story ${st.number}${quoted(st.title)}${end}` };
-  }
-  if (ms.length === 1 && sts.length === 0) {
-    const m = ms[0]!;
-    return { title: 'Delete milestone', text: `Delete Milestone ${m.number}${quoted(m.name)}${withM ? ` and its ${nStories(withM)}` : ''}${end}` };
-  }
-  const parts: string[] = [];
-  if (ms.length) parts.push(`${ms.length} ${ms.length === 1 ? 'milestone' : 'milestones'}${withM ? ` with ${nStories(withM)}` : ''}`);
-  if (sts.length) parts.push(nStories(sts.length));
-  return { title: 'Delete', text: `Delete ${parts.join(' and ')}${end}` };
-}
-
-export const AREA_LABEL: Record<Area, string> = { product: 'Product', engineering: 'Engineering', agreed: 'Agreed', milestone: 'Milestone' };
-/** How the web agrees: one person's accept is enough (as for cards). */
-export const AGREE_MODE = 'solo' as const;
-
-export const ORIGIN: Layout = { x: 0, y: 0 };
-/** Where something in an area with no place yet shows: the first spot. */
-export const AREA_START: Layout = { x: AREA_PAD, y: AREA_TOP };
 const NO_PIN: Pin = { count: 0, resolved: false };
-
 const AGENT_COLORS = ['#7C3AED', '#0891B2', '#DB2777', '#65A30D', '#C2410C', '#2563EB'];
 
 /** A steady colour per owner, so each person's agent looks the same everywhere. */
@@ -258,34 +152,49 @@ export function agentColor(owner: string): string {
 }
 
 /** A short name for any item, for labels and screen readers. */
-export function nameOf(item: FileItem | StickyItem | DecisionItem): string {
+export function nameOf(item: FileItem | StickyItem): string {
   if (item.kind === 'file') return item.path;
-  if (item.kind === 'sticky') return `note by ${item.author}`;
-  return `decision "${item.text.length > 40 ? `${item.text.slice(0, 40)}…` : item.text}"`;
+  return `note by ${item.author}`;
 }
 
-/** The size a note or decision takes: its own if it was resized, else the default for its kind. */
-export function sizeIn(layout: Layout | undefined, kind: 'sticky' | 'decision'): { w: number; h: number } {
-  const d = kind === 'sticky' ? { w: STICKY_W, h: STICKY_H } : { w: DECISION_W, h: DECISION_H };
-  return { w: layout?.w ?? d.w, h: layout?.h ?? d.h };
+/** The size a note takes: its own if it was resized, else the default. */
+export function stickySize(layout: Layout | undefined): { w: number; h: number } {
+  return { w: layout?.w ?? STICKY_W, h: layout?.h ?? STICKY_H };
 }
 
-/** A card's size: as measured (its content) or resized, else a guess from its content. */
-export function cardSize(layout: Layout | undefined, content: { type: FileItem['type']; text: string }): { w: number; h: number } {
-  return { w: layout?.w ?? BLOCK_W, h: layout?.h ?? estimateCardH(content.type, content.text) };
+/** A card's height before it measured itself: a guess from its content. */
+export const cardGuess = (item: Pick<FileItem, 'type' | 'text'>) => estimateCardH(item.type, item.text);
+
+/**
+ * The cards of a half in their order: the place a person gave them first (`Layout.order`), then
+ * the others by path.
+ */
+export function inOrder(files: readonly FileItem[], layout: ReadonlyMap<string, Layout>): FileItem[] {
+  const ord = (f: FileItem) => layout.get(f.id)?.order ?? Infinity;
+  return [...files].sort((a, b) => ord(a) - ord(b) || a.path.localeCompare(b.path));
+}
+
+/** The status chip of a slice: "2 open questions", not "open questions". */
+export function statusText(s: SliceFacts): string {
+  if (s.status === 'open questions') return `${s.open} open ${s.open === 1 ? 'question' : 'questions'}`;
+  return s.status;
+}
+
+/** "Delete slice 'Pay by card'? Its 3 cards move to Unsorted." */
+export function deleteSliceText(title: string, cards: number): string {
+  const what = cards === 1 ? 'Its 1 card moves' : `Its ${cards} cards move`;
+  return `Delete slice '${title}'? ${what} to Unsorted.`;
 }
 
 /**
- * What the board shows, from the doc: frames with their four areas and size, the data each block,
- * snapshot card, note and decision draws, and the edges whose two ends are on the board. Blocks and
- * cards are placed relative to their area, notes relative to their frame (as in the doc).
+ * What the board shows, from the doc: per frame its session, brief and columns, the data each card
+ * and note draws, and the edges whose two ends are on the board. Where things go is worked out
+ * later (flowLayout.ts), with the heights the page measured.
  */
 export function views(state: BoardState): Views {
   const stickies = state.stickies ?? [];
-  const decisions = state.decisions ?? [];
-  const agreements = state.agreements ?? new Map<string, Agreement>();
-  const devices = state.devices ?? new Map<string, Device>();
   const threads = state.threads ?? new Map<string, ThreadItem>();
+  const flows = state.flows ?? new Map<string, FlowData>();
   const frameIds = new Set(state.frames.map((f) => f.id));
 
   const pins = new Map<string, Pin>();
@@ -296,35 +205,8 @@ export function views(state: BoardState): Views {
   }
   const pinOf = (id: string) => pins.get(id) ?? NO_PIN;
 
-  const byId = new Map<string, FileItem | StickyItem | DecisionItem>();
-  for (const i of [...state.items, ...stickies, ...decisions]) byId.set(i.id, i);
-
-  const ownerSide = (owner: string): Side => devices.get(owner)?.side ?? 'product';
-  const sides = state.sides ?? new Map<string, AreaOverride>();
-  const reviews = state.reviews ?? new Map<string, Review>();
-  const geo = boardGeometry({
-    frames: state.frames,
-    files: state.items,
-    stickies,
-    decisions,
-    agreements,
-    layout: state.layout,
-    sides,
-    grids: state.grids ?? new Map<string, Grid>(),
-    ownerSide,
-    milestones: (state.milestones ?? []).filter((m) => frameIds.has(m.frame)),
-    stories: (state.stories ?? []).filter((st) => frameIds.has(st.frame)),
-  });
-  const frames: FrameView[] = [...state.frames]
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .map((frame) => {
-      const l = state.layout.get(frame.id) ?? ORIGIN;
-      const g = geo.get(frame.id)!;
-      const count = state.items.filter((i) => i.frame === frame.id && !i.gone).length;
-      return { frame, count, x: l.x, y: l.y, w: g.w, h: g.h, areas: g.areas };
-    });
-  const areaOf = new Map<string, Area>();
-
+  const byId = new Map<string, FileItem | StickyItem>();
+  for (const i of [...state.items, ...stickies]) byId.set(i.id, i);
   const missingOf = new Map<string, string[]>();
   for (const e of state.edges) {
     const target = e.to ? byId.get(e.to) : undefined;
@@ -334,58 +216,57 @@ export function views(state: BoardState): Views {
     missingOf.set(e.from, list);
   }
 
-  // Milestones and stories.
-  const allMilestones = (state.milestones ?? []).filter((m) => frameIds.has(m.frame));
-  const allStories = (state.stories ?? []).filter((st) => frameIds.has(st.frame) && allMilestones.some((m) => m.id === st.milestone));
-  const storyById = new Map(allStories.map((st) => [st.id, st]));
-  const milestoneFileOf = (item: FileItem): { milestoneFile?: MilestoneFileData } => {
-    const parsed = parseMilestoneFile(item.path, item.text);
-    if (!parsed) return {};
-    const m = allMilestones.find((x) => x.source?.item === item.id);
-    return {
-      milestoneFile: {
-        milestone: m?.id ?? null,
-        stories: m ? allStories.filter((st) => st.milestone === m.id).length : 0,
-        fresh: m ? newEntries(m, parsed.entries).length : parsed.entries.length,
-      },
-    };
-  };
-
   const blocks = new Map<string, BlockData>();
-  const snapshots = new Map<string, SnapshotData>();
-  for (const item of [...state.items].sort((a, b) => a.path.localeCompare(b.path))) {
-    if (item.gone || !frameIds.has(item.frame)) continue;
-    const agreement = agreements.get(item.id);
-    const where = resolveArea(item, ownerSide(item.owner), sides.get(item.id));
-    const review = reviews.get(item.id);
-    const changed = changedAfterAgreement(item, agreement);
-    areaOf.set(item.id, where.area);
-    blocks.set(item.id, {
-      item,
-      missing: missingOf.get(item.id)?.sort() ?? [],
-      agreement,
-      changed,
-      area: where.area,
-      areaSource: where.source,
-      ...(where.source === 'human' ? { areaBy: { name: where.by ?? '', at: where.at ?? 0 } } : {}),
-      review,
-      mark: reviewMark(item, review),
-      pin: pinOf(item.id),
-      agentColor: agentColor(item.owner),
-      ...(isMilestonePath(item.path) ? milestoneFileOf(item) : {}),
+  const parts = new Map<string, PartData>();
+  const frames: FrameView[] = [];
+  for (const frame of [...state.frames].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))) {
+    const data = flows.get(frame.id);
+    if (!data) continue;
+    const { flow, summary, tickets } = data;
+    const columns: ColumnView[] = flow.slices.map((s, index) => ({
+      id: s.slice.id,
+      frame: frame.id,
+      slice: s,
+      title: s.slice.title,
+      product: inOrder(s.product, state.layout),
+      engineering: inOrder(s.engineering, state.layout),
+      questions: s.questions,
+      index,
+    }));
+    columns.push({
+      id: UNSORTED,
+      frame: frame.id,
+      slice: null,
+      title: 'Unsorted',
+      product: inOrder(flow.unsorted.product, state.layout),
+      engineering: inOrder(flow.unsorted.engineering, state.layout),
+      questions: flow.unsorted.questions,
+      index: flow.slices.length,
     });
-    if (agreement) {
-      areaOf.set(snapId(item.id), 'agreed');
-      snapshots.set(snapId(item.id), { id: snapId(item.id), item, agreement, changed });
+    const count = columns.reduce((n, c) => n + c.product.length + c.engineering.length, 0);
+    const fv: FrameView = { frame, count, flow, summary, tickets, columns };
+    frames.push(fv);
+    for (const c of columns) {
+      for (const side of ['product', 'engineering'] as const) {
+        for (const item of c[side]) {
+          blocks.set(item.id, {
+            item,
+            missing: missingOf.get(item.id)?.sort() ?? [],
+            pin: pinOf(item.id),
+            agentColor: agentColor(item.owner),
+            column: c.id,
+            side,
+          });
+        }
+      }
     }
-  }
-
-  const decisionData = new Map<string, DecisionData>();
-  for (const d of [...decisions].sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))) {
-    if (!frameIds.has(d.frame)) continue;
-    const covers = d.covers.map((id) => byId.get(id)).map((i) => (i?.kind === 'file' ? i.path : '(removed)'));
-    areaOf.set(d.id, 'agreed');
-    decisionData.set(d.id, { decision: d, covers, pin: pinOf(d.id) });
+    parts.set(barId(frame.id), { kind: 'bar', frame: fv });
+    parts.set(briefId(frame.id), { kind: 'brief', frame: fv });
+    if (flow.sliceProposal?.pending) parts.set(proposalId(frame.id), { kind: 'slice-proposal', frame: fv });
+    for (const c of columns) {
+      parts.set(headId(frame.id, c.id), { kind: 'slice-head', frame: fv, column: c });
+      if (c.slice || c.questions.length > 0) parts.set(questionsId(frame.id, c.id), { kind: 'questions', frame: fv, column: c });
+    }
   }
 
   // A note whose frame is gone stands on its own.
@@ -394,51 +275,11 @@ export function views(state: BoardState): Views {
     stickyData.set(s.id, { sticky: s.frame && !frameIds.has(s.frame) ? { ...s, frame: null } : s, pin: pinOf(s.id) });
   }
 
-  const drawn = (id: string | null) => !!id && (blocks.has(id) || decisionData.has(id) || stickyData.has(id));
+  const drawn = (id: string | null) => !!id && (blocks.has(id) || stickyData.has(id));
   const edges: DrawnEdge[] = [];
   for (const e of state.edges) if (drawn(e.from) && drawn(e.to)) edges.push({ id: e.id, from: e.from, to: e.to!, label: e.label, kind: 'file' });
   for (const e of state.humanEdges ?? []) if (drawn(e.from) && drawn(e.to)) edges.push({ id: e.id, from: e.from, to: e.to, label: e.label, kind: 'human' });
 
-  const world: StoryWorld = {
-    files: new Map(state.items.map((i) => [i.id, i])),
-    agreements,
-    areaOf: (f) => resolveArea(f, ownerSide(f.owner), sides.get(f.id)).area,
-    stories: storyById,
-  };
-  const coverView = (c: CoverFact): CoverView => {
-    const snapshot = agreements.get(c.id)?.snapshot ?? null;
-    const preview = snapshot ? { type: snapshot.type, text: snapshot.text } : c.file && !c.file.gone ? { type: c.file.type, text: c.file.text } : null;
-    return { ...c, snapshot, preview };
-  };
-  const milestones = new Map<string, MilestoneData>();
-  for (const m of [...allMilestones].sort((a, b) => a.frame.localeCompare(b.frame) || a.number - b.number || a.id.localeCompare(b.id))) {
-    const list = storiesOf(allStories, m.id);
-    areaOf.set(m.id, 'milestone');
-    milestones.set(m.id, { milestone: m, count: milestoneCount(list, storyById, AGREE_MODE), stories: list.map((st) => st.id), pin: pinOf(m.id) });
-  }
-  const stories = new Map<string, StoryData>();
-  const storyEdges: StoryEdge[] = [];
-  for (const md of milestones.values()) {
-    for (const id of md.stories) {
-      const st = storyById.get(id)!;
-      const facts = storyFacts(st, world, AGREE_MODE);
-      const covers = facts.covers.map(coverView);
-      areaOf.set(id, 'milestone');
-      stories.set(id, {
-        story: st,
-        milestone: md.milestone,
-        facts,
-        product: covers.filter((c) => c.state !== 'gone' && c.area === 'product'),
-        engineering: covers.filter((c) => c.state !== 'gone' && c.area === 'engineering'),
-        gone: covers.filter((c) => c.state === 'gone'),
-        blockerNames: facts.blockers.map((b) => storyName(b, false)),
-        pin: pinOf(id),
-      });
-      for (const b of facts.blockers) storyEdges.push({ id: storyEdgeId(b.id, id), from: b.id, to: id });
-    }
-  }
-  const noMilestone = new Set(state.frames.filter((f) => !allMilestones.some((m) => m.frame === f.id)).map((f) => f.id));
-
   const hidden = state.items.filter((i) => i.gone).sort((a, b) => a.path.localeCompare(b.path));
-  return { frames, blocks, decisions: decisionData, snapshots, stickies: stickyData, areaOf, edges, hidden, milestones, stories, storyEdges, noMilestone };
+  return { frames, blocks, stickies: stickyData, edges, hidden, parts, mode: state.mode ?? 'solo' };
 }

@@ -15,6 +15,11 @@ review, on 2026-11-22 as the build went on, and on 2026-11-25 for the new planni
   panel. While a member device is online (a running `watch` counts), that person gets in with no
   click. The name and side come from the link. A member can list and cancel open invites.
 - The plain invite link does not change. It still needs a member to approve each guest.
+- **Agents take part in the flow** (sections 8 and 16). `wait` also ends when the brief is ready,
+  the slices are set, a question comes in for the agent's side, its question is answered (or its
+  suggestion accepted), the other side changes a slice, or a slice is agreed or changed after
+  agreement. The agent prompt and `docs/agents.md` walk the agent through the flow. A recorded demo
+  (`apps/web/e2e/demo.e2e.ts`) runs two scripted agents that use only files and `wait`.
 - **The agent waits for the people** (sections 8 and 10). `agent-board wait <folder>` ends when a
   person rejects, comments on or agrees one of the agent's cards, and prints what to do. The
   agent acts and runs it again. The board shows "agent listening" and "agent working".
@@ -309,6 +314,7 @@ Agents drive the work. Humans stay in the loop.
 - Links between blocks (section 4.3).
 - Review files with findings (section 4.4).
 - Milestone files with draft stories (section 5.5).
+- The brief and slice proposals, `slice:`, questions and suggested answers (section 16).
 
 **Agents change only their own items.** They can add, edit and delete what their owner's files
 produce. They never change items from other people or other agents.
@@ -328,25 +334,31 @@ board export, which files the agent may write, and the rules above. So a person 
 in a browser can still hand the work to their own agent.
 
 **Agent watch:** an agent cannot see the board change by itself. So the prompt tells it to run
-`agent-board wait <folder>` after its first files, act on what it prints, and run it again until
+`agent-board wait <folder>` as soon as it is connected, act on what it prints, and run it again until
 its person says stop.
 
 - `wait` reads `.agent-board/board.json` and ends at the first new event for this folder's agent.
   It works with or without `watch`; without `watch`, board.json does not change.
 - "This folder's agent" means the file cards whose owner is the folder's person (from
-  `.agent-board/owner.json`), the milestones imported from those files (`source_item` in the
-  export), and the stories of those milestones.
+  `.agent-board/owner.json`, which also gives the side), and the planning flow of section 16 as it
+  is seen from that side.
 - The events are rows in one table (`EVENT_KINDS` in `apps/cli/src/agent-wait.ts`). Each row says
-  how to find the event in the export and what to print. All events are comments in the export, so
-  each has a stable id.
+  how to find the event in the export and what to print. Each event has an id that is stable on the
+  board: the id of a thread entry, a question or an answer, or a hash of what changed.
 
-  | Kind | How `wait` finds it in board.json | What it prints |
+  | Kind | How `wait` finds it in board.json | What it prints, and the next step |
   |---|---|---|
-  | reject | a comment with `verdict: "reject"` on a card, story or milestone of the agent | `REJECTED <path> (card "<title>")`, who and the reason, "Next: change the file" |
-  | comment | a comment or thread reply with no verdict on those targets, also from the agent's own person | `COMMENT ...`, who and the text, "Next: change the file, or tell the person" |
-  | agree | a comment with `verdict: "agree"` on those targets (FYI) | `AGREED ...`, who, "Next: nothing to do" |
+  | comment | a comment or thread reply with no verdict on the agent's cards, also from the agent's own person | `COMMENT <path> (card "<title>")`, who and the text; change the file, or tell the person |
+  | brief-ready | `brief.<frame>.ready` is set (both sides; id: frame and time) | `BRIEF READY`, who and the goal; product agent writes `slices.md`, engineering agent reads the brief |
+  | slices-set | the list of `slices` of a frame (id: hash of ids, titles and goals) | `SLICES SET` and the list; write your half of each slice |
+  | question-for-you | an open question `to` the agent's side, not from its own agent (id: question, and follow-up if any) | `QUESTION <id>`, who and the ask; suggest an answer in `answers:`, or say in the chat that the person must decide |
+  | answered | an answer on a question the agent asked, or on its suggestion that a person accepted (id: the answer) | `ANSWERED <id>`, who, the question and the answer; change the half to match |
+  | slice-changed | the other side's half of a slice (id: hash of its files and their content) | `SLICE CHANGED` and the files; read it, raise a question if it does not fit (at most 3 open) |
+  | slice-agreed | `slices[].agreement.current` (id: slice and version) | `SLICE AGREED`, who gave the ✓; tell the person |
+  | changed-after-agreement | an agreement that is not current (id: slice and agreed version) | `CHANGED AFTER AGREEMENT`; tell the person |
 
-- The output is short: one header line, three lines for each event, and the command to run again.
+- An old board can have agree and reject entries in a thread. They do not wake `wait`.
+- The output is short: one header line, three or four lines for each event, and the command to run again.
   Exit code 0 means events, 2 means "nothing new" after the timeout (default 30 minutes).
 - **Never twice, never lost:** `wait` keeps the ids it printed in `.agent-board/wait-cursor.json`.
   Only the CLI writes it. Events that came while no `wait` ran print at once. On the first run, all

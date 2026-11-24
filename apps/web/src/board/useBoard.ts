@@ -1,14 +1,10 @@
 import {
-  agreementsMap,
   boardMap,
-  gridsMap,
-  reviewsMap,
-  sidesMap,
+  boardModeOf,
   canvasMap,
   edgesMap,
   framesMap,
   isComment,
-  isDecision,
   isFileEdge,
   isFileItem,
   isHumanEdge,
@@ -16,13 +12,11 @@ import {
   isThread,
   itemsMap,
   layoutMap,
-  isMilestone,
-  isStory,
-  milestonesMap,
-  storiesMap,
-  type Agreement,
+  sessionSummary,
+  sliceTickets,
+  sliceView,
+  ticketsMarkdown,
   type CommentItem,
-  type DecisionItem,
   type Device,
   type FileEdge,
   type FileItem,
@@ -33,7 +27,7 @@ import {
 } from '@agent-board/model';
 import { useMemo, useSyncExternalStore } from 'react';
 import type * as Y from 'yjs';
-import type { BoardState } from './derive';
+import type { BoardState, FlowData } from './derive';
 
 /** A version number that changes on each doc update, for useSyncExternalStore. */
 function useDocVersion(doc: Y.Doc): number {
@@ -58,13 +52,11 @@ function useDocVersion(doc: Y.Doc): number {
 export function readBoard(doc: Y.Doc): Required<BoardState> {
   const items: FileItem[] = [];
   const stickies: StickyItem[] = [];
-  const decisions: DecisionItem[] = [];
   const comments: CommentItem[] = [];
   const threads = new Map<string, ThreadItem>();
   for (const i of itemsMap(doc).values()) {
     if (isFileItem(i)) items.push(i);
     else if (isSticky(i)) stickies.push(i);
-    else if (isDecision(i)) decisions.push(i);
     else if (isComment(i)) comments.push(i);
     else if (isThread(i)) threads.set(i.target, i);
   }
@@ -75,26 +67,31 @@ export function readBoard(doc: Y.Doc): Required<BoardState> {
     else if (isHumanEdge(e)) humanEdges.push(e);
   }
   const meta = boardMap<string>(doc, 'meta');
+  const frames = [...framesMap(doc).values()].filter((f): f is Frame => !!f && typeof f.id === 'string');
+  const mode = boardModeOf(doc);
+  const flows = new Map<string, FlowData>();
+  for (const f of frames) {
+    flows.set(f.id, {
+      flow: sliceView(doc, f.id, { mode }),
+      summary: sessionSummary(doc, f.id, { mode }),
+      tickets: ticketsMarkdown(sliceTickets(doc, f.id, { mode })),
+    });
+  }
   return {
-    frames: [...framesMap(doc).values()].filter((f): f is Frame => !!f && typeof f.id === 'string'),
+    frames,
     items,
     edges,
     layout: new Map(layoutMap(doc).entries()),
     name: meta.get('name') ?? '',
     owner: meta.get('owner') ?? '',
     stickies,
-    decisions,
     comments,
     threads,
     humanEdges,
-    agreements: new Map<string, Agreement>(agreementsMap(doc).entries()),
     devices: new Map(boardMap<Device>(doc, 'devices').entries()),
     canvas: new Map(canvasMap(doc).entries()),
-    sides: new Map(sidesMap(doc).entries()),
-    grids: new Map(gridsMap(doc).entries()),
-    reviews: new Map(reviewsMap(doc).entries()),
-    milestones: [...milestonesMap(doc).values()].filter(isMilestone),
-    stories: [...storiesMap(doc).values()].filter(isStory),
+    flows,
+    mode,
   };
 }
 

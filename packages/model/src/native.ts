@@ -36,19 +36,7 @@ export interface Accept {
   at: number;
 }
 
-export interface DecisionItem {
-  id: string;
-  kind: 'decision';
-  frame: string;
-  text: string;
-  /** Ids of the blocks it covers. */
-  covers: string[];
-  accepts: Accept[];
-  author: string;
-  createdAt: number;
-}
-
-/** An agree or a reject, recorded in the block's thread as a comment with an icon in front. */
+/** An agree or a reject that an old board recorded in a thread. The page still shows them. */
 export type Verdict = 'agree' | 'reject';
 
 /** One comment. Each comment is its own entry, so two people commenting at once both keep theirs. */
@@ -75,7 +63,7 @@ export interface ThreadItem {
   at?: number;
 }
 
-export type BoardNativeItem = StickyItem | DecisionItem | CommentItem | ThreadItem;
+export type BoardNativeItem = StickyItem | CommentItem | ThreadItem;
 
 export function nativeId(prefix: 's' | 'd' | 'c' | 'e'): string {
   return `${prefix}_${globalThis.crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
@@ -85,9 +73,6 @@ export const threadId = (target: string) => `thread:${target}`;
 
 export function isSticky(v: unknown): v is StickyItem {
   return !!v && typeof v === 'object' && (v as StickyItem).kind === 'sticky';
-}
-export function isDecision(v: unknown): v is DecisionItem {
-  return !!v && typeof v === 'object' && (v as DecisionItem).kind === 'decision';
 }
 export function isComment(v: unknown): v is CommentItem {
   return !!v && typeof v === 'object' && (v as CommentItem).kind === 'comment';
@@ -199,19 +184,6 @@ export function setThreadResolved(doc: Y.Doc, opts: { target: string; by: Person
       ? { id, kind: 'thread', target: opts.target, resolved: true, by: opts.by.name, at: opts.now ?? Date.now() }
       : { id, kind: 'thread', target: opts.target, resolved: false },
   );
-}
-
-/** Record an agree or a reject in the thread on `target`. It opens a resolved thread again, like a comment. */
-export function addVerdict(doc: Y.Doc, opts: { target: string; by: Person; verdict: Verdict; text?: string; now?: number }): string {
-  const id = nativeId('c');
-  const at = opts.now ?? Date.now();
-  const items = itemsMap(doc);
-  doc.transact(() => {
-    items.set(id, { id, kind: 'comment', target: opts.target, author: opts.by.name, text: (opts.text ?? '').trim(), at, verdict: opts.verdict });
-    const t = items.get(threadId(opts.target));
-    if (isThread(t) && t.resolved) items.set(t.id, { id: t.id, kind: 'thread', target: opts.target, resolved: false });
-  });
-  return id;
 }
 
 /** How a thread entry reads: "✓ Raizal agreed", "✗ Raizal rejected: reason", or the comment. */

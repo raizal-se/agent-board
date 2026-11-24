@@ -1,5 +1,5 @@
 import { devices, expect, test, type Page } from '@playwright/test';
-import { areaEl, block, firstFrame, guardPage, idOf, openBoard, pressPoint, scene, toScreen, view } from './canvas';
+import { block, firstFrame, frameEl, guardPage, idOf, openBoard, pressPoint, question, questionsOf, scene, screenBox, shot, sliceHead, toScreen, view } from './canvas';
 import { startCli, type RunningCli } from './cli';
 
 /** The board on a phone: the first view, a tap on a block, its full view, pinch zoom and two-finger pan. */
@@ -51,17 +51,21 @@ test('the first view opens on the first feature board, one card across, readable
   const first = await openFirst(page);
   const { width, height } = page.viewportSize()!;
   const v = await view(page);
-  // One card (with its area's padding) fills the width: the text is readable.
+  // One column fills the width: the text is readable.
   expect(v.zoom).toBeGreaterThan(0.6);
   const els = await scene(page);
   const frame = firstFrame(els)!;
-  const product = areaEl(els, frame.name!, 'product')!;
-  // The Product area starts at the left edge, not cut off, and just under the bars.
-  const tl = await toScreen(page, { x: product.x, y: product.y });
+  const bar = els.find((e) => e.id === `${frame.id}~bar`)!;
+  // The session bar starts at the left edge, not cut off, and just under the bars. On a phone the
+  // header and the phone strip (frame, phase, slice picker) are over the board, so "just under"
+  // is the strip's bottom edge, not a fixed part of the screen.
+  const tl = await toScreen(page, { x: bar.x, y: bar.y });
   expect(tl.x).toBeGreaterThanOrEqual(0);
   expect(tl.x).toBeLessThan(24);
-  expect(tl.y).toBeGreaterThan(60);
-  expect(tl.y).toBeLessThan(height / 4);
+  const strip = (await page.getByTestId('phone-strip').boundingBox())!;
+  expect(tl.y).toBeGreaterThanOrEqual(strip.y + strip.height);
+  expect(tl.y).toBeLessThan(strip.y + strip.height + 48);
+  expect(tl.y).toBeLessThan(height / 2);
   // The first card is on screen, whole across.
   const card = (await block(page, first).boundingBox())!;
   expect(card.x).toBeGreaterThanOrEqual(0);
@@ -112,4 +116,88 @@ test('pinch zooms in, two fingers pan', async ({ page }) => {
   const zoomed = await view(page);
   await twoFingers(page, [{ x: width / 2 - 40, y: cy }, { x: width / 2 + 40, y: cy }], [{ x: width / 2 - 40, y: cy - 150 }, { x: width / 2 + 40, y: cy - 150 }]);
   await expect.poll(async () => (await view(page)).scrollY).toBeLessThan(zoomed.scrollY - 50 / zoomed.zoom);
+});
+
+/** A button is a good tap target: 32 px or more each way. */
+async function tapSize(page: Page, testId: string, within = page.locator('body')): Promise<void> {
+  const el = within.getByTestId(testId).first();
+  // On the screen, whole: a button off to the side is no button for a phone user.
+  await expect(el, `${testId} is on the screen`).toBeInViewport({ ratio: 0.99 });
+  const b = await el.boundingBox();
+  expect(b, `${testId} is on the screen`).not.toBeNull();
+  expect(b!.height, `${testId} height`).toBeGreaterThanOrEqual(32);
+  expect(b!.width, `${testId} width`).toBeGreaterThanOrEqual(32);
+}
+
+test('the planning flow on a phone: one column at a time, picked in the strip; the bar and the question actions are 32 px or more', async ({ page }) => {
+  test.setTimeout(120_000);
+  const ASK = 'Which cards do we take?';
+  await openBoard(page, cli!, 'checkout/flow.md');
+  const f = frameEl(await scene(page), 'checkout')!.id;
+  const strip = page.getByTestId('phone-strip');
+  await expect(strip).toBeVisible();
+  // The fixture has more than one frame: pick checkout.
+  const frames = strip.getByLabel('Frame');
+  if (await frames.count()) await frames.selectOption({ label: 'checkout' });
+  await expect(strip.getByTestId('phone-phase')).toHaveText('brief');
+  for (const id of ['phone-prev', 'phone-next']) await tapSize(page, id, strip);
+
+  // The bar and the brief, as a phone user sees them: "Brief" in the strip (a column first, so
+  // the pick is a change). Tap targets, and two slices from "+ slice".
+  const pick = strip.getByTestId('phone-slice');
+  const toBrief = async () => {
+    await pick.selectOption('0');
+    await pick.selectOption('-1');
+  };
+  await toBrief();
+  const bar = page.locator(`[data-testid="session-bar"][data-frame="${f}"]`);
+  const brief = page.locator(`[data-testid="brief"][data-frame="${f}"]`);
+  await tapSize(page, 'add-slice', bar);
+  await tapSize(page, 'edit-brief', brief);
+  await tapSize(page, 'brief-mark-ready', brief);
+  for (const title of ['Card form', 'Pay']) {
+    await toBrief();
+    await bar.getByTestId('add-slice').tap();
+    const d = page.getByTestId('slice-dialog');
+    await d.locator('input[name="title"]').fill(title);
+    await d.getByTestId('dialog-save').tap();
+    await expect(d).toHaveCount(0);
+  }
+  cli!.write('checkout/form.md', '---\nslice: card-form\n---\n# Card form\n\nCard number, expiry, CVC.\n');
+  cli!.write('checkout/pay.md', `---\nslice: pay\nquestions:\n  - to: product\n    ask: ${ASK}\n---\n# Pay\n\nPOST /intents\n`);
+  await expect.poll(async () => (await scene(page)).some((e) => e.id === `${f}~questions:pay`), { timeout: 15_000 }).toBe(true);
+
+  // One column at a time: the picker, then ›.
+  await pick.selectOption('0');
+  const { width } = page.viewportSize()!;
+  const inView = async (col: string) => {
+    const b = await screenBox(page, `${f}~col:${col}`);
+    return b.x >= -1 && b.x + b.width <= width + 1;
+  };
+  await expect.poll(() => inView('card-form')).toBe(true);
+  expect(await inView('pay')).toBe(false);
+  await expect(block(page, 'checkout/form.md')).toBeVisible();
+  await strip.getByTestId('phone-next').tap();
+  await expect(pick).toHaveValue('1');
+  await expect.poll(() => inView('pay')).toBe(true);
+  expect(await inView('card-form')).toBe(false);
+  await expect(sliceHead(page, 'pay')).toBeVisible();
+
+  await tapSize(page, 'slice-left', sliceHead(page, 'pay'));
+
+  // The questions sit under the cards, below the screen: "Questions" in the strip shows them.
+  const qid = (await question(page, ASK).getAttribute('data-question'))!;
+  cli!.write('checkout/pay-notes.md', `---\nslice: pay\nanswers:\n  - question: ${qid}\n    text: Visa and Mastercard.\n---\n# Pay notes\n`);
+  const q = question(page, ASK);
+  await expect(q.getByTestId('suggestion')).toContainText('Visa and Mastercard.', { timeout: 15_000 });
+  await expect(strip.getByTestId('phone-questions')).toHaveText('Questions (1 open)');
+  await tapSize(page, 'phone-questions', strip);
+  await strip.getByTestId('phone-questions').tap();
+  // The question actions: a suggestion to accept, the Answer box, and "Ask a question".
+  for (const id of ['accept-suggestion', 'edit-suggestion', 'answer-send']) await tapSize(page, id, q);
+  await tapSize(page, 'ask-question', questionsOf(page, 'pay'));
+  await shot(page, 'phone.png');
+  await q.getByTestId('accept-suggestion').tap();
+  await expect(q).toHaveAttribute('data-state', 'answered');
+  await expect(sliceHead(page, 'pay')).toHaveAttribute('data-status', 'drafting');
 });

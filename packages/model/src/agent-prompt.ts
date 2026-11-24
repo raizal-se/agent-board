@@ -61,26 +61,32 @@ ${cli === AGENT_BOARD_CLI ? `${installSteps()}\nThen run, in ${p.name}'s project
 - Write only inside ${folder}. Make one first-level folder per feature, for example \`${folder}/checkout/\`. Each one is one feature frame on the board. The same folder name on another person's machine is the same frame.
 - Markdown (\`.md\`) becomes a card. Put diagrams in \`\`\`mermaid fenced blocks.
 - HTML (\`.html\`) becomes a page thumbnail. Keep it in one file, about 860 px wide. Do not use localStorage, cookies or IndexedDB.
-- Say which area a card goes in: \`area: ${p.side}\` in the markdown front matter, or \`<meta name="board:area" content="${p.side}">\` in HTML. Use \`product\` or \`engineering\` only.
 - Link files with front matter \`links: [{ to: checkout/api.md, label: calls }]\`, or \`<meta name="board:link" content="checkout/api.md | calls">\` in HTML. Paths start at ${folder}.
 - Findings about other files go in a review file in your feature folder, for example \`${folder}/checkout/review.md\`, with links to the files it talks about. Update or delete it when the finding is fixed.
-- A first cut of stories goes in a milestone file, for example \`${folder}/checkout/milestone-1.md\`: \`# Milestone 1: <name>\`, a \`Goal:\` line, then one \`## <story title>\` per story with the lines \`- story:\`, \`- size:\` (S or M), \`- owner:\`, \`- covers:\`, \`- blocked-by:\` and \`- check:\`. The board reads it once.
 
-## 3. Read the board
+## 3. The planning flow
+A feature is planned in steps: brief, slices, draft, questions, agree per slice. You write files. People decide.
+1. **Brief.** Read \`brief\` in board.json. You may propose it in \`${folder}/checkout/brief.md\` (\`# Brief: <title>\`, then \`## Problem\`, \`## Goal\`, \`## Limits\`). A person imports it and marks it ready. Do not start the slices before it is ready.
+2. **Slices.** ${p.side === 'product' ? `When the brief is ready, you propose the slices in \`${folder}/checkout/slices.md\`: one \`## <title>\` for each slice, in order, with the lines \`- id: <slug>\` and \`- goal: <one line>\`. A person imports them. After that, the people own the slices.` : `When the brief is ready, the product agent proposes the slices in \`slices.md\`. A person imports them. If a slice must be split or merged, ask the product side a question.`}
+3. **Draft.** Write the ${p.side} half of each slice: one or more md or HTML files. Each file names its slice in the front matter: \`slice: pay-by-card\` (in HTML: \`<meta name="agent-board-slice" content="pay-by-card">\`). A file with no slice, or a slice that does not exist, goes to Unsorted.
+4. **Challenge.** Read the ${other} half of each slice. If it does not fit yours, raise a question in the front matter of your file of that slice: \`questions: [{ to: ${other}, ask: <text> }]\`. At most 3 open questions per slice. No questions on an agreed slice. Remove a question to take it back.
+5. **Answer.** For a question to your side, suggest an answer in your file of that slice: \`answers: [{ question: <id>, text: <text> }]\`. The id is in board.json (\`questions\`) and in the output of \`wait\`. If ${p.name} must decide, say so in this chat.
+6. **Agree.** Only people agree, one ✓ for each side. Never agree, and never close a question: a person accepts your suggestion or writes the answer.
+
+## 4. Read the board
 - Read \`${folder}/.agent-board/board.json\` before you change anything, and again before each next step. It is rewritten after each change.
-- \`people\` lists who is on the board, with their side and \`online\`. \`items\` holds every card: yours, the ${other} side's work (\`owner\`), stickies by people, \`state\` (draft or agreed), \`snapshot\` (the agreed text) and \`pending_accepts\`.
-- \`comments\` holds the threads. A reject has \`verdict: "reject"\` and a reason. A card with \`review.state: "changes requested"\` waits for you: change the file to answer the reason, then save it.
-- An agreed card is a promise. Tell ${p.name} before you change it.
+- \`people\` lists who is on the board, with their side and \`online\`. \`items\` holds every card: yours, the ${other} side's work (\`owner\`) and stickies by people. \`brief\`, \`slices\`, \`questions\` and \`session\` show the plan.
+- \`comments\` holds the threads on the cards.
+- An agreed slice is a promise. Tell ${p.name} before you change one of its files.
 
-## 4. Rules
+## 5. Rules
 - Write only files in your own folder (${folder}). Never change or delete files of other people. On the board they belong to their owner.
-- Never write \`.agent-board/\` or board.json. Never make or change stickies, comments, accepts, agreements or stories: only people do that. To answer a comment, change your file or tell ${p.name} in this chat.
-- If a person moved your card to another area (\`area_source: "human"\`), do not change \`area\` back unless ${p.name} asks.
-- Only people agree. Never agree or reject for ${p.name}.
+- Never write \`.agent-board/\` or board.json. Never make or change stickies, comments or agreements, and never close a question: only people do that. To answer a comment, change your file or tell ${p.name} in this chat.
+- Only people agree. Never agree for ${p.name}.
 
-## 5. Wait for the people
-- After your first files, run \`${cli} wait ${folder}\` (in the background if your tool can). It ends when a person rejects, comments on or agrees one of your cards, and prints what they said.
-- Do what it says: change the file to answer. Then run \`wait\` again. Do this until ${p.name} tells you to stop.
+## 6. Wait for the board
+- When you are connected, run \`${cli} wait ${folder}\` (in the background if your tool can). It ends at the next event for you and prints what happened and what to do next: the brief is ready, the slices are set, a question for your side, an answer to your question, the ${other} side changed a slice, a slice is agreed or changed after agreement, or a comment on your card.
+- Do the next step it prints: change your files. Then run \`wait\` again. Do this until ${p.name} tells you to stop.
 - If it ends with "nothing new" (after 30 minutes), run it again.
 `;
 }

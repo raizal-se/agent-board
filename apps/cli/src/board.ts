@@ -21,9 +21,9 @@ import {
 } from './network';
 import { startServer, type BoardServer } from './server';
 import { applyOutbox } from './tickets';
-import { autoExport, autoSave, autoSettle, DOC_FILE, writeExport, EXPORT_FILE, loadDoc, STATE_DIR, type AutoSave } from './store';
-import { autoImport } from './milestones';
+import { autoExport, autoSave, DOC_FILE, writeExport, EXPORT_FILE, loadDoc, STATE_DIR, type AutoSave } from './store';
 import { fileExists, watchFolder } from './watcher';
+import { startTrace } from './trace';
 
 /** The built web app, next to this package in the monorepo (AGENT_BOARD_WEB_DIR for tests). */
 export const DEFAULT_WEB_DIR = process.env.AGENT_BOARD_WEB_DIR || fileURLToPath(new URL('../../web/dist', import.meta.url));
@@ -113,20 +113,17 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
   const sealer = () => (net && device ? writerSeal(doc, device) : undefined);
   const writer = new BoardWriter(doc, {
     owner: name,
-    side,
     rootName: basename(folder),
     exists: fileExists(folder),
     renameWindowMs: opts.renameWindowMs,
     seal: (item) => sealer()?.seal(item) ?? item,
     retired: (id) => sealer()?.retired(id),
   });
-  // The layout settle runs on one device only: the board's creator (or the only CLI of a solo board).
-  const settler: AutoSave | undefined = joined ? undefined : autoSettle(doc);
   const online = () => (net ? [name, ...net.state().online.map((o) => o.name)] : undefined);
   const exportFile = join(folder, STATE_DIR, EXPORT_FILE);
   const exporter = autoExport(doc, exportFile, 300, online);
   const watcher = watchFolder(writer, folder, { poll: opts.poll, log });
-  const importer = autoImport(doc, watcher.ready, { log });
+  const stopTrace = startTrace(doc, log);
 
   const listeners = new Set<() => void>();
   const changed = () => listeners.forEach((l) => l());
@@ -216,10 +213,9 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
     });
   } catch (err) {
     clearInterval(agentCheck);
+    stopTrace();
     await watcher.close();
-    importer.close();
     writer.dispose();
-    settler?.close();
     exporter.close();
     saver.close();
     throw err;
@@ -301,8 +297,8 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
     stop: async () => {
       clearInterval(shareCheck);
       clearInterval(agentCheck);
+      stopTrace();
       await watcher.close();
-      importer.close();
       // Pending deletes stay undecided: if one was half of a rename, the next start still sees
       // the moved file and keeps its block. The first scan then marks the rest gone.
       writer.dispose();
@@ -310,7 +306,6 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
       netOff?.();
       await net?.stop();
       await server.close();
-      settler?.close();
       exporter.close();
       saver.close();
       doc.destroy();

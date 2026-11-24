@@ -44,6 +44,8 @@ export interface SignedFile {
   text: string;
   hash: string;
   area?: Side | null;
+  /** What the planning flow read from the file (model `FileFlow`). Signed as JSON. */
+  flow?: unknown;
   owner: string;
   gone: boolean;
   updatedAt: number;

@@ -7,7 +7,8 @@ import { selectedIds, undoActivation, type ActivationState } from './activation'
 import { EMBED_KINDS, EMBED_SCHEME, FONT_HELVETICA, kindOf, roughMeasure, type El, type Measure } from './elements';
 import { BlockEmbed } from './embeds';
 import { isNarrow, liveBarRoom } from './bars';
-import { contentBounds, firstBoardBounds, firstView, fitTop, inView, readableZoom, type Fit } from './fit';
+import { contentBounds, firstBoardBounds, firstView, fitTop, inView, readableZoom, type Bounds, type Fit } from './fit';
+import type { Heights } from '../board/heights';
 import type { GestureState } from './scene';
 import { BoardSync } from './sync';
 
@@ -44,6 +45,8 @@ export interface Viewport {
   select(ids: string[]): void;
   /** Show the whole board. */
   fitAll(): void;
+  /** Show these bounds from their top left, at a zoom where cards can be read. */
+  show(b: Bounds): void;
 }
 
 const INITIAL: ExcalidrawInitialDataState = {
@@ -80,8 +83,7 @@ const renderEmbeddable = (el: NonDeleted<ExcalidrawEmbeddableElement>) => {
   return kind && EMBED_KINDS.has(kind) ? <BlockEmbed id={el.id} /> : null;
 };
 
-const BOARD_KINDS = new Set(['file', 'decision', 'snapshot', 'sticky', 'story', 'milestone']);
-
+const BOARD_KINDS = new Set(['file', 'sticky']);
 
 function showView(api: ExcalidrawImperativeAPI, f: Fit): void {
   api.updateScene({
@@ -104,15 +106,16 @@ function fitBoard(api: ExcalidrawImperativeAPI): void {
   showView(api, fitTop(b, viewSpace(api).space));
 }
 
-/**
- * The first view: the first feature board's Product and Engineering areas, at a zoom where the
- * cards can be read (on a phone, one card across). "Fit all" shows the rest.
- */
-function openView(api: ExcalidrawImperativeAPI): void {
-  const b = firstBoardBounds(api.getSceneElements() as unknown as El[]);
-  if (!b) return;
+/** Shows the bounds from their top left, at a zoom where the cards can be read (on a phone, one column across). */
+function showReadable(api: ExcalidrawImperativeAPI, b: Bounds): void {
   const { narrow, space } = viewSpace(api);
   showView(api, firstView(b, space, readableZoom(space, narrow)));
+}
+
+/** The first view: the session bar, the brief and the columns of the first feature frame. "Fit all" shows the rest. */
+function openView(api: ExcalidrawImperativeAPI): void {
+  const b = firstBoardBounds(api.getSceneElements() as unknown as El[]);
+  if (b) showReadable(api, b);
 }
 
 /**
@@ -126,7 +129,7 @@ export const BoardCanvas = memo(function BoardCanvas({
   onReady,
   cursors,
   onPointer,
-  onDeleteKey,
+  heights,
 }: {
   doc: Y.Doc;
   onSelection: (s: Selection) => void;
@@ -137,11 +140,8 @@ export const BoardCanvas = memo(function BoardCanvas({
   cursors?: readonly CursorOf[];
   /** This person's pointer moved (scene coordinates). */
   onPointer?: (p: { x: number; y: number }) => void;
-  /**
-   * Delete or Backspace with stories or milestones selected. The canvas does not delete them: the
-   * page asks first. Without it, the canvas deletes them at once.
-   */
-  onDeleteKey?: (ids: string[]) => void;
+  /** The heights the parts measured on this page. */
+  heights?: Heights;
 }) {
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
 
@@ -174,7 +174,7 @@ export const BoardCanvas = memo(function BoardCanvas({
         updateScene: (elements) =>
           api.updateScene({ elements: elements as unknown as ExcalidrawElement[], captureUpdate: CaptureUpdateAction.NEVER }),
       },
-      { measure: canvasMeasure(), delayMs: 16 },
+      { measure: canvasMeasure(), delayMs: 16, heights },
     );
     const stop = sync.start();
     const up = () => sync.pointer(false);
@@ -206,6 +206,7 @@ export const BoardCanvas = memo(function BoardCanvas({
         return { x: -s.scrollX + s.width / 2 / s.zoom.value, y: -s.scrollY + s.height / 2 / s.zoom.value };
       },
       fitAll: () => fitBoard(api),
+      show: (b) => showReadable(api, b),
       select: (ids) => {
         // A new item reaches the canvas with the next merge: wait for it (a few frames at most).
         let frames = 0;
@@ -236,31 +237,7 @@ export const BoardCanvas = memo(function BoardCanvas({
       for (const off of offs) off();
       window.removeEventListener('pointercancel', up);
     };
-  }, [api, doc, onReady, onViewport]);
-
-  // Delete or Backspace on selected stories or milestones: ask first. This listener is on the
-  // window in the capture phase, so it runs before Excalidraw's own key handler (on the document).
-  useEffect(() => {
-    if (!api || !onDeleteKey) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Delete' && e.key !== 'Backspace') return;
-      const t = e.target as HTMLElement | null;
-      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.closest('[role="dialog"]'))) return;
-      const app = api.getAppState();
-      if (app.editingTextElement) return;
-      const byId = new Map(api.getSceneElements().map((el) => [el.id, el as unknown as El]));
-      const ids = Object.keys(app.selectedElementIds).filter((id) => {
-        const k = kindOf(byId.get(id));
-        return k === 'story' || k === 'milestone';
-      });
-      if (ids.length === 0) return;
-      e.preventDefault();
-      e.stopPropagation();
-      onDeleteKey(ids);
-    };
-    window.addEventListener('keydown', onKey, { capture: true });
-    return () => window.removeEventListener('keydown', onKey, { capture: true });
-  }, [api, onDeleteKey]);
+  }, [api, doc, onReady, onViewport, heights]);
 
   const onChange = useCallback(
     (elements: readonly ExcalidrawElement[], appState: AppState) => {
