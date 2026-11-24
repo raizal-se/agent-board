@@ -162,11 +162,34 @@ test('a file saved on disk shows in its block within 1 s, with no reload', async
   await open(page);
   for (let i = 0; i < 3; i++) {
     const token = `saved-${Date.now()}-${i}`;
+    // Where the time goes: the CLI saw the save (its log), the page's doc has it, the block shows it.
+    await page.evaluate((token) => {
+      const w = window as unknown as { __board: { sync: { doc: { getMap(n: string): { toJSON(): unknown }; on(e: string, f: () => void): void; off(e: string, f: () => void): void } } }; __inDoc?: number };
+      const doc = w.__board.sync.doc;
+      w.__inDoc = 0;
+      const seen = () => {
+        if (!JSON.stringify(doc.getMap('items').toJSON()).includes(token)) return;
+        w.__inDoc = Date.now();
+        doc.off('update', seen);
+      };
+      doc.on('update', seen);
+    }, token);
+    const logged = cli!.log().split('changed checkout/api.md').length;
+    let inCli = 0;
     const start = Date.now();
+    const watchLog = setInterval(() => {
+      if (!inCli && cli!.log().split('changed checkout/api.md').length > logged) inCli = Date.now();
+    }, 5);
     cli!.write('checkout/api.md', `# Payment API\n\n${token}\n`);
-    await expect(block(page, 'checkout/api.md')).toContainText(token, { timeout: 3000 });
+    try {
+      await expect(block(page, 'checkout/api.md')).toContainText(token, { timeout: 3000 });
+    } finally {
+      clearInterval(watchLog);
+    }
     const ms = Date.now() - start;
-    console.log(`save to block: ${ms} ms`);
+    const inDoc = await page.evaluate(() => (window as unknown as { __inDoc?: number }).__inDoc ?? 0);
+    const at = (t: number) => (t ? `${t - start} ms` : 'not seen');
+    console.log(`save to block: ${ms} ms (CLI log ${at(inCli)}, page doc ${at(inDoc)})`);
     expect(ms).toBeLessThan(1000);
   }
 });
