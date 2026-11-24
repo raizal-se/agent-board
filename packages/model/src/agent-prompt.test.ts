@@ -21,9 +21,16 @@ describe('the agent prompt', () => {
     expect(text).not.toContain('area');
     expect(text).toContain('.agent-board/board.json');
     expect(text).toContain('Write only files in your own folder');
-    expect(text).toContain('Never make or change stickies, comments, answers or agreements');
+    expect(text).toContain('Never make or change stickies, comments or agreements, and never close a question');
     expect(text).toContain('slice: pay-by-card');
     expect(text).toContain('questions: [{ to: engineering');
+    expect(text).toContain('answers: [{ question: <id>, text: <text> }]');
+    expect(text).toContain('At most 3 open questions per slice. No questions on an agreed slice.');
+    expect(text).toContain('Never agree, and never close a question');
+    expect(text).toContain('Do not start the slices before it is ready.');
+    // The product agent proposes the slices.
+    expect(text).toContain('you propose the slices in `./board/checkout/slices.md`');
+    expect(text).toContain('a question for your side, an answer to your question, the engineering side changed a slice');
     expect(text).toContain(`${AGENT_BOARD_CLI} wait ./board`);
     expect(text).toContain('Then run `wait` again');
     expect(text).toContain('until Dewi tells you to stop');
@@ -35,5 +42,11 @@ describe('the agent prompt', () => {
     expect(text).not.toContain('git clone');
     expect(text).toContain('engineering half');
     expect(text).toContain('`agent-board wait ./work`');
+    // The engineering agent does not propose the slices; it raises a question to split or merge.
+    expect(text).not.toContain('you propose the slices');
+    expect(text).toContain('the product agent proposes the slices');
+    expect(text).toContain('ask the product side a question');
+    expect(text).toContain('questions: [{ to: product');
+    expect(text).toContain('the product side changed a slice');
   });
 });
