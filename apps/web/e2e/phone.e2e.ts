@@ -183,14 +183,19 @@ test('the planning flow on a phone: one column at a time, picked in the strip; t
   expect(await inView('card-form')).toBe(false);
   await expect(sliceHead(page, 'pay')).toBeVisible();
 
-  // The question actions: a suggestion to accept, the Answer box, and "Ask a question".
+  await tapSize(page, 'slice-left', sliceHead(page, 'pay'));
+
+  // The questions sit under the cards, below the screen: "Questions" in the strip shows them.
   const qid = (await question(page, ASK).getAttribute('data-question'))!;
   cli!.write('checkout/pay-notes.md', `---\nslice: pay\nanswers:\n  - question: ${qid}\n    text: Visa and Mastercard.\n---\n# Pay notes\n`);
   const q = question(page, ASK);
   await expect(q.getByTestId('suggestion')).toContainText('Visa and Mastercard.', { timeout: 15_000 });
+  await expect(strip.getByTestId('phone-questions')).toHaveText('Questions (1 open)');
+  await tapSize(page, 'phone-questions', strip);
+  await strip.getByTestId('phone-questions').tap();
+  // The question actions: a suggestion to accept, the Answer box, and "Ask a question".
   for (const id of ['accept-suggestion', 'edit-suggestion', 'answer-send']) await tapSize(page, id, q);
   await tapSize(page, 'ask-question', questionsOf(page, 'pay'));
-  await tapSize(page, 'slice-left', sliceHead(page, 'pay'));
   await shot(page, 'phone.png');
   await q.getByTestId('accept-suggestion').tap();
   await expect(q).toHaveAttribute('data-state', 'answered');
