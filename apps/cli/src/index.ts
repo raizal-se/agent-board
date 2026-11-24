@@ -21,8 +21,10 @@ Commands:
   invite <folder> --list              show the personal invites that are still open
   invite <folder> --cancel <id>       cancel a personal invite before it is used
   join <invite link> <folder>         join a shared board into the folder, then watch it
-  wait <folder>                       for agents: wait until a person comments on a card of this
-                                      folder on the board, print it, and exit
+  wait <folder>                       for agents: wait for the next event on the board for this
+                                      folder's agent (a comment, the brief is ready, the slices,
+                                      a question or an answer, a slice changed or agreed), print
+                                      it with the next step, and exit
   app                                 serve the web app alone (the page an invite link opens)
 
 Options for watch and join:
