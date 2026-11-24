@@ -23,6 +23,7 @@ import { startServer, type BoardServer } from './server';
 import { applyOutbox } from './tickets';
 import { autoExport, autoSave, DOC_FILE, writeExport, EXPORT_FILE, loadDoc, STATE_DIR, type AutoSave } from './store';
 import { fileExists, watchFolder } from './watcher';
+import { startTrace } from './trace';
 
 /** The built web app, next to this package in the monorepo (AGENT_BOARD_WEB_DIR for tests). */
 export const DEFAULT_WEB_DIR = process.env.AGENT_BOARD_WEB_DIR || fileURLToPath(new URL('../../web/dist', import.meta.url));
@@ -122,6 +123,7 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
   const exportFile = join(folder, STATE_DIR, EXPORT_FILE);
   const exporter = autoExport(doc, exportFile, 300, online);
   const watcher = watchFolder(writer, folder, { poll: opts.poll, log });
+  const stopTrace = startTrace(doc, log);
 
   const listeners = new Set<() => void>();
   const changed = () => listeners.forEach((l) => l());
@@ -211,6 +213,7 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
     });
   } catch (err) {
     clearInterval(agentCheck);
+    stopTrace();
     await watcher.close();
     writer.dispose();
     exporter.close();
@@ -294,15 +297,16 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
     stop: async () => {
       clearInterval(shareCheck);
       clearInterval(agentCheck);
+      stopTrace();
       await watcher.close();
-        // Pending deletes stay undecided: if one was half of a rename, the next start still sees
+      // Pending deletes stay undecided: if one was half of a rename, the next start still sees
       // the moved file and keeps its block. The first scan then marks the rest gone.
       writer.dispose();
       await starting;
       netOff?.();
       await net?.stop();
       await server.close();
-        exporter.close();
+      exporter.close();
       saver.close();
       doc.destroy();
     },

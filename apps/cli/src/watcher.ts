@@ -4,6 +4,7 @@ import { join, relative, sep } from 'node:path';
 import { fileTypeOf } from '@agent-board/formats';
 import { watch } from 'chokidar';
 import type { BoardWriter } from './board-writer';
+import { at, TRACE } from './trace';
 
 export interface WatchOptions {
   /**
@@ -67,7 +68,7 @@ export function watchFolder(writer: BoardWriter, folder: string, opts: WatchOpti
         return; // gone again before we could read it; the unlink event follows
       }
       const r = writer.upsert(path, text);
-      if (r !== 'same') log(`${r} ${path}`);
+      if (r !== 'same') log(TRACE ? `${r} ${path} ${at()}` : `${r} ${path}`);
     });
   };
   w.on('add', onFile);
@@ -77,9 +78,10 @@ export function watchFolder(writer: BoardWriter, folder: string, opts: WatchOpti
     present.delete(path);
     enqueue(path, () => {
       writer.unlink(path);
-      log(`deleted ${path}`);
+      log(TRACE ? `deleted ${path} ${at()}` : `deleted ${path}`);
     });
   });
+  if (TRACE) w.on('raw', (event: string, path: string | null) => log(`trace raw ${event} ${path ?? '-'} ${at()}`));
   w.on('error', (err) => log(`watch error: ${(err as Error).message}`));
 
   const ready = new Promise<void>((resolve) => {

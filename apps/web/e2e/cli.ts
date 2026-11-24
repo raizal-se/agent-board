@@ -1,7 +1,8 @@
+import { test } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
-import { tmpdir } from 'node:os';
+import { loadavg, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -27,12 +28,39 @@ async function freePort(): Promise<number> {
   });
 }
 
+/**
+ * AGENT_BOARD_TRACE=1 (with AGENT_BOARD_TRACE_DIR): the CLI logs its timing trace (apps/cli/src/
+ * trace.ts), the log notes each file write of the test, and each CLI's log goes to a file there
+ * when it stops, named after the test.
+ */
+const TRACE_DIR = process.env.AGENT_BOARD_TRACE === '1' ? process.env.AGENT_BOARD_TRACE_DIR : undefined;
+let traced = 0;
+
+function saveTrace(out: string): void {
+  if (!TRACE_DIR) return;
+  let title = 'no-test';
+  try {
+    const info = test.info();
+    title = `${info.titlePath.join(' ')} r${info.repeatEachIndex}`;
+  } catch {
+    // not inside a test
+  }
+  mkdirSync(TRACE_DIR, { recursive: true });
+  const name = `${String(Date.now())}-${++traced}-${title.replace(/[^a-z0-9]+/gi, '-').slice(0, 80)}.log`;
+  writeFileSync(join(TRACE_DIR, name), out);
+}
+
 /** Start `agent-board watch` on a new temp folder holding `files`. */
 export async function startCli(files: Record<string, string>, folder?: string): Promise<RunningCli> {
   const root = folder ?? join(realpathSync(mkdtempSync(join(tmpdir(), 'ab-e2e-'))), 'payments');
+  let out = '';
+  const note = (what: string, path: string) => {
+    if (TRACE_DIR) out += `  test ${what} ${path} load=${loadavg()[0]!.toFixed(1)} t=${Date.now()}\n`;
+  };
   const write = (path: string, text: string) => {
     const abs = join(root, ...path.split('/'));
     mkdirSync(dirname(abs), { recursive: true });
+    note('write', path);
     writeFileSync(abs, text);
   };
   mkdirSync(root, { recursive: true });
@@ -42,7 +70,6 @@ export async function startCli(files: Record<string, string>, folder?: string): 
   const child: ChildProcess = spawn(process.execPath, [BIN, 'watch', root, '--port', String(port), '--name', 'e2e', '--side', 'product'], {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  let out = '';
   child.stdout!.on('data', (d) => (out += d));
   child.stderr!.on('data', (d) => (out += d));
   const url = await new Promise<string>((ok, fail) => {
@@ -62,12 +89,21 @@ export async function startCli(files: Record<string, string>, folder?: string): 
     url,
     folder: root,
     write,
-    remove: (path) => rmSync(join(root, ...path.split('/'))),
+    remove: (path) => {
+      note('remove', path);
+      rmSync(join(root, ...path.split('/')));
+    },
     log: () => out,
     stop: () =>
       new Promise<void>((ok) => {
-        if (child.exitCode !== null) return ok();
-        child.once('exit', () => ok());
+        if (child.exitCode !== null) {
+          saveTrace(out);
+          return ok();
+        }
+        child.once('exit', () => {
+          saveTrace(out);
+          ok();
+        });
         child.kill('SIGTERM');
       }),
   };
