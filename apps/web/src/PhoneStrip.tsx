@@ -9,8 +9,9 @@ const SWIPE_Y = 40;
 
 /**
  * The phone shows one slice column at a time. This strip over the canvas has the phase and the
- * counts of the frame, a slice picker with ‹ and ›, and "Copy as tickets". A swipe left or right on
- * the strip goes to the next or last column. Picking "Brief" shows the bar and the brief.
+ * counts of the frame, a slice picker with ‹ and ›, "Questions" for the column on screen, and "Copy
+ * as tickets". A swipe left or right on the strip goes to the next or last column. Picking "Brief"
+ * shows the bar and the brief.
  */
 export function PhoneStrip({ frames, viewport }: { frames: readonly PlacedFrame[]; viewport: Viewport | null }) {
   const a = useBoardActions();
@@ -21,6 +22,14 @@ export function PhoneStrip({ frames, viewport }: { frames: readonly PlacedFrame[
   const cols = pf.view.columns;
   const at = Math.min(ci, cols.length - 1);
   const s = pf.view.summary;
+
+  /** The questions of the column on screen: they sit under its cards, often below the screen. */
+  const showQuestions = () => {
+    const q = at >= 0 ? pf.place.columns[at]?.questions : null;
+    if (viewport && q) viewport.show({ minX: pf.x + q.x, minY: pf.y + q.y, maxX: pf.x + q.x + q.w, maxY: pf.y + q.y + q.h });
+  };
+  const col = at >= 0 ? cols[at] : undefined;
+  const openQs = col ? col.questions.filter((q) => q.state === 'open').length : 0;
 
   const show = (col: number) => {
     if (!viewport) return;
@@ -95,6 +104,11 @@ export function PhoneStrip({ frames, viewport }: { frames: readonly PlacedFrame[
         <button type="button" className="btn phone-btn" aria-label="Next column" data-testid="phone-next" disabled={at >= cols.length - 1} onClick={() => go(at + 1)}>
           ›
         </button>
+        {col && col.questions.length > 0 && pf.place.columns[at]?.questions && (
+          <button type="button" className="btn phone-btn" data-testid="phone-questions" onClick={showQuestions}>
+            {openQs > 0 ? `Questions (${openQs} open)` : 'Questions'}
+          </button>
+        )}
         {s.agreed > 0 && (
           <button type="button" className="btn btn-primary phone-btn" data-testid="phone-copy-tickets" onClick={() => a.copyTickets(pf.view.frame.id)}>
             Copy as tickets
