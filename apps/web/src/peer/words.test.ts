@@ -1,6 +1,6 @@
 import type { PeerState } from '@agent-board/sync/peer';
 import { describe, expect, it } from 'vitest';
-import { blockedText, joinText, listNames, offlineText, onlineNote, requestText } from './words';
+import { blockedText, inText, joinText, listNames, offlineText, onlineNote, requestText, ticketJoinText, ticketNote } from './words';
 
 const member = (name: string, side: 'product' | 'engineering' = 'product') => ({ pk: name, name, side, kind: 'browser' as const, by: null, at: 0, sig: '', fingerprint: 'ab12' });
 
@@ -15,6 +15,8 @@ function state(p: Partial<PeerState>): PeerState {
     closed: [],
     blocked: [],
     linked: false,
+    tickets: [],
+    invitedBy: null,
     ...p,
   };
 }
@@ -48,5 +50,19 @@ describe('plain words', () => {
       'in a browser · synced through Tan',
     ]);
     for (const l of lines) expect(l).not.toMatch(/port|relay|key|nostr|webrtc/i);
+  });
+});
+
+describe('personal invites', () => {
+  it('says who invited whom', () => {
+    expect(ticketJoinText({ name: 'Budi', invitedBy: 'Raizal' })).toBe('Budi joined with an invite from Raizal');
+    expect(inText('Raizal')).toBe("You're in. Raizal invited you.");
+    expect(inText(null)).toBe("You're in");
+  });
+
+  it('says the uses left and when it ends', () => {
+    const now = 0;
+    expect(ticketNote({ usesLeft: 1, exp: 7 * 86_400_000 }, now)).toBe('1 use left · ends in 7 days');
+    expect(ticketNote({ usesLeft: 2, exp: 3 * 3_600_000 }, now)).toBe('2 uses left · ends in 3 h');
   });
 });

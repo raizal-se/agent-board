@@ -2,7 +2,7 @@ import { agentPrompt } from '@agent-board/model';
 import type { PeerState } from '@agent-board/sync/peer';
 import { useEffect, useRef, useState } from 'react';
 import type { Session, SessionView } from './session';
-import { blockedText, offlineText, onlineNote, requestText } from './words';
+import { blockedText, offlineText, onlineNote, requestText, ticketJoinText, ticketNote } from './words';
 
 /** Copy text: the clipboard API where the page may use it, else a selected text field. */
 export async function copyText(text: string, field?: HTMLTextAreaElement | HTMLInputElement | null): Promise<boolean> {
@@ -32,9 +32,15 @@ function CopyButton({ text, field, label = 'Copy' }: { text: string; field?: () 
 
 /** The requests to join, on every member's page: one click to let a person in. */
 function Requests({ peer, session }: { peer: PeerState; session: Session }) {
-  if (!peer.member || peer.requests.length === 0) return null;
+  const joined = peer.closed.filter((c) => c.result === 'approved' && c.invitedBy);
+  if (!peer.member || (peer.requests.length === 0 && joined.length === 0)) return null;
   return (
     <div className="join-requests">
+      {joined.map((c) => (
+        <div key={c.pk} className="banner banner-ok" data-testid="closed-request" data-name={c.name}>
+          {ticketJoinText(c)}
+        </div>
+      ))}
       {peer.requests.map((r) => (
         <div key={r.pk} className="join-request" data-testid="join-request" data-name={r.name}>
           <div>
@@ -105,6 +111,9 @@ function PeoplePanel({ view, session, onClose }: { view: SessionView; session: S
         <>
           <h4>Invite</h4>
           <InviteLink link={view.link} />
+          <h4>Invite a person</h4>
+          <InvitePerson session={session} />
+          <OpenInvites peer={peer} session={session} />
         </>
       ) : (
         view.mode === 'hub' &&
@@ -128,6 +137,83 @@ function InviteLink({ link }: { link: string }) {
       </div>
       <p className="hint">Anyone with this link can ask to join. Only a person on the board can let them in.</p>
     </div>
+  );
+}
+
+/** A link for one named person: they get in with no click while a member device is online. */
+function InvitePerson({ session }: { session: Session }) {
+  const [name, setName] = useState('');
+  const [side, setSide] = useState<'product' | 'engineering'>('product');
+  const [link, setLink] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const ref = useRef<HTMLInputElement>(null);
+  const ok = name.trim().length > 0 && !busy;
+  return (
+    <form
+      className="invite invite-person"
+      data-testid="invite-person"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!ok) return;
+        setBusy(true);
+        setError(null);
+        session
+          .makeTicket({ name: name.trim(), side })
+          .then((l) => setLink(l))
+          .catch((err: Error) => setError(err.message))
+          .finally(() => setBusy(false));
+      }}
+    >
+      <label className="invite-field">
+        Name
+        <input data-testid="ticket-name" value={name} maxLength={40} placeholder="for example Budi" onChange={(e) => (setName(e.target.value), setLink(null))} />
+      </label>
+      <div className="invite-sides" role="radiogroup" aria-label="Side">
+        {(['product', 'engineering'] as const).map((s) => (
+          <label key={s} className={`join-side${side === s ? ' is-picked' : ''}`}>
+            <input type="radio" name="ticket-side" value={s} checked={side === s} onChange={() => (setSide(s), setLink(null))} />
+            {s === 'product' ? 'Product' : 'Engineering'}
+          </label>
+        ))}
+      </div>
+      <button type="submit" className="btn btn-primary" data-testid="ticket-make" disabled={!ok}>
+        Make a link for this person
+      </button>
+      {error && <p className="warning">{error}</p>}
+      {link && (
+        <>
+          <div className="copy-row">
+            <input ref={ref} readOnly value={link} data-testid="ticket-link" onFocus={(e) => e.currentTarget.select()} />
+            <CopyButton text={link} field={() => ref.current} />
+          </div>
+          <p className="hint">
+            One use, for 7 days. They get in with no click while a person or agent of this board is online. Whoever has this link first can use it: send it to that
+            person only.
+          </p>
+        </>
+      )}
+    </form>
+  );
+}
+
+/** Personal invites not used yet, with Cancel. */
+function OpenInvites({ peer, session }: { peer: PeerState; session: Session }) {
+  if (!peer.tickets.length) return null;
+  return (
+    <>
+      <h4>Open invites</h4>
+      <ul className="people-list" data-testid="open-tickets">
+        {peer.tickets.map((t) => (
+          <li key={t.tid} data-testid="open-ticket" data-name={t.name}>
+            <span className={`side-dot side-${t.side}`} /> {t.name} <span className="hint">{ticketNote(t)}</span>
+            <button type="button" className="btn btn-small" onClick={() => session.cancelTicket(t.tid)} aria-label={`cancel the invite for ${t.name}`}>
+              Cancel
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }
 

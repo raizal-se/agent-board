@@ -77,7 +77,9 @@ export async function connectPeer(o: { invite: Invite; appUrl: string; me: Me; r
     copy.destroy();
   }
   await idbSet(`me:${invite.boardId}`, me);
-  const link = mod.inviteUrl(appUrl, invite);
+  // The board's plain link: a personal ticket is for this device only, never shown or kept.
+  const plain = mod.plainInvite(invite);
+  const link = mod.inviteUrl(appUrl, plain);
   localStorage.setItem(LAST, JSON.stringify({ invite: link, appUrl }));
 
   // Keep the copy: shortly after each burst of changes.
@@ -106,6 +108,7 @@ export async function connectPeer(o: { invite: Invite; appUrl: string; me: Me; r
     device,
     me: { name: me.name, side: me.side, kind: 'browser' },
     root: invite.root,
+    ticket: invite.ticket,
     connect: () => mod.joinBoardRoom({ secret: invite.secret, relayUrls: o.relayUrls }),
     onRejected: () => {
       rejected = true;
@@ -172,6 +175,11 @@ export async function connectPeer(o: { invite: Invite; appUrl: string; me: Me; r
       approve: (pk) => peer.approve(pk),
       deny: (pk) => peer.deny(pk),
       revoke: (pk) => peer.revoke(pk),
+      makeTicket: async (t) => {
+        const { ticket } = peer.makeTicket({ name: t.name, side: t.side, uses: t.uses, expiresInMs: t.expires ? (mod.parseDuration(t.expires) ?? undefined) : undefined });
+        return mod.inviteUrl(appUrl, { ...plain, ticket });
+      },
+      cancelTicket: (tid) => void peer.cancelTicket(tid),
       setCursor: (c) => {
         nextCursor = c;
         cursorTimer ??= setTimeout(() => {

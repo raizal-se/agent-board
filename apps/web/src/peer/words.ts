@@ -50,6 +50,23 @@ export function requestText(r: { name: string; side: string }): string {
   return `${r.name} (${r.side}) wants to join`;
 }
 
+/** "Budi joined with an invite from Raizal", for the members. */
+export function ticketJoinText(c: { name: string; invitedBy?: string }): string {
+  return `${c.name} joined with an invite from ${c.invitedBy ?? 'someone'}`;
+}
+
+/** What the guest of a personal invite reads when it gets in. */
+export function inText(invitedBy: string | null): string {
+  return invitedBy ? `You're in. ${invitedBy} invited you.` : "You're in";
+}
+
+/** "1 use left · ends in 7 days" under an open personal invite. */
+export function ticketNote(t: { usesLeft: number; exp: number }, now = Date.now()): string {
+  const hours = Math.max(0, (t.exp - now) / 3_600_000);
+  const ends = hours >= 24 ? `${Math.ceil(hours / 24)} ${Math.ceil(hours / 24) === 1 ? 'day' : 'days'}` : `${Math.max(1, Math.ceil(hours))} h`;
+  return `${t.usesLeft} ${t.usesLeft === 1 ? 'use' : 'uses'} left · ends in ${ends}`;
+}
+
 /** The line under a name in the online list. */
 export function onlineNote(o: { via: string | null; kind: string }): string {
   const what = o.kind === 'cli' ? 'with an agent' : 'in a browser';

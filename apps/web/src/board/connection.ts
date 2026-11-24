@@ -1,7 +1,7 @@
 import { boardIdOf, createBoardDoc } from '@agent-board/model';
 import { boardSocketUrl, WebSocketClientTransport, YjsSync, type ConnectionStatus } from '@agent-board/sync';
 import type * as Y from 'yjs';
-import { EMPTY_VIEW, type Session, type SessionView } from '../peer/session';
+import { EMPTY_VIEW, type Session, type SessionView, type TicketRequest } from '../peer/session';
 
 export interface BoardConnection {
   doc: Y.Doc;
@@ -64,6 +64,24 @@ function hubSession(transport: WebSocketClientTransport): Session {
     approve: (pk) => send({ cmd: 'approve', pk }),
     deny: (pk) => send({ cmd: 'deny', pk }),
     revoke: (pk) => send({ cmd: 'revoke', pk }),
+    makeTicket: (t: TicketRequest) =>
+      new Promise<string>((ok, fail) => {
+        // The CLI makes it (it holds the device key) and says the link in its next snapshot.
+        const rid = Math.random().toString(36).slice(2, 12);
+        const timer = setTimeout(() => (off(), fail(new Error('The CLI did not answer.'))), 10_000);
+        const check = () => {
+          const r = view.ticketLink;
+          if (!r || r.rid !== rid) return;
+          clearTimeout(timer);
+          off();
+          if ('link' in r) ok(r.link);
+          else fail(new Error(r.error));
+        };
+        listeners.add(check);
+        const off = () => listeners.delete(check);
+        send({ cmd: 'ticket', rid, ...t });
+      }),
+    cancelTicket: (tid) => send({ cmd: 'cancel-ticket', tid }),
     setCursor: (cursor) => {
       nextCursor = cursor;
       cursorTimer ??= setTimeout(() => {
