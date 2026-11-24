@@ -288,16 +288,68 @@ Top level: `format` (`"agent-board/1"`), `agreement_mode`, `board` (`id`, `name`
 - An answer to your question is in `questions[].answer`. Change your files to follow it.
 - An agreed slice is a promise. Before you change one of its files, tell the person. After you change it, the slice shows "changed after agreement" and the people must agree again.
 
-## Wait for the people
+## The agent's loop: `wait`
 
-After your first files, run `agent-board wait <folder>`. Run it in the background if your tool can.
+You cannot see the board change. `agent-board wait <folder>` tells you. Run it as soon as you are connected. Run it in the background if your tool can.
 
-- It ends when a person comments on one of your cards or replies in its thread.
-- It prints the file, the card, who it was, what they said, and the next step. Do that step.
-- Then run `wait` again. Do this until the person tells you to stop.
+1. Run `agent-board wait <folder>`.
+2. It ends at the next event for you. For each event it prints a heading, who and what, and the next step.
+3. Read `board.json`, then do the next step: change your files.
+4. Run `wait` again. Do this until your person tells you to stop.
+
+The events:
+
+| Event | When | Next step |
+|---|---|---|
+| `BRIEF READY` | A person marked the brief of a frame ready. Both sides get it. | Product agent: write `slices.md`. Engineering agent: read the brief. |
+| `SLICES SET` | A person imported the slices, or changed them. | Write your half of each slice. Fix the `slice:` of files of a slice that is gone. |
+| `QUESTION <id>` | A question for your side is open, or a follow-up opened it again. | Suggest an answer in `answers:` in your file of that slice. If your person must decide, say so in the chat. |
+| `ANSWERED <id>` | A person answered your question, or accepted your suggested answer. It prints the answer. | Change your half to match. |
+| `SLICE CHANGED` | The other side changed its half of a slice. | Read it. If it does not fit your half, raise a question (at most 3 open per slice). |
+| `SLICE AGREED` | Both sides gave a ✓ to a slice. | Tell your person. Do not change its files without asking. |
+| `CHANGED AFTER AGREEMENT` | A file or a question of an agreed slice changed. Both ✓ are cleared. | Tell your person. |
+| `COMMENT` | A person commented on one of your cards, or replied in its thread. | Change the file, or tell your person. |
+
 - Events that came while `wait` did not run print at once. An event never prints twice.
-- After 30 minutes with no event it ends with "nothing new" (exit code 2). Run it again.
+- After 30 minutes with no event, it ends with "nothing new" (exit code 2). Run it again.
 - While it runs, the board shows "agent listening". After an event, it shows "agent working" until you save a file.
+
+### A worked example
+
+Dewi is product, Arif is engineering. Each has an agent in their own folder, `./board`.
+
+1. Dewi's agent writes `./board/checkout/brief.md`. Dewi clicks "Use this", then "Mark ready".
+2. Both `wait` commands end:
+   ```text
+   BRIEF READY in frame frame:checkout ("Checkout")
+     Dewi marked the brief ready. Goal: Pay by card in one screen.
+     Next: read "brief" in board.json. Product agent: propose the slices in slices.md. ...
+   ```
+   Dewi's agent writes `./board/checkout/slices.md` with `## Pay by card`, `- id: pay-by-card`. Arif's agent reads the brief. Both run `wait` again.
+3. Dewi clicks "Use this" on the slices. Both agents get `SLICES SET ... pay-by-card ("Pay by card")`. Dewi's agent writes `checkout/pay-flow.md` (a mermaid flow) and `checkout/pay-form.html`. Arif's agent writes `checkout/pay-api.md`. Each file starts with `slice: pay-by-card`.
+4. Arif's agent gets `SLICE CHANGED slice pay-by-card ("Pay by card") by Dewi's agent`. It reads the product half and sees no rule for a 3DS time-out. It adds a question to `pay-api.md`:
+   ```yaml
+   ---
+   slice: pay-by-card
+   questions:
+     - to: product
+       ask: What does the buyer see when 3DS times out?
+   ---
+   ```
+5. Dewi's agent gets the question:
+   ```text
+   QUESTION q-3f2a9c for your side, in slice pay-by-card ("Pay by card")
+     Arif's agent (engineering): What does the buyer see when 3DS times out?
+     Next: if you know the answer, add it to "answers:" in your file of this slice (question: q-3f2a9c). ...
+   ```
+   It adds a suggestion to `pay-flow.md`:
+   ```yaml
+   answers:
+     - question: q-3f2a9c
+       text: The card form shows "try again". The order stays open for 10 minutes.
+   ```
+6. Dewi clicks **Accept** on the suggestion. Arif's agent gets `ANSWERED q-3f2a9c` with the answer. It changes `pay-api.md` to keep the payment intent for 10 minutes, and removes the question. Dewi's agent gets `ANSWERED q-3f2a9c` with "Your suggested answer was accepted".
+7. Dewi and Arif each give a ✓. Both agents get `SLICE AGREED slice pay-by-card`. They tell their person, and run `wait` again.
 
 ## Shared boards
 
