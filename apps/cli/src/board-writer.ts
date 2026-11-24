@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { fileTypeOf, parseFileArea, parseFileLinks } from '@agent-board/formats';
+import { fileTypeOf, parseFileArea, parseFileFlow, parseFileLinks } from '@agent-board/formats';
 import {
   estimateCardH,
   fileItemOf,
@@ -87,6 +87,8 @@ export class BoardWriter {
     if (!type) return 'skipped';
     const hash = contentHash(text);
     const area = parseFileArea(path, text);
+    // The planning flow (design 16): slice, questions, answers, and a brief or slices proposal.
+    const flow = parseFileFlow(path, text) ?? undefined;
     let result: UpsertResult;
 
     this.doc.transact(() => {
@@ -105,7 +107,7 @@ export class BoardWriter {
           result = 'same';
         } else {
           result = prev.gone ? 'back' : 'changed';
-          const next: FileItem = { ...prev, text, hash, type, area, gone: false, updatedAt: this.now() };
+          const next: FileItem = { ...prev, text, hash, type, area, flow, gone: false, updatedAt: this.now() };
           this.followArea(prev, next);
           this.put(next);
         }
@@ -119,7 +121,7 @@ export class BoardWriter {
         this.index.delete(renamedFrom.path);
         this.index.set(path, renamedFrom.id);
         const frame = this.ensureFrame(path);
-        const next: FileItem = { ...renamedFrom, path, frame, type, text, hash, area, gone: false, updatedAt: this.now() };
+        const next: FileItem = { ...renamedFrom, path, frame, type, text, hash, area, flow, gone: false, updatedAt: this.now() };
         if (frame !== renamedFrom.frame) {
           // Another frame: a person's switch was about the old place; the file decides here.
           sidesMap(this.doc).delete(renamedFrom.id);
@@ -136,7 +138,7 @@ export class BoardWriter {
 
       const id = newItemId();
       const frame = this.ensureFrame(path);
-      const item: FileItem = { id, kind: 'file', path, frame, type, text, hash, area, owner: this.opts.owner, gone: false, updatedAt: this.now() };
+      const item: FileItem = { id, kind: 'file', path, frame, type, text, hash, area, flow, owner: this.opts.owner, gone: false, updatedAt: this.now() };
       this.placeIn(item);
       this.put(item);
       this.index.set(path, id);

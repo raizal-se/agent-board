@@ -140,6 +140,24 @@ describe('owner check', () => {
     expect(guard.stats.restored).toBe(4);
   });
 
+  it('the planning flow of a card is signed: another member cannot change its slice or questions', () => {
+    const { doc, raizal, guard } = shared();
+    const flow = { slice: 'pay-by-card', questions: [{ id: 'q-aaaaaa', to: 'product', ask: 'Which cards?' }], answers: [], problems: [] };
+    itemsMap(doc).set('f1', signItem(doc, raizal, { ...file('Raizal', 'v1'), flow }));
+    expect((itemsMap(doc).get('f1') as SignedFile).flow).toEqual(flow);
+    itemsMap(doc).set('f1', { ...(itemsMap(doc).get('f1') as SignedFile), flow: { ...flow, slice: 'refunds', questions: [] } });
+    expect((itemsMap(doc).get('f1') as SignedFile).flow).toEqual(flow);
+    expect(guard.stats.restored).toBe(1);
+  });
+
+  it('a card signed before the planning flow keeps its signature', () => {
+    const { doc, raizal } = shared();
+    const signed = signItem(doc, raizal, file('Raizal', 'v1'));
+    expect('flow' in signed).toBe(false);
+    itemsMap(doc).set('f1', signed);
+    expect((itemsMap(doc).get('f1') as SignedFile).text).toBe('v1');
+  });
+
   it('an older version does not replace a newer one', () => {
     const { doc, raizal } = shared();
     const old = signItem(doc, raizal, file('Raizal', 'v1', 1));

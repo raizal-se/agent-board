@@ -17,7 +17,11 @@ const RETIRE = 'agent-board/retire/v1';
 export const GUARD = Symbol('owner-guard');
 
 function itemPayload(boardId: string, f: SignedFile): string {
-  return JSON.stringify([boardId, f.id, f.kind, f.path, f.frame, f.type, f.hash, f.area ?? null, f.owner, f.gone, f.updatedAt, f.device ?? null]);
+  const base: unknown[] = [boardId, f.id, f.kind, f.path, f.frame, f.type, f.hash, f.area ?? null, f.owner, f.gone, f.updatedAt, f.device ?? null];
+  // The planning flow read from the file (its slice and questions) is signed too, so only the owner
+  // can change it. Added only when present: items signed before it keep their signature.
+  if (f.flow !== undefined) base.push(f.flow);
+  return JSON.stringify(base);
 }
 
 function retirePayload(boardId: string, r: Omit<Retired, 'sig'>): string {
@@ -163,5 +167,5 @@ export class OwnerGuard {
 }
 
 function sameItem(a: SignedFile, b: SignedFile): boolean {
-  return a.sig === b.sig && a.text === b.text && a.hash === b.hash;
+  return a.sig === b.sig && a.text === b.text && a.hash === b.hash && JSON.stringify(a.flow) === JSON.stringify(b.flow);
 }

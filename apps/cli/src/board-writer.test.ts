@@ -282,3 +282,43 @@ describe('BoardWriter: areas', () => {
   });
 });
 
+
+describe('BoardWriter: the planning flow', () => {
+  const md = '---\nslice: Pay by card\nquestions:\n  - to: product\n    ask: Which cards?\nanswers:\n  - question: q-123456\n    text: Visa only.\n---\nBody';
+
+  it('stores the slice, the questions and the answers a file gives; a save that drops them clears them', () => {
+    const { writer, item } = setup();
+    writer.upsert('checkout/api.md', md);
+    const flow = item('checkout/api.md')!.flow!;
+    expect(flow.slice).toBe('pay-by-card');
+    expect(flow.questions).toEqual([{ id: expect.stringMatching(/^q-[0-9a-f]{6}$/), to: 'product', ask: 'Which cards?' }]);
+    expect(flow.answers).toEqual([{ question: 'q-123456', text: 'Visa only.' }]);
+    writer.upsert('checkout/api.md', 'Body');
+    expect(item('checkout/api.md')!.flow).toMatchObject({ slice: null, questions: [], answers: [] });
+  });
+
+  it('brief.md and slices.md stay file blocks and carry their proposal', () => {
+    const { writer, item } = setup();
+    writer.upsert('checkout/brief.md', '# Brief: Checkout\n\n## Problem\nSlow.\n\n## Goal\nFast.\n\n## Limits\nNone.');
+    writer.upsert('checkout/slices.md', '## Pay by card\n- id: pay-by-card\n- goal: Pay.\n');
+    expect(item('checkout/brief.md')).toMatchObject({ kind: 'file', flow: { brief: { title: 'Checkout', problem: 'Slow.', goal: 'Fast.', limits: 'None.' } } });
+    expect(item('checkout/slices.md')!.flow!.slices!.entries).toEqual([{ id: 'pay-by-card', title: 'Pay by card', goal: 'Pay.' }]);
+  });
+
+  it('html files give the flow through meta tags', () => {
+    const { writer, item } = setup();
+    writer.upsert('checkout/pay.html', '<meta name="agent-board-slice" content="pay-by-card"><meta name="agent-board-question" content="engineering | What if 3DS times out?">');
+    expect(item('checkout/pay.html')!.flow).toMatchObject({ slice: 'pay-by-card', questions: [{ to: 'engineering', ask: 'What if 3DS times out?' }] });
+  });
+
+  it('a rename reads the flow again with the new path, so question ids follow the path', () => {
+    const { writer, item } = setup();
+    writer.upsert('checkout/api.md', md);
+    const before = item('checkout/api.md')!.flow!.questions[0]!.id;
+    writer.unlink('checkout/api.md');
+    expect(writer.upsert('checkout/api2.md', md)).toBe('renamed');
+    const after = item('checkout/api2.md')!.flow!.questions[0]!.id;
+    expect(after).not.toBe(before);
+    expect(item('checkout/api2.md')!.flow!.slice).toBe('pay-by-card');
+  });
+});
