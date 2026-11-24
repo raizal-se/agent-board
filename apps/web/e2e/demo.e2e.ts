@@ -100,10 +100,10 @@ test('demo: brief, slices, two agents draft and ask, people answer, agree per sl
   await budi.join(host.inviteFor('Budi', 'engineering'));
   await expect.poll(() => host.out(), { timeout: 20_000 }).toContain('Budi joined with an invite from Raizal.');
 
-  await page.context().addInitScript((url) => localStorage.setItem('agent-board:relays', url), relay.url);
+  await page.context().addInitScript((url) => { if (window === window.top) localStorage.setItem('agent-board:relays', url); }, relay.url);
   page.on('pageerror', (e) => errors.push(`Raizal: ${e.message}`));
   budiCtx = await browser.newContext({ viewport: SIZE, recordVideo: { dir: test.info().outputPath('budi-video'), size: SIZE }, permissions: ['clipboard-read', 'clipboard-write'] });
-  await budiCtx.addInitScript((url) => localStorage.setItem('agent-board:relays', url), relay.url);
+  await budiCtx.addInitScript((url) => { if (window === window.top) localStorage.setItem('agent-board:relays', url); }, relay.url);
   budiPage = await budiCtx.newPage();
   budiPage.on('pageerror', (e) => errors.push(`Budi: ${e.message}`));
   for (const [p, url] of [[page, host.url], [budiPage, budi.url]] as const) {
