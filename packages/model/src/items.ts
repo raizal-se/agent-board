@@ -25,6 +25,12 @@ export interface FileItem {
    * null when it says nothing. Missing on boards saved before areas: read as null.
    */
   area?: Side | null;
+  /**
+   * What the planning flow reads from the file (design 16): its slice, its questions and suggested
+   * answers, and a brief or slices proposal. The CLI parses it on each save (`parseFileFlow` in the
+   * formats package). Missing on boards saved before the flow: read as "no slice, nothing asked".
+   */
+  flow?: FileFlow;
   /** Name of the person whose CLI owns the file. */
   owner: string;
   /** The file was deleted. The block is hidden; its edges and layout stay. */
@@ -35,6 +41,42 @@ export interface FileItem {
   device?: string;
   /** On a shared board: the device's signature over the item (see the sync package, owner.ts). */
   sig?: string;
+}
+
+/** A question an agent asks in a file (design 16.4). The id is a hash of the file path and the text. */
+export interface FlowQuestion {
+  id: string;
+  to: Side;
+  ask: string;
+}
+
+/** An answer an agent suggests in a file, to a question for its own side. */
+export interface FlowAnswer {
+  question: string;
+  text: string;
+}
+
+export interface FlowBrief {
+  title: string;
+  problem: string;
+  goal: string;
+  limits: string;
+}
+
+export interface FlowSliceEntry {
+  id: string;
+  title: string;
+  goal: string;
+}
+
+/** The same shape as `FileFlow` in the formats package (the model does not depend on it). */
+export interface FileFlow {
+  slice: string | null;
+  questions: FlowQuestion[];
+  answers: FlowAnswer[];
+  brief?: FlowBrief;
+  slices?: { entries: FlowSliceEntry[]; problems: string[] };
+  problems: string[];
 }
 
 /** A feature frame. Each first-level subfolder is one; files at the root go to a frame named after the folder. */
