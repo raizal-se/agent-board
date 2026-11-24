@@ -1,5 +1,5 @@
 import { devices, expect, test, type Page } from '@playwright/test';
-import { block, firstFrame, frameEl, guardPage, idOf, openBoard, pressPoint, question, questionsOf, scene, screenBox, shot, showTop, sliceHead, toScreen, view } from './canvas';
+import { block, firstFrame, frameEl, guardPage, idOf, openBoard, pressPoint, question, questionsOf, scene, screenBox, shot, sliceHead, toScreen, view } from './canvas';
 import { startCli, type RunningCli } from './cli';
 
 /** The board on a phone: the first view, a tap on a block, its full view, pinch zoom and two-finger pan. */
@@ -56,12 +56,16 @@ test('the first view opens on the first feature board, one card across, readable
   const els = await scene(page);
   const frame = firstFrame(els)!;
   const bar = els.find((e) => e.id === `${frame.id}~bar`)!;
-  // The session bar starts at the left edge, not cut off, and just under the bars.
+  // The session bar starts at the left edge, not cut off, and just under the bars. On a phone the
+  // header and the phone strip (frame, phase, slice picker) are over the board, so "just under"
+  // is the strip's bottom edge, not a fixed part of the screen.
   const tl = await toScreen(page, { x: bar.x, y: bar.y });
   expect(tl.x).toBeGreaterThanOrEqual(0);
   expect(tl.x).toBeLessThan(24);
-  expect(tl.y).toBeGreaterThan(60);
-  expect(tl.y).toBeLessThan(height / 4);
+  const strip = (await page.getByTestId('phone-strip').boundingBox())!;
+  expect(tl.y).toBeGreaterThanOrEqual(strip.y + strip.height);
+  expect(tl.y).toBeLessThan(strip.y + strip.height + 48);
+  expect(tl.y).toBeLessThan(height / 2);
   // The first card is on screen, whole across.
   const card = (await block(page, first).boundingBox())!;
   expect(card.x).toBeGreaterThanOrEqual(0);
@@ -116,7 +120,10 @@ test('pinch zooms in, two fingers pan', async ({ page }) => {
 
 /** A button is a good tap target: 32 px or more each way. */
 async function tapSize(page: Page, testId: string, within = page.locator('body')): Promise<void> {
-  const b = await within.getByTestId(testId).first().boundingBox();
+  const el = within.getByTestId(testId).first();
+  // On the screen, whole: a button off to the side is no button for a phone user.
+  await expect(el, `${testId} is on the screen`).toBeInViewport({ ratio: 1 });
+  const b = await el.boundingBox();
   expect(b, `${testId} is on the screen`).not.toBeNull();
   expect(b!.height, `${testId} height`).toBeGreaterThanOrEqual(32);
   expect(b!.width, `${testId} width`).toBeGreaterThanOrEqual(32);
@@ -135,15 +142,21 @@ test('the planning flow on a phone: one column at a time, picked in the strip; t
   await expect(strip.getByTestId('phone-phase')).toHaveText('brief');
   for (const id of ['phone-prev', 'phone-next']) await tapSize(page, id, strip);
 
-  // The bar and the brief: tap targets, and two slices from "+ slice".
-  await showTop(page, 'checkout');
+  // The bar and the brief, as a phone user sees them: "Brief" in the strip (a column first, so
+  // the pick is a change). Tap targets, and two slices from "+ slice".
+  const pick = strip.getByTestId('phone-slice');
+  const toBrief = async () => {
+    await pick.selectOption('0');
+    await pick.selectOption('-1');
+  };
+  await toBrief();
   const bar = page.locator(`[data-testid="session-bar"][data-frame="${f}"]`);
   const brief = page.locator(`[data-testid="brief"][data-frame="${f}"]`);
   await tapSize(page, 'add-slice', bar);
   await tapSize(page, 'edit-brief', brief);
   await tapSize(page, 'brief-mark-ready', brief);
   for (const title of ['Card form', 'Pay']) {
-    await showTop(page, 'checkout');
+    await toBrief();
     await bar.getByTestId('add-slice').tap();
     const d = page.getByTestId('slice-dialog');
     await d.locator('input[name="title"]').fill(title);
@@ -155,7 +168,6 @@ test('the planning flow on a phone: one column at a time, picked in the strip; t
   await expect.poll(async () => (await scene(page)).some((e) => e.id === `${f}~questions:pay`), { timeout: 15_000 }).toBe(true);
 
   // One column at a time: the picker, then ›.
-  const pick = strip.getByTestId('phone-slice');
   await pick.selectOption('0');
   const { width } = page.viewportSize()!;
   const inView = async (col: string) => {
