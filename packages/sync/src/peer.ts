@@ -50,7 +50,11 @@ export interface OnlinePeer {
   /** Name of the peer it is synced through, or null for a direct link. */
   via: string | null;
   cursor: unknown;
+  /** What this person's agent does now (a CLI peer only): an `agent-board wait` runs, or it works on an event. */
+  agent: PeerAgent | null;
 }
+
+export type PeerAgent = 'listening' | 'working';
 
 export type JoinStep = GuestStatus | { step: 'in' } | { step: 'rejected' };
 
@@ -89,6 +93,7 @@ export class BoardPeer {
   private readonly listeners = new Set<() => void>();
   private readonly offs: Unsubscribe[] = [];
   private cursor: unknown = null;
+  private agent: PeerAgent | null = null;
   private joinStep: JoinStep;
   private verifyTimer: ReturnType<typeof setTimeout> | undefined;
   private watchdog: ReturnType<typeof setInterval> | undefined;
@@ -173,7 +178,7 @@ export class BoardPeer {
 
   private presenceState() {
     const { name, side, kind } = this.o.me;
-    return { name, side, kind, pk: this.pk, cursor: this.cursor };
+    return { name, side, kind, pk: this.pk, cursor: this.cursor, agent: this.agent };
   }
 
   /** The guest checks the board it got: the creator from the invite, and a chain to it for us and our approver. */
@@ -276,6 +281,14 @@ export class BoardPeer {
     this.layers?.presence.setState(this.presenceState());
   }
 
+  /** Tell the others what this person's agent does now. Sent only when it changed. */
+  setAgent(agent: PeerAgent | null) {
+    if (agent === this.agent) return;
+    this.agent = agent;
+    this.layers?.presence.setState(this.presenceState());
+    this.emit();
+  }
+
   /** Change the name or side shown to others (presence only; the approved entry stays). */
   setMe(me: Partial<PeerMe>) {
     Object.assign(this.o.me, me);
@@ -340,6 +353,7 @@ export class BoardPeer {
         kind: st.kind === 'cli' ? 'cli' : 'browser',
         via: direct.has(e.id) ? null : e.via,
         cursor: st.cursor ?? null,
+        agent: st.agent === 'listening' || st.agent === 'working' ? st.agent : null,
       });
     }
     for (const p of online) if (p.via !== null) p.via = names.get(p.via) ?? null;

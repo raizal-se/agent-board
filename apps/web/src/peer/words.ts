@@ -1,4 +1,6 @@
+import { agentStateText, type AgentState, type Side } from '@agent-board/model';
 import type { JoinStep, PeerState } from '@agent-board/sync/peer';
+import type { SessionView } from './session';
 
 /** Everything a person reads about the shared board: plain words, no ports, relays or keys. */
 
@@ -68,7 +70,32 @@ export function ticketNote(t: { usesLeft: number; exp: number }, now = Date.now(
 }
 
 /** The line under a name in the online list. */
-export function onlineNote(o: { via: string | null; kind: string }): string {
-  const what = o.kind === 'cli' ? 'with an agent' : 'in a browser';
+export function onlineNote(o: { via: string | null; kind: string; agent?: AgentState | null }): string {
+  const what = o.kind === 'cli' ? `with an agent${o.agent ? ` · ${agentStateText(o.agent)}` : ''}` : 'in a browser';
   return o.via ? `${what} · synced through ${o.via}` : what;
+}
+
+export interface AgentOnBoard {
+  name: string;
+  side: Side;
+  state: AgentState;
+}
+
+/**
+ * The agents that listen or work now, one per person: the agent of the CLI that serves this page,
+ * and the agents of the people online (their CLI peers).
+ */
+export function agentsOnBoard(view: Pick<SessionView, 'me' | 'agent' | 'peer'>): AgentOnBoard[] {
+  const out = new Map<string, AgentOnBoard>();
+  if (view.agent && view.me) out.set(view.me.name, { name: view.me.name, side: view.me.side, state: view.agent });
+  for (const o of view.peer?.online ?? []) {
+    if (!o.agent || out.get(o.name)?.state === 'working') continue;
+    out.set(o.name, { name: o.name, side: o.side, state: o.agent });
+  }
+  return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** "Raizal's agent listening". */
+export function agentBadgeText(a: Pick<AgentOnBoard, 'name' | 'state'>): string {
+  return `${a.name}'s ${agentStateText(a.state)}`;
 }

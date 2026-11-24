@@ -77,5 +77,10 @@ ${cli === AGENT_BOARD_CLI ? `${installSteps()}\nThen run, in ${p.name}'s project
 - Never write \`.agent-board/\` or board.json. Never make or change stickies, comments, accepts, agreements or stories: only people do that. To answer a comment, change your file or tell ${p.name} in this chat.
 - If a person moved your card to another area (\`area_source: "human"\`), do not change \`area\` back unless ${p.name} asks.
 - Only people agree. Never agree or reject for ${p.name}.
+
+## 5. Wait for the people
+- After your first files, run \`${cli} wait ${folder}\` (in the background if your tool can). It ends when a person rejects, comments on or agrees one of your cards, and prints what they said.
+- Do what it says: change the file to answer. Then run \`wait\` again. Do this until ${p.name} tells you to stop.
+- If it ends with "nothing new" (after 30 minutes), run it again.
 `;
 }

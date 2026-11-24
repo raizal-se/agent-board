@@ -23,7 +23,7 @@ export function loadDoc(file: string): Y.Doc {
 }
 
 /** Write to a temp file, then rename: a crash or a reader never sees half a file. */
-function writeAtomic(file: string, data: string | Uint8Array): void {
+export function writeAtomic(file: string, data: string | Uint8Array): void {
   mkdirSync(dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   writeFileSync(tmp, data);

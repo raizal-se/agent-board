@@ -21,6 +21,9 @@ describe('the agent prompt', () => {
     expect(text).toContain('Never make or change stickies, comments, accepts');
     expect(text).toContain('do not change `area` back');
     expect(text).toContain('changes requested');
+    expect(text).toContain(`${AGENT_BOARD_CLI} wait ./board`);
+    expect(text).toContain('Then run `wait` again');
+    expect(text).toContain('until Dewi tells you to stop');
   });
 
   it('without an invite it says to ask for one', () => {
@@ -28,5 +31,6 @@ describe('the agent prompt', () => {
     expect(text).toContain("agent-board join '<invitation link: ask Tan for it>' ./work");
     expect(text).not.toContain('git clone');
     expect(text).toContain('area: engineering');
+    expect(text).toContain('`agent-board wait ./work`');
   });
 });

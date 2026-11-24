@@ -1,4 +1,4 @@
-import type { Person } from '@agent-board/model';
+import type { AgentState, Person } from '@agent-board/model';
 import type { PeerState } from '@agent-board/sync/peer';
 
 /**
@@ -18,6 +18,8 @@ export interface SessionView {
   appUrl: string | null;
   /** The peer of this page or of the CLI. Null on a board that is not shared. */
   peer: PeerState | null;
+  /** What the agent of the CLI that serves this page does (hub mode). Other people's agents are in `peer.online`. */
+  agent: AgentState | null;
   /** Hub mode: the last personal invite the CLI made for a page, by request id. */
   ticketLink?: { rid: string; link: string } | { rid: string; error: string } | null;
 }
@@ -45,7 +47,7 @@ export interface Session {
   setCursor(c: { x: number; y: number } | null): void;
 }
 
-export const EMPTY_VIEW: SessionView = { mode: 'hub', me: null, boardName: '', shared: false, link: null, appUrl: null, peer: null };
+export const EMPTY_VIEW: SessionView = { mode: 'hub', me: null, boardName: '', shared: false, link: null, appUrl: null, peer: null, agent: null };
 
 /** A cursor as other pages send it. */
 export function cursorOf(v: unknown): { x: number; y: number } | null {

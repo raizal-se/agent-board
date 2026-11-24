@@ -1,4 +1,4 @@
-import { acceptsMap, fileName, waitingAccepts, waitingText, type Side } from '@agent-board/model';
+import { acceptsMap, agentStateText, fileName, waitingAccepts, waitingText, type Side } from '@agent-board/model';
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import type * as Y from 'yjs';
 import { useBoardActions } from '../board/actions';
@@ -99,12 +99,13 @@ export function CardBody({
  * agent work: it carries the agent mark and the owner's colour.
  */
 export function BlockChrome({ data, children }: { data: BlockData; children: ReactNode }) {
-  const { doc, open, compare, agree, reject, switchArea, canChange, importMilestone } = useBoardActions();
+  const { doc, open, compare, agree, reject, switchArea, canChange, importMilestone, agentOf } = useBoardActions();
   const { item, missing, agreement, changed, area, pin, mark, review } = data;
   const waiting = useWaiting(doc, item.id, item.hash);
   const editing = useEditing(item.hash);
   const movable = canChange ? canChange(item) : true;
   const { card, body, content, overflow } = useCardFit(item.id);
+  const agentNow = agentOf?.(item.owner) ?? null;
   const state = agreement ? 'agreed' : 'draft';
   const agreedNow = !!agreement && !changed;
   const stop = (fn: () => void) => (e: { stopPropagation(): void }) => {
@@ -130,9 +131,14 @@ export function BlockChrome({ data, children }: { data: BlockData; children: Rea
         <span className="block-kind">{item.type === 'html' ? 'HTML' : 'MD'}</span>
         <span className="block-name">{fileName(item.path)}</span>
         {editing && <span className="editing-dot" data-testid="editing-dot" title="This file just changed" aria-label="just changed" />}
-        <span className="agent-mark" data-testid="agent-mark" title={`Written by ${item.owner}'s agent`}>
+        <span className="agent-mark" data-testid="agent-mark" data-agent={agentNow ?? 'none'} title={`Written by ${item.owner}'s agent${agentNow ? ` (${agentStateText(agentNow)})` : ''}`}>
           <span className="agent-dot" aria-hidden="true" />
           {item.owner}'s agent
+          {agentNow && (
+            <span className={`agent-live agent-${agentNow}`} data-testid="agent-live">
+              {agentNow === 'listening' ? 'listening' : 'working'}
+            </span>
+          )}
         </span>
         <button type="button" className="block-open" onClick={stop(() => open(item))} aria-label={`open ${item.path}`}>
           open

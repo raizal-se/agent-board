@@ -1,8 +1,8 @@
-import { agentPrompt } from '@agent-board/model';
+import { agentPrompt, agentStateText } from '@agent-board/model';
 import type { PeerState } from '@agent-board/sync/peer';
 import { useEffect, useRef, useState } from 'react';
 import type { Session, SessionView } from './session';
-import { blockedText, offlineText, onlineNote, requestText, ticketJoinText, ticketNote } from './words';
+import { agentBadgeText, agentsOnBoard, blockedText, offlineText, onlineNote, requestText, ticketJoinText, ticketNote } from './words';
 
 /** Copy text: the clipboard API where the page may use it, else a selected text field. */
 export async function copyText(text: string, field?: HTMLTextAreaElement | HTMLInputElement | null): Promise<boolean> {
@@ -80,7 +80,7 @@ function PeoplePanel({ view, session, onClose }: { view: SessionView; session: S
       <h4>Online now</h4>
       <ul className="people-list" data-testid="online-list">
         <li data-testid="online-person" data-name={peer.me.name}>
-          <span className={`side-dot side-${peer.me.side}`} /> {peer.me.name} <span className="hint">(you)</span>
+          <span className={`side-dot side-${peer.me.side}`} /> {peer.me.name} <span className="hint">(you){view.agent ? ` · your ${agentStateText(view.agent)}` : ''}</span>
         </li>
         {peer.online.map((o) => (
           <li key={o.id} data-testid="online-person" data-name={o.name}>
@@ -268,6 +268,7 @@ export function SharedBar({ view, session }: { view: SessionView; session: Sessi
   const peer = view.peer;
 
   const offline = peer ? offlineText(peer) : null;
+  const agents = agentsOnBoard(view);
   return (
     <>
       {peer && (
@@ -278,6 +279,19 @@ export function SharedBar({ view, session }: { view: SessionView; session: Sessi
       <button type="button" className="btn" data-testid="connect-agent-button" onClick={() => setAgent(true)}>
         Connect your agent
       </button>
+      {agents.map((a) => (
+        <span
+          key={a.name}
+          className={`agent-badge agent-${a.state}`}
+          data-testid="agent-badge"
+          data-name={a.name}
+          data-state={a.state}
+          title={a.state === 'listening' ? `${a.name}'s agent waits for your answers on the board` : `${a.name}'s agent works on an answer`}
+        >
+          <span className={`side-dot side-${a.side}`} aria-hidden="true" />
+          {agentBadgeText(a)}
+        </span>
+      ))}
       <div className="shared-notes">
         {offline && (
           <div className="banner" data-testid="offline-banner">

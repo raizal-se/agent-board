@@ -1,4 +1,4 @@
-import { createBoardDoc, type FileItem, type Person, type Side } from '@agent-board/model';
+import { createBoardDoc, type AgentState, type FileItem, type Person, type Side } from '@agent-board/model';
 import { createContext, useContext } from 'react';
 import type * as Y from 'yjs';
 
@@ -7,6 +7,8 @@ export interface BoardActions {
   doc: Y.Doc;
   /** Who acts in this tab: the person running the CLI. */
   me: Person;
+  /** What a person's agent does now (an \`agent-board wait\` runs, or it works on an answer). Default: nothing. */
+  agentOf?(owner: string): AgentState | null;
   open(item: FileItem): void;
   /** Open the comment thread on an item. */
   openThread(target: string): void;

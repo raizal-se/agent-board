@@ -10,6 +10,9 @@ review, and on 2026-11-22 as the build went on. "agent-board" is a working name.
   panel. While a member device is online (a running `watch` counts), that person gets in with no
   click. The name and side come from the link. A member can list and cancel open invites.
 - The plain invite link does not change. It still needs a member to approve each guest.
+- **The agent waits for the people** (sections 8 and 10). `agent-board wait <folder>` ends when a
+  person rejects, comments on or agrees one of the agent's cards, and prints what to do. The
+  agent acts and runs it again. The board shows "agent listening" and "agent working".
 
 ## What changed on 2026-11-22
 
@@ -319,6 +322,40 @@ it running, so the folder streams to the board as that person's files. It also s
 board export, which files the agent may write, and the rules above. So a person who has only joined
 in a browser can still hand the work to their own agent.
 
+**Agent watch:** an agent cannot see the board change by itself. So the prompt tells it to run
+`agent-board wait <folder>` after its first files, act on what it prints, and run it again until
+its person says stop.
+
+- `wait` reads `.agent-board/board.json` and ends at the first new event for this folder's agent.
+  It works with or without `watch`; without `watch`, board.json does not change.
+- "This folder's agent" means the file cards whose owner is the folder's person (from
+  `.agent-board/owner.json`), the milestones imported from those files (`source_item` in the
+  export), and the stories of those milestones.
+- The events are rows in one table (`EVENT_KINDS` in `apps/cli/src/agent-wait.ts`). Each row says
+  how to find the event in the export and what to print. All events are comments in the export, so
+  each has a stable id.
+
+  | Kind | How `wait` finds it in board.json | What it prints |
+  |---|---|---|
+  | reject | a comment with `verdict: "reject"` on a card, story or milestone of the agent | `REJECTED <path> (card "<title>")`, who and the reason, "Next: change the file" |
+  | comment | a comment or thread reply with no verdict on those targets, also from the agent's own person | `COMMENT ...`, who and the text, "Next: change the file, or tell the person" |
+  | agree | a comment with `verdict: "agree"` on those targets (FYI) | `AGREED ...`, who, "Next: nothing to do" |
+
+- The output is short: one header line, three lines for each event, and the command to run again.
+  Exit code 0 means events, 2 means "nothing new" after the timeout (default 30 minutes).
+- **Never twice, never lost:** `wait` keeps the ids it printed in `.agent-board/wait-cursor.json`.
+  Only the CLI writes it. Events that came while no `wait` ran print at once. On the first run, all
+  events so far print.
+- **Listening and working:** while `wait` runs, it writes a heartbeat to `.agent-board/agent.json`
+  every 2 seconds. After an event it writes "working". `watch` reads the file each second:
+  - "agent listening" while the beat is fresher than 10 seconds and the `wait` process is alive;
+  - "agent working" after an event, until the next change to one of the person's files (at most
+    30 minutes);
+  - nothing otherwise.
+
+  `watch` sends the state to its page and, on a shared board, to the peers in presence. The board
+  shows it in the header, in the list of people, and next to the agent's cards.
+
 **Trust:** files can contain instructions for other agents, if they are about the project. This is
 accepted because the board is a trusted space for trusted people. It is a known risk, and we review
 it if the board is ever opened to more people.
@@ -427,10 +464,14 @@ The CLI runs on each person's laptop.
 
 - **Setup, once:** `agent-board setup --name <name> --side <side>` saves your name and side and
   makes this device's key.
-- **Commands:** `watch <folder>`, `invite <folder> --app-url <URL>`, `join '<invite link>' <folder>`
-  and `app` (serves the web app alone, for browser-only guests).
+- **Commands:** `watch <folder>`, `invite <folder> --app-url <URL>`, `join '<invite link>' <folder>`,
+  `wait <folder> [--timeout 30m]` (for agents, section 8) and `app` (serves the web app alone, for
+  browser-only guests).
 - **Personal invites:** `invite <folder> --for <name> --side <side> [--uses <n>] [--expires 7d]`,
   `invite <folder> --list` and `invite <folder> --cancel <id>` (section 9.1).
+- **State in `.agent-board/`:** `board.json` (the export), `owner.json` (the folder's person, written
+  by `watch`), `wait-cursor.json` (the events `wait` printed) and `agent.json` (the heartbeat of
+  `wait`). Agents only read this folder.
 - **Joins the room** the same way a browser does: Trystero, then a member approves the device.
 - **Owner check:** every peer rejects a change to a file item that does not come from its owner's
   device.

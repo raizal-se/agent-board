@@ -76,6 +76,26 @@ describe('join with one click', () => {
     expect(h.p.state().requests).toEqual([]);
   });
 
+  it("the others see what a person's agent does: listening, working, then nothing", async () => {
+    const net = new FakeNetwork();
+    const h = await host(net);
+    const g = await guest(net, h.root);
+    await net.settle();
+    h.p.approve(h.p.state().requests[0]!.pk);
+    await net.settle();
+    const seen = () => g.p.state().online.find((o) => o.name === 'Raizal')?.agent;
+    expect(seen()).toBeNull();
+    h.p.setAgent('listening');
+    await net.settle();
+    expect(seen()).toBe('listening');
+    h.p.setAgent('working');
+    await net.settle();
+    expect(seen()).toBe('working');
+    h.p.setAgent(null);
+    await net.settle();
+    expect(seen()).toBeNull();
+  });
+
   it('a denied guest gets nothing', async () => {
     const net = new FakeNetwork();
     const h = await host(net);

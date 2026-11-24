@@ -283,6 +283,7 @@ describe('the export', () => {
         name: 'Pay by card',
         goal: 'a shopper can pay by card',
         source_path: 'checkout/milestone-1.md',
+        source_item: ms.id,
         stories: ['story-1', 'story-2'],
         summary: '2 stories · 1 approved · 1 can start',
         linear: null,
