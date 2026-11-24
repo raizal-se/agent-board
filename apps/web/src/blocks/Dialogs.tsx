@@ -157,7 +157,7 @@ export function AskDialog({ title, initialTo, onSubmit, onCancel }: { title: str
   );
 }
 
-/** Pick one of a list: the story a card goes to. A tap on a row picks it. */
+/** Pick one of a list: the slice to merge into. A tap on a row picks it. */
 export function ChooseDialog({ title, label, choices, empty, onPick, onCancel }: { title: string; label: string; choices: Choice[]; empty: string; onPick: (id: string) => void; onCancel: () => void }) {
   return (
     <Dialog title={title} testId="choose-dialog" submit="Close" onCancel={onCancel} onSubmit={onCancel}>
