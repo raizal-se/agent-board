@@ -298,3 +298,11 @@ body { font: 13px/1.45 system-ui, -apple-system, sans-serif; color: var(--ink); 
 .choice-note { color: var(--muted); font-size: 12px; }
 .story-rejected { white-space: normal; overflow-wrap: anywhere; }
 .story .card-agree:disabled[aria-pressed='false'] { background: #fff; color: var(--muted); border-color: var(--line); }
+
+/* Agent watch: an `agent-board wait` runs for a person's folder (listening), or the agent works on an answer. */
+.agent-badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); background: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.agent-badge.agent-listening { border-color: #8fd19e; background: #f0fbf3; }
+.agent-badge.agent-working { border-color: #e9c46a; background: #fffbea; }
+.agent-live { margin-left: 4px; padding: 0 5px; border-radius: 999px; font-size: 10px; font-weight: 600; color: #333; }
+.agent-live.agent-listening { background: #dcf5e3; }
+.agent-live.agent-working { background: #fdf0c4; }

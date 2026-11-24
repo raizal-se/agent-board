@@ -24,6 +24,7 @@ import {
   setEdgeLabel,
   switchArea,
   type FileItem,
+  type AgentState,
   type Person,
 } from '@agent-board/model';
 import type { ConnectionStatus } from '@agent-board/sync';
@@ -45,6 +46,7 @@ import { ViewsContext } from './canvas/embeds';
 import { cursorOf } from './peer/session';
 import { SharedBar } from './peer/SharedBar';
 import { useSession } from './peer/useSession';
+import { agentsOnBoard } from './peer/words';
 
 const STATUS_TEXT: Record<ConnectionStatus, string> = {
   connecting: 'connecting…',
@@ -115,10 +117,20 @@ export function App({ conn }: { conn: BoardConnection }) {
   // Only a shared board shows pointers to other people.
   const onPointer = useMemo(() => (session && shared ? (p: { x: number; y: number }) => session.setCursor(p) : undefined), [session, shared]);
 
+  // The agents that listen or work now: a key, so the cards re-render only when one changes.
+  const agentKey = agentsOnBoard(view)
+    .map((a) => `${a.name}\t${a.state}`)
+    .join('\n');
+  const agentOf = useMemo(() => {
+    const m = new Map(agentKey ? agentKey.split('\n').map((l) => l.split('\t') as [string, AgentState]) : []);
+    return (owner: string) => m.get(owner) ?? null;
+  }, [agentKey]);
+
   const actions = useMemo<BoardActions>(
     () => ({
       doc,
       me,
+      agentOf,
       open: (item: FileItem) => setOpenId(item.id),
       openThread: (target) => setThreadOn(target),
       compare: (itemId) => setCompareId(itemId),
@@ -161,7 +173,7 @@ export function App({ conn }: { conn: BoardConnection }) {
         if (f && parsed) importMilestone(doc, f, parsed);
       },
     }),
-    [doc, me, viewport, shared, itemsRef],
+    [doc, me, viewport, shared, itemsRef, agentOf],
   );
 
   /** A new note in the middle of the view (inside the frame there, clear of its blocks), selected. */

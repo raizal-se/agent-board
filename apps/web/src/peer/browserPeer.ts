@@ -136,6 +136,7 @@ export async function connectPeer(o: { invite: Invite; appUrl: string; me: Me; r
       link: s.member ? link : null,
       appUrl,
       peer: s,
+      agent: null,
     };
   };
   const changeListeners = new Set<() => void>();
