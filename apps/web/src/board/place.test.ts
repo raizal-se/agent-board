@@ -94,5 +94,15 @@ describe('a new note', () => {
     expect(spot.x).toBe(300 - STICKY_W / 2);
     expect(spot.y).toBeGreaterThanOrEqual(a.place.h);
   });
+
+  it('a new note does not cover a note that is there: it goes to the right of it', () => {
+    const first = noteSpot([], { x: 0, y: 0 });
+    const box = { x: first.x, y: first.y, w: STICKY_W, h: STICKY_H };
+    const second = noteSpot([], { x: 0, y: 0 }, [box]);
+    expect(second.y).toBe(first.y);
+    expect(second.x).toBeGreaterThanOrEqual(first.x + STICKY_W);
+    const third = noteSpot([], { x: 0, y: 0 }, [box, { ...box, x: second.x }]);
+    expect(third.x).toBeGreaterThanOrEqual(second.x + STICKY_W);
+  });
 });
 

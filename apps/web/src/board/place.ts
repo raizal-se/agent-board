@@ -61,15 +61,34 @@ export function frameAt(frames: readonly PlacedFrame[], p: { x: number; y: numbe
 
 /** Room between a new note and a frame. */
 const NOTE_MARGIN = 40;
+/** Room between two notes. */
+const NOTE_GAP = 16;
 
 /**
  * Where a new note goes for a view centred on `c`: there, on the free canvas. The board lays out
- * the inside of a frame, so a note that would land in one goes just under it instead.
+ * the inside of a frame, so a note that would land in one goes just under it instead. A note never
+ * covers a note that is there (`notes`: their boxes on the board): it goes to the right of it.
  */
-export function noteSpot(frames: readonly PlacedFrame[], c: { x: number; y: number }): { frame: null; x: number; y: number } {
+export function noteSpot(
+  frames: readonly PlacedFrame[],
+  c: { x: number; y: number },
+  notes: readonly Box[] = [],
+): { frame: null; x: number; y: number } {
   const at = { x: Math.round(c.x - STICKY_W / 2), y: Math.round(c.y - STICKY_H / 2) };
-  const box = { ...at, w: STICKY_W, h: STICKY_H };
-  const hit = frames.find((f) => box.x < f.x + f.place.w && box.x + box.w > f.x && box.y < f.y + f.place.h && box.y + box.h > f.y);
-  if (!hit) return { frame: null, ...at };
-  return { frame: null, x: at.x, y: hit.y + hit.place.h + NOTE_MARGIN };
+  const over = (a: Box, b: Box) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  const frameBoxes = frames.map((f) => ({ x: f.x, y: f.y, w: f.place.w, h: f.place.h }));
+  // Each step goes down past a frame or right past a note, so this ends; the limit is a guard.
+  for (let i = 0; i < 200; i++) {
+    const box = { ...at, w: STICKY_W, h: STICKY_H };
+    const frame = frameBoxes.find((f) => over(box, f));
+    if (frame) {
+      at.y = frame.y + frame.h + NOTE_MARGIN;
+      continue;
+    }
+    const pad = { x: box.x - NOTE_GAP, y: box.y - NOTE_GAP, w: box.w + 2 * NOTE_GAP, h: box.h + 2 * NOTE_GAP };
+    const note = notes.find((n) => over(pad, n));
+    if (!note) break;
+    at.x = note.x + note.w + NOTE_GAP;
+  }
+  return { frame: null, ...at };
 }

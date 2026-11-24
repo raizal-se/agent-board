@@ -34,7 +34,7 @@ import { TextDialog } from './blocks/TextDialog';
 import { ThreadPanel } from './blocks/ThreadPanel';
 import { BoardActionsContext, type BoardActions } from './board/actions';
 import type { BoardConnection } from './board/connection';
-import { deleteSliceText, nameOf, views } from './board/derive';
+import { deleteSliceText, nameOf, stickySize, views } from './board/derive';
 import { moveTo } from './board/flowLayout';
 import { Heights } from './board/heights';
 import { noteSpot, placeBoard } from './board/place';
@@ -200,9 +200,14 @@ export function App({ conn }: { conn: BoardConnection }) {
 
   /** A new note in the middle of the view, on the free canvas (a frame lays out its own inside). */
   const addNoteInView = useCallback(() => {
-    const id = addSticky(doc, { by: me, ...noteSpot(placed, viewport?.center() ?? { x: 0, y: 0 }) });
+    // The notes on the free canvas: a new note does not cover one of them.
+    const notes = state.stickies.filter((s) => !s.frame || !placed.some((p) => p.view.frame.id === s.frame)).map((s) => {
+      const l = state.layout.get(s.id);
+      return { x: l?.x ?? 0, y: l?.y ?? 0, ...stickySize(l) };
+    });
+    const id = addSticky(doc, { by: me, ...noteSpot(placed, viewport?.center() ?? { x: 0, y: 0 }, notes) });
     viewport?.select([id]);
-  }, [doc, me, placed, viewport]);
+  }, [doc, me, placed, viewport, state]);
 
   const clearSelection = useCallback(() => viewport?.select([]), [viewport]);
 
