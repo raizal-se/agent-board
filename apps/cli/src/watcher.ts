@@ -4,6 +4,7 @@ import { join, relative, sep } from 'node:path';
 import { fileTypeOf } from '@agent-board/formats';
 import { watch } from 'chokidar';
 import type { BoardWriter } from './board-writer';
+import { startSweep } from './sweep';
 import { at, TRACE } from './trace';
 
 export interface WatchOptions {
@@ -30,11 +31,15 @@ export function fileExists(folder: string): (path: string) => boolean {
   return (path) => existsSync(join(folder, ...path.split('/')));
 }
 
+/** How often the sweep checks the known files and folders, in ms. */
+const SWEEP_MS = 100;
+
 /** Streams every board file in `folder` into the writer. */
 export function watchFolder(writer: BoardWriter, folder: string, opts: WatchOptions = {}): FolderWatcher {
   const log = opts.log ?? (() => {});
   const rel = (abs: string) => relative(folder, abs).split(sep).join('/');
   const present = new Set<string>();
+  let closed = false;
   // One queue per path, so two quick saves never apply out of order.
   const queues = new Map<string, Promise<void>>();
   const enqueue = (path: string, job: () => Promise<void> | void) => {
@@ -71,23 +76,36 @@ export function watchFolder(writer: BoardWriter, folder: string, opts: WatchOpti
       if (r !== 'same') log(TRACE ? `${r} ${path} ${at()}` : `${r} ${path}`);
     });
   };
-  w.on('add', onFile);
-  w.on('change', onFile);
-  w.on('unlink', (abs) => {
+  const onGone = (abs: string) => {
     const path = rel(abs);
-    present.delete(path);
+    if (!present.delete(path)) return; // the sweep or the native event did this already
     enqueue(path, () => {
       writer.unlink(path);
       log(TRACE ? `deleted ${path} ${at()}` : `deleted ${path}`);
     });
-  });
+  };
+  w.on('add', onFile);
+  w.on('change', onFile);
+  w.on('unlink', onGone);
   if (TRACE) w.on('raw', (event: string, path: string | null) => log(`trace raw ${event} ${path ?? '-'} ${at()}`));
   w.on('error', (err) => log(`watch error: ${(err as Error).message}`));
 
+  // Native events can come seconds late on a busy Mac (see sweep.ts). Polling does not need this.
+  let stopSweep = () => {};
   const ready = new Promise<void>((resolve) => {
     w.once('ready', () => {
       void Promise.all([...queues.values()]).then(() => {
         for (const path of writer.reconcile(present)) log(`gone ${path} (deleted while the board was off)`);
+        if (!opts.poll && !closed) {
+          stopSweep = startSweep({
+            folder,
+            intervalMs: SWEEP_MS,
+            ignored: (path, isFile) => isIgnored(path) || (isFile && !fileTypeOf(path)),
+            known: () => present,
+            onFile: (path) => onFile(join(folder, ...path.split('/'))),
+            onGone: (path) => onGone(join(folder, ...path.split('/'))),
+          });
+        }
         resolve();
       });
     });
@@ -96,6 +114,8 @@ export function watchFolder(writer: BoardWriter, folder: string, opts: WatchOpti
   return {
     ready,
     close: async () => {
+      closed = true;
+      stopSweep();
       await w.close();
       await Promise.all([...queues.values()]);
     },
