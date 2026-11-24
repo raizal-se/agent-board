@@ -25,23 +25,6 @@ export const STALE_MS = 10_000;
 export const WORKING_MS = 30 * 60_000;
 export const DEFAULT_TIMEOUT_MS = 30 * 60_000;
 
-export type EventKind = 'reject' | 'comment' | 'agree';
-
-export interface AgentEvent {
-  /** The id of the thread entry (a comment, a reject or an agree). */
-  id: string;
-  kind: EventKind;
-  on: 'card' | 'story' | 'milestone';
-  /** The file to change: the card's file, or the milestone file of a story. */
-  path: string | null;
-  title: string;
-  who: string;
-  text: string;
-  at: string | null;
-  /** A card's state after an agree: agreed, or it waits for the other side. */
-  agreed?: boolean;
-}
-
 const stateFile = (folder: string, name: string) => join(folder, STATE_DIR, name);
 
 function readJson(file: string): unknown {
@@ -62,18 +45,83 @@ export function writeOwner(folder: string, who: { name: string; side: string }) 
   writeAtomic(stateFile(folder, OWNER_FILE), `${JSON.stringify({ name: who.name, side: who.side }, null, 2)}\n`);
 }
 
+/** A thing on the board that comes from the owner's files: a card, or a milestone or story from a milestone file. */
+export interface Target {
+  on: 'card' | 'story' | 'milestone';
+  /** The file to change: the card's file, or the milestone file. */
+  path: string | null;
+  title: string;
+  /** A card only: agreed now, and not changed after that. */
+  agreed?: boolean;
+}
+
+export interface AgentEvent extends Target {
+  /** Unique on the board: the cursor keeps it, so `wait` prints the event once. Here, the thread entry's id. */
+  id: string;
+  kind: EventKind;
+  who: string;
+  text: string;
+  at: string | null;
+}
+
+/** One entry of a thread in board.json: a comment, a reply, a reject or an agree. */
+type ThreadEntry = BoardExport['comments'][number]['comments'][number];
+
+/** The thread entries on the owner's targets, as events of `kind`. */
+function entries(exp: BoardExport, targets: ReadonlyMap<string, Target>, kind: EventKind, match: (c: ThreadEntry) => boolean): AgentEvent[] {
+  const out: AgentEvent[] = [];
+  for (const thread of exp.comments) {
+    const t = targets.get(thread.target);
+    if (!t) continue;
+    for (const c of thread.comments) if (match(c)) out.push({ ...t, id: c.id, kind, who: c.author, text: c.text, at: c.at });
+  }
+  return out;
+}
+
+const where = (e: AgentEvent) => `${e.path ?? '(no file)'} (${e.on} "${e.title}")`;
+const fileOf = (e: AgentEvent) => e.path ?? 'the file';
+
+/** The kinds of event that wake `wait`. Each one has its row in EVENT_KINDS. */
+export type EventKind = 'reject' | 'comment' | 'agree';
+
+export interface EventKindRow {
+  /** The events of this kind in board.json, on the owner's targets. */
+  find(exp: BoardExport, targets: ReadonlyMap<string, Target>): AgentEvent[];
+  /** The lines `wait` prints for one event. */
+  print(e: AgentEvent, owner: string): string[];
+}
+
+/**
+ * The events that wake `wait`: one row per kind. `find` says how to see it in board.json, `print`
+ * says what the agent reads (a heading line, then indented lines, the last one the next step). A new
+ * kind of event is a new row here. Its `id` must be unique on the board and never change.
+ */
+export const EVENT_KINDS: Record<EventKind, EventKindRow> = {
+  reject: {
+    find: (exp, targets) => entries(exp, targets, 'reject', (c) => c.verdict === 'reject'),
+    print: (e) => [`REJECTED ${where(e)}`, `  ${e.who} rejected it: ${e.text}`, `  Next: change ${fileOf(e)} to answer the reason, then save it.`],
+  },
+  comment: {
+    find: (exp, targets) => entries(exp, targets, 'comment', (c) => !c.verdict),
+    print: (e, owner) => [`COMMENT ${where(e)}`, `  ${e.who}: ${e.text}`, `  Next: change ${fileOf(e)} to answer, or tell ${owner} in the chat.`],
+  },
+  agree: {
+    find: (exp, targets) => entries(exp, targets, 'agree', (c) => c.verdict === 'agree'),
+    print: (e, owner) => {
+      const state = e.on !== 'card' ? 'accepted' : e.agreed ? 'agreed' : 'accepted (it waits for the other side)';
+      return [`AGREED ${where(e)}`, `  ${e.who} ${state} it${e.text ? `: ${e.text}` : '.'}`, `  Next: nothing to do. Do not change it unless ${owner} asks.`];
+    },
+  },
+};
+
 /** The card title: the first `# ` heading of a markdown file, else the file name. */
 function titleOf(path: string, content: string | undefined): string {
   const h = /^#\s+(.+)$/m.exec(content ?? '');
   return h ? h[1]!.trim() : (path.split('/').pop() ?? path);
 }
 
-/**
- * Every thread entry that is for `owner`'s agent: on a card made from the owner's files, on a
- * milestone from the owner's milestone file, or on a story of such a milestone. Oldest first.
- */
-export function agentEvents(exp: BoardExport, owner: string): AgentEvent[] {
-  type Target = { on: AgentEvent['on']; path: string | null; title: string; agreed?: boolean };
+/** What comes from `owner`'s files, by board id: the cards, the milestones of their milestone files, and the stories of those. */
+export function targetsOf(exp: BoardExport, owner: string): Map<string, Target> {
   const targets = new Map<string, Target>();
   for (const i of exp.items) {
     if (i.kind !== 'file' || i.owner !== owner) continue;
@@ -89,54 +137,18 @@ export function agentEvents(exp: BoardExport, owner: string): AgentEvent[] {
     if (!milestones.has(s.milestone)) continue;
     targets.set(s.id, { on: 'story', path: s.source?.path ?? milestones.get(s.milestone) ?? null, title: `Story ${s.number}: ${s.title}` });
   }
-  const events: AgentEvent[] = [];
-  for (const thread of exp.comments) {
-    const t = targets.get(thread.target);
-    if (!t) continue;
-    for (const c of thread.comments) {
-      const kind: EventKind = c.verdict === 'reject' ? 'reject' : c.verdict === 'agree' ? 'agree' : 'comment';
-      events.push({
-        id: c.id,
-        kind,
-        on: t.on,
-        path: t.path,
-        title: t.title,
-        who: c.author,
-        text: c.text,
-        at: c.at,
-        ...(kind === 'agree' && t.on === 'card' ? { agreed: t.agreed } : {}),
-      });
-    }
-  }
-  return events.sort((a, b) => (a.at ?? '').localeCompare(b.at ?? '') || a.id.localeCompare(b.id));
+  return targets;
+}
+
+/** Every event for `owner`'s agent on the board, of every kind in EVENT_KINDS. Oldest first. */
+export function agentEvents(exp: BoardExport, owner: string): AgentEvent[] {
+  const targets = targetsOf(exp, owner);
+  return Object.values(EVENT_KINDS).flatMap((k) => k.find(exp, targets)).sort((a, b) => (a.at ?? '').localeCompare(b.at ?? '') || a.id.localeCompare(b.id));
 }
 
 /** The text `wait` prints: one block per event, made for an agent to read. */
 export function formatEvents(events: readonly AgentEvent[], owner: string, again: string): string {
-  const what = (e: AgentEvent) => (e.on === 'card' ? 'card' : e.on);
-  const blocks = events.map((e) => {
-    const where = `${e.path ?? '(no file)'} (${what(e)} "${e.title}")`;
-    if (e.kind === 'reject') {
-      return [
-        `REJECTED ${where}`,
-        `  ${e.who} rejected it: ${e.text}`,
-        `  Next: change ${e.path ?? 'the file'} to answer the reason, then save it.`,
-      ].join('\n');
-    }
-    if (e.kind === 'comment') {
-      return [
-        `COMMENT ${where}`,
-        `  ${e.who}: ${e.text}`,
-        `  Next: change ${e.path ?? 'the file'} to answer, or tell ${owner} in the chat.`,
-      ].join('\n');
-    }
-    const state = e.on !== 'card' ? 'accepted' : e.agreed ? 'agreed' : 'accepted (it waits for the other side)';
-    return [
-      `AGREED ${where}`,
-      `  ${e.who} ${state} it${e.text ? `: ${e.text}` : '.'}`,
-      `  Next: nothing to do. Do not change it unless ${owner} asks.`,
-    ].join('\n');
-  });
+  const blocks = events.map((e) => EVENT_KINDS[e.kind].print(e, owner).join('\n'));
   const n = events.length;
   return [`${n} new ${n === 1 ? 'event' : 'events'} on the board for ${owner}'s agent.`, '', blocks.join('\n\n'), '', `When you are done, run ${again} again.`, ''].join('\n');
 }

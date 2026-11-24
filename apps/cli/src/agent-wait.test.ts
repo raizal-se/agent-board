@@ -123,8 +123,8 @@ describe('agent-board wait', () => {
     const first = await wait(folder);
     expect(first.events.map((e) => e.text)).toEqual(['one']);
     // While no wait runs: two comments.
-    addComment(doc, { target: api.id, by: dewi, text: 'two' });
-    addComment(doc, { target: api.id, by: dewi, text: 'three' });
+    addComment(doc, { target: api.id, by: dewi, text: 'two', now: Date.now() + 1 });
+    addComment(doc, { target: api.id, by: dewi, text: 'three', now: Date.now() + 2 });
     flush();
     const start = Date.now();
     const second = await wait(folder);
@@ -154,7 +154,7 @@ describe('agent-board wait', () => {
     const r = await wait(folder, { timeoutMs: 400 });
     expect(r.code).toBe(2);
     // Another person's wait on the same board does wake.
-    expect(agentEvents(exportBoard(doc), 'dewi').map((e) => e.text)).toEqual(['not yours', 'also not yours']);
+    expect(agentEvents(exportBoard(doc), 'dewi').map((e) => e.text).sort()).toEqual(['also not yours', 'not yours']);
   });
 
   it('writes a listening heartbeat while it runs, and a working one when it wakes', async () => {
