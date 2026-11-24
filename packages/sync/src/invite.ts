@@ -1,4 +1,5 @@
 import { fromB64url, toB64url } from './device';
+import { decodeTicket } from './tickets';
 
 /**
  * The invitation link: `<app URL>/#<board id>.<secret>.<creator key>`.
@@ -9,18 +10,23 @@ import { fromB64url, toB64url } from './device';
  *   public relays and encrypts the WebRTC handshake.
  * - `creator key` is the board creator's device key. The guest checks the approved list it gets
  *   against it: a person who only has the link cannot pass off a board of their own as this one.
+ * - An optional 4th part is a personal invite (`tickets.ts`): one named person gets in with no
+ *   click. A link with 3 parts is the plain invite: anyone with it asks, a member approves.
  */
 export interface Invite {
   boardId: string;
   secret: string;
   /** The creator's device key, hex. */
   root: string;
+  /** A personal invite, base64url (`encodeTicket`). Absent on the plain link. */
+  ticket?: string;
 }
 
 const BOARD_ID = /^[A-Za-z0-9-]{8,64}$/;
 
 export function inviteFragment(inv: Invite): string {
-  return `${inv.boardId}.${inv.secret}.${toB64url(hexToBytes(inv.root))}`;
+  const base = `${inv.boardId}.${inv.secret}.${toB64url(hexToBytes(inv.root))}`;
+  return inv.ticket ? `${base}.${inv.ticket}` : base;
 }
 
 /** The full link. `appUrl` is where the web app is served (the CLI's `--app-url`). */
@@ -34,13 +40,20 @@ export function parseInvite(text: string): Invite | null {
   const raw = text.trim();
   const hash = raw.includes('#') ? raw.slice(raw.indexOf('#') + 1) : raw;
   const parts = hash.split('.');
-  if (parts.length !== 3) return null;
-  const [boardId, secret, rootB64] = parts as [string, string, string];
+  if (parts.length !== 3 && parts.length !== 4) return null;
+  const [boardId, secret, rootB64, ticket] = parts as [string, string, string, string | undefined];
   if (!BOARD_ID.test(boardId)) return null;
   const s = fromB64url(secret);
   const r = fromB64url(rootB64);
   if (!s || s.length < 16 || !r || r.length !== 32) return null;
-  return { boardId, secret, root: bytesToHex(r) };
+  if (ticket === undefined) return { boardId, secret, root: bytesToHex(r) };
+  if (!decodeTicket(ticket)) return null;
+  return { boardId, secret, root: bytesToHex(r), ticket };
+}
+
+/** The plain invite of the same board: no personal ticket. */
+export function plainInvite(inv: Invite): Invite {
+  return { boardId: inv.boardId, secret: inv.secret, root: inv.root };
 }
 
 /** The app URL part of a link (what comes before `#`). */

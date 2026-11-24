@@ -6,6 +6,7 @@ export * from './members';
 export * from './owner';
 export * from './gate';
 export * from './requests';
+export * from './tickets';
 export * from './peer';
 export * from './awareness';
 export * from './room';

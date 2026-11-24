@@ -3,18 +3,24 @@ import type { DeviceKind, Side } from './board-maps';
 import { normalizeName, type DeviceKey } from './device';
 import type { GatedTransport } from './gate';
 import { approve as approveDevice, type MemberList } from './members';
+import { checkTicket, decodeTicket, spendTicket, ticketOfDevice } from './tickets';
 import type { Unsubscribe } from './transport';
 
 /**
  * Asking to join and letting people in (design 10, one click).
  *
- * guest → member (join channel):  ask { rid, name, side, kind }
- * member → guest (join channel):  wait { by } · ok { by, byPk } · no { by }
- * member → members (board channel): claim { pk, by } · close { pk, by, result }
+ * guest → member (join channel):  ask { rid, name, side, kind, ticket? }
+ * member → guest (join channel):  wait { by } · ok { by, byPk, invitedBy? } · no { by }
+ * member → members (board channel): claim { pk, by } · close { pk, by, result, invitedBy? }
  *
  * The ask is tied to the device key the guest proved on that link, so a request cannot name
  * another device. Members keep one request per guest device (a new ask replaces the old one), take
  * at most 5 new requests a minute, and drop requests after 5 minutes.
+ *
+ * An ask with a good personal invite (`tickets.ts`) is approved at once, with the name and side
+ * of the ticket, and the use is written into the board. The check and the write happen in one
+ * step on this member, so two devices that ask this member can not both take the last use. A
+ * ticket that does not check out makes a normal request: a person approves.
  */
 
 const enc = new TextEncoder();
@@ -24,9 +30,9 @@ export const RATE_PER_MINUTE = 5;
 export const REQUEST_TTL_MS = 5 * 60_000;
 export const DENIED_MS = 10 * 60_000;
 
-type Ask = { t: 'ask'; rid: string; name: string; side: Side; kind: DeviceKind };
-type Reply = { t: 'wait'; by: string } | { t: 'ok'; by: string; byPk: string } | { t: 'no'; by: string };
-type Desk = { t: 'claim'; pk: string; by: string } | { t: 'close'; pk: string; by: string; result: 'approved' | 'denied' };
+type Ask = { t: 'ask'; rid: string; name: string; side: Side; kind: DeviceKind; ticket?: string };
+type Reply = { t: 'wait'; by: string } | { t: 'ok'; by: string; byPk: string; invitedBy?: string } | { t: 'no'; by: string };
+type Desk = { t: 'claim'; pk: string; by: string } | { t: 'close'; pk: string; by: string; result: 'approved' | 'denied'; invitedBy?: string };
 
 export interface JoinRequest {
   pk: string;
@@ -48,6 +54,8 @@ export interface ClosedRequest {
   by: string;
   result: 'approved' | 'denied';
   at: number;
+  /** The person whose personal invite let this device in ("Budi joined with an invite from Raizal"). */
+  invitedBy?: string;
 }
 
 function decode<T>(data: Uint8Array): T | null {
@@ -140,12 +148,33 @@ export class MemberDesk {
       if (!known && this.recent.length >= RATE_PER_MINUTE) return;
       if (!known) this.recent.push(now);
     }
+    if (m.ticket !== undefined && this.admitWithTicket(m, pk, from, known)) return;
     const nameTaken = this.o.list.list().some((x) => x.name.toLocaleLowerCase() === name.toLocaleLowerCase());
     const links = known?.links ?? new Set<string>();
     links.add(from);
     this.requests.set(pk, { pk, rid: m.rid, name, side: m.side, kind: m.kind, at: known?.rid === m.rid ? known.at : now, nameTaken, links, handledBy: known?.handledBy });
     this.reply(from, { t: 'wait', by: this.me });
     this.emit();
+  }
+
+  /** A good personal invite: approve now, with the ticket's name and side. False when it does not check out. */
+  private admitWithTicket(m: Ask, pk: string, from: string, known: (JoinRequest & { links: Set<string> }) | undefined): boolean {
+    const now = this.now();
+    const check = checkTicket(this.o.doc, this.o.list, m.ticket, pk, now);
+    if (!check.ok) return false;
+    const t = check.ticket;
+    const invitedBy = this.o.list.entry(t.by)?.name ?? 'someone';
+    this.sendDesk({ t: 'claim', pk, by: this.me });
+    this.o.doc.transact(() => {
+      approveDevice(this.o.doc, this.o.device, { pk, name: t.name, side: t.side, kind: m.kind }, now);
+      spendTicket(this.o.doc, t, pk, this.myPk, now);
+    });
+    this.reply([from, ...(known?.links ?? [])], { t: 'ok', by: this.me, byPk: this.myPk, invitedBy });
+    this.requests.delete(pk);
+    this.closed.push({ pk, name: t.name, side: t.side, by: this.me, result: 'approved', at: now, invitedBy });
+    this.sendDesk({ t: 'close', pk, by: this.me, result: 'approved', invitedBy });
+    this.emit();
+    return true;
   }
 
   private onDesk(m: Desk | null) {
@@ -160,7 +189,8 @@ export class MemberDesk {
       if (m.result === 'denied') this.denied.set(m.pk, this.now());
       if (r) {
         this.requests.delete(m.pk);
-        this.closed.push({ pk: m.pk, name: r.name, side: r.side, by: m.by, result: m.result, at: this.now() });
+        const invitedBy = typeof m.invitedBy === 'string' ? normalizeName(m.invitedBy) || undefined : undefined;
+        this.closed.push({ pk: m.pk, name: r.name, side: r.side, by: m.by, result: m.result, at: this.now(), ...(invitedBy ? { invitedBy } : {}) });
       }
       if (r && m.result === 'denied') this.reply([...r.links], { t: 'no', by: m.by });
       this.emit();
@@ -174,7 +204,12 @@ export class MemberDesk {
         this.requests.delete(pk);
         const by = this.o.list.entry(pk)?.by;
         const approver = by ? this.o.list.entry(by)?.name : undefined;
-        if (approver && this.o.list.approved(pk)) this.closed.push({ pk, name: r.name, side: r.side, by: approver, result: 'approved', at: this.now() });
+        if (approver && this.o.list.approved(pk)) {
+          const m = this.o.list.entry(pk)!;
+          const ticket = ticketOfDevice(this.o.doc, pk);
+          const invitedBy = ticket ? this.o.list.entry(ticket.by)?.name : undefined;
+          this.closed.push({ pk, name: m.name, side: m.side, by: approver, result: 'approved', at: this.now(), ...(invitedBy ? { invitedBy } : {}) });
+        }
         changed = true;
       }
     }
@@ -243,11 +278,13 @@ export type GuestStatus =
   | { step: 'looking' }
   | { step: 'waiting'; by: string[] }
   | { step: 'denied'; by: string }
-  | { step: 'approved'; by: string; byPk: string };
+  | { step: 'approved'; by: string; byPk: string; invitedBy?: string };
 
 export interface GuestDeskOptions {
   gate: GatedTransport;
   me: { name: string; side: Side; kind: DeviceKind };
+  /** A personal invite from the link (`encodeTicket`). Its name and side are sent instead of `me`'s. */
+  ticket?: string;
   rid?: string;
   /** How often to ask again links that did not answer. Default 15 s. */
   retryMs?: number;
@@ -282,8 +319,11 @@ export class GuestDesk {
 
   private ask(id: string) {
     if (this.status.step === 'approved' || this.status.step === 'denied') return;
-    const { name, side, kind } = this.o.me;
-    this.join.send(enc.encode(JSON.stringify({ t: 'ask', rid: this.rid, name: normalizeName(name), side, kind } satisfies Ask)), id);
+    const { kind } = this.o.me;
+    const t = this.o.ticket ? decodeTicket(this.o.ticket) : null;
+    const { name, side } = t ?? this.o.me;
+    const ask: Ask = { t: 'ask', rid: this.rid, name: normalizeName(name), side, kind, ...(t ? { ticket: this.o.ticket } : {}) };
+    this.join.send(enc.encode(JSON.stringify(ask)), id);
   }
 
   private onReply(m: Reply | null, from: string) {
@@ -295,7 +335,8 @@ export class GuestDesk {
     } else if (m.t === 'ok') {
       // The member's key must be the one it proved on this link.
       if (m.byPk !== this.o.gate.provenPk(from)) return;
-      this.status = { step: 'approved', by, byPk: m.byPk };
+      const invitedBy = typeof m.invitedBy === 'string' ? normalizeName(m.invitedBy) : '';
+      this.status = { step: 'approved', by, byPk: m.byPk, ...(invitedBy ? { invitedBy } : {}) };
       this.o.gate.letIn(from);
       this.emit();
     } else if (m.t === 'no') {
