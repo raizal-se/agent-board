@@ -72,3 +72,28 @@ export async function startCli(files: Record<string, string>, folder?: string): 
       }),
   };
 }
+
+export interface RunningWait {
+  /** What `wait` printed so far. */
+  output(): string;
+  /** Its exit code. */
+  exit: Promise<number | null>;
+  stop(): Promise<void>;
+}
+
+/** Start `agent-board wait` on the folder of a running CLI, as an agent does. */
+export function startWait(cli: RunningCli, args: string[] = []): RunningWait {
+  const child = spawn(process.execPath, [BIN, 'wait', cli.folder, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '';
+  child.stdout!.on('data', (d) => (out += d));
+  child.stderr!.on('data', (d) => (out += d));
+  const exit = new Promise<number | null>((ok) => child.once('exit', (code) => ok(code)));
+  return {
+    output: () => out,
+    exit,
+    stop: async () => {
+      if (child.exitCode === null) child.kill('SIGTERM');
+      await exit;
+    },
+  };
+}
