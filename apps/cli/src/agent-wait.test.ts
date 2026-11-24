@@ -2,8 +2,7 @@ import { spawnSync, spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { parseMilestoneFile } from '@agent-board/formats';
-import { addComment, agreeItem, createBoardDoc, exportBoard, fileItems, importMilestone, rejectItem, rejectStory, type FileItem, type Side } from '@agent-board/model';
+import { addComment, createBoardDoc, exportBoard, fileItems, itemsMap, type FileItem } from '@agent-board/model';
 import { afterEach, describe, expect, it } from 'vitest';
 import type * as Y from 'yjs';
 import {
@@ -28,17 +27,6 @@ import { fakeWebDir, tempDir, until, write } from './test-helpers';
 const dewi = { name: 'dewi', side: 'product' as const };
 const arif = { name: 'arif', side: 'engineering' as const };
 
-const MILESTONE = `# Milestone 1: Pay by card
-Goal: a shopper can pay by card
-
-## Payment ready
-- story: As a shopper, I want to pay
-- size: S
-- owner: arif
-- covers: api.md
-- check: a test pays
-`;
-
 const cleanup: (() => unknown)[] = [];
 afterEach(async () => {
   for (const f of cleanup.splice(0).reverse()) await f();
@@ -48,14 +36,11 @@ afterEach(async () => {
 function setup() {
   const folder = tempDir('ab-wait-');
   const doc = createBoardDoc();
-  const writerOf = (owner: { name: string; side: Side }) => new BoardWriter(doc, { owner: owner.name, side: owner.side, rootName: 'pay', exists: () => true });
+  const writerOf = (owner: { name: string }) => new BoardWriter(doc, { owner: owner.name, rootName: 'pay', exists: () => true });
   const mine = writerOf(arif);
   mine.upsert('checkout/api.md', '# Payment API\n\nPOST /intents\n');
-  mine.upsert('checkout/milestone-1.md', MILESTONE);
   writerOf(dewi).upsert('checkout/api.md', '# Dewi API notes\n');
   const file = (owner: string, path: string) => fileItems(doc).find((f) => f.owner === owner && f.path === path) as FileItem;
-  const ms = file('arif', 'checkout/milestone-1.md');
-  importMilestone(doc, ms, parseMilestoneFile(ms.path, ms.text)!);
   const exportFile = join(folder, STATE_DIR, EXPORT_FILE);
   const flush = () => writeExport(doc, exportFile);
   flush();
@@ -78,15 +63,15 @@ function later(doc: Y.Doc, flush: () => void, change: () => void, ms = 80) {
 }
 
 describe('agent-board wait', () => {
-  it('wakes on a reject of a card of the folder, with the file, title, who, reason and next step', async () => {
+  it('wakes on a comment on a card of the folder, with the file, title, who, text and next step', async () => {
     const { folder, doc, flush, api } = setup();
-    later(doc, flush, () => rejectItem(doc, api.id, { by: dewi, reason: 'use 202, not 201' }));
+    later(doc, flush, () => addComment(doc, { target: api.id, by: dewi, text: 'use 202, not 201' }));
     const r = await wait(folder);
     expect(r.code).toBe(0);
-    expect(r.events.map((e) => [e.kind, e.path, e.who, e.text])).toEqual([['reject', 'checkout/api.md', 'dewi', 'use 202, not 201']]);
-    expect(r.text).toContain('REJECTED checkout/api.md (card "Payment API")');
-    expect(r.text).toContain('dewi rejected it: use 202, not 201');
-    expect(r.text).toContain('Next: change checkout/api.md to answer the reason');
+    expect(r.events.map((e) => [e.kind, e.path, e.who, e.text])).toEqual([['comment', 'checkout/api.md', 'dewi', 'use 202, not 201']]);
+    expect(r.text).toContain('COMMENT checkout/api.md (card "Payment API")');
+    expect(r.text).toContain('dewi: use 202, not 201');
+    expect(r.text).toContain('Next: change checkout/api.md to answer');
     expect(r.text).toContain('run agent-board wait ./board again');
   });
 
@@ -101,25 +86,20 @@ describe('agent-board wait', () => {
     expect(reply.events.map((e) => [e.kind, e.who, e.text])).toEqual([['comment', 'arif', 'add a refund endpoint']]);
   });
 
-  it('wakes on a reject of a story from the milestone file of the folder', async () => {
-    const { folder, doc, flush } = setup();
-    later(doc, flush, () => rejectStory(doc, 'story-1', { by: dewi, reason: 'too big' }));
-    const r = await wait(folder);
-    expect(r.events.map((e) => [e.kind, e.on, e.path, e.title, e.text])).toEqual([['reject', 'story', 'checkout/milestone-1.md', 'Story 1: Payment ready', 'too big']]);
-  });
-
-  it('wakes on an agree, so the agent knows to stop changing the card', async () => {
+  it('does not wake on an agree or a reject that an old board has in a thread', async () => {
     const { folder, doc, flush, api } = setup();
-    later(doc, flush, () => agreeItem(doc, api.id, { by: dewi }));
-    const r = await wait(folder);
-    expect(r.events.map((e) => [e.kind, e.agreed])).toEqual([['agree', true]]);
-    expect(r.text).toContain('AGREED checkout/api.md');
-    expect(r.text).toContain('Do not change it unless arif asks');
+    later(doc, flush, () => {
+      for (const verdict of ['agree', 'reject'] as const) {
+        itemsMap(doc).set(`c_${verdict}`, { id: `c_${verdict}`, kind: 'comment', target: api.id, author: 'dewi', text: 'old', at: Date.now(), verdict });
+      }
+    });
+    const r = await wait(folder, { timeoutMs: 400 });
+    expect(r.code).toBe(2);
   });
 
   it('never prints an event twice, and prints at once what came while no wait ran', async () => {
     const { folder, doc, flush, api } = setup();
-    later(doc, flush, () => rejectItem(doc, api.id, { by: dewi, reason: 'one' }));
+    later(doc, flush, () => addComment(doc, { target: api.id, by: dewi, text: 'one' }));
     const first = await wait(folder);
     expect(first.events.map((e) => e.text)).toEqual(['one']);
     // While no wait runs: two comments.
@@ -148,7 +128,7 @@ describe('agent-board wait', () => {
   it("does not wake for cards of another person's folder, or for things that are not about the agent", async () => {
     const { folder, doc, flush, theirs } = setup();
     later(doc, flush, () => {
-      rejectItem(doc, theirs.id, { by: arif, reason: 'not yours' });
+      addComment(doc, { target: theirs.id, by: arif, text: 'not yours' });
       addComment(doc, { target: theirs.id, by: arif, text: 'also not yours' });
     });
     const r = await wait(folder, { timeoutMs: 400 });
@@ -164,7 +144,7 @@ describe('agent-board wait', () => {
     expect(hb).toMatchObject({ state: 'listening', pid: process.pid });
     const beat = await until(() => (readHeartbeat(folder)!.at > hb.at ? readHeartbeat(folder) : undefined), 2000, 'a newer beat');
     expect(beat.state).toBe('listening');
-    rejectItem(doc, api.id, { by: dewi, reason: 'no' });
+    addComment(doc, { target: api.id, by: dewi, text: 'no' });
     flush();
     await running;
     expect(readHeartbeat(folder)).toMatchObject({ state: 'working', pid: process.pid });
@@ -224,7 +204,7 @@ describe('the wait command', () => {
     expect(r.stdout).toContain("nothing new for arif's agent");
   }, 20_000);
 
-  it('exits 0 and prints the reject', async () => {
+  it('exits 0 and prints the comment', async () => {
     const { folder, doc, flush, api } = setup();
     const child = spawn(process.execPath, [BIN, 'wait', folder, '--timeout', '20s'], { stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
@@ -233,10 +213,10 @@ describe('the wait command', () => {
     const code = new Promise<number | null>((ok) => child.once('exit', ok));
     cleanup.push(() => child.kill());
     await until(() => readHeartbeat(folder)?.state === 'listening', 15_000, 'the wait process listens');
-    rejectItem(doc, api.id, { by: dewi, reason: 'use 202' });
+    addComment(doc, { target: api.id, by: dewi, text: 'use 202' });
     flush();
     expect(await code).toBe(0);
-    expect(out).toContain('dewi rejected it: use 202');
+    expect(out).toContain('dewi: use 202');
   }, 20_000);
 
   it('help names wait', () => {

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { agreeItem } from './agreement';
 import { setBrief, setBriefReady } from './brief';
-import { DEPRECATED_EXPORT_FIELDS, exportBoard } from './export';
+import { exportBoard } from './export';
 import { arif, dewi, F, flow, flowDoc, putFile, q } from './flow-test-helpers';
 import { addComment, addHumanEdge, addSticky } from './native';
 import { answerQuestion, askQuestion } from './questions';
@@ -81,7 +80,7 @@ describe('exportBoard: the planning flow', () => {
     expect(x.notes.some((n) => n.includes('brief.md and slices.md are proposals'))).toBe(true);
   });
 
-  it('keeps items, edges, comments and people; the old fields are still there and marked for removal', () => {
+  it('keeps items, edges, comments and people; the old fields are gone', () => {
     const { doc, api } = planned();
     const sticky = addSticky(doc, { by: dewi, frame: F, x: 0, y: 0, text: 'retry?' });
     addHumanEdge(doc, { from: sticky, to: api.id, label: 'about', by: dewi });
@@ -90,24 +89,19 @@ describe('exportBoard: the planning flow', () => {
     expect(x.edges).toHaveLength(1);
     expect(x.comments[0]!.comments[0]!.text).toBe('timeout?');
     expect(Array.isArray(x.people)).toBe(true);
-    expect(x.deprecated).toEqual([...DEPRECATED_EXPORT_FIELDS]);
-    expect(x).toHaveProperty('decisions');
-    expect(x).toHaveProperty('milestones');
-    expect(x).toHaveProperty('stories');
-    expect(x.items.find((i) => i.id === api.id)).toHaveProperty('pending_accepts');
-    expect(x.notes[0]).toContain('part 2 of the planning flow removes them');
+    for (const old of ['deprecated', 'decisions', 'milestones', 'stories']) expect(x).not.toHaveProperty(old);
+    const item = x.items.find((i) => i.id === api.id)!;
+    for (const old of ['state', 'area', 'snapshot', 'changed_after_agreement', 'pending_accepts', 'review']) expect(item).not.toHaveProperty(old);
   });
 
-  it('an old board: no slices, all cards in Unsorted, and one note about the old agreements', () => {
+  it('an old board: no slices, and all cards in Unsorted', () => {
     const doc = flowDoc();
     const api = putFile(doc, 'checkout/api.md', 'Arif', { flow: undefined });
-    agreeItem(doc, api.id, { by: dewi, now: 1 });
     const x = exportBoard(doc, { mode: 'solo' });
     expect(x.slices).toEqual([]);
     expect(x.brief).toEqual({});
     expect(x.unsorted[F]!.engineering.map((f) => f.path)).toEqual(['checkout/api.md']);
     expect(x.session[F]).toMatchObject({ phase: 'brief', slices: 0 });
-    expect(x.notes.filter((n) => n.includes('old agreements on cards'))).toHaveLength(1);
   });
 
   it('two exports of the same doc are the same (no positions, nothing random)', () => {

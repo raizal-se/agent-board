@@ -3,22 +3,23 @@ import { join } from 'node:path';
 import {
   addComment,
   addSticky,
-  agreeItem,
-  agreementsMap,
+  addSlice,
+  agreeSlice,
   boardMap,
-  changedAfterAgreement,
   fileEdgesOf,
   fileItemOf,
-  frameRect,
-  framesMap,
   itemsMap,
   layoutMap,
-  type Rect,
+  sliceAgreementsMap,
+  sliceFacts,
+  sliceKey,
   type BoardExport,
+  type Device,
 } from '@agent-board/model';
+import type * as Y from 'yjs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { startBoard, type RunningBoard } from './board';
-import { DOC_FILE, EXPORT_FILE, loadDoc, saveDoc, STATE_DIR } from './store';
+import { DOC_FILE, EXPORT_FILE, loadDoc, STATE_DIR } from './store';
 import { connectTab, fakeWebDir, itemAt, tempDir, until, write } from './test-helpers';
 
 const identity = { name: 'dewi', side: 'product' as const };
@@ -35,14 +36,18 @@ async function board(folder: string): Promise<RunningBoard> {
   return b;
 }
 
-const overlap = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-/** Pairs of frames that overlap, by name. */
-function overlapping(doc: Parameters<typeof frameRect>[0]): string[] {
-  const frames = [...framesMap(doc).values()].map((f) => ({ name: f.name, r: frameRect(doc, f.id) }));
-  const out: string[] = [];
-  for (let i = 0; i < frames.length; i++)
-    for (let j = i + 1; j < frames.length; j++) if (overlap(frames[i]!.r, frames[j]!.r)) out.push(`${frames[i]!.name}/${frames[j]!.name}`);
-  return out;
+const arif = { name: 'arif', side: 'engineering' as const };
+const PAY = '---\nslice: pay\n---\n';
+
+/**
+ * The slice "Pay" in the frame of `item`, with an engineering half: a file of Arif's CLI, put on
+ * the board by hand. The test board has only Dewi's CLI.
+ */
+function paySlice(doc: Y.Doc, item: { frame: string }) {
+  boardMap<Device>(doc, 'devices').set(arif.name, { id: arif.name, name: arif.name, side: arif.side });
+  addSlice(doc, item.frame, { title: 'Pay', id: 'pay', by: identity });
+  const flow = { slice: 'pay', questions: [], answers: [], problems: [] };
+  itemsMap(doc).set('f_eng', { id: 'f_eng', kind: 'file', path: 'checkout/charge.md', frame: item.frame, type: 'markdown', text: 'charge', hash: 'he', owner: arif.name, gone: false, updatedAt: 0, flow });
 }
 
 async function tab(port: number) {
@@ -151,68 +156,28 @@ describe('agent-board watch (real folder, real WebSocket)', () => {
     expect(existsSync(join(folder, STATE_DIR, DOC_FILE))).toBe(true);
   });
 
-  it('a board saved with overlapping frames loads with no overlap, and the new places are saved', async () => {
+  it('a save on a file of an agreed slice shows "changed after agreement" and keeps the snapshot', async () => {
     const folder = tempDir('ab-folder-');
-    write(folder, 'checkout/flow.md', 'A');
-    write(folder, 'ui/form.html', '<p>B</p>');
-    write(folder, 'docs/a.md', 'C');
-    const b1 = await board(folder);
-    await until(() => framesMap(b1.doc).size === 3, 3000, 'three frames');
-    await b1.stop();
-    cleanup.length = 0;
-
-    // Rewrite the saved board as an older, narrower layout left it: frames 300 apart, so they overlap.
-    const file = join(folder, STATE_DIR, DOC_FILE);
-    const old = loadDoc(file);
-    const ids = [...framesMap(old).values()].sort((a, b) => a.name.localeCompare(b.name)).map((f) => f.id);
-    ids.forEach((id, i) => layoutMap(old).set(id, { x: i * 300, y: 0 }));
-    saveDoc(old, file);
-    expect(overlapping(old)).not.toEqual([]);
-
-    const b2 = await board(folder);
-    const t2 = await tab(b2.server.port);
-    await until(() => framesMap(t2.doc).size === 3, 3000, 'frames in the tab');
-    expect(overlapping(b2.doc)).toEqual([]);
-    expect(overlapping(t2.doc)).toEqual([]);
-    await until(() => overlapping(loadDoc(file)).length === 0, 3000, 'saved to disk');
-  });
-
-  it('a frame that grows pushes the next frame clear of it', async () => {
-    const folder = tempDir('ab-folder-');
-    write(folder, 'a/x.md', 'A');
-    write(folder, 'b/y.md', 'B');
-    const b = await board(folder);
-    const t = await tab(b.server.port);
-    const x = await until(() => itemAt(t.doc, 'a/x.md'), 3000, 'a/x.md');
-    expect(overlapping(b.doc)).toEqual([]);
-    // The tab drags a block far right in frame a: a grows over b.
-    layoutMap(t.doc).set(x.id, { x: 2400, y: 100 });
-    await until(() => layoutMap(b.doc).get(x.id)?.x === 2400, 3000, 'drag reached the CLI');
-    await until(() => overlapping(b.doc).length === 0, 3000, 'b moved clear');
-    await until(() => overlapping(t.doc).length === 0, 3000, 'the tab sees it');
-  });
-
-  it('a save on an agreed block marks it changed and keeps the snapshot', async () => {
-    const folder = tempDir('ab-folder-');
-    write(folder, 'checkout/api.md', 'POST /intents\n');
+    write(folder, 'checkout/api.md', `${PAY}POST /intents\n`);
     const b = await board(folder);
     const t = await tab(b.server.port);
     const api = await until(() => itemAt(t.doc, 'checkout/api.md'), 3000, 'api.md');
     expect(boardMap<string>(t.doc, 'meta').get('owner')).toBe('dewi');
 
-    agreeItem(t.doc, api.id, { by: identity });
-    await until(() => agreementsMap(b.doc).get(api.id), 3000, 'agreement at the CLI');
+    paySlice(t.doc, api);
+    expect(agreeSlice(t.doc, api.frame, 'pay', { by: identity })).toBe(true);
+    await until(() => sliceAgreementsMap(b.doc).get(sliceKey(api.frame, 'pay')), 3000, 'agreement at the CLI');
 
-    write(folder, 'checkout/api.md', 'POST /intents\nGET /intents/:id\n');
+    write(folder, 'checkout/api.md', `${PAY}POST /intents\nGET /intents/:id\n`);
     await until(() => fileItemOf(t.doc, api.id)?.text.includes('GET'), 3000, 'save in the tab');
-    const a = agreementsMap(t.doc).get(api.id)!;
-    expect(a.snapshot.text).toBe('POST /intents\n');
-    expect(changedAfterAgreement(fileItemOf(t.doc, api.id)!, a)).toBe(true);
+    const f = sliceFacts(t.doc, api.frame, 'pay')!;
+    expect(f.status).toBe('changed after agreement');
+    expect(f.agreement!.files.find((x) => x.item === api.id)!.text).toBe(`${PAY}POST /intents\n`);
   });
 
-  it('writes the JSON export after a change: stickies, comments, agreements, no position', async () => {
+  it('writes the JSON export after a change: stickies, comments, slices, no position', async () => {
     const folder = tempDir('ab-folder-');
-    write(folder, 'checkout/api.md', 'v1');
+    write(folder, 'checkout/api.md', `${PAY}v1`);
     const b = await board(folder);
     const t = await tab(b.server.port);
     const api = await until(() => itemAt(t.doc, 'checkout/api.md'), 3000, 'api.md');
@@ -228,29 +193,33 @@ describe('agent-board watch (real folder, real WebSocket)', () => {
 
     const sticky = addSticky(t.doc, { by: identity, frame: api.frame, x: 10, y: 10, text: 'idempotency key?' });
     addComment(t.doc, { target: api.id, by: identity, text: 'timeout?' });
-    agreeItem(t.doc, api.id, { by: identity });
+    paySlice(t.doc, api);
+    agreeSlice(t.doc, api.frame, 'pay', { by: identity });
     const out = await until(() => {
       const o = read();
-      return o && o.items.some((i) => i.id === sticky) && o.items.some((i) => i.id === api.id && i.state === 'agreed') && o.comments.length === 1 ? o : undefined;
+      return o && o.items.some((i) => i.id === sticky) && o.slices.some((x) => x.agreement) && o.comments.length === 1 ? o : undefined;
     }, 3000, 'export with the board changes');
-    expect(out.items.find((i) => i.id === api.id)).toMatchObject({ state: 'agreed', content: 'v1', snapshot: { content: 'v1' }, changed_after_agreement: false, area: 'product', area_source: 'owner side' });
-    expect(out.comments[0]!.comments.map((c) => c.entry).sort()).toEqual(['timeout?', `✓ ${identity.name} agreed`].sort());
+    expect(out.items.find((i) => i.id === api.id)).toMatchObject({ content: `${PAY}v1`, slice: 'pay', side: 'product' });
+    expect(out.slices[0]).toMatchObject({ id: 'pay', status: 'agreed', product: [{ id: api.id, path: 'checkout/api.md' }] });
+    expect(out.milestone.map((m) => m.slice)).toEqual(['pay']);
+    expect(out.comments[0]!.comments.map((c) => c.entry)).toEqual(['timeout?']);
     expect(JSON.stringify(out)).not.toMatch(/"(x|y)":/);
     // No temp file left behind, and the watcher does not make a block of the export.
     expect(readdirSync(join(folder, STATE_DIR)).filter((f) => f.endsWith('.tmp'))).toEqual([]);
     expect(itemAt(t.doc, `${STATE_DIR}/${EXPORT_FILE}`)).toBeUndefined();
   });
 
-  it('stickies, comments and agreements survive a restart', async () => {
+  it('stickies, comments and slice agreements survive a restart', async () => {
     const folder = tempDir('ab-folder-');
-    write(folder, 'a.md', 'A');
+    write(folder, 'checkout/a.md', `${PAY}A`);
     const b1 = await board(folder);
     const t1 = await tab(b1.server.port);
-    const a = await until(() => itemAt(t1.doc, 'a.md'), 3000, 'a.md');
+    const a = await until(() => itemAt(t1.doc, 'checkout/a.md'), 3000, 'a.md');
     const sticky = addSticky(t1.doc, { by: identity, frame: null, x: -400, y: 0, text: 'loose note' });
     addComment(t1.doc, { target: sticky, by: identity, text: 'on the note' });
-    agreeItem(t1.doc, a.id, { by: identity });
-    await until(() => agreementsMap(loadDoc(join(folder, STATE_DIR, DOC_FILE))).get(a.id), 3000, 'saved to disk');
+    paySlice(t1.doc, a);
+    agreeSlice(t1.doc, a.frame, 'pay', { by: identity });
+    await until(() => sliceAgreementsMap(loadDoc(join(folder, STATE_DIR, DOC_FILE))).get(sliceKey(a.frame, 'pay')), 3000, 'saved to disk');
     await t1.close();
     await b1.stop();
     cleanup.length = 0;
@@ -259,7 +228,7 @@ describe('agent-board watch (real folder, real WebSocket)', () => {
     const t2 = await tab(b2.server.port);
     await until(() => itemsMap(t2.doc).get(sticky), 3000, 'sticky after restart');
     expect(itemsMap(t2.doc).get(sticky)).toMatchObject({ text: 'loose note', author: 'dewi' });
-    expect([...itemsMap(t2.doc).values()].filter((i) => i.kind === 'comment')).toHaveLength(2);
-    expect(agreementsMap(t2.doc).get(a.id)?.snapshot.text).toBe('A');
+    expect([...itemsMap(t2.doc).values()].filter((i) => i.kind === 'comment')).toHaveLength(1);
+    expect(sliceFacts(t2.doc, a.frame, 'pay')?.status).toBe('agreed');
   });
 });

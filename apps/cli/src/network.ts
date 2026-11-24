@@ -115,7 +115,7 @@ export interface NetworkOptions {
 export interface BoardNetwork {
   peer: BoardPeer;
   link: string;
-  /** The board's creator device runs the layout settle; the others do not. */
+  /** This device made the board. It does not wait to be let in. */
   isCreator: boolean;
   state(): PeerState;
   stop(): Promise<void>;

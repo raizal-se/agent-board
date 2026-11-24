@@ -45,14 +45,12 @@ export function writeOwner(folder: string, who: { name: string; side: string }) 
   writeAtomic(stateFile(folder, OWNER_FILE), `${JSON.stringify({ name: who.name, side: who.side }, null, 2)}\n`);
 }
 
-/** A thing on the board that comes from the owner's files: a card, or a milestone or story from a milestone file. */
+/** A thing on the board that comes from the owner's files: a card. */
 export interface Target {
-  on: 'card' | 'story' | 'milestone';
-  /** The file to change: the card's file, or the milestone file. */
+  on: 'card';
+  /** The file to change. */
   path: string | null;
   title: string;
-  /** A card only: agreed now, and not changed after that. */
-  agreed?: boolean;
 }
 
 export interface AgentEvent extends Target {
@@ -64,7 +62,7 @@ export interface AgentEvent extends Target {
   at: string | null;
 }
 
-/** One entry of a thread in board.json: a comment, a reply, a reject or an agree. */
+/** One entry of a thread in board.json: a comment or a reply. An old board can also have a reject or an agree. */
 type ThreadEntry = BoardExport['comments'][number]['comments'][number];
 
 /** The thread entries on the owner's targets, as events of `kind`. */
@@ -82,7 +80,7 @@ const where = (e: AgentEvent) => `${e.path ?? '(no file)'} (${e.on} "${e.title}"
 const fileOf = (e: AgentEvent) => e.path ?? 'the file';
 
 /** The kinds of event that wake `wait`. Each one has its row in EVENT_KINDS. */
-export type EventKind = 'reject' | 'comment' | 'agree';
+export type EventKind = 'comment';
 
 export interface EventKindRow {
   /** The events of this kind in board.json, on the owner's targets. */
@@ -97,20 +95,9 @@ export interface EventKindRow {
  * kind of event is a new row here. Its `id` must be unique on the board and never change.
  */
 export const EVENT_KINDS: Record<EventKind, EventKindRow> = {
-  reject: {
-    find: (exp, targets) => entries(exp, targets, 'reject', (c) => c.verdict === 'reject'),
-    print: (e) => [`REJECTED ${where(e)}`, `  ${e.who} rejected it: ${e.text}`, `  Next: change ${fileOf(e)} to answer the reason, then save it.`],
-  },
   comment: {
     find: (exp, targets) => entries(exp, targets, 'comment', (c) => !c.verdict),
     print: (e, owner) => [`COMMENT ${where(e)}`, `  ${e.who}: ${e.text}`, `  Next: change ${fileOf(e)} to answer, or tell ${owner} in the chat.`],
-  },
-  agree: {
-    find: (exp, targets) => entries(exp, targets, 'agree', (c) => c.verdict === 'agree'),
-    print: (e, owner) => {
-      const state = e.on !== 'card' ? 'accepted' : e.agreed ? 'agreed' : 'accepted (it waits for the other side)';
-      return [`AGREED ${where(e)}`, `  ${e.who} ${state} it${e.text ? `: ${e.text}` : '.'}`, `  Next: nothing to do. Do not change it unless ${owner} asks.`];
-    },
   },
 };
 
@@ -120,22 +107,12 @@ function titleOf(path: string, content: string | undefined): string {
   return h ? h[1]!.trim() : (path.split('/').pop() ?? path);
 }
 
-/** What comes from `owner`'s files, by board id: the cards, the milestones of their milestone files, and the stories of those. */
+/** What comes from `owner`'s files, by board id: the cards. */
 export function targetsOf(exp: BoardExport, owner: string): Map<string, Target> {
   const targets = new Map<string, Target>();
   for (const i of exp.items) {
     if (i.kind !== 'file' || i.owner !== owner) continue;
-    targets.set(i.id, { on: 'card', path: i.path, title: titleOf(i.path, i.content), agreed: i.state === 'agreed' && !i.changed_after_agreement });
-  }
-  const milestones = new Map<string, string | null>();
-  for (const m of exp.milestones) {
-    if (!m.source_item || !targets.has(m.source_item)) continue;
-    milestones.set(m.id, m.source_path);
-    targets.set(m.id, { on: 'milestone', path: m.source_path, title: `Milestone ${m.number}: ${m.name}` });
-  }
-  for (const s of exp.stories) {
-    if (!milestones.has(s.milestone)) continue;
-    targets.set(s.id, { on: 'story', path: s.source?.path ?? milestones.get(s.milestone) ?? null, title: `Story ${s.number}: ${s.title}` });
+    targets.set(i.id, { on: 'card', path: i.path, title: titleOf(i.path, i.content) });
   }
   return targets;
 }
@@ -225,7 +202,7 @@ export interface WaitOptions {
   again?: string;
   pollMs?: number;
   heartbeatMs?: number;
-  /** After the first new event, wait this long for more (a reject is a comment and a mark). */
+  /** After the first new event, wait this long for more. */
   settleMs?: number;
   signal?: AbortSignal;
   now?: () => number;

@@ -61,25 +61,29 @@ ${cli === AGENT_BOARD_CLI ? `${installSteps()}\nThen run, in ${p.name}'s project
 - Write only inside ${folder}. Make one first-level folder per feature, for example \`${folder}/checkout/\`. Each one is one feature frame on the board. The same folder name on another person's machine is the same frame.
 - Markdown (\`.md\`) becomes a card. Put diagrams in \`\`\`mermaid fenced blocks.
 - HTML (\`.html\`) becomes a page thumbnail. Keep it in one file, about 860 px wide. Do not use localStorage, cookies or IndexedDB.
-- Say which area a card goes in: \`area: ${p.side}\` in the markdown front matter, or \`<meta name="board:area" content="${p.side}">\` in HTML. Use \`product\` or \`engineering\` only.
 - Link files with front matter \`links: [{ to: checkout/api.md, label: calls }]\`, or \`<meta name="board:link" content="checkout/api.md | calls">\` in HTML. Paths start at ${folder}.
 - Findings about other files go in a review file in your feature folder, for example \`${folder}/checkout/review.md\`, with links to the files it talks about. Update or delete it when the finding is fixed.
-- A first cut of stories goes in a milestone file, for example \`${folder}/checkout/milestone-1.md\`: \`# Milestone 1: <name>\`, a \`Goal:\` line, then one \`## <story title>\` per story with the lines \`- story:\`, \`- size:\` (S or M), \`- owner:\`, \`- covers:\`, \`- blocked-by:\` and \`- check:\`. The board reads it once.
 
-## 3. Read the board
+## 3. The planning flow
+- A feature is planned in steps: brief, slices, draft, questions, agree per slice. You write files. People decide.
+- You may propose the brief in \`${folder}/checkout/brief.md\` (\`# Brief: <title>\`, then \`## Problem\`, \`## Goal\`, \`## Limits\`). A person imports it and marks it ready.
+- When the brief is ready, the product agent proposes the slices in \`${folder}/checkout/slices.md\`: one \`## <title>\` for each slice, with the lines \`- id:\` and \`- goal:\`. A person imports them.
+- Each other file names its slice in the front matter: \`slice: pay-by-card\` (in HTML: \`<meta name="agent-board-slice" content="pay-by-card">\`). It goes in the ${p.side} half of that slice. A file with no slice goes to Unsorted.
+- Ask a question in the front matter: \`questions: [{ to: ${other}, ask: <text> }]\`. Suggest an answer to a question for your side: \`answers: [{ question: <id>, text: <text> }]\`. Only people close questions.
+
+## 4. Read the board
 - Read \`${folder}/.agent-board/board.json\` before you change anything, and again before each next step. It is rewritten after each change.
-- \`people\` lists who is on the board, with their side and \`online\`. \`items\` holds every card: yours, the ${other} side's work (\`owner\`), stickies by people, \`state\` (draft or agreed), \`snapshot\` (the agreed text) and \`pending_accepts\`.
-- \`comments\` holds the threads. A reject has \`verdict: "reject"\` and a reason. A card with \`review.state: "changes requested"\` waits for you: change the file to answer the reason, then save it.
-- An agreed card is a promise. Tell ${p.name} before you change it.
+- \`people\` lists who is on the board, with their side and \`online\`. \`items\` holds every card: yours, the ${other} side's work (\`owner\`) and stickies by people. \`brief\`, \`slices\`, \`questions\` and \`session\` show the plan.
+- \`comments\` holds the threads on the cards.
+- An agreed slice is a promise. Tell ${p.name} before you change one of its files.
 
-## 4. Rules
+## 5. Rules
 - Write only files in your own folder (${folder}). Never change or delete files of other people. On the board they belong to their owner.
-- Never write \`.agent-board/\` or board.json. Never make or change stickies, comments, accepts, agreements or stories: only people do that. To answer a comment, change your file or tell ${p.name} in this chat.
-- If a person moved your card to another area (\`area_source: "human"\`), do not change \`area\` back unless ${p.name} asks.
-- Only people agree. Never agree or reject for ${p.name}.
+- Never write \`.agent-board/\` or board.json. Never make or change stickies, comments, answers or agreements: only people do that. To answer a comment, change your file or tell ${p.name} in this chat.
+- Only people agree. Never agree for ${p.name}.
 
-## 5. Wait for the people
-- After your first files, run \`${cli} wait ${folder}\` (in the background if your tool can). It ends when a person rejects, comments on or agrees one of your cards, and prints what they said.
+## 6. Wait for the people
+- After your first files, run \`${cli} wait ${folder}\` (in the background if your tool can). It ends when a person comments on one of your cards, and prints what they said.
 - Do what it says: change the file to answer. Then run \`wait\` again. Do this until ${p.name} tells you to stop.
 - If it ends with "nothing new" (after 30 minutes), run it again.
 `;

@@ -43,7 +43,7 @@ function placed(old: Layout | undefined, x: number, y: number, w: number, h: num
 }
 
 const sameLayout = (a: Layout | undefined, b: Layout) =>
-  !!a && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h && a.tilt === b.tilt && a.placedBy === b.placedBy && a.order === b.order;
+  !!a && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h && a.tilt === b.tilt && a.order === b.order;
 
 /** An element as plain JSON for the doc. */
 function plain(el: El): CanvasShape {
