@@ -68,7 +68,8 @@ test('a CLI board with no page open lets in the person a ticket is for, with no 
 test('a second browser on the same 1-use link waits for a person to let it in', async ({ browser }) => {
   const other = await newPage(browser, 'Other');
   await other.goto(ticketLink);
-  await expect(other.getByTestId('join-status')).toHaveText('Waiting for Raizal to let you in', { timeout: 30_000 });
+  // Budi is a member now, so the guest may wait for either of them (in any order).
+  await expect(other.getByTestId('join-status')).toHaveText(/^Waiting for (Budi or Raizal|Raizal or Budi) to let you in$/, { timeout: 30_000 });
 
   // The host page shows the ask from the second browser, and what happened with Budi.
   const hostPage = await newPage(browser, 'host');
