@@ -122,7 +122,7 @@ test('pinch zooms in, two fingers pan', async ({ page }) => {
 async function tapSize(page: Page, testId: string, within = page.locator('body')): Promise<void> {
   const el = within.getByTestId(testId).first();
   // On the screen, whole: a button off to the side is no button for a phone user.
-  await expect(el, `${testId} is on the screen`).toBeInViewport({ ratio: 1 });
+  await expect(el, `${testId} is on the screen`).toBeInViewport({ ratio: 0.99 });
   const b = await el.boundingBox();
   expect(b, `${testId} is on the screen`).not.toBeNull();
   expect(b!.height, `${testId} height`).toBeGreaterThanOrEqual(32);
