@@ -1,9 +1,10 @@
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { boardIdOf, boardMap, ensureBoardId, type Device } from '@agent-board/model';
+import { boardIdOf, boardMap, ensureBoardId, fileItems, type AgentState, type Device } from '@agent-board/model';
 import { devicePk, type DeviceKey } from '@agent-board/sync/peer';
 import type * as Y from 'yjs';
+import { agentStateOf, readHeartbeat, writeOwner } from './agent-wait';
 import { BoardWriter } from './board-writer';
 import type { Identity } from './config';
 import {
@@ -44,6 +45,8 @@ export interface BoardOptions {
   shareCheckMs?: number;
   /** The guest's check of the board failed: the CLI forgot it. */
   onRejected?: () => void;
+  /** Read the heartbeat of `agent-board wait` this often. Default 1000 ms; 0 is off. */
+  agentCheckMs?: number;
 }
 
 export interface RunningBoard {
@@ -56,6 +59,8 @@ export interface RunningBoard {
   ready: Promise<void>;
   /** The peer of a shared board, once it runs. */
   network(): BoardNetwork | undefined;
+  /** What this person's agent does now, from the heartbeat of `agent-board wait`. */
+  agent(): AgentState | null;
   /** Share this board: a new invite link (this device is the creator). Returns the link. */
   share(appUrl?: string): Promise<string>;
   stop(): Promise<void>;
@@ -76,6 +81,8 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
   const saver = autoSave(doc, docFile);
 
   const { name, side } = opts.identity;
+  // `agent-board wait` reads whose folder this is.
+  writeOwner(folder, opts.identity);
   let cfg = loadNetwork(folder);
   let device = opts.device ?? (cfg ? loadOrCreateDevice() : undefined);
   const joined = !!cfg && !!device && cfg.root !== devicePk(device);
@@ -122,6 +129,20 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
 
   const listeners = new Set<() => void>();
   const changed = () => listeners.forEach((l) => l());
+
+  // The agent's state: listening while a `wait` runs, working from its event to the next file change.
+  let agent: AgentState | null = null;
+  const lastChange = () => fileItems(doc).reduce((t, f) => (f.owner === name && f.updatedAt > t ? f.updatedAt : t), 0);
+  const checkAgent = () => {
+    const next = agentStateOf(readHeartbeat(folder), lastChange(), Date.now());
+    if (next === agent) return;
+    agent = next;
+    net?.peer.setAgent(agent);
+    changed();
+  };
+  checkAgent();
+  const agentCheck = (opts.agentCheckMs ?? 1000) > 0 ? setInterval(checkAgent, opts.agentCheckMs ?? 1000) : undefined;
+  agentCheck?.unref?.();
   let lastOnline = '';
   let netOff: (() => void) | undefined;
 
@@ -140,6 +161,7 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
         opts.onRejected?.();
       },
     });
+    net.peer.setAgent(agent);
     netOff = net.peer.onChange(() => {
       const names = online()?.join('|') ?? '';
       if (names !== lastOnline) {
@@ -179,6 +201,7 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
             appUrl: cfg?.appUrl ?? opts.appUrl ?? null,
             link: cfg && s?.member ? linkOf(cfg) : null,
             peer: s ?? null,
+            agent,
           };
         },
         onChange: (h) => {
@@ -189,6 +212,7 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
       },
     });
   } catch (err) {
+    clearInterval(agentCheck);
     await watcher.close();
     importer.close();
     writer.dispose();
@@ -245,9 +269,11 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
     writer,
     ready: watcher.ready,
     network: () => net,
+    agent: () => agent,
     share,
     stop: async () => {
       clearInterval(shareCheck);
+      clearInterval(agentCheck);
       await watcher.close();
       importer.close();
       // Pending deletes stay undecided: if one was half of a rename, the next start still sees

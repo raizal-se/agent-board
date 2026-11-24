@@ -1,5 +1,7 @@
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import { DEFAULT_TIMEOUT_MS, durationOf, ownerOf, waitForEvents } from './agent-wait';
 import { DEFAULT_WEB_DIR, startBoard } from './board';
 import { inviteFolder, joinFolder, setupIdentity } from './commands';
 import { resolveIdentity } from './config';
@@ -13,6 +15,8 @@ Commands:
   watch <folder>                      show the folder as a board in the browser, live
   invite <folder> --app-url <URL>     share the board of the folder: print the invite link
   join <invite link> <folder>         join a shared board into the folder, then watch it
+  wait <folder>                       for agents: wait until a person answers this folder's agent on
+                                      the board (a reject, a comment, an agree), print it, and exit
   app                                 serve the web app alone (the page an invite link opens)
 
 Options for watch and join:
@@ -22,6 +26,12 @@ Options for watch and join:
   --app-url <URL>  where the web app is served, for invite links made from the page
   --poll           poll the folder instead of native file events
   --quiet          do not log each file change
+
+Options for wait:
+  --timeout <time>  stop after this time with "nothing new" and exit code 2 (default 30m; 90s, 2h)
+  --name <name>     whose agent this is (default: the person \`watch\` runs as for this folder)
+  wait exits 0 with the events. Each event is printed once. The board shows "agent listening"
+  while wait runs, and "agent working" from the event to the next file change.
 
 Options for app:
   --port <n>       port (default 4748)
@@ -103,6 +113,26 @@ function inviteCommand(args: string[]) {
   out('Anyone with this link can ask to join. Only a member can let them in.');
 }
 
+async function waitCommand(args: string[]) {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { timeout: { type: 'string' }, name: { type: 'string' } } });
+  if (positionals.length !== 1) throw new Error(`wait takes one folder.\n\n${USAGE}`);
+  const folder = here(positionals[0]!);
+  if (!existsSync(folder)) throw new Error(`Folder not found: ${folder}`);
+  const owner = values.name?.trim() || ownerOf(folder) || resolveIdentity({}).name;
+  const stop = new AbortController();
+  process.on('SIGINT', () => stop.abort());
+  process.on('SIGTERM', () => stop.abort());
+  const r = await waitForEvents({
+    folder,
+    owner,
+    timeoutMs: values.timeout ? durationOf(values.timeout) : DEFAULT_TIMEOUT_MS,
+    again: `agent-board wait ${positionals[0]}`,
+    signal: stop.signal,
+  });
+  process.stdout.write(r.text);
+  process.exit(r.code);
+}
+
 function setupCommand(args: string[]) {
   const { values } = parseArgs({ args, options: { name: { type: 'string' }, side: { type: 'string' } } });
   const me = setupIdentity({ name: values.name, side: values.side });
@@ -134,6 +164,7 @@ async function main(argv: string[]) {
   if (command === 'invite') return inviteCommand(rest);
   if (command === 'setup') return setupCommand(rest);
   if (command === 'app') return appCommand(rest);
+  if (command === 'wait') return waitCommand(rest);
   throw new Error(`Unknown command: ${command}\n\n${USAGE}`);
 }
 
