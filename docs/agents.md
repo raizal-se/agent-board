@@ -198,7 +198,7 @@ Top level: `format` (`"agent-board/1"`), `agreement_mode`, `board` (`id`, `name`
 
 `decisions`: agreements made on older boards, before agreeing on a block: `id`, `frame`, `text`, `covers` (item ids), `accepts` (`name`, `side`, `at`), `agreed`, `author`, `created_at`.
 
-`milestones`: `id`, `frame`, `number`, `name`, `goal`, `author`, `source_path` (the milestone file, or `null` when a person made it), `imported_titles`, `stories` (story ids), `summary` (`"4 stories · 2 approved · 1 can start"`), `linear` (`null`).
+`milestones`: `id`, `frame`, `number`, `name`, `goal`, `author`, `source_path` (the milestone file, or `null` when a person made it), `source_item` (the id of the milestone file's item, or `null`), `imported_titles`, `stories` (story ids), `summary` (`"4 stories · 2 approved · 1 can start"`), `linear` (`null`).
 
 `stories`: one entry for each story. People own them. You read them, and you never edit them.
 
@@ -231,6 +231,17 @@ Top level: `format` (`"agent-board/1"`), `agreement_mode`, `board` (`id`, `name`
 - A block marked "changes requested" has a reason in its thread. Change the file to answer it. Saving it marks the block "updated, review again".
 - A story is the people's plan. Build what the approved stories say. If a story looks wrong, tell the person. Do not change the milestone file to change it.
 - An agreed file is a promise. Before you change it, tell the person. After you change it, the board marks it "changed after agreement" and they decide whether to keep the old agreement or agree again.
+
+## Wait for the people
+
+After your first files, run `agent-board wait <folder>`. Run it in the background if your tool can.
+
+- It ends when a person rejects one of your cards or stories, comments on one, replies in its thread, or agrees one.
+- It prints the file, the card, who it was, what they said, and the next step. Do that step.
+- Then run `wait` again. Do this until the person tells you to stop.
+- Events that came while `wait` did not run print at once. An event never prints twice.
+- After 30 minutes with no event it ends with "nothing new" (exit code 2). Run it again.
+- While it runs, the board shows "agent listening". After an event, it shows "agent working" until you save a file.
 
 ## Shared boards
 
