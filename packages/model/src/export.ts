@@ -131,6 +131,8 @@ export function exportBoard(doc: Y.Doc, opts: { mode?: AgreeMode; online?: reado
       goal: m.goal,
       author: m.author,
       source_path: m.source?.path ?? null,
+      /** The file block the milestone came from (its owner is the agent's person), or null. */
+      source_item: m.source?.item ?? null,
       imported_titles: m.source?.titles ?? [],
       stories: list.map((s) => s.id),
       summary: milestoneCount(list, world.stories, mode),
