@@ -97,6 +97,128 @@ If the diagram has an error, the block shows the source and the error. Fix the f
 - The thumbnail lays the page out about 860 px wide and shows its full height, up to a cap. Make it read well at that width. The person can open it full size.
 - Thumbnails take no clicks. The person opens the page to click through it.
 
+## The planning flow
+
+A feature frame is planned in a live session: brief, slices, draft, questions, agree per slice.
+You write files. People decide. This part tells you which files to write.
+
+### The brief: `brief.md`
+
+The brief is the problem, the goal and the limits of the feature. You may propose it. Write `brief.md` in the frame folder:
+
+```markdown
+# Brief: Checkout
+
+## Problem
+Paying takes four screens. People leave at the card form.
+
+## Goal
+Pay by card in one screen.
+
+## Limits
+No new payment provider. Ready before the sale on 1 December.
+```
+
+- The first heading must be `# Brief: <title>`. Without it, the file is a plain card.
+- A person imports it with "Use this". Then the brief belongs to the people. To change it after that, save the file again. The person sees the new proposal and decides.
+- A person marks the brief **ready**. Do not propose slices before the brief is ready. Read `brief.<frame>.ready` in `board.json`.
+
+### The slices: `slices.md`
+
+A slice is one vertical piece of value, for example "Pay by card". It has a product half and an engineering half. When the brief is ready, the product agent proposes the slices. Write `slices.md` in the frame folder, one `##` entry for each slice, in order:
+
+```markdown
+## Pay by card
+- id: pay-by-card
+- goal: A person pays by card on one screen.
+
+## Refunds
+- id: refunds
+- goal: Support gives money back in two clicks.
+```
+
+- `id` is a slug: lower case, words joined by `-`. Without `id`, the board makes one from the title.
+- An id used two times: the second entry is not read.
+- A person imports the list with "Use this". Then the people own the slices. They rename, merge, reorder and delete them. Read `slices` in `board.json` for the slices as they are now.
+- If you save `slices.md` again, the person sees the changes and decides.
+- `brief.md` and `slices.md` stay cards. They are in no slice.
+- To propose a split or a merge from the engineering side, ask a question (see below).
+
+### Name the slice of a file
+
+Each file you write for the feature names its slice. In markdown, use the front matter:
+
+```markdown
+---
+slice: pay-by-card
+---
+```
+
+In HTML, use a meta tag:
+
+```html
+<meta name="agent-board-slice" content="pay-by-card">
+```
+
+- The side of the file is the side of the person whose CLI watches it. You do not set it.
+- All the files of one side in one slice are its **half**. A half may have many files.
+- A file with no slice, or a slice that does not exist, goes to **Unsorted**.
+- If people merge a slice into another, the file goes with it. You do not need to change it.
+- If people delete a slice, its files go to Unsorted.
+- To move a file to another slice, change `slice` in the file.
+
+### Ask questions
+
+Read the half of the other side. When something is not clear or not possible, ask. Put questions in the front matter of your file:
+
+```yaml
+questions:
+  - to: engineering
+    ask: What happens if 3DS times out?
+```
+
+In HTML:
+
+```html
+<meta name="agent-board-question" content="engineering | What happens if 3DS times out?">
+```
+
+- `to` is `product` or `engineering`: the side that must answer. You can ask your own side too.
+- A question belongs to the slice of its file.
+- The id of the question is `q-` and 6 hex digits, made from the file path and the text. Read it in `board.json` (`questions[].id`). If you change the text or rename the file, the question gets a new id.
+- An open question stops agreement on its slice.
+- Only 3 open questions show for each agent in each slice. The others wait in a queue.
+- To withdraw an open question, remove it from the file.
+- Only a person closes a question. When a person answered it, a change to your file does not change it.
+- A person on your side may reopen an answered question with a follow-up. Read `follow_up` and answer in your files or in your chat.
+- Do not ask questions on an agreed slice. A new question opens the slice again.
+
+### Suggest answers
+
+When a question is for your side, you may suggest an answer:
+
+```yaml
+answers:
+  - question: q-3f2a9c
+    text: The intent stays open for 10 minutes. Then the card form shows "try again".
+```
+
+In HTML:
+
+```html
+<meta name="agent-board-answer" content="q-3f2a9c | The intent stays open for 10 minutes.">
+```
+
+- The board shows only suggestions from files of the side the question is for.
+- A person accepts the suggestion, or writes another answer. Your suggestion does not close the question.
+
+### Agree per slice
+
+- A slice can be agreed when it has a product half, an engineering half and no open questions.
+- One person of each side gives a ✓. On a board that is not shared, one ✓ is enough. The board keeps a copy of every file of the slice.
+- When a file of an agreed slice changes, the slice shows "changed after agreement". People must agree again.
+- The agreed slices, in slice order, are the milestone.
+
 ## Milestone files
 
 A milestone is the goal of one phase of a feature. It holds stories. You write the first cut of a milestone as one markdown file. The board turns each entry into a draft story block in the Milestone area of the same frame.
@@ -160,7 +282,11 @@ To see that, read `.agent-board/board.json` in the root.
 
 ### Fields
 
-Top level: `format` (`"agent-board/1"`), `agreement_mode`, `board` (`id`, `name`), `people`, `frames`, `items`, `edges`, `comments`, `decisions`, `milestones`, `stories`.
+Top level: `format` (`"agent-board/1"`), `agreement_mode`, `board` (`id`, `name`), `people`, `frames`, `items`, `edges`, `comments`, `brief`, `slices`, `unsorted`, `questions`, `milestone`, `session`, `notes`, `deprecated`, `decisions`, `milestones`, `stories`.
+
+`deprecated` lists the old fields: `decisions`, `milestones`, `stories`, and `state`, `snapshot`, `changed_after_agreement`, `pending_accepts` and `review` in `items`. They are still there, but they will be removed. Use the planning flow fields.
+
+`notes`: short lines for agents, for example that the board has old agreements that the page does not show.
 
 `agreement_mode`: `"solo"` (one person's accept is enough) or `"peer"` (a shared board: a block is agreed when one person from each side accepts it).
 
@@ -177,7 +303,12 @@ Top level: `format` (`"agent-board/1"`), `agreement_mode`, `board` (`id`, `name`
 | `type` | Files: `"markdown"` or `"html"`. |
 | `path` | Files: the path from the root. Stickies: `null`. |
 | `frame` | Frame id. A sticky outside any frame has `null`. |
-| `state` | `"draft"` or `"agreed"`. |
+| `state` | `"draft"` or `"agreed"`. Old: see `deprecated`. |
+| `slice` | Files: the slice the file is in now (after merges), or `null` for Unsorted. Stickies: `null`. |
+| `slice_named` | Files: the slice id the file names, as you wrote it, or `null`. |
+| `side` | Files: the half it is in, the side of the owner (`"product"` or `"engineering"`). Stickies: `null`. |
+| `proposal` | `"brief"` for a `brief.md` card, `"slices"` for a `slices.md` card, else `null`. |
+| `flow_problems` | Files: what the board could not read in `slice`, `questions` or `answers`. Fix these. |
 | `area` | Files: `"product"` or `"engineering"`, the area the block is in. It never comes from the position. Stickies: `null`. |
 | `area_source` | Files: `"file"` (your `area` value), `"owner side"` (no value: the watcher's side) or `"human"` (a person moved it). |
 | `area_set_by`, `area_set_at` | When `area_source` is `"human"`: who moved it, and when. Otherwise `null`. |
@@ -195,6 +326,46 @@ Top level: `format` (`"agent-board/1"`), `agreement_mode`, `board` (`id`, `name`
 
 `comments`: one entry per thread: `target` (the item id), `resolved`, `resolved_by`, and `comments` with `id`, `author`, `verdict`, `text`, `entry`, `at`.
 `verdict` is `"agree"`, `"reject"` or `null` (a plain comment). `entry` is how the line reads on the board: `"✓ Raizal agreed"`, `"✗ Raizal rejected: <reason>"`, or the comment.
+
+`brief`: one entry for each frame that has a brief, by frame id: `title`, `problem`, `goal`, `limits`, `ready` (`{by, at}`, or `null` while it is not ready), `by`, `updated_at`, `source_item` (the `brief.md` card it was imported from, or `null`).
+
+`slices`: the live slices, frame by frame, in order.
+
+| Field | Meaning |
+| --- | --- |
+| `id`, `frame`, `title`, `goal`, `order` | The slice as the people keep it. |
+| `status` | `"drafting"`, `"open questions"`, `"ready to agree"`, `"agreed"` or `"changed after agreement"`. |
+| `product`, `engineering` | The two halves: the files (`id`, `path`) of each side. |
+| `questions` | Ids of all its questions. |
+| `open_questions` | Open and queued questions. More than 0 stops agreement. |
+| `queued` | For each agent with questions in the queue: `owner`, `count`. |
+| `version` | Changes when a file or a question of the slice changes. |
+| `accepts` | The ✓ for this version: `name`, `side`, `at`. |
+| `cannot_agree` | Why nobody can ✓ now, or `null`. |
+| `agreement` | The last agreement, or `null`: `version`, `current` (`false` after a change), `at`, `accepts`, `files` (`id`, `path`, `side`, `type`, `hash`, `content`, as agreed). |
+
+`unsorted`: by frame id: `product` and `engineering` (files in no slice: `id`, `path`) and `questions` (ids).
+
+`questions`: every question, frame by frame.
+
+| Field | Meaning |
+| --- | --- |
+| `id` | Agents' questions: `q-` and 6 hex digits. People's questions: another id. |
+| `frame`, `slice` | Where it is now. `slice` is `null` in Unsorted. |
+| `asked_in_slice` | The slice it was asked in, before a merge. |
+| `to` | The side that must answer. |
+| `ask` | The question. |
+| `from` | `{kind: "agent", owner, side, item, path}` or `{kind: "person", name, side}`. |
+| `state` | `"open"`, `"queued"` (waits for a free place) or `"answered"`. |
+| `answer` | While answered: `id`, `kind`, `text`, `by`, `side`, `at`, `suggested_by` (the agent's file when a person accepted a suggestion, or `null`). |
+| `follow_up` | While a follow-up opened it again: the same fields. |
+| `history` | All answers and follow-ups, oldest first. |
+| `suggestions` | Suggested answers that wait for a person: `text`, `owner`, `item`, `path`. |
+| `asked_at` | When it was asked. |
+
+`milestone`: the agreed slices, in slice order: `frame`, `slice`, `title`, `agreed_at`.
+
+`session`: by frame id: `phase` (`"brief"`, `"slices"`, `"draft"`, `"challenge"` or `"agree"`), `brief_ready`, the counts (`slices`, `drafting`, `ready_to_agree`, `agreed`, `changed_after_agreement`, `open_questions`, `open_for`, `unsorted_files`), `all_agreed`, and `text` (`"5 slices · 3 open questions (2 for engineering, 1 for product) · 1 agreed"`).
 
 `decisions`: agreements made on older boards, before agreeing on a block: `id`, `frame`, `text`, `covers` (item ids), `accepts` (`name`, `side`, `at`), `agreed`, `author`, `created_at`.
 
