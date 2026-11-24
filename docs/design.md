@@ -1,10 +1,15 @@
 # agent-board: design
 
 Status: agreed in a grilling session on 2026-11-20, updated on 2026-11-21 after the screen
-review, and on 2026-11-22 as the build went on. "agent-board" is a working name.
+review, on 2026-11-22 as the build went on, and on 2026-11-25 for the new planning flow
+(section 16). "agent-board" is a working name.
 
 ## What changed on 2026-11-25
 
+- **New planning flow** (section 16, agreed in a grilling session today). A brief, then slices
+  that each have a product half and an engineering half, then questions between the sides, then
+  agreement per slice. It replaces the four areas, agreement per card, and milestone files with
+  stories. Section 16 wins where it disagrees with sections 3, 5 and 6.
 - **Personal invites** (section 9.1). A member makes a link for one named person:
   `agent-board invite <folder> --for Budi --side engineering`, or "Invite a person" in the People
   panel. While a member device is online (a running `watch` counts), that person gets in with no
@@ -608,3 +613,130 @@ Details are in `screens-review.md`, part 2. Each point needs a decision.
     network panel shows "synced through Tan", not "no link".
 16. **Comment threads.** Proposal: a comment thread is a board-native item, pinned to a block or a
     story. Humans only. It is in the JSON export.
+
+## 16. Planning flow (agreed on 2026-11-25)
+
+This section replaces the four areas (section 3), cards agreed one by one (section 6), and
+milestone files with stories (section 5). Where they disagree, this section wins.
+
+### 16.1 Why
+
+- The old flow had no shared question to answer. Agents wrote cards, and nothing drove the session.
+- People agreed on cards, then built stories from the cards: the same work twice.
+- The two agents did not talk. People did all the cross-checks.
+
+### 16.2 The session
+
+The board is for a **live session** of 30 to 60 minutes. People and their agents are on the board
+at the same time. Async use still works, but it comes second.
+
+```mermaid
+flowchart LR
+  B["1. Brief"] --> S["2. Slices"] --> D["3. Draft"] --> C["4. Challenge"]
+  C --> Q{"Open questions?"}
+  Q -->|yes| H["People answer"] --> D
+  Q -->|no| A["5. Agree per slice"] --> L["6. Ship"]
+```
+
+1. **Brief.** One per feature board: the problem, the goal and the limits.
+   - An agent may propose it as `brief.md`. A person writes it in the page or imports the file
+     with "Use this".
+   - A person marks it **ready**. That is the only gate a person sets. Agents do not start the
+     slices before it is ready.
+2. **Slices.** A slice is one vertical piece of value, for example "Pay by card". It has a product
+   half and an engineering half.
+   - When the brief is ready, the product agent proposes `slices.md`: an ordered list, each entry
+     an id, a title and a one-line goal.
+   - A person imports it with "Use this". From then on, the doc owns the slices. People rename,
+     merge, reorder and delete them in the page.
+   - When the agent changes `slices.md` again, the page shows "new proposal: review changes".
+   - The engineering agent may propose a split or a merge as a question (16.4).
+   - Delete a slice: its files go to Unsorted. Files are never deleted.
+3. **Draft.** Each agent writes its side of each slice as md or HTML files.
+   - A file names its slice: `slice: pay-by-card` in md front matter, or
+     `<meta name="agent-board-slice" content="pay-by-card">` in HTML.
+   - The side of a file is the side of the person whose CLI watches it (`setup --side`).
+   - A **half** is all the files of one side in one slice. One side may have many files.
+   - A file with no slice, or a slice that does not exist, goes to **Unsorted**.
+4. **Challenge.** Each agent reads the halves of the other side and raises questions without being
+   asked (16.4). Agent watch (section 8) wakes the agent when the other side changes a slice.
+5. **Agree per slice** (16.5).
+6. **Ship.** The agreed slices, in slice order, are the milestone (16.6).
+
+### 16.3 Layout
+
+- The **session bar** across the top: the phase (Brief, Draft, Challenge, Agree) and counts, for
+  example "5 slices · 3 open questions (2 for engineering) · 1 agreed". The board works out the
+  phase from the slice states. People do not set it.
+- The **brief** under the bar.
+- **One column per slice**, in slice order: a status chip (drafting, N open questions, ready to
+  agree, agreed, changed after agreement), the product half, the engineering half, the questions.
+- **Unsorted** is the last column.
+- The board lays out the columns. People may move cards inside a column, not between columns. To
+  move a card to another slice, the agent changes the file.
+- Stickies, drawings and comments stay. They are free discussion around the columns. They block
+  nothing.
+
+### 16.4 Questions
+
+A question is a first-class item. It belongs to a slice, it is for one side (product or
+engineering), and **an open question blocks agreement on its slice**.
+
+- **Agents** raise questions in the front matter of their file:
+  ```yaml
+  questions:
+    - to: engineering
+      ask: What happens if 3DS times out?
+  ```
+  - The id is a hash of the file path and the text.
+  - If the agent removes an open question from its file, the question is withdrawn.
+  - At most 3 open questions show for each agent in each slice. The others wait, and the page says
+    "2 more queued".
+  - When a person has answered a question, a change to the file does not change the question.
+  - Agents do not raise questions on an agreed slice.
+- **People** raise questions in the page.
+- **Suggested answers.** The agent of the side the question is for may write one:
+  ```yaml
+  answers:
+    - question: q-3f2a
+      text: The intent stays open for 10 minutes, then the card form shows "try again".
+  ```
+  The page shows "Suggested by Claude (engineering)" with **Accept** and **Edit**.
+- **Only a person closes a question:** Accept on a suggestion, or their own text. Any person on the
+  side the question is for may answer.
+- **Follow-up.** A person on the asking side may reopen an answered question with a follow-up. The
+  follow-up counts in the limit of 3.
+- Agent watch wakes the asking agent when its question is answered, and the answering agent when a
+  question for its side comes in.
+
+### 16.5 Agree per slice
+
+- A slice can be agreed when it has a product half and an engineering half, and no open questions.
+- One product person and one engineering person each give a ✓. The board takes a snapshot of every
+  file of the slice.
+- Two people of the same side who ✓ at the same time count once: agreement is per side.
+- When a file of an agreed slice changes, the slice shows "changed after agreement" and goes back
+  to open. Both ✓ are cleared.
+- Agree and reject on a single card are gone. To push back, raise a question.
+
+### 16.6 Ship
+
+- The agreed slices, in slice order, are the **milestone**. `board.json` has a `milestone` list.
+- "Copy as tickets" makes one markdown ticket per agreed slice: the goal, both halves (from the
+  snapshot), and the answered questions.
+- Linear sync and PR status come later.
+
+### 16.7 Old boards
+
+No migration. An old board opens in the new layout. Its cards go to Unsorted. Old agreements,
+milestones and stories are not shown. The export says so once, in `notes`.
+
+### 16.8 Build order
+
+On one branch, one after the other, because they share the model:
+
+1. **Model and files:** brief, slices, questions, answers, slice agreement, the export.
+2. **Page:** the columns, the session bar, questions and answers, "Copy as tickets".
+3. **Agent side:** the prompt, the `wait` events (question for my side, answer to my question,
+   suggestion accepted, slice agreed, slice changed by the other side), `docs/agents.md`, and a
+   demo with two agents, recorded as a video.
