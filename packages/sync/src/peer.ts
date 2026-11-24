@@ -1,11 +1,12 @@
 import type * as Y from 'yjs';
 import { Presence } from './awareness';
-import { membersMap, type DeviceKind, type Member, type Side } from './board-maps';
+import { boardIdOf, membersMap, type DeviceKind, type Member, type Side } from './board-maps';
 import { devicePk, fingerprint, type DeviceKey } from './device';
 import { GatedTransport } from './gate';
 import { MemberList, revoke as revokeDevice, rootOf } from './members';
 import { OwnerGuard } from './owner';
 import { GuestDesk, MemberDesk, type ClosedRequest, type GuestStatus, type JoinRequest } from './requests';
+import { cancelTicket, encodeTicket, infoOf, makeTicket, openTickets, recordTicket, ticketCancelsMap, ticketsMap, ticketUsesMap, type OpenTicket, type TicketAsk } from './tickets';
 import type { Transport, Unsubscribe } from './transport';
 import { YjsSync } from './yjs-sync';
 
@@ -32,6 +33,8 @@ export interface PeerOptions {
   rejoinAfterMs?: number;
   /** A guest drops the board when the approval does not check out in this time. Default 20 s. */
   verifyMs?: number;
+  /** A personal invite from the link (`encodeTicket`): a member lets this device in with no click. */
+  ticket?: string;
   /** Called when the guest's check fails: the caller wipes the copy. */
   onRejected?: () => void;
   presenceHeartbeatMs?: number;
@@ -63,6 +66,10 @@ export interface PeerState {
   blocked: string[];
   /** Any direct link to a member right now. */
   linked: boolean;
+  /** Personal invites that can still let someone in (members only). */
+  tickets: OpenTicket[];
+  /** The person whose personal invite let this device in, this session ("Raizal invited you"). */
+  invitedBy: string | null;
 }
 
 interface Layers {
@@ -90,12 +97,19 @@ export class BoardPeer {
   private lastRejoin = 0;
   private rejoining = false;
   private stopped = false;
+  private invitedBy: string | null = null;
 
   constructor(private readonly o: PeerOptions) {
     this.pk = devicePk(o.device);
     this.list = new MemberList(o.doc, () => o.root);
     this.guard = new OwnerGuard(o.doc, this.list);
     this.joinStep = this.list.approved(this.pk) ? { step: 'in' } : { step: 'looking' };
+    // Tickets made, used or cancelled on any device: the open list changes.
+    const ticketChange = () => this.emit();
+    for (const m of [ticketsMap(o.doc), ticketUsesMap(o.doc), ticketCancelsMap(o.doc)]) {
+      m.observe(ticketChange);
+      this.offs.push(() => m.unobserve(ticketChange));
+    }
     this.offs.push(
       this.list.onChange(() => {
         this.layers?.gate.recheck();
@@ -136,12 +150,15 @@ export class BoardPeer {
     const desk = new MemberDesk({ doc: this.o.doc, gate, list: this.list, device: this.o.device, name: () => this.o.me.name });
     const layers: Layers = { gate, sync, presence, desk, offs: [] };
     if (!this.member && this.joinStep.step !== 'in') {
-      layers.guest = new GuestDesk({ gate, me: this.o.me });
+      layers.guest = new GuestDesk({ gate, me: this.o.me, ticket: this.o.ticket });
       layers.offs.push(
         layers.guest.onChange(() => {
           const s = layers.guest!.status;
           if (this.joinStep.step !== 'in' && this.joinStep.step !== 'rejected') this.joinStep = s;
-          if (s.step === 'approved') this.startVerify();
+          if (s.step === 'approved') {
+            this.invitedBy = s.invitedBy ?? null;
+            this.startVerify();
+          }
           this.emit();
         }),
       );
@@ -273,6 +290,24 @@ export class BoardPeer {
     return this.layers?.desk.deny(pk) ?? false;
   }
 
+  /**
+   * Make a personal invite for one person: signed by this device, written into the board so the
+   * members can list and cancel it. Returns the ticket for the link (the 4th part).
+   */
+  makeTicket(ask: TicketAsk, now = Date.now()): { tid: string; ticket: string } {
+    const boardId = boardIdOf(this.o.doc);
+    if (!this.member || !boardId) throw new Error('Only a person on the board can invite.');
+    const t = makeTicket(this.o.device, boardId, ask, now);
+    recordTicket(this.o.doc, infoOf(t, now));
+    return { tid: t.tid, ticket: encodeTicket(t) };
+  }
+
+  /** Cancel a personal invite before it is used up. Any member can. */
+  cancelTicket(tid: string): boolean {
+    if (!this.member) return false;
+    return cancelTicket(this.o.doc, tid, this.pk);
+  }
+
   /** Take a device off the board. Any member can; the creator's device cannot be taken off. */
   revoke(pk: string): boolean {
     if (!this.member || pk === this.o.root || !membersMap(this.o.doc).has(pk)) return false;
@@ -322,6 +357,8 @@ export class BoardPeer {
       closed: l?.desk.recentlyClosed() ?? [],
       blocked: [...this.blocked],
       linked: memberLinks,
+      tickets: this.member ? openTickets(this.o.doc, this.list) : [],
+      invitedBy: this.invitedBy,
     };
   }
 

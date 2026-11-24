@@ -3,6 +3,14 @@
 Status: agreed in a grilling session on 2026-11-20, updated on 2026-11-21 after the screen
 review, and on 2026-11-22 as the build went on. "agent-board" is a working name.
 
+## What changed on 2026-11-25
+
+- **Personal invites** (section 9.1). A member makes a link for one named person:
+  `agent-board invite <folder> --for Budi --side engineering`, or "Invite a person" in the People
+  panel. While a member device is online (a running `watch` counts), that person gets in with no
+  click. The name and side come from the link. A member can list and cancel open invites.
+- The plain invite link does not change. It still needs a member to approve each guest.
+
 ## What changed on 2026-11-22
 
 - The canvas is **Excalidraw**, not React Flow (section 11). The Yjs doc stays the source of truth.
@@ -366,6 +374,46 @@ The goal is fully peer-to-peer. The team runs no server.
   blocks a direct link to Dewi; ask them to try another Wi-Fi or a phone hotspot". No ports, relays or
   keys.
 
+**Personal invites (built on 2026-11-25).** A member can make a link for one person:
+`agent-board invite <folder> --for "Budi" --side engineering [--uses 1] [--expires 7d]`, or
+"Invite a person" in the People panel (name, side, then copy the link). The default is 1 use and 7
+days. The maximum is 30 days and 50 uses.
+
+1. The link is the plain invite link with a 4th part after `#`: a **ticket**
+   `{v, boardId, tid, name, side, uses, exp, by}`, signed with the ed25519 key of the member device
+   that made it, with its own domain string (`agent-board/ticket/v1`). The part after `#` never goes
+   to the server that serves the app. A link with 3 parts works as before.
+2. The guest opens the link. There is no form: the name and side come from the ticket, and the
+   guest can not change them. The guest sends the ticket in its ask.
+3. The member device that gets the ask (a page or a running CLI) checks the ticket: right board,
+   good signature, the issuer is on the approved list (not revoked), not expired, not cancelled, and
+   uses left. If all is good, it approves at once: a signed member entry (`by` = the approving
+   device, as with a click), plus a record of the use, in one change. The guest sees "You're in.
+   Raizal invited you." The members see "Budi joined with an invite from Raizal".
+4. If one check fails, the ask is a normal request, and a person approves or denies it.
+
+- **What the board keeps.** Three maps, so that two members who write at the same time never drop
+  each other's change (a Yjs map keeps one value per key): `tickets` (tid → what the ticket says,
+  with no signature), `ticketUses` (`tid|device` → one use) and `ticketCancels` (tid → the cancel).
+  The board keeps no signature, so the board can not be used to make a link. Only members write the
+  board: the gate drops changes from a device that is not let in.
+- **One use, one device.** A member desk spends the use in the same change that approves the
+  device. A second device that asks the same member with a used 1-use link gets a normal request.
+  The same device that asks again (a reload) does not spend a second use.
+- **Known gap: two members at the same time.** If two member devices each get an ask for the last
+  use of a ticket at the same moment, before their changes sync, both can approve. One ticket can
+  then let in one device too many. We accept this: it needs two online members and two guests with
+  the same link within a second, and a member can remove the extra device. There is no lock.
+- **The ticket is a bearer token.** Whoever opens the link first gets in, as the person named in it.
+  Send it to that person only, in a private message. If a link leaks: cancel it
+  (`agent-board invite <folder> --cancel <id>`, or Cancel in the People panel). If someone already
+  used it, remove that device from the board. A ticket from a member that is later revoked stops
+  working.
+- The rate limit (5 asks a minute) counts asks with a ticket too.
+- `agent-board invite <folder> --list` shows the open invites: id, name, side, uses left and end
+  time. The CLI writes the tickets it makes and cancels into `.agent-board/tickets.json`; the running
+  `watch` puts them into the board within 2 s.
+
 ### 9.2 When nobody is online
 
 - The board lives in each peer's local copy (IndexedDB in a browser, a file next to the folder for
@@ -381,6 +429,8 @@ The CLI runs on each person's laptop.
   makes this device's key.
 - **Commands:** `watch <folder>`, `invite <folder> --app-url <URL>`, `join '<invite link>' <folder>`
   and `app` (serves the web app alone, for browser-only guests).
+- **Personal invites:** `invite <folder> --for <name> --side <side> [--uses <n>] [--expires 7d]`,
+  `invite <folder> --list` and `invite <folder> --cancel <id>` (section 9.1).
 - **Joins the room** the same way a browser does: Trystero, then a member approves the device.
 - **Owner check:** every peer rejects a change to a file item that does not come from its owner's
   device.

@@ -12,6 +12,7 @@ import {
   inviteUrl,
   joinBoardRoom,
   makeRoot,
+  plainInvite,
   newDeviceKey,
   newSecret,
   rootOf,
@@ -79,7 +80,8 @@ export function forgetNetwork(folder: string) {
   rmSync(networkFile(folder), { force: true });
 }
 
-export const linkOf = (cfg: NetworkConfig) => inviteUrl(cfg.appUrl, cfg);
+/** The plain invite link of a shared folder (never the personal ticket a joined CLI came in with). */
+export const linkOf = (cfg: NetworkConfig) => inviteUrl(cfg.appUrl, plainInvite(cfg));
 
 /** A new share of a board this device made: a fresh secret, this device as the creator. */
 export function newShare(boardId: string, device: DeviceKey, appUrl: string): NetworkConfig {
@@ -154,6 +156,7 @@ export async function startNetwork(o: NetworkOptions): Promise<BoardNetwork> {
     device: o.device,
     me,
     root: o.cfg.root,
+    ticket: o.cfg.ticket,
     connect: () => joinBoardRoom({ secret: o.cfg.secret, relayUrls, rtcPolyfill: polyfill }),
     onRejected: () => {
       log('This invitation did not lead to the board it names. The CLI left it.');
@@ -172,13 +175,20 @@ export async function startNetwork(o: NetworkOptions): Promise<BoardNetwork> {
   };
   o.doc.on('update', onUpdate);
   let lastStep = '';
+  const toldJoins = new Set<string>();
   const offPeer = peer.onChange(() => {
     const s = peer.state();
+    for (const c of s.closed) {
+      if (c.invitedBy && !toldJoins.has(c.pk)) {
+        toldJoins.add(c.pk);
+        log(`${c.name} joined with an invite from ${c.invitedBy}.`);
+      }
+    }
     if (s.join.step !== lastStep) {
       lastStep = s.join.step;
       if (s.join.step === 'waiting') log(`Waiting for ${s.join.by.join(' or ')} to let you in.`);
       if (s.join.step === 'denied') log(`${s.join.by} said no.`);
-      if (s.join.step === 'in' && !isCreator) log("You're in.");
+      if (s.join.step === 'in' && !isCreator) log(s.invitedBy ? `You're in. ${s.invitedBy} invited you.` : "You're in.");
     }
   });
   await peer.start();

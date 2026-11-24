@@ -18,6 +18,17 @@ export interface SessionView {
   appUrl: string | null;
   /** The peer of this page or of the CLI. Null on a board that is not shared. */
   peer: PeerState | null;
+  /** Hub mode: the last personal invite the CLI made for a page, by request id. */
+  ticketLink?: { rid: string; link: string } | { rid: string; error: string } | null;
+}
+
+/** What a member asks for in "Invite a person". */
+export interface TicketRequest {
+  name: string;
+  side: 'product' | 'engineering';
+  uses?: number;
+  /** For example '7d'. Default 7 days. */
+  expires?: string;
 }
 
 export interface Session {
@@ -26,6 +37,10 @@ export interface Session {
   approve(pk: string): void;
   deny(pk: string): void;
   revoke(pk: string): void;
+  /** Make a personal invite: resolves to the link for that one person. */
+  makeTicket(t: TicketRequest): Promise<string>;
+  /** Cancel a personal invite before it is used. */
+  cancelTicket(tid: string): void;
   /** Where this person's pointer is on the canvas (scene coordinates), or null. */
   setCursor(c: { x: number; y: number } | null): void;
 }
