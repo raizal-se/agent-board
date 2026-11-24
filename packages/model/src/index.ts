@@ -20,6 +20,8 @@ export interface Layout {
    * A card without it is where a person put it, and the board never moves it.
    */
   placedBy?: 'board';
+  /** The place of a card in its half of a slice column, set when a person moves it there. */
+  order?: number;
 }
 
 export function createBoardDoc(): Y.Doc {

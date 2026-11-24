@@ -8,23 +8,23 @@
 /** What a board element is. Stored in `customData.ab`; elements without it are free drawing. */
 export type Kind =
   | 'frame'
-  | 'zone'
-  | 'zone-label'
+  /** The tint behind a column. */
+  | 'column'
+  /** "PRODUCT" or "ENGINEERING" over a half. */
+  | 'half-label'
+  | 'bar'
+  | 'brief'
+  | 'slice-proposal'
+  /** The head of a column: status chip, title, goal, ✓. Unsorted has one too. */
+  | 'slice-head'
+  | 'questions'
   | 'file'
-  | 'decision'
-  | 'snapshot'
-  | 'snapshot-link'
   | 'sticky'
   | 'sticky-text'
   | 'file-edge'
   | 'file-edge-label'
   | 'link'
-  | 'link-label'
-  | 'milestone'
-  | 'milestone-start'
-  | 'story'
-  | 'story-edge'
-  | 'story-edge-label';
+  | 'link-label';
 
 export interface BoundRef {
   id: string;
@@ -70,7 +70,7 @@ export interface El {
 }
 
 /** Kinds drawn as an embed with our own content in it. */
-export const EMBED_KINDS: ReadonlySet<Kind> = new Set<Kind>(['file', 'decision', 'snapshot', 'story', 'milestone', 'milestone-start']);
+export const EMBED_KINDS: ReadonlySet<Kind> = new Set<Kind>(['file', 'bar', 'brief', 'slice-proposal', 'slice-head', 'questions']);
 
 export const kindOf = (el: Pick<El, 'customData'> | undefined): Kind | undefined => el?.customData?.ab as Kind | undefined;
 
