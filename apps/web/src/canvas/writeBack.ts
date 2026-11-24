@@ -91,12 +91,13 @@ export function writeScene(doc: Y.Doc, elements: readonly El[], seen: Map<string
       const container = typeof el.containerId === 'string' ? el.containerId : null;
       switch (kind) {
         case 'file': {
-          if (el.isDeleted) break;
+          // A copy of a card (Ctrl+D, paste) is not a card: the next merge takes it off.
+          if (el.isDeleted || !onBoard(el.id) || el.customData?.id !== el.id) break;
           const cd = el.customData ?? {};
           // The cards of its half, by the height of their middle: this one where it was dropped.
           const half = elements.filter((e) => {
             const d = e.customData ?? {};
-            return !e.isDeleted && kindOf(e) === 'file' && d.frame === cd.frame && d.column === cd.column && d.side === cd.side;
+            return !e.isDeleted && kindOf(e) === 'file' && d.id === e.id && onBoard(e.id) && d.frame === cd.frame && d.column === cd.column && d.side === cd.side;
           });
           const now = dropOrder(half.map((e) => ({ id: e.id, centerY: e.y + e.height / 2 })));
           now.forEach((id, order) => {

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { COL_W } from '../board/flowLayout';
 import { contentBounds, firstBoardBounds, firstView, fitTop, inView, readableZoom } from './fit';
 
 const screen = (b: { minX: number; minY: number; maxX: number; maxY: number }, f: { scrollX: number; scrollY: number; zoom: number }) => ({
@@ -75,29 +76,31 @@ describe('the first view', () => {
 });
 
 describe('the first view opens on the first feature board, readable', () => {
-  // A frame at 3320 and one at 0: the first is the leftmost. Each has four areas.
+  // A frame at 3320 and one at 0: the first is the leftmost. Each has a bar, a brief and two columns.
   const frame = (id: string, x: number) => [
     { id, type: 'frame', x, y: 0, width: 2920, height: 2200 },
-    { id: `${id}~zone:product`, type: 'rectangle', x: x + 40, y: 40, width: 1404, height: 1000 },
-    { id: `${id}~zone:engineering`, type: 'rectangle', x: x + 1476, y: 40, width: 1404, height: 1000 },
-    { id: `${id}~zone:agreed`, type: 'rectangle', x: x + 40, y: 1072, width: 1404, height: 1000 },
+    { id: `${id}~bar`, type: 'embeddable', x: x + 40, y: 40, width: 1128, height: 72 },
+    { id: `${id}~brief`, type: 'embeddable', x: x + 40, y: 136, width: 1128, height: 240 },
+    { id: `${id}~col:pay`, type: 'rectangle', x: x + 40, y: 400, width: 552, height: 900 },
+    { id: `${id}~col:~unsorted`, type: 'rectangle', x: x + 616, y: 400, width: 552, height: 900 },
+    { id: 'note', type: 'rectangle', x: x + 2500, y: 2000, width: 100, height: 100 },
   ];
   const els = [...frame('frame:ui', 3320), ...frame('frame:checkout', 0)];
 
-  it('takes the Product and Engineering areas of the leftmost frame', () => {
-    expect(firstBoardBounds(els)).toEqual({ minX: 40, minY: 40, maxX: 2880, maxY: 1040 });
-    expect(firstBoardBounds([...els, { id: 'frame:checkout~zone:engineering', type: 'rectangle', x: 0, y: 0, width: 1, height: 1, isDeleted: true }])).toEqual({
+  it('takes the bar, the brief and the columns of the leftmost frame', () => {
+    expect(firstBoardBounds(els)).toEqual({ minX: 40, minY: 40, maxX: 1168, maxY: 1300 });
+    expect(firstBoardBounds([...els, { id: 'frame:checkout~col:gone', type: 'rectangle', x: 0, y: 0, width: 5000, height: 1, isDeleted: true }])).toEqual({
       minX: 40,
       minY: 40,
-      maxX: 2880,
-      maxY: 1040,
+      maxX: 1168,
+      maxY: 1300,
     });
     // No frames yet: whatever is on the board.
     expect(firstBoardBounds([{ id: 'n', type: 'rectangle', x: 5, y: 6, width: 10, height: 10 }])).toEqual({ minX: 5, minY: 6, maxX: 15, maxY: 16 });
     expect(firstBoardBounds([])).toBeNull();
   });
 
-  it('on a desktop both areas show across at about half size, from the top under the bars', () => {
+  it('on a desktop the columns show across, from the top under the bars', () => {
     const b = firstBoardBounds(els)!;
     const space = { width: 1440, height: 900, top: 152, pad: 12 };
     const f = firstView(b, space, readableZoom(space, false));
@@ -108,22 +111,21 @@ describe('the first view opens on the first feature board, readable', () => {
     expect(s.top).toBeCloseTo(152);
   });
 
-  it('on a narrow desktop it does not shrink past readable: Product from its left edge, Engineering off to the right', () => {
-    const b = firstBoardBounds(els)!;
+  it('on a narrow desktop it does not shrink past readable: the first columns from the left edge, the rest off to the right', () => {
+    const wide = { minX: 40, minY: 40, maxX: 4000, maxY: 1300 };
     const space = { width: 1000, height: 800, top: 152, pad: 12 };
-    const f = firstView(b, space, readableZoom(space, false));
+    const f = firstView(wide, space, readableZoom(space, false));
     expect(f.zoom).toBeCloseTo(0.45);
-    const s = screen(b, f);
+    const s = screen(wide, f);
     expect(s.left).toBeCloseTo(12);
     expect(s.right).toBeGreaterThan(1000);
   });
 
-  it('on a phone one card fills the width: the first card column of Product, its text readable', () => {
+  it('on a phone one slice column fills the width, its text readable', () => {
     const b = firstBoardBounds(els)!;
     const space = { width: 412, height: 915, top: 112, pad: 12, bottom: 120 };
     const z = readableZoom(space, true);
-    // A 520 card and the area's padding on both sides fill the width.
-    expect(z).toBeCloseTo((412 - 24) / (520 + 64));
+    expect(z).toBeCloseTo((412 - 24) / COL_W);
     const f = firstView(b, space, z);
     expect(f.zoom).toBeCloseTo(z);
     const s = screen(b, f);
