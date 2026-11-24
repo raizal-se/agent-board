@@ -91,6 +91,15 @@ export class HostCli {
     return this.link;
   }
 
+  /** `invite --for`: a personal invite for one person (first line: the link). */
+  inviteFor(name: string, side: 'product' | 'engineering', ...more: string[]): string {
+    const out = execFileSync(process.execPath, [BIN, 'invite', this.folder, '--app-url', this.appUrl, '--for', name, '--side', side, ...more], {
+      env: { ...process.env, ...this.env },
+      encoding: 'utf8',
+    });
+    return out.split('\n')[0]!.trim();
+  }
+
   async start() {
     this.port ||= await freePort();
     const p = await run(['watch', this.folder, '--port', String(this.port), '--name', 'Raizal', '--side', 'engineering'], this.env, /Board: (http:\/\/\S+)/);
