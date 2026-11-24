@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { renameSync } from 'node:fs';
 import { join } from 'node:path';
-import { areaEl, areaOfPath, block, boundText, byPath, clickEl, exported, fitAll, firstFrame, guardPage, idOf, ofKind, openBoard, placeOf, pressPoint, scene, screenBox, toScreen, view, type SceneEl } from './canvas';
+import { block, boundText, byPath, clickEl, columnEl, fitAll, firstFrame, guardPage, idOf, ofKind, openBoard, placeOf, placeOfPath, pressPoint, scene, screenBox, toScreen, UNSORTED, view, type SceneEl } from './canvas';
 import { startCli, type RunningCli } from './cli';
 
 const FLOW = `---
@@ -69,11 +69,11 @@ test('the first view opens on the first feature board, readable; Fit all shows t
   expect(v.zoom, 'card text is readable').toBeGreaterThanOrEqual(0.45);
   const els = await scene(page);
   const frame = firstFrame(els)!;
-  const product = areaEl(els, frame.name!, 'product')!;
-  const engineering = areaEl(els, frame.name!, 'engineering')!;
-  // Product and Engineering of the first feature board fill the width, under the header.
-  const left = await toScreen(page, { x: product.x, y: product.y });
-  const right = await toScreen(page, { x: engineering.x + engineering.width, y: engineering.y });
+  const bar = els.find((e) => e.id === `${frame.id}~bar`)!;
+  const col = columnEl(els, frame.name!, UNSORTED)!;
+  // The session bar and the columns of the first feature board fill the width, under the header.
+  const left = await toScreen(page, { x: Math.min(bar.x, col.x), y: bar.y });
+  const right = await toScreen(page, { x: Math.max(bar.x + bar.width, col.x + col.width), y: bar.y });
   expect(left.x).toBeGreaterThanOrEqual(0);
   expect(right.x).toBeLessThanOrEqual(width);
   expect(left.y).toBeGreaterThan(0);
@@ -93,29 +93,22 @@ test('the first view opens on the first feature board, readable; Fit all shows t
   expect(b.x).toBeLessThanOrEqual(width);
 });
 
-test('each frame is one board of four areas: Product, Engineering, Agreed and Milestone', async ({ page }) => {
+test('each frame: the session bar, then the brief, then the slice columns with Unsorted last; frames do not overlap', async ({ page }) => {
   await open(page);
   const els = await scene(page);
-  const r = (z: string) => areaEl(els, 'checkout', z)!;
-  for (const z of ['product', 'engineering', 'agreed', 'milestone']) {
-    // Big from the start, room for more than two cards across.
-    expect(r(z).width).toBeGreaterThan(1200);
-    expect(r(z).height).toBeGreaterThan(900);
-    const label = els.find((e) => e.id === `${r(z).frameId}~zonelabel:${z}`);
-    expect(label?.text).toBe(z.toUpperCase());
-  }
-  // Product top left, Engineering top right, Agreed bottom left, Milestone bottom right.
-  expect(r('engineering').x).toBeGreaterThan(r('product').x + r('product').width);
-  expect(r('engineering').y).toBe(r('product').y);
-  expect(r('agreed').x).toBe(r('product').x);
-  expect(r('agreed').y).toBeGreaterThan(r('product').y + r('product').height);
-  expect(r('milestone').x).toBe(r('engineering').x);
-  expect(r('milestone').y).toBe(r('agreed').y);
-  // No milestone yet: the Milestone area offers to start one.
-  expect(els.find((e) => e.id === `${r('milestone').frameId}~milestone-start`)?.ab?.ab).toBe('milestone-start');
-  // The owner works on the product side: every file without an area is in Product.
-  for (const p of ['checkout/flow.md', 'checkout/api.md', 'checkout/later.md']) expect(areaOfPath(els, p)).toBe('product');
-  await expect(block(page, 'checkout/api.md')).toHaveAttribute('data-area', 'product');
+  const frame = els.find((e) => e.type === 'frame' && e.name === 'checkout')!;
+  const at = (id: string) => els.find((e) => e.id === id)!;
+  const bar = at(`${frame.id}~bar`);
+  const brief = at(`${frame.id}~brief`);
+  const unsorted = columnEl(els, 'checkout', UNSORTED)!;
+  expect(bar.ab?.ab).toBe('bar');
+  expect(brief.ab?.ab).toBe('brief');
+  expect(brief.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+  expect(unsorted.y).toBeGreaterThanOrEqual(brief.y + brief.height);
+  // No slice names a file here: every card is in Unsorted, in the half of its owner (product).
+  for (const p of ['checkout/flow.md', 'checkout/api.md', 'checkout/later.md']) expect(placeOfPath(els, p)).toEqual({ column: UNSORTED, side: 'product' });
+  await expect(block(page, 'checkout/api.md')).toHaveAttribute('data-column', UNSORTED);
+  await expect(page.locator(`[data-testid="session-bar"][data-frame="${frame.id}"]`)).toContainText('Write the brief, then mark it ready');
   // Frames do not overlap, with room between them.
   const frames = els.filter((e) => e.type === 'frame');
   for (const a of frames) {
@@ -125,56 +118,6 @@ test('each frame is one board of four areas: Product, Engineering, Agreed and Mi
       expect(apart, `${a.name} and ${b.name} apart`).toBe(true);
     }
   }
-});
-
-test('a new file lands in its area once; saving it does not move it; a new area value moves it', async ({ page }) => {
-  await open(page);
-  cli!.write('checkout/jobs.md', '---\narea: engineering\n---\n# Jobs\n\nretry queue\n');
-  await expect.poll(async () => areaOfPath(await scene(page), 'checkout/jobs.md'), { timeout: 3000 }).toBe('engineering');
-  const placed = await placeOf(page, 'checkout/jobs.md');
-  await fitAll(page);
-  await expect(block(page, 'checkout/jobs.md')).toHaveAttribute('data-area-source', 'file');
-  // An HTML page says its area with a meta tag.
-  cli!.write('ui/eng.html', '<!doctype html><meta name="board:area" content="engineering"><h1>Queue</h1>');
-  await expect.poll(async () => areaOfPath(await scene(page), 'ui/eng.html'), { timeout: 3000 }).toBe('engineering');
-
-  // Saves, even ones that change the size of the content, leave it where it is.
-  for (let i = 0; i < 3; i++) {
-    cli!.write('checkout/jobs.md', `---\narea: engineering\n---\n# Jobs\n\nretry queue ${i}\n${'more\n\n'.repeat(i * 5)}`);
-    await expect(block(page, 'checkout/jobs.md')).toContainText(`retry queue ${i}`, { timeout: 3000 });
-  }
-  await page.waitForTimeout(300);
-  expect(await placeOf(page, 'checkout/jobs.md')).toEqual(placed);
-
-  // The last statement wins: the file now says product.
-  cli!.write('checkout/jobs.md', '---\narea: product\n---\n# Jobs\n\nretry queue\n');
-  await expect.poll(async () => areaOfPath(await scene(page), 'checkout/jobs.md'), { timeout: 3000 }).toBe('product');
-  await expect.poll(() => exported(cli!)?.items.find((i) => i.path === 'checkout/jobs.md')?.area, { timeout: 3000 }).toBe('product');
-  expect(exported(cli!)!.items.find((i) => i.path === 'checkout/jobs.md')!.area_source).toBe('file');
-});
-
-test('the switch on a card moves it to the other area, and says who moved it', async ({ page }) => {
-  await open(page);
-  const api = block(page, 'checkout/api.md');
-  const sw = api.getByTestId('area-switch');
-  await expect(sw.getByRole('button', { name: 'Product' })).toHaveAttribute('aria-pressed', 'true');
-  await sw.getByRole('button', { name: 'Engineering' }).click();
-  await expect(api).toHaveAttribute('data-area', 'engineering');
-  await expect(api).toHaveAttribute('data-area-source', 'human');
-  await expect.poll(async () => areaOfPath(await scene(page), 'checkout/api.md')).toBe('engineering');
-  await expect
-    .poll(() => {
-      const i = exported(cli!)?.items.find((x) => x.path === 'checkout/api.md');
-      return i && [i.area, i.area_source, i.area_set_by];
-    }, { timeout: 3000 })
-    .toEqual(['engineering', 'human', 'e2e']);
-  // A save that does not touch the area keeps the person's switch.
-  const placed = await placeOf(page, 'checkout/api.md');
-  cli!.write('checkout/api.md', '# Payment API\n\nPOST /pay\nPOST /refund\n');
-  await expect(api).toContainText('POST /refund', { timeout: 3000 });
-  await page.waitForTimeout(300);
-  expect(await placeOf(page, 'checkout/api.md')).toEqual(placed);
-  await expect(api).toHaveAttribute('data-area', 'engineering');
 });
 
 test('a card grows to its content; past the cap it scrolls inside, with a fade and open', async ({ page }) => {
@@ -352,17 +295,31 @@ test('a file block cannot be deleted; its file link cannot be deleted', async ({
   expect(fileEdge(els, 'checkout/flow.md', 'checkout/api.md')).toBeTruthy();
 });
 
-test('a dragged block keeps its place after a reload', async ({ page }) => {
+test('a card moves only inside its column: a drag sets its order, which stays after a reload', async ({ page }) => {
   await open(page);
+  // In one half the cards go by path: api, flow, later.
+  const ys = async () => {
+    const els = await scene(page);
+    return ['checkout/api.md', 'checkout/flow.md', 'checkout/later.md'].map((p) => byPath(els, p)!.y);
+  };
+  const order = async () => {
+    const [api, flow, later] = await ys();
+    return [['api', api!], ['flow', flow!], ['later', later!]].sort((a, b) => (a[1] as number) - (b[1] as number)).map((x) => x[0]);
+  };
+  await expect.poll(order).toEqual(['api', 'flow', 'later']);
   const id = await idOf(page, 'checkout/api.md');
-  const before = await placeOf(page, 'checkout/api.md');
+  const col = columnEl(await scene(page), 'checkout', UNSORTED)!;
+  const later = byPath(await scene(page), 'checkout/later.md')!;
+  // Drag api below later, and far to the right, out of the column.
   const p = await pressPoint(page, id);
+  const to = await toScreen(page, { x: col.x + col.width + 300, y: later.y + later.height + 40 });
   await page.mouse.move(p.x, p.y);
   await page.mouse.down();
-  for (let i = 1; i <= 10; i++) await page.mouse.move(p.x + i * 12, p.y + i * 9);
+  for (let i = 1; i <= 12; i++) await page.mouse.move(p.x + ((to.x - p.x) * i) / 12, p.y + ((to.y - p.y) * i) / 12);
   await page.mouse.up();
-  await expect.poll(() => placeOf(page, 'checkout/api.md')).not.toEqual(before);
-  const after = await placeOf(page, 'checkout/api.md');
+  await expect.poll(order).toEqual(['flow', 'later', 'api']);
+  // It stays in its column and its half.
+  await expect.poll(async () => placeOfPath(await scene(page), 'checkout/api.md')).toEqual({ column: UNSORTED, side: 'product' });
   // The block's own view moved with it.
   const box = (await block(page, 'checkout/api.md').boundingBox())!;
   const el = await screenBox(page, id);
@@ -371,7 +328,7 @@ test('a dragged block keeps its place after a reload', async ({ page }) => {
   await page.waitForTimeout(400); // the CLI saves the doc shortly after each change
   await page.reload();
   await openBoard(page, cli!, 'checkout/api.md');
-  expect(await placeOf(page, 'checkout/api.md')).toEqual(after);
+  await expect.poll(order).toEqual(['flow', 'later', 'api']);
 });
 
 test('a deleted file hides its block in the hidden list; it comes back in place', async ({ page }) => {

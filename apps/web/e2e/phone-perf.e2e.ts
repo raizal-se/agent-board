@@ -17,12 +17,12 @@ const SEQ = '```mermaid\nsequenceDiagram\n  participant U as User\n  participant
 /** A board like the demo: three feature boards, long cards, a few diagrams. */
 const FILES: Record<string, string> = {};
 for (const folder of ['checkout', 'onboarding', 'reports']) {
-  FILES[`${folder}/overview.md`] = `---\narea: product\n---\n# ${folder} overview\n\n${FLOW}\n${LONG}\n`;
-  FILES[`${folder}/flow.md`] = `---\narea: product\n---\n# ${folder} flow\n\n${SEQ}\nShort text.\n`;
-  FILES[`${folder}/notes.md`] = `---\narea: product\n---\n# ${folder} notes\n\n${LONG}\n`;
-  FILES[`${folder}/api.md`] = `---\narea: engineering\n---\n# ${folder} API\n\n${FLOW}\n`;
-  FILES[`${folder}/db.md`] = `---\narea: engineering\n---\n# ${folder} tables\n\n${LONG}\n`;
-  FILES[`${folder}/todo.md`] = `---\narea: engineering\n---\n# ${folder} todo\n\n- one\n- two\n`;
+  FILES[`${folder}/overview.md`] = `# ${folder} overview\n\n${FLOW}\n${LONG}\n`;
+  FILES[`${folder}/flow.md`] = `# ${folder} flow\n\n${SEQ}\nShort text.\n`;
+  FILES[`${folder}/notes.md`] = `# ${folder} notes\n\n${LONG}\n`;
+  FILES[`${folder}/api.md`] = `# ${folder} API\n\n${FLOW}\n`;
+  FILES[`${folder}/db.md`] = `# ${folder} tables\n\n${LONG}\n`;
+  FILES[`${folder}/todo.md`] = `# ${folder} todo\n\n- one\n- two\n`;
 }
 
 /** The link: about a phone on a tunnel. */

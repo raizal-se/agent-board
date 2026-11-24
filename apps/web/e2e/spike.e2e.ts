@@ -139,7 +139,7 @@ test('frames from folders, live markdown and mermaid, an HTML thumbnail, a file 
   expect([arrow.start, arrow.end]).toEqual([flow.id, api.id]);
 });
 
-test('a dragged block keeps its place after a reload; a file save during the drag does not move it', async ({ page }) => {
+test('a file save during a drag does not move the block; on the drop it goes back to its column, and stays there after a reload', async ({ page }) => {
   cli = await startCli(FILES);
   await open(page);
 
@@ -165,19 +165,17 @@ test('a dragged block keeps its place after a reload; a file save during the dra
 
   await page.mouse.move(sx + 120, sy + 60, { steps: 5 });
   await page.mouse.up();
-  const dropped = (await target.boundingBox())!;
-  expect(dropped.x).toBeCloseTo(box0.x + 120, -1);
-  expect(dropped.y).toBeCloseTo(box0.y + 60, -1);
 
-  // Written to the doc (and so to disk by the CLI): the place survives a reload.
-  await expect.poll(async () => byPath(await scene(page), 'checkout/flow.md').x).not.toBe(before.x);
-  const moved = byPath(await scene(page), 'checkout/flow.md');
+  // A card moves only inside its column: it is the only card of its half, so it goes back.
+  await expect.poll(async () => Math.round(byPath(await scene(page), 'checkout/flow.md').x)).toBe(Math.round(before.x));
+  const placed = byPath(await scene(page), 'checkout/flow.md');
+  expect(placed.ab?.column).toBe(before.ab?.column);
   await page.waitForTimeout(600);
   await open(page, 'checkout/flow.md', true);
   await expect(target).toContainText(token);
   const after = byPath(await scene(page), 'checkout/flow.md');
-  expect(Math.round(after.x)).toBe(Math.round(moved.x));
-  expect(Math.round(after.y)).toBe(Math.round(moved.y));
+  expect(Math.round(after.x)).toBe(Math.round(placed.x));
+  expect(Math.round(after.y)).toBe(Math.round(placed.y));
 });
 
 test('20 blocks: load, live saves and a drag stay quick', async ({ page }) => {

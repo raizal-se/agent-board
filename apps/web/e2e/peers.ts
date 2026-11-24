@@ -116,3 +116,40 @@ export class HostCli {
     this.proc = undefined;
   }
 }
+
+/** A second CLI that joins the shared board with `agent-board join`, as another person. */
+export class JoinCli {
+  readonly folder = join(tempDir('ab-join-'), 'payments');
+  readonly home = tempDir('ab-home-');
+  url = '';
+  private proc: Proc | undefined;
+
+  constructor(
+    private readonly relay: string,
+    private readonly name: string,
+    private readonly side: 'product' | 'engineering',
+  ) {}
+
+  write(path: string, text: string) {
+    const abs = join(this.folder, ...path.split('/'));
+    mkdirSync(dirname(abs), { recursive: true });
+    writeFileSync(abs, text);
+  }
+
+  /** Join with a link. A personal invite lets it in with no click. */
+  async join(link: string) {
+    const env = { AGENT_BOARD_HOME: this.home, AGENT_BOARD_RELAYS: this.relay };
+    const p = await run(['join', link, this.folder, '--port', String(await freePort()), '--name', this.name, '--side', this.side], env, /Board: (http:\/\/\S+)/);
+    this.url = p.match[1]!;
+    this.proc = p;
+  }
+
+  out() {
+    return this.proc?.out() ?? '';
+  }
+
+  async stop() {
+    await this.proc?.stop();
+    this.proc = undefined;
+  }
+}

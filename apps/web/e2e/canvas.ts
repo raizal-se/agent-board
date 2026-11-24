@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { RunningCli } from './cli';
 
 /**
@@ -61,21 +62,27 @@ export async function scene(page: Page): Promise<SceneEl[]> {
 }
 
 export const ofKind = (els: SceneEl[], kind: string) => els.filter((e) => e.ab?.ab === kind);
-/** One of the four areas of a frame (by the frame's name). */
-export const areaEl = (els: SceneEl[], frame: string, area: string) => {
-  const f = els.find((e) => e.type === 'frame' && e.name === frame);
-  return els.find((e) => e.ab?.ab === 'zone' && e.ab.zone === area && !!f && e.frameId === f.id);
+/** The frame with this name. */
+export const frameEl = (els: SceneEl[], name: string) => els.find((e) => e.type === 'frame' && e.name === name);
+/** The column of a slice (or `~unsorted`) in a frame, by the frame's name. */
+export const columnEl = (els: SceneEl[], frame: string, column: string) => {
+  const f = frameEl(els, frame);
+  return els.find((e) => e.ab?.ab === 'column' && e.ab.column === column && !!f && e.frameId === f.id);
 };
-/** Whether an element's centre is inside a box: which area a card is in. */
+/** Whether an element's centre is inside a box. */
 export const centreIn = (el: SceneEl | undefined, r: SceneEl | undefined) =>
   !!el && !!r && el.x + el.width / 2 >= r.x && el.x + el.width / 2 <= r.x + r.width && el.y + el.height / 2 >= r.y && el.y + el.height / 2 <= r.y + r.height;
-/** The area of a frame a file's card is in, by its place on the canvas, or null. */
-export function areaOfPath(els: SceneEl[], path: string): string | null {
+/** The column and the half a file's card is in, from the scene: `{column, side}`, or null. */
+export function placeOfPath(els: SceneEl[], path: string): { column: string; side: string } | null {
   const el = byPath(els, path);
-  const frame = els.find((f) => f.id === el?.frameId)?.name;
-  if (!el || !frame) return null;
-  return ['product', 'engineering', 'agreed', 'milestone'].find((a) => centreIn(el, areaEl(els, frame, a))) ?? null;
+  if (!el) return null;
+  const column = el.ab?.column as string;
+  const col = els.find((e) => e.ab?.ab === 'column' && e.ab.column === column && e.frameId === el.frameId);
+  // The card is drawn inside the column it says it is in.
+  if (!centreIn(el, col)) return null;
+  return { column, side: el.ab?.side as string };
 }
+export const UNSORTED = '~unsorted';
 /** The first feature board: the leftmost frame (then the topmost). */
 export function firstFrame(els: SceneEl[]): SceneEl | undefined {
   return els.filter((e) => e.type === 'frame').sort((a, b) => a.x - b.x || a.y - b.y || a.id.localeCompare(b.id))[0];
@@ -89,8 +96,6 @@ export async function view(page: Page): Promise<{ scrollX: number; scrollY: numb
   });
 }
 
-/** A snapshot card on the page, by the path of its file. */
-export const snapshotCard = (page: Page, path: string) => page.locator(`[data-testid="snapshot-card"][data-path="${path}"]`);
 export const byPath = (els: SceneEl[], path: string) => els.find((e) => e.ab?.ab === 'file' && e.ab.path === path);
 /** The text bound to a container (a note's text, a link's label). */
 export const boundText = (els: SceneEl[], containerId: string) => els.find((e) => e.type === 'text' && e.containerId === containerId)?.text ?? null;
@@ -166,6 +171,12 @@ export async function selectPaths(page: Page, ...paths: string[]): Promise<void>
 }
 
 export const block = (page: Page, path: string) => page.locator(`[data-testid="block"][data-path="${path}"]`);
+/** The head of a slice column (or of Unsorted, with `~unsorted`). */
+export const sliceHead = (page: Page, slice: string) => page.locator(`[data-testid="slice-head"][data-slice="${slice}"]`);
+/** The questions part of a slice column. */
+export const questionsOf = (page: Page, slice: string) => page.locator(`[data-testid="questions"][data-slice="${slice}"]`);
+/** A question, by its text. */
+export const question = (page: Page, ask: string) => page.getByTestId('question').filter({ has: page.getByTestId('question-ask').getByText(ask, { exact: true }) });
 
 /**
  * Open the board and wait until the doc is on the canvas: `first` has its element in the scene,
@@ -187,14 +198,19 @@ export async function openBoard(page: Page, cli: RunningCli, first: string, { fi
   }
   await expect
     .poll(async () => {
-      const files = (exported(cli)?.items ?? []).filter((i) => i.kind === 'file' && !i.gone).map((i) => i.path!);
+      // brief.md and slices.md are proposals, not cards.
+      const files = (exported(cli)?.items ?? []).filter((i) => i.kind === 'file' && !i.gone && !PROPOSAL.test(i.path ?? '')).map((i) => i.path!);
       const els = await scene(page);
       return files.filter((p) => !byPath(els, p));
     }, { message: 'every exported file has its block on the canvas' })
     .toEqual([]);
 }
 
+/** A proposal file: the page shows it in the brief or as a proposal part, not as a card. */
+const PROPOSAL = /(?:^|\/)(?:brief|slices)\.md$/i;
+
 export interface Exported {
+  agreement_mode: string;
   items: {
     id: string;
     kind: string;
@@ -203,17 +219,28 @@ export interface Exported {
     frame: string | null;
     content: string;
     author?: string;
-    state: string;
-    area: string | null;
-    area_source: string | null;
-    area_set_by: string | null;
-    snapshot: { content: string } | null;
-    changed_after_agreement?: boolean;
-    review: { state: string; by: string; reason: string } | null;
+    slice: string | null;
+    side: string | null;
   }[];
   comments: { target: string; resolved: boolean; comments: { author: string; text: string; verdict: string | null; entry: string }[] }[];
   edges: { source: string; label: string }[];
-  decisions: { text: string; covers: string[] }[];
+  brief: Record<string, { problem: string; goal: string; limits: string; ready: { by: string } | null; source_item: string | null }>;
+  slices: {
+    id: string;
+    frame: string;
+    title: string;
+    goal: string;
+    order: number;
+    status: string;
+    product: { id: string; path: string }[];
+    engineering: { id: string; path: string }[];
+    open_questions: number;
+    accepts: { name: string; side: string }[];
+    agreement: { current: boolean; accepts: { name: string; side: string }[] } | null;
+  }[];
+  unsorted: Record<string, { product: { path: string }[]; engineering: { path: string }[]; questions: string[] }>;
+  questions: { id: string; slice: string | null; to: string; ask: string; state: string; answer: { text: string; by: string; suggested_by: unknown } | null }[];
+  milestone: { slice: string; title: string }[];
 }
 
 /** The JSON export the CLI writes for agents. */
@@ -259,4 +286,51 @@ export async function fitAll(page: Page): Promise<void> {
     const api = (window as unknown as { __board: { api: { scrollToContent(t?: unknown, o?: Record<string, unknown>): void } } }).__board.api;
     api.scrollToContent(undefined, { fitToViewport: true, viewportZoomFactor: 0.9 });
   });
+}
+
+/**
+ * Show the elements with these ids, as large as fits. Excalidraw renders an embed only once it is
+ * in view, so a part must be shown before its buttons can be clicked.
+ */
+export async function showIds(page: Page, ids: string[], factor = 0.9): Promise<void> {
+  await expect.poll(async () => (await scene(page)).filter((e) => ids.includes(e.id)).length, { message: `elements ${ids.join(', ')} on the canvas` }).toBe(ids.length);
+  await page.evaluate(
+    ({ ids, factor }) => {
+      const api = (window as unknown as { __board: { api: { getSceneElements(): { id: string }[]; scrollToContent(t?: unknown, o?: Record<string, unknown>): void } } }).__board.api;
+      const els = api.getSceneElements().filter((e) => ids.includes(e.id));
+      api.scrollToContent(els, { fitToViewport: true, viewportZoomFactor: factor });
+    },
+    { ids, factor },
+  );
+}
+
+/** Show the column of a slice (or Unsorted) of a frame, by the frame's name, and the session bar and brief over it. */
+export async function showColumn(page: Page, frame: string, column: string, withTop = false): Promise<void> {
+  let ids: string[] = [];
+  await expect
+    .poll(async () => {
+      const els = await scene(page);
+      const f = frameEl(els, frame);
+      const col = columnEl(els, frame, column);
+      ids = f && col ? [col.id, ...(withTop ? [`${f.id}~bar`, `${f.id}~brief`] : [])] : [];
+      return ids.length > 0;
+    }, { message: `the ${column} column of ${frame}` })
+    .toBe(true);
+  await showIds(page, ids);
+}
+
+/** Show the session bar and the brief of a frame. */
+export async function showTop(page: Page, frame: string): Promise<void> {
+  const f = frameEl(await scene(page), frame);
+  if (!f) throw new Error(`no frame ${frame}`);
+  await showIds(page, [`${f.id}~bar`, `${f.id}~brief`]);
+}
+
+/** The screenshots for the report: apps/web/test-results/screens/. */
+export const SHOTS = fileURLToPath(new URL('../test-results/screens/', import.meta.url));
+
+/** Save a screenshot of the page in SHOTS. */
+export async function shot(page: Page, name: string): Promise<void> {
+  mkdirSync(SHOTS, { recursive: true });
+  await page.screenshot({ path: join(SHOTS, name) });
 }

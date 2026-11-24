@@ -2,12 +2,12 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { startLocalNostrRelay, type LocalRelay } from '../../../packages/sync/src/testing/local-nostr-relay';
-import { block, canvasUp, fitAll, idOf } from './canvas';
-import { HostCli, startApp, type Proc } from './peers';
+import { block, canvasUp, fitAll, idOf, question, questionsOf, showColumn, sliceHead } from './canvas';
+import { HostCli, JoinCli, startApp, type Proc } from './peers';
 
 /**
  * A shared board, peer to peer: one CLI (the host, Raizal), browser-only guests (Dewi, Tan, Sari),
- * a local Nostr relay, real WebRTC. The web app is served alone (`agent-board app`), as from a
+ * a second CLI (Mei, product) that joins with a personal invite, a local Nostr relay, real WebRTC. The web app is served alone (`agent-board app`), as from a
  * static host. Run from apps/web: `../../node_modules/.bin/playwright test -c e2e/playwright.config.ts peers`.
  */
 
@@ -20,6 +20,7 @@ const API = '# Payment API\n\nPOST /intents\n';
 let relay: LocalRelay;
 let app: Proc & { url: string };
 let host: HostCli;
+let mei: JoinCli | undefined;
 let hostPage: Page;
 const contexts: BrowserContext[] = [];
 const errors: string[] = [];
@@ -34,16 +35,21 @@ async function newPage(browser: Browser, name: string): Promise<Page> {
   return page;
 }
 
-const exported = () => {
+interface PeerExport {
+  people?: { name: string; side: string; online?: boolean }[];
+  items: { kind: string; path?: string | null; content?: string; slice?: string | null; side?: string | null }[];
+  slices?: { id: string; status: string; accepts: { name: string; side: string }[] }[];
+  questions?: { ask: string; state: string; answer: { by: string; text: string } | null }[];
+}
+
+const exportOf = (folder: string) => {
   try {
-    return JSON.parse(readFileSync(join(host.folder, '.agent-board', 'board.json'), 'utf8')) as {
-      people?: { name: string; side: string; online?: boolean }[];
-      items: { kind: string; path?: string | null; content?: string; area?: string | null }[];
-    };
+    return JSON.parse(readFileSync(join(folder, '.agent-board', 'board.json'), 'utf8')) as PeerExport;
   } catch {
     return undefined;
   }
 };
+const exported = () => exportOf(host.folder);
 
 /** The browser peer's own doc, for checks the canvas cannot show. */
 const peerItems = (page: Page) =>
@@ -90,6 +96,7 @@ test.beforeAll(async ({ browser }) => {
 
 test.afterAll(async () => {
   for (const c of contexts) await c.close();
+  await mei?.stop();
   await host?.stop();
   await app?.stop();
   await relay?.close();
@@ -162,25 +169,9 @@ test('the guest rejoins after a reload with no prompt', async () => {
   await expect.poll(() => onlineNames(dewi), { timeout: 30_000 }).toEqual(['Dewi', 'Raizal']);
 });
 
-test('agree needs both sides', async () => {
-  await fitAll(hostPage);
-  await block(hostPage, 'checkout/api.md').getByTestId('agree').click();
-  await expect(block(hostPage, 'checkout/api.md').getByTestId('waiting')).toHaveText('1 of 2 · waiting for product');
-  await fitAll(dewi);
-  await expect(block(dewi, 'checkout/api.md').getByTestId('waiting')).toHaveText('1 of 2 · waiting for product', { timeout: 15_000 });
-  await expect(block(dewi, 'checkout/api.md').getByTestId('agreed-badge')).toHaveCount(0);
-  await block(dewi, 'checkout/api.md').getByTestId('agree').click();
-  for (const page of [dewi, hostPage]) {
-    await expect(block(page, 'checkout/api.md').getByTestId('agreed-badge')).toBeVisible({ timeout: 15_000 });
-    await expect(block(page, 'checkout/api.md').getByTestId('waiting')).toHaveCount(0);
-  }
-});
-
 test("a guest cannot change the host's file card", async () => {
   await fitAll(dewi);
-  // The page does not offer it…
-  await expect(block(dewi, 'checkout/api.md').getByTestId('area-switch').getByRole('button').first()).toBeDisabled();
-  // …and a change made anyway is undone on every peer.
+  // The card has no edit tools on the page. A change made anyway is undone on every peer.
   await dewi.evaluate(() => {
     const items = (window as unknown as { __peer: { doc: { getMap(n: string): Map<string, Record<string, unknown>> & { set(k: string, v: unknown): void } } } }).__peer.doc.getMap('items');
     for (const [id, v] of items) if (v.kind === 'file') items.set(id, { ...v, text: '# hacked' });
@@ -189,6 +180,65 @@ test("a guest cannot change the host's file card", async () => {
   await hostPage.waitForTimeout(1500);
   expect(exported()?.items.find((i) => i.path === "checkout/api.md")?.content).toBe(API);
   expect(readFileSync(join(host.folder, 'checkout', 'api.md'), 'utf8')).toBe(API);
+});
+
+const PAY = 'pay-by-card';
+const ASK = 'Which cards do we take?';
+
+test('two browsers and two CLIs see the same slices, questions and ✓; agree needs both sides', async () => {
+  // Raizal (engineering, host) adds a slice on his page.
+  await fitAll(hostPage);
+  await hostPage.getByTestId('add-slice').first().click();
+  const dialog = hostPage.getByTestId('slice-dialog');
+  await dialog.locator('input[name="title"]').fill('Pay by card');
+  await dialog.getByTestId('dialog-save').click();
+  await expect(dialog).toHaveCount(0);
+  await showColumn(dewi, 'checkout', PAY);
+  await expect(sliceHead(dewi, PAY).getByTestId('slice-title')).toContainText('Pay by card', { timeout: 15_000 });
+
+  // Mei's CLI (product) joins with a personal invite and writes the product half.
+  mei = new JoinCli(relay.url, 'Mei', 'product');
+  await mei.join(host.inviteFor('Mei', 'product'));
+  mei.write('checkout/form.md', `---\nslice: ${PAY}\n---\n# Card form\n\nCard number, expiry, CVC.\n`);
+  // Raizal's agent writes the engineering half, with a question for product.
+  host.write('checkout/pay-api.md', `---\nslice: ${PAY}\nquestions:\n  - to: product\n    ask: ${ASK}\n---\n# Pay API\n\nPOST /intents\n`);
+  for (const page of [hostPage, dewi]) {
+    await showColumn(page, 'checkout', PAY);
+    await expect(block(page, 'checkout/form.md')).toHaveAttribute('data-side', 'product', { timeout: 30_000 });
+    await expect(block(page, 'checkout/pay-api.md')).toHaveAttribute('data-side', 'engineering', { timeout: 30_000 });
+    await expect(question(page, ASK)).toHaveAttribute('data-state', 'open', { timeout: 15_000 });
+    await expect(sliceHead(page, PAY)).toHaveAttribute('data-status', 'open questions');
+  }
+  // The question is for product: Raizal cannot answer it; Dewi can.
+  await expect(question(hostPage, ASK).getByTestId('answer-text')).toHaveCount(0);
+  await expect(question(hostPage, ASK)).toContainText('A person on the product side answers.');
+  await question(dewi, ASK).getByTestId('answer-text').fill('Visa and Mastercard.');
+  await question(dewi, ASK).getByTestId('answer-send').click();
+  for (const page of [hostPage, dewi]) {
+    await expect(question(page, ASK).getByTestId('question-answer')).toContainText('Visa and Mastercard.', { timeout: 15_000 });
+    await expect(sliceHead(page, PAY)).toHaveAttribute('data-status', 'ready to agree', { timeout: 15_000 });
+  }
+  await expect.poll(() => exportOf(mei!.folder)?.questions?.find((q) => q.ask === ASK)?.answer?.by, { timeout: 20_000 }).toBe('Dewi');
+
+  // Each person gives the ✓ of their own side only.
+  await expect(sliceHead(hostPage, PAY).getByTestId('agree-product')).toBeDisabled();
+  await sliceHead(hostPage, PAY).getByTestId('agree-engineering').click();
+  await expect(sliceHead(dewi, PAY).getByTestId('agree-engineering')).toContainText('Raizal', { timeout: 15_000 });
+  await expect(sliceHead(dewi, PAY).getByTestId('agree-engineering')).toBeDisabled();
+  // One ✓ is not enough on a shared board.
+  await expect(sliceHead(dewi, PAY)).toHaveAttribute('data-status', 'ready to agree');
+  await sliceHead(dewi, PAY).getByTestId('agree-product').click();
+  for (const page of [hostPage, dewi]) {
+    await expect(sliceHead(page, PAY)).toHaveAttribute('data-status', 'agreed', { timeout: 15_000 });
+    await expect(sliceHead(page, PAY).getByTestId('agreed-by')).toContainText('Raizal (engineering)');
+    await expect(sliceHead(page, PAY).getByTestId('agreed-by')).toContainText('Dewi (product)');
+    await expect(page.getByTestId('copy-tickets').first()).toBeVisible();
+  }
+  for (const folder of [host.folder, mei.folder]) {
+    await expect.poll(() => exportOf(folder)?.slices?.find((x) => x.id === PAY)?.status, { timeout: 20_000 }).toBe('agreed');
+  }
+  // Mei's CLI goes; the next test counts the people online.
+  await mei.stop();
 });
 
 test('with the CLI stopped, two approved browsers sync; the CLI comes back and catches up', async ({ browser }) => {
@@ -209,9 +259,9 @@ test('with the CLI stopped, two approved browsers sync; the CLI comes back and c
   await dewi.getByRole('button', { name: '+ note' }).click();
   await expect.poll(async () => (await peerItems(sari)).filter((i) => i.kind === 'sticky').length, { timeout: 20_000 }).toBe(before + 1);
 
-  // With Sari gone too, Dewi works on her own copy.
+  // With Sari gone too, Dewi works on her own copy (Raizal, Mei and Sari are offline).
   await sari.context().close();
-  await expect(dewi.getByTestId('offline-banner')).toHaveText("Raizal and Sari are offline, you're still working on your own copy", { timeout: 40_000 });
+  await expect(dewi.getByTestId('offline-banner')).toHaveText("Everyone else is offline, you're still working on your own copy", { timeout: 40_000 });
   await dewi.getByRole('button', { name: '+ note' }).click();
 
   await host.start();

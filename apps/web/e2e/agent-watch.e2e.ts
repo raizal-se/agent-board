@@ -20,7 +20,7 @@ test.afterEach(async () => {
   wait = undefined;
 });
 
-test('a reject on the page wakes agent-board wait with the reason; the page shows the agent listening, then working', async ({ page }) => {
+test('a comment on the page wakes agent-board wait with the text; the page shows the agent listening, then working', async ({ page }) => {
   wait = startWait(cli!, ['--timeout', '2m']);
   await openBoard(page, cli!, 'checkout/flow.md');
 
@@ -32,18 +32,19 @@ test('a reject on the page wakes agent-board wait with the reason; the page show
   await expect(flow.getByTestId('agent-mark')).toHaveAttribute('data-agent', 'listening');
   await expect(flow.getByTestId('agent-live')).toHaveText('listening');
 
-  // A person rejects a card of the folder.
-  await flow.getByTestId('reject').click();
-  const dialog = page.getByTestId('text-dialog');
-  await dialog.locator('textarea').fill('Say what happens when the card is declined');
-  await dialog.getByRole('button', { name: 'Reject' }).click();
-  await expect(dialog).toHaveCount(0);
+  // A person comments on a card of the folder.
+  await flow.getByTestId('comment-pin').click();
+  const thread = page.getByTestId('thread');
+  await thread.getByRole('textbox', { name: 'New comment' }).fill('Say what happens when the card is declined');
+  await thread.getByRole('button', { name: 'Comment', exact: true }).click();
+  await expect(thread.getByTestId('comment')).toHaveCount(1);
+  await thread.getByRole('button', { name: 'Close comments' }).click();
 
-  // wait exits 0 with the file, the person and the reason.
+  // wait exits 0 with the file, the person and the text.
   expect(await wait.exit).toBe(0);
   const out = wait.output();
-  expect(out).toContain('REJECTED checkout/flow.md (card "Checkout flow")');
-  expect(out).toContain('e2e rejected it: Say what happens when the card is declined');
+  expect(out).toContain('COMMENT checkout/flow.md (card "Checkout flow")');
+  expect(out).toContain('e2e: Say what happens when the card is declined');
   expect(out).toContain('Next: change checkout/flow.md');
 
   // From the event to the next file change, the agent works.
@@ -51,9 +52,9 @@ test('a reject on the page wakes agent-board wait with the reason; the page show
   await expect(badge).toHaveText("e2e's agent working");
   cli!.write('checkout/flow.md', '# Checkout flow\n\nCard form, then pay. A declined card shows the reason.\n');
   await expect(page.getByTestId('agent-badge')).toHaveCount(0, { timeout: 10_000 });
-  await expect(flow).toHaveAttribute('data-mark', 'updated, review again');
+  await expect(flow).toContainText('A declined card shows the reason.');
 
-  // The next wait does not print the same reject again.
+  // The next wait does not print the same comment again.
   wait = startWait(cli!, ['--timeout', '2s']);
   expect(await wait.exit).toBe(2);
   expect(wait.output()).toContain('nothing new');
