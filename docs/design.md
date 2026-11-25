@@ -4,6 +4,9 @@ Status: agreed in a grilling session on 2026-11-20, updated on 2026-11-21 after 
 review, on 2026-11-22 as the build went on, and on 2026-11-25 for the new planning flow
 (section 16). "agent-board" is a working name.
 
+Why the product exists, and what grooming means here: [why.md](why.md). When a design choice is in
+doubt, choose the one that makes the session more fun.
+
 ## What changed on 2026-11-25
 
 - **New planning flow** (section 16, agreed in a grilling session today). A brief, then slices
