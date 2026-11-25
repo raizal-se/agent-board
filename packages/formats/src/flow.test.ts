@@ -48,6 +48,15 @@ describe('slice, questions and answers in a file', () => {
     expect(f.problems).toHaveLength(4);
   });
 
+  it('does not take a question to sales: sales answers no question', () => {
+    const md = ['---', 'questions:', '  - to: sales', '    ask: Do shops want this?', '  - to: product', '    ask: Which shops?', '---', '# X'].join('\n');
+    const f = parseFileFlow('checkout/a.md', md)!;
+    expect(f.questions.map((q) => q.to)).toEqual(['product']);
+    expect(f.problems).toEqual(['question 1: sales answers no question; ask product or engineering']);
+    const html = '<meta name="agent-board-question" content="sales | Do shops want this?">';
+    expect(parseFileFlow('checkout/a.html', html)!.problems).toEqual(['question 1: sales answers no question; ask product or engineering']);
+  });
+
   it('gives no slice, questions or answers for a plain file, and null for other types', () => {
     expect(parseFileFlow('a.md', '# hi')).toEqual({ slice: null, questions: [], answers: [], problems: [] });
     expect(parseFileFlow('a.txt', 'x')).toBeNull();

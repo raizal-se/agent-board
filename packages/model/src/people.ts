@@ -1,5 +1,5 @@
 import type * as Y from 'yjs';
-import type { Side } from './index';
+import type { PersonSide } from './index';
 import type { Person } from './native';
 
 /**
@@ -21,7 +21,7 @@ export interface Member {
   pk: string;
   /** The person's name, normalized. Two devices of one person share it. */
   name: string;
-  side: Side;
+  side: PersonSide;
   kind: DeviceKind;
   /** Device key of the member that approved it; null for the board's creator. */
   by: string | null;

@@ -1,6 +1,6 @@
 import type * as Y from 'yjs';
 import { edgesMap, isHumanEdge, type HumanEdge } from './edges';
-import type { Side } from './index';
+import type { PersonSide, Side } from './index';
 import { itemsMap } from './items';
 import { layoutMap, STICKY_H, STICKY_W } from './layout';
 
@@ -13,7 +13,7 @@ import { layoutMap, STICKY_H, STICKY_W } from './layout';
 /** Who did something on the board: a person's name and side. */
 export interface Person {
   name: string;
-  side: Side;
+  side: PersonSide;
 }
 
 export interface StickyItem {
@@ -24,7 +24,7 @@ export interface StickyItem {
   frame: string | null;
   author: string;
   /** The author's side when it was made: its zone (design 3.1, a new item's zone is where it was made). */
-  side: Side;
+  side: PersonSide;
   createdAt: number;
   updatedAt: number;
 }

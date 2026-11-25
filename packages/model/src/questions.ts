@@ -1,9 +1,11 @@
 import type * as Y from 'yjs';
 import { ownerSideOf } from './area';
-import type { Side } from './index';
+import type { PersonSide, Side } from './index';
 import { fileItems, type FileItem } from './items';
 import type { Person } from './native';
+import { activeHomework, homeworkMap, type Homework } from './homework';
 import { boardModeOf } from './people';
+import { cannotAnswerReason } from './roles';
 import { frameSlices, isProposalFile, resolveSlice, type Slice } from './slices';
 
 /**
@@ -29,7 +31,8 @@ export const OPEN_LIMIT = 3;
 
 export type QuestionFrom =
   | { kind: 'agent'; owner: string; side: Side; item: string; path: string }
-  | { kind: 'person'; name: string; side: Side };
+  /** A person of any side asks, sales too. */
+  | { kind: 'person'; name: string; side: PersonSide };
 
 /** What a question says and who asked it. */
 export interface QuestionText {
@@ -56,7 +59,8 @@ export interface AnswerEntry {
   kind: 'answer' | 'follow-up';
   text: string;
   by: string;
-  side: Side;
+  /** An answer comes from the side the question is for; a follow-up from the asking side (sales too). */
+  side: PersonSide;
   at: number;
   /** An accepted suggestion: the agent's person and the file it came from. */
   suggested?: { owner: string; item: string; path: string };
@@ -87,6 +91,8 @@ export interface Question extends QuestionText {
   suggestions: Suggestion[];
   /** When it was asked: the file's last save for an agent's question that nobody answered yet. */
   at: number;
+  /** The name on it while it is open and not answered since (homework.ts). */
+  homework: Homework | null;
 }
 
 export function questionsMap(doc: Y.Doc): Y.Map<PersonQuestion> {
@@ -107,6 +113,8 @@ export interface QuestionWorld {
   entries: readonly AnswerEntry[];
   slices: readonly Slice[];
   ownerSide: (owner: string) => Side;
+  /** The names on questions, by question id. */
+  homework?: ReadonlyMap<string, Homework>;
 }
 
 export function questionWorld(doc: Y.Doc, frame: string): QuestionWorld {
@@ -116,6 +124,7 @@ export function questionWorld(doc: Y.Doc, frame: string): QuestionWorld {
     entries: [...answersMap(doc).values()].filter((e) => e && e.asked?.frame === frame),
     slices: frameSlices(doc, frame, { all: true }),
     ownerSide: (owner) => ownerSideOf(doc, owner),
+    homework: new Map([...homeworkMap(doc).entries()].filter(([, h]) => h && h.frame === frame)),
   };
 }
 
@@ -165,6 +174,7 @@ export function questionsOf(w: QuestionWorld): Question[] {
       followUp: !answered && last?.kind === 'follow-up' ? last : null,
       suggestions,
       at: first ? Math.min(first.at, live.get(id)?.at ?? first.at) : live.get(id)!.at,
+      homework: activeHomework(w.homework?.get(id), { state: answered ? 'answered' : 'open', history }),
     });
   }
   const rankOf = (q: Question) => live.get(q.id)?.rank ?? -1;
@@ -208,7 +218,7 @@ export function questionById(doc: Y.Doc, id: string): Question | undefined {
 export const isOpen = (q: Pick<Question, 'state'>) => q.state !== 'answered';
 
 /** The side that asked: a follow-up comes from there. */
-export const askingSide = (q: Pick<QuestionText, 'from'>): Side => q.from.side;
+export const askingSide = (q: Pick<QuestionText, 'from'>): PersonSide => q.from.side;
 
 /** A person asks a question in the page. Returns its id, or null for empty text. */
 export function askQuestion(doc: Y.Doc, opts: { frame: string; slice: string | null; to: Side; ask: string; by: Person; now?: number }): string | null {
@@ -238,14 +248,14 @@ export function withdrawQuestion(doc: Y.Doc, id: string, opts: { by: Person; now
 
 function addEntry(doc: Y.Doc, q: Question, e: Omit<AnswerEntry, 'id' | 'question' | 'asked'>): string {
   const id = rid('a_');
-  const { sliceNow: _s, state: _st, history: _h, answer: _a, followUp: _f, suggestions: _g, at: _at, ...asked } = q;
+  const { sliceNow: _s, state: _st, history: _h, answer: _a, followUp: _f, suggestions: _g, at: _at, homework: _hw, ...asked } = q;
   answersMap(doc).set(id, { id, question: q.id, asked, ...e });
   return id;
 }
 
-/** On a peer board only a person of the side a question is for may answer it. A solo board has one person. */
+/** On a peer board only a person of the side a question is for may answer it. A solo board has one person. Sales never answers. */
 function mayAnswer(doc: Y.Doc, q: Question, by: Person, mode?: 'solo' | 'peer') {
-  return (mode ?? boardModeOf(doc)) === 'solo' || by.side === q.to;
+  return cannotAnswerReason(by, q.to, mode ?? boardModeOf(doc)) === null;
 }
 
 /** A person answers an open question with their own text: it is answered. */

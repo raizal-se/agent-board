@@ -1,6 +1,8 @@
 import type * as Y from 'yjs';
 import { fileItems, type FileItem, type FlowBrief } from './items';
 import type { Person } from './native';
+import { boardModeOf } from './people';
+import { mayEditBrief, mayEditVoice, mayMarkReady } from './roles';
 
 /**
  * The brief (design 16.2 step 1): one per feature frame, the problem, the goal and the limits.
@@ -22,6 +24,11 @@ export interface Brief {
   updatedAt: number;
   /** The `brief.md` file block and its content (by hash) it was last imported from. */
   source?: { item: string; hash: string };
+  /**
+   * The customer voice: what customers say and ask for (design 16.9). Sales and product write it.
+   * It is shown with the brief, and it does not change "ready".
+   */
+  voice?: { text: string; by: string; at: number };
 }
 
 export type BriefFields = Pick<Brief, 'title' | 'problem' | 'goal' | 'limits'>;
@@ -36,8 +43,12 @@ export function briefOf(doc: Y.Doc, frame: string): Brief | null {
   return briefsMap(doc).get(frame) ?? null;
 }
 
-/** A person writes or changes the brief. Fields left out stay as they are. Ready stays as it is. */
-export function setBrief(doc: Y.Doc, frame: string, fields: Partial<BriefFields>, opts: { by: Person; now?: number }): Brief {
+/**
+ * A person writes or changes the brief. Fields left out stay as they are. Ready stays as it is.
+ * Null for sales: sales writes the customer voice, not the brief.
+ */
+export function setBrief(doc: Y.Doc, frame: string, fields: Partial<BriefFields>, opts: { by: Person; now?: number }): Brief | null {
+  if (!mayEditBrief(opts.by)) return null;
   const prev = briefOf(doc, frame);
   const next: Brief = {
     frame,
@@ -55,10 +66,10 @@ export function setBrief(doc: Y.Doc, frame: string, fields: Partial<BriefFields>
   return next;
 }
 
-/** A person marks the brief ready (or not ready). False when the frame has no brief. */
+/** A person marks the brief ready (or not ready). False when the frame has no brief, or for sales. */
 export function setBriefReady(doc: Y.Doc, frame: string, ready: boolean, opts: { by: Person; now?: number }): boolean {
   const prev = briefOf(doc, frame);
-  if (!prev) return false;
+  if (!prev || !mayMarkReady(opts.by)) return false;
   const at = opts.now ?? Date.now();
   briefsMap(doc).set(frame, { ...prev, ready: ready ? { by: opts.by.name, at } : null });
   return true;
@@ -91,10 +102,26 @@ export function briefProposal(doc: Y.Doc, frame: string): BriefProposalView | nu
 /** "Use this" on the `brief.md` proposal: its fields become the brief. Ready stays as it is. */
 export function useBriefProposal(doc: Y.Doc, frame: string, opts: { by: Person; now?: number }): boolean {
   const f = briefProposalFile(doc, frame);
-  if (!f?.flow?.brief) return false;
+  if (!f?.flow?.brief || !mayEditBrief(opts.by)) return false;
   doc.transact(() => {
-    const b = setBrief(doc, frame, f.flow!.brief!, opts);
+    const b = setBrief(doc, frame, f.flow!.brief!, opts)!;
     briefsMap(doc).set(frame, { ...b, source: { item: f.id, hash: f.hash } });
   });
+  return true;
+}
+
+/**
+ * Sales or product writes the customer voice of the brief (design 16.9). Empty text removes it.
+ * A frame with no brief gets an empty one, not ready, so the voice can come first. False when this
+ * person may not write it.
+ */
+export function setCustomerVoice(doc: Y.Doc, frame: string, text: string, opts: { by: Person; mode?: 'solo' | 'peer'; now?: number }): boolean {
+  if (!mayEditVoice(opts.by, opts.mode ?? boardModeOf(doc))) return false;
+  const prev = briefOf(doc, frame);
+  const at = opts.now ?? Date.now();
+  const clean = text.trim();
+  const base: Brief = prev ?? { frame, title: '', problem: '', goal: '', limits: '', ready: null, by: opts.by.name, updatedAt: at };
+  const { voice: _old, ...rest } = base;
+  briefsMap(doc).set(frame, clean ? { ...rest, voice: { text: clean, by: opts.by.name, at } } : rest);
   return true;
 }

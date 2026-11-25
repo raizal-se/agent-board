@@ -11,6 +11,7 @@ import { fileTypeOf, stripFrontMatter } from './links';
  *   (`questions:`), and the answers it suggests (`answers:`), 16.2 step 3 and 16.4.
  */
 
+/** The side a question is for. Sales asks, and answers no question, so it is never `to`. */
 export type FlowSide = 'product' | 'engineering';
 
 /** A question an agent asks in a file. The id is a hash of the file path and the text. */
@@ -133,6 +134,7 @@ function readQuestions(path: string, raw: unknown[], problems: string[]): FileQu
     const e = entry && typeof entry === 'object' ? (entry as Record<string, unknown>) : {};
     const to = sideValue(e.to);
     const ask = typeof e.ask === 'string' ? oneLine(e.ask) : '';
+    if (!to && typeof e.to === 'string' && e.to.trim().toLowerCase() === 'sales') return problems.push(`question ${i + 1}: sales answers no question; ask product or engineering`);
     if (!to) return problems.push(`question ${i + 1}: "to" must be product or engineering`);
     if (!ask) return problems.push(`question ${i + 1}: no "ask" text`);
     const id = questionId(path, ask);

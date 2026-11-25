@@ -11,12 +11,14 @@ export const dewi: Person = { name: 'Dewi', side: 'product' };
 export const mei: Person = { name: 'Mei', side: 'product' };
 export const arif: Person = { name: 'Arif', side: 'engineering' };
 export const budi: Person = { name: 'Budi', side: 'engineering' };
+/** Sales: the customer voice. A browser only, no agent, so no device in `devices`. */
+export const sari: Person = { name: 'Sari', side: 'sales' };
 
 /** A board with a checkout frame; Dewi's CLI is product, Arif's is engineering. */
 export function flowDoc(opts: { peer?: boolean } = {}): Y.Doc {
   const doc = createBoardDoc();
   framesMap(doc).set(F, { id: F, name: 'checkout' });
-  for (const p of [dewi, mei, arif, budi]) boardMap<Device>(doc, 'devices').set(p.name, { id: p.name, name: p.name, side: p.side });
+  for (const p of [dewi, mei, arif, budi]) boardMap<Device>(doc, 'devices').set(p.name, { id: p.name, name: p.name, side: p.side as Side });
   if (opts.peer) makePeer(doc);
   return doc;
 }
@@ -24,6 +26,11 @@ export function flowDoc(opts: { peer?: boolean } = {}): Y.Doc {
 /** Two people on the board's member list: peer mode. */
 export function makePeer(doc: Y.Doc) {
   for (const [i, p] of [dewi, arif, mei, budi].entries()) membersMap(doc).set(`pk${i}`, { pk: `pk${i}`, name: p.name, side: p.side, kind: 'cli', by: null, at: i, sig: 'x' });
+}
+
+/** Sari (sales) joins the board's member list, in the browser. */
+export function addSales(doc: Y.Doc) {
+  membersMap(doc).set('pk-sari', { pk: 'pk-sari', name: sari.name, side: 'sales', kind: 'browser', by: 'pk0', at: 10, sig: 'x' });
 }
 
 export function flow(over: Partial<FileFlow> = {}): FileFlow {
