@@ -1,5 +1,5 @@
 import type * as Y from 'yjs';
-import type { DeviceKind, Side } from './board-maps';
+import { isSide, type DeviceKind, type Side } from './board-maps';
 import { normalizeName, type DeviceKey } from './device';
 import type { GatedTransport } from './gate';
 import { approve as approveDevice, type MemberList } from './members';
@@ -66,7 +66,6 @@ function decode<T>(data: Uint8Array): T | null {
   }
 }
 
-const isSide = (v: unknown): v is Side => v === 'product' || v === 'engineering';
 const isKind = (v: unknown): v is DeviceKind => v === 'cli' || v === 'browser';
 
 export interface MemberDeskOptions {
@@ -142,6 +141,8 @@ export class MemberDesk {
     }
     const name = normalizeName(m.name);
     if (!name || !isSide(m.side) || !isKind(m.kind) || typeof m.rid !== 'string' || m.rid.length > 64) return;
+    // Sales has no agent: a CLI never joins as sales.
+    if (m.kind === 'cli' && m.side === 'sales') return;
     const known = this.requests.get(pk);
     if (!known || known.rid !== m.rid) {
       this.recent = this.recent.filter((t) => now - t < 60_000);

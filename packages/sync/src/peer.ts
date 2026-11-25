@@ -349,7 +349,7 @@ export class BoardPeer {
         id: e.id,
         pk: st.pk,
         name: st.name,
-        side: st.side === 'product' ? 'product' : 'engineering',
+        side: st.side === 'product' || st.side === 'sales' ? st.side : 'engineering',
         kind: st.kind === 'cli' ? 'cli' : 'browser',
         via: direct.has(e.id) ? null : e.via,
         cursor: st.cursor ?? null,

@@ -74,6 +74,32 @@ describe('a personal invite', () => {
     expect(h.p.state().tickets).toEqual([]);
   });
 
+  it('a sales invite lets a browser in as sales; a CLI with it is not let in', async () => {
+    const net = new FakeNetwork();
+    const h = await host(net);
+    const { ticket } = h.p.makeTicket({ name: 'Sari', side: 'sales', uses: 2 });
+    const g = await guest(net, h.root, ticket);
+    await net.settle();
+    expect(g.p.state().join).toEqual({ step: 'in' });
+    expect(membersMap(h.doc).get(devicePk(g.device))).toMatchObject({ name: 'Sari', side: 'sales', kind: 'browser' });
+    const cli = await guest(net, h.root, ticket, { kind: 'cli' });
+    await net.settle();
+    expect(cli.p.state().join).not.toEqual({ step: 'in' });
+    expect(membersMap(h.doc).get(devicePk(cli.device))).toBeUndefined();
+    expect(h.p.state().requests).toEqual([]);
+  });
+
+  it('a plain ask as sales waits for a click like any other', async () => {
+    const net = new FakeNetwork();
+    const h = await host(net);
+    const g = await guest(net, h.root, undefined, { name: 'Sari', side: 'sales' });
+    await net.settle();
+    expect(h.p.state().requests).toMatchObject([{ name: 'Sari', side: 'sales' }]);
+    h.p.approve(devicePk(g.device));
+    await net.settle();
+    expect(membersMap(h.doc).get(devicePk(g.device))).toMatchObject({ name: 'Sari', side: 'sales' });
+  });
+
   it('the other members see "Budi joined with an invite from Raizal", and the open list', async () => {
     const net = new FakeNetwork();
     const h = await host(net);

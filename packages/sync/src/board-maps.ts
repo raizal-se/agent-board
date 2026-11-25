@@ -7,7 +7,9 @@ import type * as Y from 'yjs';
  */
 
 export type DeviceKind = 'cli' | 'browser';
-export type Side = 'product' | 'engineering';
+/** The side of a person (model `PersonSide`). Sales is the customer voice: a browser only, no agent. */
+export type Side = 'product' | 'engineering' | 'sales';
+export const isSide = (v: unknown): v is Side => v === 'product' || v === 'engineering' || v === 'sales';
 
 export interface Member {
   pk: string;
@@ -43,7 +45,7 @@ export interface SignedFile {
   type: string;
   text: string;
   hash: string;
-  area?: Side | null;
+  area?: 'product' | 'engineering' | null;
   /** What the planning flow read from the file (model `FileFlow`). Signed as JSON. */
   flow?: unknown;
   owner: string;

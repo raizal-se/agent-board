@@ -1,5 +1,5 @@
 import type * as Y from 'yjs';
-import { boardIdOf, type Side } from './board-maps';
+import { boardIdOf, isSide, type Side } from './board-maps';
 import { devicePk, fromB64url, isDevicePk, newNonce, normalizeName, signFor, toB64url, verifyFor, type DeviceKey } from './device';
 import type { MemberList } from './members';
 
@@ -61,7 +61,6 @@ export const ticketsMap = (doc: Y.Doc) => doc.getMap<TicketInfo>('tickets');
 export const ticketUsesMap = (doc: Y.Doc) => doc.getMap<TicketUse>('ticketUses');
 export const ticketCancelsMap = (doc: Y.Doc) => doc.getMap<TicketCancel>('ticketCancels');
 
-const isSide = (v: unknown): v is Side => v === 'product' || v === 'engineering';
 
 function payload(t: Omit<Ticket, 'sig'>): string {
   return JSON.stringify([t.v, t.boardId, t.tid, t.name, t.side, t.uses, t.exp, t.by]);
@@ -80,7 +79,7 @@ export interface TicketAsk {
 export function ticketTerms(a: TicketAsk): { name: string; side: Side; uses: number; ms: number } {
   const name = normalizeName(a.name);
   if (!name) throw new Error('Give the name of the person the invite is for.');
-  if (!isSide(a.side)) throw new Error('The side must be product or engineering.');
+  if (!isSide(a.side)) throw new Error('The side must be product, engineering or sales.');
   const uses = a.uses ?? 1;
   if (!Number.isInteger(uses) || uses < 1 || uses > TICKET_USES_MAX) throw new Error(`Uses must be a whole number from 1 to ${TICKET_USES_MAX}.`);
   const ms = a.expiresInMs ?? TICKET_DAYS_DEFAULT * DAY_MS;
