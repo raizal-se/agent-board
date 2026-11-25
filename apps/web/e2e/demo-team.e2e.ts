@@ -68,6 +68,17 @@ const exportOf = (folder: string): TeamExport | undefined => {
 const frameOf = (e: TeamExport | undefined) => e?.frames.find((f) => f.name === 'checkout')?.id ?? '';
 
 const brief = (page: Page) => page.getByTestId('brief');
+const SHORT = { timeout: 3_000 };
+
+/**
+ * Show a column, then check it. A card or a question that comes later makes the column longer, and
+ * the canvas draws only what is in view: so show the column again on each try.
+ */
+const inColumn = (p: Page, slice: string, check: () => Promise<unknown>, timeout = 30_000) =>
+  expect(async () => {
+    await showColumn(p, 'checkout', slice, true);
+    await check();
+  }).toPass({ timeout });
 
 async function frameId(page: Page): Promise<string> {
   let id = '';
@@ -173,25 +184,25 @@ test('team demo: sales writes the customer voice and asks; homework; agree per s
   await fitAll(page);
   await pause(2000);
   for (const slice of [PAY, RECEIPT]) {
-    await showColumn(page, 'checkout', slice, true);
-    await expect(block(page, `checkout/${slice}-flow.md`)).toHaveAttribute('data-side', 'product', { timeout: 30_000 });
-    await expect(block(page, `checkout/${slice}-api.md`)).toHaveAttribute('data-side', 'engineering', { timeout: 30_000 });
+    await inColumn(page, slice, async () => {
+      await expect(block(page, `checkout/${slice}-flow.md`)).toHaveAttribute('data-side', 'product', SHORT);
+      await expect(block(page, `checkout/${slice}-api.md`)).toHaveAttribute('data-side', 'engineering', SHORT);
+    });
   }
 
   // --- 4. Sari asks engineering a question in "Pay by card".
-  await showColumn(sari, 'checkout', PAY, true);
+  await inColumn(sari, PAY, () => expect(questionsOf(sari, PAY).getByTestId('ask-question')).toBeVisible(SHORT));
   await questionsOf(sari, PAY).getByTestId('ask-question').click();
   const ask = sari.getByTestId('ask-dialog');
   await ask.getByLabel('engineering').check();
   await ask.locator('textarea[name="ask"]').pressSequentially(ASK_SALES, { delay: 15 });
   await ask.getByTestId('dialog-save').click();
-  await expect(question(sari, ASK_SALES)).toContainText('Sari (sales) → engineering', { timeout: 20_000 });
+  await inColumn(sari, PAY, () => expect(question(sari, ASK_SALES)).toContainText('Sari (sales) → engineering', SHORT));
   await expect(question(sari, ASK_SALES).getByTestId('cannot-answer')).toBeVisible();
   await pause();
 
   // Raizal puts Budi's name on it: homework.
-  await showColumn(page, 'checkout', PAY, true);
-  await expect(question(page, ASK_SALES)).toBeVisible({ timeout: 20_000 });
+  await inColumn(page, PAY, () => expect(question(page, ASK_SALES)).toBeVisible(SHORT));
   await question(page, ASK_SALES).getByTestId('homework-set').click();
   await pause(800);
   await page.getByTestId('choose-dialog').getByTestId('choice').filter({ hasText: 'Budi' }).click();
@@ -206,8 +217,7 @@ test('team demo: sales writes the customer voice and asks; homework; agree per s
     [PAY, ASK_PAY, 'The card form shows "Try again". The order stays open for 10 minutes.'],
     [RECEIPT, ASK_RECEIPT, BY_HAND],
   ] as const) {
-    await showColumn(page, 'checkout', slice, true);
-    await expect(question(page, q)).toBeVisible({ timeout: 30_000 });
+    await inColumn(page, slice, () => expect(question(page, q)).toBeVisible(SHORT));
     if ((await question(page, q).getAttribute('data-state')) === 'open') {
       await question(page, q).getByTestId('answer-text').fill(text);
       await question(page, q).getByTestId('answer-send').click();
@@ -216,22 +226,19 @@ test('team demo: sales writes the customer voice and asks; homework; agree per s
   }
 
   // Budi does his homework.
-  await showColumn(budiPage, 'checkout', PAY, true);
-  await expect(question(budiPage, ASK_SALES).getByTestId('homework')).toHaveText('Homework: Budi');
+  await inColumn(budiPage, PAY, () => expect(question(budiPage, ASK_SALES).getByTestId('homework')).toHaveText('Homework: Budi', SHORT));
   await question(budiPage, ASK_SALES).getByTestId('answer-text').pressSequentially(ANSWER_SALES, { delay: 15 });
   await question(budiPage, ASK_SALES).getByTestId('answer-send').click();
   await expect(question(budiPage, ASK_SALES)).toHaveAttribute('data-state', 'answered');
   await expect(budiPage.getByTestId('my-homework')).toHaveCount(0);
-  await showColumn(sari, 'checkout', PAY, true);
-  await expect(question(sari, ASK_SALES)).toHaveAttribute('data-state', 'answered', { timeout: 20_000 });
+  await inColumn(sari, PAY, () => expect(question(sari, ASK_SALES)).toHaveAttribute('data-state', 'answered', SHORT));
   await expect(question(sari, ASK_SALES).getByTestId('homework')).toHaveCount(0);
   await pause(2000);
 
   // --- 5. Agree per slice: Raizal gives the product ✓, Budi the engineering ✓. Sales gives none.
   await expect(sliceHead(sari, PAY).getByTestId('agree-product')).toBeDisabled();
   for (const slice of [PAY, RECEIPT]) {
-    await showColumn(page, 'checkout', slice, true);
-    await expect(sliceHead(page, slice)).toHaveAttribute('data-status', 'ready to agree', { timeout: 30_000 });
+    await inColumn(page, slice, () => expect(sliceHead(page, slice)).toHaveAttribute('data-status', 'ready to agree', SHORT));
     await sliceHead(page, slice).getByTestId('agree-product').click();
     await expect(sliceHead(page, slice).getByTestId('agree-product')).toHaveAttribute('aria-pressed', 'true');
   }
