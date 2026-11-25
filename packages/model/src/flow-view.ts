@@ -2,6 +2,8 @@ import type * as Y from 'yjs';
 import type { AgreeMode } from './agreement';
 import { briefOf, briefProposal, type Brief, type BriefProposalView } from './brief';
 import type { Side } from './index';
+import { funOf, type FunView } from './fun';
+import { homeworkCounts } from './homework';
 import { framesMap } from './items';
 import { isOpen } from './questions';
 import { frameFacts, milestoneOf, type FrameFacts, type SliceFacts, type SnapshotFile } from './slice-agree';
@@ -18,12 +20,14 @@ export interface FrameFlow extends FrameFacts {
   sliceProposal: SliceProposalView | null;
   /** The agreed slices, in slice order. */
   milestone: SliceFacts[];
+  /** The fun vote of the frame: the current round and the old ones. */
+  fun: FunView;
 }
 
 /** Everything of one frame: per slice, its halves, questions, status and ✓; and Unsorted. */
 export function sliceView(doc: Y.Doc, frame: string, opts: { mode?: AgreeMode } = {}): FrameFlow {
   const facts = frameFacts(doc, frame, opts);
-  return { ...facts, brief: briefOf(doc, frame), briefProposal: briefProposal(doc, frame), sliceProposal: sliceProposal(doc, frame), milestone: milestoneOf(facts) };
+  return { ...facts, brief: briefOf(doc, frame), briefProposal: briefProposal(doc, frame), sliceProposal: sliceProposal(doc, frame), milestone: milestoneOf(facts), fun: funOf(doc, frame) };
 }
 
 // --- the session bar ---
@@ -42,6 +46,10 @@ export interface SessionSummary {
   changedAfterAgreement: number;
   openQuestions: number;
   openFor: Record<Side, number>;
+  /** Open questions that sales asked: they count in `openQuestions` too. */
+  openFromSales: number;
+  /** Homework per person: open questions with their name on, most first. */
+  homework: { name: string; count: number }[];
   unsortedFiles: number;
   /** Every slice is agreed. */
   allAgreed: boolean;
@@ -77,7 +85,8 @@ export function sessionSummary(doc: Y.Doc, frame: string, opts: { mode?: AgreeMo
       .filter((s) => openFor[s] > 0)
       .map((s) => `${openFor[s]} for ${s}`)
       .join(', ');
-    parts.push(`${plural(openQs.length, 'open question', 'open questions')} (${detail})`);
+    const sales = openQs.filter((q) => q.from.side === 'sales').length;
+    parts.push(`${plural(openQs.length, 'open question', 'open questions')} (${detail}${sales ? `; ${sales} from sales` : ''})`);
   }
   parts.push(`${agreed} agreed`);
   const changed = count('changed after agreement');
@@ -93,6 +102,8 @@ export function sessionSummary(doc: Y.Doc, frame: string, opts: { mode?: AgreeMo
     changedAfterAgreement: changed,
     openQuestions: openQs.length,
     openFor,
+    openFromSales: openQs.filter((q) => q.from.side === 'sales').length,
+    homework: homeworkCounts(openQs),
     unsortedFiles: v.unsorted.product.length + v.unsorted.engineering.length,
     allAgreed: v.slices.length > 0 && agreed === v.slices.length,
     text: parts.join(' · '),

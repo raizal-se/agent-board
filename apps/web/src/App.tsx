@@ -10,6 +10,13 @@ import {
   deleteSlice,
   dismissSliceProposal,
   followUpQuestion,
+  halfOf,
+  homeworkCandidates,
+  questionById,
+  setCustomerVoice,
+  setHomework,
+  startFunRound,
+  voteFun,
   mergeSlices,
   renameSlice,
   reorderSlices,
@@ -63,7 +70,7 @@ const PEER_STATUS_TEXT: Record<ConnectionStatus, string> = {
   'other-board': 'another board',
 };
 
-const SIDE_COLOR = { product: '#c2410c', engineering: '#1d4ed8' } as const;
+const SIDE_COLOR = { product: '#c2410c', engineering: '#1d4ed8', sales: '#7e22ce' } as const;
 
 function useStatus(conn: BoardConnection): ConnectionStatus {
   return useSyncExternalStore(conn.onStatus, conn.status);
@@ -78,7 +85,9 @@ type Ask =
   | { kind: 'merge'; frame: string; slice: string }
   | { kind: 'delete-slice'; frame: string; slice: string }
   | { kind: 'ask'; frame: string; slice: string }
-  | { kind: 'follow-up'; question: string };
+  | { kind: 'follow-up'; question: string }
+  | { kind: 'voice'; frame: string }
+  | { kind: 'homework'; question: string };
 
 const NONE: Selection = { items: [], link: null };
 
@@ -183,8 +192,8 @@ export function App({ conn }: { conn: BoardConnection }) {
       mergeSlice: (frame, slice) => setAsk({ kind: 'merge', frame, slice }),
       deleteSlice: (frame, slice) => setAsk({ kind: 'delete-slice', frame, slice }),
       // A solo board has one person: either button agrees, for that side. On a peer board each
-      // person agrees for their own side.
-      agree: (frame, slice, side: Side) => void agreeSlice(doc, frame, slice, { by: { name: me.name, side: mode === 'solo' ? side : me.side } }),
+      // person agrees for their own side. Sales gives no ✓ (the model says no).
+      agree: (frame, slice, side: Side) => void agreeSlice(doc, frame, slice, { by: { name: me.name, side: mode === 'solo' && me.side !== 'sales' ? side : me.side } }),
       compare: (frame, slice) => setCompareOn({ frame, slice }),
       ask: (frame, slice) => setAsk({ kind: 'ask', frame, slice }),
       answer: (question, text) => void answerQuestion(doc, question, { by: me, text, mode }),
@@ -195,6 +204,10 @@ export function App({ conn }: { conn: BoardConnection }) {
         (window as unknown as { __copied?: string }).__copied = text;
         void copyText(text).then(() => setToast('Tickets copied'));
       },
+      editVoice: (frame) => setAsk({ kind: 'voice', frame }),
+      voteFun: (frame, score) => void voteFun(doc, frame, score, { by: me }),
+      newFunRound: (frame) => void startFunRound(doc, frame, { by: me }),
+      homework: (question) => setAsk({ kind: 'homework', question }),
     };
   }, [doc, me, mode, viewport, agentOf, heights, latest]);
 
@@ -216,6 +229,10 @@ export function App({ conn }: { conn: BoardConnection }) {
     for (const i of [...state.items, ...state.stickies]) m.set(i.id, i);
     return m;
   }, [state]);
+
+  const myHalf = halfOf(me.side);
+  // "You have N homework questions": the open questions with this person's name on, on all frames.
+  const myHomework = v.frames.reduce((n, f) => n + (f.summary.homework.find((h) => h.name === me.name)?.count ?? 0), 0);
 
   const openItem = openId ? state.items.find((i) => i.id === openId) : undefined;
   const sliceFacts = (frame: string, slice: string) => v.frames.find((f) => f.frame.id === frame)?.flow.slices.find((s) => s.slice.id === slice);
@@ -416,6 +433,47 @@ export function App({ conn }: { conn: BoardConnection }) {
           />
         );
       }
+      case 'voice': {
+        const b = v.frames.find((f) => f.frame.id === ask.frame)?.flow.brief;
+        return (
+          <TextDialog
+            title="Customer voice"
+            label="What the customer says (empty to remove)"
+            initial={b?.voice?.text ?? ''}
+            submit="Save"
+            multiline
+            testId="voice-dialog"
+            onCancel={closeAsk}
+            onSubmit={(text) => {
+              if (setCustomerVoice(doc, ask.frame, text, { by: me, mode })) setAsk(null);
+            }}
+          />
+        );
+      }
+      case 'homework': {
+        const q = questionById(doc, ask.question);
+        if (!q) return null;
+        const set = q.homework?.name;
+        const choices: Choice[] = [
+          ...homeworkCandidates(doc, q)
+            .filter((p) => p.name !== set)
+            .map((p) => ({ id: p.name, label: p.name, note: p.name === me.name ? 'you' : undefined })),
+          ...(set ? [{ id: '', label: `Remove ${set}`, note: 'No name on it' }] : []),
+        ];
+        return (
+          <ChooseDialog
+            title="Homework"
+            label={`Who finds the answer? A person on the ${q.to} side.`}
+            choices={choices}
+            empty={`No other person on the ${q.to} side is on the board.`}
+            onCancel={closeAsk}
+            onPick={(name) => {
+              setHomework(doc, q.id, name || null, { by: me });
+              setAsk(null);
+            }}
+          />
+        );
+      }
       case 'follow-up':
         return (
           <TextDialog
@@ -451,6 +509,11 @@ export function App({ conn }: { conn: BoardConnection }) {
                 Fit all
               </button>
               {session && <SharedBar view={view} session={session} />}
+              {myHomework > 0 && (
+                <span className="my-homework" data-testid="my-homework" data-count={myHomework}>
+                  You have {myHomework} homework {myHomework === 1 ? 'question' : 'questions'}
+                </span>
+              )}
             </div>
             {narrow && placed.length > 0 && <PhoneStrip frames={placed} viewport={viewport} />}
             {!narrow && selectionBar}
@@ -481,7 +544,7 @@ export function App({ conn }: { conn: BoardConnection }) {
           />
         )}
         {compareOn && compareFacts && (
-          <CompareView facts={compareFacts} onAgain={compareFacts.cannotAgree ? null : () => actions.agree(compareOn.frame, compareOn.slice, me.side)} onClose={closeCompare} />
+          <CompareView facts={compareFacts} onAgain={compareFacts.cannotAgree || !myHalf ? null : () => actions.agree(compareOn.frame, compareOn.slice, myHalf)} onClose={closeCompare} />
         )}
         {dialog}
       </ViewsContext.Provider>

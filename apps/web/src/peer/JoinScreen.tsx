@@ -1,4 +1,4 @@
-import type { Side } from '@agent-board/model';
+import { PERSON_SIDES, SIDE_LABEL, type PersonSide } from '@agent-board/model';
 import type { JoinStep } from '@agent-board/sync/peer';
 import { useState } from 'react';
 import type { Me } from './browserPeer';
@@ -7,7 +7,7 @@ import { joinText } from './words';
 /** A guest's first screen: a name and a side, then one button. */
 export function JoinForm({ initial, onJoin }: { initial?: Me; onJoin: (me: Me) => void }) {
   const [name, setName] = useState(initial?.name ?? '');
-  const [side, setSide] = useState<Side>(initial?.side ?? 'product');
+  const [side, setSide] = useState<PersonSide>(initial?.side ?? 'product');
   const ok = name.trim().length > 0;
   return (
     <div className="join-screen" data-testid="join-screen">
@@ -25,16 +25,17 @@ export function JoinForm({ initial, onJoin }: { initial?: Me; onJoin: (me: Me) =
         </label>
         <fieldset className="join-sides">
           <legend>Your side</legend>
-          {(['product', 'engineering'] as const).map((s) => (
+          {PERSON_SIDES.map((s) => (
             <label key={s} className={`join-side${side === s ? ' is-picked' : ''}`}>
               <input type="radio" name="side" value={s} checked={side === s} onChange={() => setSide(s)} />
-              {s === 'product' ? 'Product' : 'Engineering'}
+              {SIDE_LABEL[s]}
             </label>
           ))}
         </fieldset>
         <button type="submit" className="btn btn-primary" data-testid="join-submit" disabled={!ok}>
           Ask to join
         </button>
+        {side === 'sales' && <p className="hint">Sales is the customer voice: you ask questions and write what the customer says. You do not agree slices.</p>}
         <p className="hint">A person on the board lets you in. Then your browser keeps a copy of the board.</p>
       </form>
     </div>

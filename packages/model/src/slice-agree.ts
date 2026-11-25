@@ -7,6 +7,7 @@ import { fileItems, type FileItem, type FileType } from './items';
 import type { Accept, Person } from './native';
 import { boardModeOf } from './people';
 import { isOpen, questionsOf, questionWorld, type AnswerEntry, type Question, type QuestionFrom } from './questions';
+import { halfOf, isSide } from './roles';
 import { frameSlices, isProposalFile, sliceKey, sliceOf, type Slice } from './slices';
 
 /**
@@ -145,7 +146,7 @@ export function frameFacts(doc: Y.Doc, frame: string, opts: { mode?: AgreeMode }
     .filter((f) => f.frame === frame && !f.gone)
     .sort((a, b) => a.path.localeCompare(b.path));
   const questions = questionsOf(questionWorld(doc, frame));
-  const accepts = [...sliceAcceptsMap(doc).values()].filter((a) => a && a.frame === frame);
+  const accepts = [...sliceAcceptsMap(doc).values()].filter((a) => a && a.frame === frame && isSide(a.side));
   const agreements = sliceAgreementsMap(doc);
   const sideOf = (f: FileItem) => ownerSideOf(doc, f.owner);
 
@@ -226,12 +227,15 @@ function snapshot(doc: Y.Doc, f: SliceFacts, accepts: Accept[], at: number): Sli
  */
 export function agreeSlice(doc: Y.Doc, frame: string, slice: string, opts: { by: Person; mode?: AgreeMode; now?: number }): boolean {
   const mode = opts.mode ?? boardModeOf(doc);
+  // Sales gives no ✓: only a product or an engineering person agrees (design 16.9).
+  const side = halfOf(opts.by.side);
+  if (!side) return false;
   const f = sliceFacts(doc, frame, slice, { mode });
   if (!f || f.cannotAgree) return false;
   const at = opts.now ?? Date.now();
   doc.transact(() => {
-    sliceAcceptsMap(doc).set(sliceAcceptKey(frame, slice, opts.by.name), { frame, slice, name: opts.by.name, side: opts.by.side, version: f.version, at });
-    const accepts = mode === 'solo' ? [{ name: opts.by.name, side: opts.by.side, at }] : [...f.accepts.filter((a) => a.name !== opts.by.name), { name: opts.by.name, side: opts.by.side, at }];
+    sliceAcceptsMap(doc).set(sliceAcceptKey(frame, slice, opts.by.name), { frame, slice, name: opts.by.name, side, version: f.version, at });
+    const accepts = mode === 'solo' ? [{ name: opts.by.name, side, at }] : [...f.accepts.filter((a) => a.name !== opts.by.name), { name: opts.by.name, side, at }];
     if (isAgreed(accepts, mode)) sliceAgreementsMap(doc).set(sliceKey(frame, slice), snapshot(doc, f, accepts, at));
   });
   return true;

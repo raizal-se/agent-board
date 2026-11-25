@@ -94,7 +94,7 @@ export class HostCli {
   }
 
   /** `invite --for`: a personal invite for one person (first line: the link). */
-  inviteFor(name: string, side: 'product' | 'engineering', ...more: string[]): string {
+  inviteFor(name: string, side: 'product' | 'engineering' | 'sales', ...more: string[]): string {
     const out = execFileSync(process.execPath, [BIN, 'invite', this.folder, '--app-url', this.appUrl, '--for', name, '--side', side, ...more], {
       env: { ...process.env, ...this.env },
       encoding: 'utf8',

@@ -1,4 +1,4 @@
-import { boardIdOf, membersMap, revokedMap, type DeviceKind, type Member, type Revocation } from './board-maps';
+import { boardIdOf, isSide, membersMap, revokedMap, type DeviceKind, type Member, type Revocation } from './board-maps';
 import type * as Y from 'yjs';
 import { devicePk, isDevicePk, normalizeName, signFor, verifyFor, type DeviceKey } from './device';
 
@@ -135,7 +135,8 @@ export class MemberList {
     const root = this.root();
     if (!m || !boardId || !root || !isDevicePk(pk) || m.pk !== pk) return false;
     if (m.name !== normalizeName(m.name) || !m.name) return false;
-    if (m.side !== 'product' && m.side !== 'engineering') return false;
+    // Sales is a person in a browser: it has no agent, so no CLI device.
+    if (!isSide(m.side) || (m.side === 'sales' && m.kind === 'cli')) return false;
     const body = memberPayload(boardId, m);
     if (m.by === null) return pk === root && verifyFor(pk, MEMBER, body, m.sig);
     if (!isDevicePk(m.by) || !verifyFor(m.by, MEMBER, body, m.sig)) return false;

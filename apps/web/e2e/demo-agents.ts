@@ -20,7 +20,7 @@ export interface PrintedEvent {
   lines: string[];
 }
 
-const KINDS = ['CHANGED AFTER AGREEMENT', 'BRIEF READY', 'SLICES SET', 'SLICE CHANGED', 'SLICE AGREED', 'QUESTION', 'ANSWERED', 'COMMENT'];
+const KINDS = ['CHANGED AFTER AGREEMENT', 'CUSTOMER VOICE', 'BRIEF READY', 'SLICES SET', 'SLICE CHANGED', 'SLICE AGREED', 'QUESTION', 'ANSWERED', 'COMMENT'];
 
 /** Read the output of `wait`: blocks split by blank lines, each with a known heading. */
 export function parseWait(text: string): PrintedEvent[] {

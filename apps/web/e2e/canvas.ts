@@ -314,16 +314,19 @@ export async function showColumn(page: Page, frame: string, column: string, with
       const col = columnEl(els, frame, column);
       ids = f && col ? [col.id, ...(withTop ? [`${f.id}~bar`, `${f.id}~brief`] : [])] : [];
       return ids.length > 0;
-    }, { message: `the ${column} column of ${frame}` })
+    }, { timeout: 30_000, message: `the ${column} column of ${frame}` })
     .toBe(true);
   await showIds(page, ids);
 }
 
 /** Show the session bar and the brief of a frame. */
 export async function showTop(page: Page, frame: string): Promise<void> {
-  const f = frameEl(await scene(page), frame);
-  if (!f) throw new Error(`no frame ${frame}`);
-  await showIds(page, [`${f.id}~bar`, `${f.id}~brief`]);
+  // A page that joined a moment ago may not have the frame yet: wait for it.
+  let id = '';
+  await expect
+    .poll(async () => (id = frameEl(await scene(page), frame)?.id ?? ''), { timeout: 30_000, message: `the frame ${frame}` })
+    .not.toBe('');
+  await showIds(page, [`${id}~bar`, `${id}~brief`]);
 }
 
 /** The screenshots for the report: apps/web/test-results/screens/. */

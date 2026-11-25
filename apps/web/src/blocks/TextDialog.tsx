@@ -11,6 +11,7 @@ export function TextDialog({
   submit,
   multiline = false,
   required = false,
+  testId = 'text-dialog',
   onSubmit,
   onCancel,
 }: {
@@ -20,6 +21,7 @@ export function TextDialog({
   submit: string;
   multiline?: boolean;
   required?: boolean;
+  testId?: string;
   onSubmit: (text: string) => void;
   onCancel: () => void;
 }) {
@@ -61,7 +63,7 @@ export function TextDialog({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        data-testid="text-dialog"
+        data-testid={testId}
         onSubmit={(e) => {
           e.preventDefault();
           done();
@@ -80,7 +82,7 @@ export function TextDialog({
           <button type="button" className="btn" onClick={onCancel}>
             Cancel
           </button>
-          <button type="submit" className="btn btn-primary" disabled={empty}>
+          <button type="submit" className="btn btn-primary" data-testid="dialog-save" disabled={empty}>
             {submit}
           </button>
         </div>

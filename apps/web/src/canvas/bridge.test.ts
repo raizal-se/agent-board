@@ -16,6 +16,7 @@ import {
   type FileItem,
   type Layout,
   type Person,
+  type Side,
 } from '@agent-board/model';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as Y from 'yjs';
@@ -57,7 +58,7 @@ function board(): Y.Doc {
   const doc = createBoardDoc();
   doc.transact(() => {
     boardMap<string>(doc, 'meta').set('owner', 'ana');
-    for (const p of [ana, ben]) boardMap<Device>(doc, 'devices').set(p.name, { id: p.name, name: p.name, side: p.side });
+    for (const p of [ana, ben]) boardMap<Device>(doc, 'devices').set(p.name, { id: p.name, name: p.name, side: p.side as Side });
     framesMap(doc).set('frame:a', { id: 'frame:a', name: 'a' });
     framesMap(doc).set('frame:b', { id: 'frame:b', name: 'b' });
     addSlice(doc, 'frame:a', { title: 'Pay', by: ana, now: 1 });

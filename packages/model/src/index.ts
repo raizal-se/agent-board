@@ -1,9 +1,16 @@
 import * as Y from 'yjs';
 
+/** A half of a slice: the side that writes it and gives a ✓ for it. */
 export type Side = 'product' | 'engineering';
 
+/**
+ * The side of a person. Sales is the customer voice (docs/how-we-work.md): it writes the customer
+ * voice of the brief and asks questions, but owns no half, answers no question and gives no ✓.
+ */
+export type PersonSide = Side | 'sales';
+
 /** Top-level maps of one board document (implementation plan, section 2.2). */
-export const BOARD_MAPS = ['frames', 'items', 'edges', 'devices', 'layout', 'meta', 'canvas', 'briefs', 'slices', 'sliceProposals', 'questions', 'answers', 'sliceAccepts', 'sliceAgreements'] as const;
+export const BOARD_MAPS = ['frames', 'items', 'edges', 'devices', 'layout', 'meta', 'canvas', 'briefs', 'slices', 'sliceProposals', 'questions', 'answers', 'sliceAccepts', 'sliceAgreements', 'funRounds', 'funVotes', 'homework'] as const;
 export type BoardMapName = (typeof BOARD_MAPS)[number];
 
 /** Position and size. Layout only: it carries no meaning (design section 3.1). */
@@ -61,3 +68,6 @@ export * from './slices';
 export * from './questions';
 export * from './slice-agree';
 export * from './flow-view';
+export * from './roles';
+export * from './fun';
+export * from './homework';

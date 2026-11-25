@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { boardIdOf, boardMap, ensureBoardId, fileItems, type AgentState, type Device } from '@agent-board/model';
+import type { Side as PersonSide } from '@agent-board/sync/peer';
 import { devicePk, inviteUrl, parseDuration, type DeviceKey } from '@agent-board/sync/peer';
 import type * as Y from 'yjs';
 import { agentStateOf, readHeartbeat, writeOwner } from './agent-wait';
@@ -233,7 +234,7 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
       if (ms === null) throw new Error('Bad end time.');
       const { ticket } = p.makeTicket({
         name: String(c.name ?? ''),
-        side: c.side as 'product' | 'engineering',
+        side: c.side as PersonSide,
         uses: typeof c.uses === 'number' ? c.uses : undefined,
         expiresInMs: ms,
       });

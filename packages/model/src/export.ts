@@ -46,6 +46,8 @@ const questionJson = (q: Question) => ({
   history: q.history.map(entryJson),
   suggestions: q.suggestions.map((x) => ({ text: x.text, owner: x.owner, item: x.item, path: x.path })),
   asked_at: iso(q.at),
+  /** The person who answers it before the next session, while it is open. */
+  homework: q.homework ? { name: q.homework.name, by: q.homework.by, at: iso(q.homework.at) } : null,
 });
 
 export function exportBoard(doc: Y.Doc, opts: { mode?: AgreeMode; online?: readonly string[] } = {}) {
@@ -140,6 +142,8 @@ export function exportBoard(doc: Y.Doc, opts: { mode?: AgreeMode; online?: reado
           by: b.by,
           updated_at: iso(b.updatedAt),
           source_item: b.source?.item ?? null,
+          /** What customers say and ask for: sales or product wrote it. */
+          customer_voice: b.voice ? { text: b.voice.text, by: b.voice.by, at: iso(b.voice.at) } : null,
         },
       ]),
   );
@@ -192,6 +196,8 @@ export function exportBoard(doc: Y.Doc, opts: { mode?: AgreeMode; online?: reado
           changed_after_agreement: x.changedAfterAgreement,
           open_questions: x.openQuestions,
           open_for: x.openFor,
+          open_from_sales: x.openFromSales,
+          homework: x.homework,
           unsorted_files: x.unsortedFiles,
           all_agreed: x.allAgreed,
           text: x.text,
@@ -199,7 +205,28 @@ export function exportBoard(doc: Y.Doc, opts: { mode?: AgreeMode; online?: reado
       ];
     }),
   );
+  /** The fun vote per frame: every round, oldest first, with its date, votes and average. */
+  const fun = Object.fromEntries(
+    views.map((v) => [
+      v.frame,
+      {
+        current_round: v.fun.current.n,
+        rounds: v.fun.rounds.map((r) => ({
+          round: r.n,
+          started_at: iso(r.at ?? undefined),
+          started_by: r.by,
+          votes: r.votes.map((x) => ({ name: x.name, side: x.side, score: x.score, at: iso(x.at) })),
+          count: r.count,
+          average: r.average,
+          boring: r.boring,
+        })),
+      },
+    ]),
+  );
   const notes: string[] = [];
+  if (peopleOf(doc).some((p) => p.side === 'sales')) {
+    notes.push('Sales is the customer voice. Sales asks questions and writes brief.customer_voice. Sales gives no ✓, answers no question and has no half.');
+  }
   if (files.some((f) => f.proposal !== null && !f.gone)) {
     notes.push('brief.md and slices.md are proposals. A person imports them; they are in no slice.');
   }
@@ -227,6 +254,7 @@ export function exportBoard(doc: Y.Doc, opts: { mode?: AgreeMode; online?: reado
     questions,
     milestone,
     session,
+    fun,
     notes,
   };
 }

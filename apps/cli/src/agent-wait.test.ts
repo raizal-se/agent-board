@@ -13,8 +13,11 @@ import {
   fileItems,
   followUpQuestion,
   frameQuestions,
+  askQuestion,
   itemsMap,
+  membersMap,
   renameSlice,
+  setCustomerVoice,
   setBrief,
   setBriefReady,
   type FileItem,
@@ -419,5 +422,53 @@ describe('--timeout', () => {
     expect(durationOf('500ms')).toBe(500);
     expect(durationOf('5')).toBe(5000);
     expect(() => durationOf('soon')).toThrow(/Bad --timeout/);
+  });
+});
+
+describe('wait events from sales: the customer voice and sales questions', () => {
+  const sari = { name: 'sari', side: 'sales' as const };
+  const withSales = () => {
+    const f = flowSetup();
+    membersMap(f.doc).set('pk-sari', { pk: 'pk-sari', name: 'sari', side: 'sales', kind: 'browser', by: 'pk0', at: 10, sig: 'x' });
+    return f;
+  };
+
+  it('customer-voice: wakes both sides once per text, and brief-ready shows it', () => {
+    const { doc, frame, ev, text } = withSales();
+    expect(ev(arif, 'customer-voice')).toEqual([]);
+    expect(setCustomerVoice(doc, frame, 'Shops say: one step, or they leave.', { by: sari, now: 1000 })).toBe(true);
+    for (const who of [dewi, arif]) expect(ev(who, 'customer-voice').map((e) => [e.who, e.text])).toEqual([['sari', 'Shops say: one step, or they leave.']]);
+    const out = text(dewi, 'customer-voice');
+    expect(out).toContain('CUSTOMER VOICE in frame');
+    expect(out).toContain('sari: Shops say: one step, or they leave.');
+    expect(out).toContain('Next: read "customer_voice" in "brief" of board.json');
+    const first = ev(arif, 'customer-voice')[0]!.id;
+    setCustomerVoice(doc, frame, 'Shops say: one step, or they leave.', { by: sari, now: 2000 });
+    expect(ev(arif, 'customer-voice')[0]!.id).toBe(first);
+    setCustomerVoice(doc, frame, 'Shops say: one step. Cards first.', { by: sari, now: 3000 });
+    expect(ev(arif, 'customer-voice')[0]!.id).not.toBe(first);
+    setBrief(doc, frame, { title: 'Checkout', goal: 'Pay in one step.' }, { by: dewi });
+    setBriefReady(doc, frame, true, { by: dewi, now: 4000 });
+    expect(text(arif, 'brief-ready')).toContain('Customer voice (from sales): Shops say: one step. Cards first.');
+  });
+
+  it('question-for-you: a sales question reaches the agent of the side it is for, and says it comes from sales', () => {
+    const { doc, frame, ev, text, slices } = withSales();
+    slices();
+    const id = askQuestion(doc, { frame, slice: 'pay-by-card', to: 'engineering', ask: 'Can shops refund in one tap?', by: sari })!;
+    expect(ev(dewi, 'question-for-you')).toEqual([]);
+    const [e] = ev(arif, 'question-for-you');
+    expect(e).toMatchObject({ question: id, who: 'sari (sales)', text: 'Can shops refund in one tap? (Sales asks for the customer.)' });
+    expect(text(arif, 'question-for-you')).toContain('sari (sales): Can shops refund in one tap?');
+  });
+
+  it('a sales person has no half: no event by side for a sales owner', () => {
+    const { doc, frame, put, slices } = withSales();
+    slices();
+    put(dewi, 'checkout/pay.md', md('slice: pay-by-card\nquestions:\n  - to: engineering\n    ask: Which API?'));
+    const kinds = agentEvents(exportBoard(doc), 'sari').map((e) => e.kind);
+    expect(kinds).not.toContain('question-for-you');
+    expect(kinds).not.toContain('slice-changed');
+    expect(kinds).toContain('slices-set');
   });
 });

@@ -49,4 +49,13 @@ describe('the agent prompt', () => {
     expect(text).toContain('questions: [{ to: product');
     expect(text).toContain('the product side changed a slice');
   });
+
+  it('tells both agents about the customer voice and sales questions', () => {
+    for (const side of ['product', 'engineering'] as const) {
+      const text = agentPrompt({ name: 'Dewi', side, boardName: 'Pay', invite: null });
+      expect(text).toContain('customer_voice');
+      expect(text).toContain('A question can come from a sales person');
+      expect(text).toContain('the customer voice changed');
+    }
+  });
 });

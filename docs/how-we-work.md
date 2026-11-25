@@ -50,11 +50,3 @@ and the tickets.
 - **A question still open?** It becomes homework with one name on it, to be answered before the
   next session. Its slice waits.
 - **A change to an agreed slice** clears both ✓. That slice is agreed again; nothing drifts silently.
-
-## Not on the board yet
-
-The board does not support these parts of the rules yet:
-
-- the sales role (customer voice),
-- the fun vote,
-- a name on a question that is still open after the session.
