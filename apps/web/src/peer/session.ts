@@ -1,4 +1,4 @@
-import type { AgentState, Person } from '@agent-board/model';
+import type { AgentState, Person, PersonSide } from '@agent-board/model';
 import type { PeerState } from '@agent-board/sync/peer';
 
 /**
@@ -27,7 +27,7 @@ export interface SessionView {
 /** What a member asks for in "Invite a person". */
 export interface TicketRequest {
   name: string;
-  side: 'product' | 'engineering';
+  side: PersonSide;
   uses?: number;
   /** For example '7d'. Default 7 days. */
   expires?: string;

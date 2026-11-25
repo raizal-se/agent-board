@@ -1,4 +1,4 @@
-import { agentPrompt, agentStateText } from '@agent-board/model';
+import { agentPrompt, agentStateText, halfOf, PERSON_SIDES, SALES_NO_AGENT, SIDE_LABEL, type PersonSide } from '@agent-board/model';
 import type { PeerState } from '@agent-board/sync/peer';
 import { useEffect, useRef, useState } from 'react';
 import type { Session, SessionView } from './session';
@@ -143,7 +143,7 @@ function InviteLink({ link }: { link: string }) {
 /** A link for one named person: they get in with no click while a member device is online. */
 function InvitePerson({ session }: { session: Session }) {
   const [name, setName] = useState('');
-  const [side, setSide] = useState<'product' | 'engineering'>('product');
+  const [side, setSide] = useState<PersonSide>('product');
   const [link, setLink] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -170,10 +170,10 @@ function InvitePerson({ session }: { session: Session }) {
         <input data-testid="ticket-name" value={name} maxLength={40} placeholder="for example Budi" onChange={(e) => (setName(e.target.value), setLink(null))} />
       </label>
       <div className="invite-sides" role="radiogroup" aria-label="Side">
-        {(['product', 'engineering'] as const).map((s) => (
+        {PERSON_SIDES.map((s) => (
           <label key={s} className={`join-side${side === s ? ' is-picked' : ''}`}>
             <input type="radio" name="ticket-side" value={s} checked={side === s} onChange={() => (setSide(s), setLink(null))} />
-            {s === 'product' ? 'Product' : 'Engineering'}
+            {SIDE_LABEL[s]}
           </label>
         ))}
       </div>
@@ -221,7 +221,7 @@ function OpenInvites({ peer, session }: { peer: PeerState; session: Session }) {
 export function ConnectAgentDialog({ view, onClose }: { view: SessionView; onClose: () => void }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const me = view.me ?? { name: 'me', side: 'product' as const };
-  const prompt = agentPrompt({ name: me.name, side: me.side, boardName: view.boardName || 'agent-board', invite: view.link });
+  const prompt = agentPrompt({ name: me.name, side: halfOf(me.side) ?? 'product', boardName: view.boardName || 'agent-board', invite: view.link });
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal connect-agent" data-testid="connect-agent" role="dialog" aria-label="Connect your agent" onClick={(e) => e.stopPropagation()}>
@@ -276,7 +276,15 @@ export function SharedBar({ view, session }: { view: SessionView; session: Sessi
           People · {peer.online.length + 1} online
         </button>
       )}
-      <button type="button" className="btn" data-testid="connect-agent-button" onClick={() => setAgent(true)}>
+      {/* Sales is the customer voice: a person in the browser, with no agent (design 16.9). */}
+      <button
+        type="button"
+        className="btn"
+        data-testid="connect-agent-button"
+        disabled={view.me?.side === 'sales'}
+        title={view.me?.side === 'sales' ? SALES_NO_AGENT : undefined}
+        onClick={() => setAgent(true)}
+      >
         Connect your agent
       </button>
       {agents.map((a) => (

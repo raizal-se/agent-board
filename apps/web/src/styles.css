@@ -194,6 +194,7 @@ body { font: 13px/1.45 system-ui, -apple-system, sans-serif; color: var(--ink); 
 .side-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--muted); }
 .side-dot.side-product { background: #c2410c; }
 .side-dot.side-engineering { background: #1d4ed8; }
+.side-dot.side-sales { background: #7e22ce; }
 .copy-row { display: flex; gap: 6px; }
 .invite-person { display: flex; flex-direction: column; gap: 8px; }
 .invite-field { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 13px; }
@@ -337,3 +338,25 @@ body { font: 13px/1.45 system-ui, -apple-system, sans-serif; color: var(--ink); 
   /* The bar is wider than the screen: its buttons go on a line of their own, at the left, in view. */
   .flow-bar .bar-actions { margin-left: 0; flex-basis: 100%; }
 }
+
+/* Sales, homework and the fun vote (design 16.9). */
+.bar-homework { color: #c4b5fd; font-weight: 600; }
+.fun-vote { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; padding: 4px 6px; border-radius: 8px; font-size: 13px; }
+.fun-vote.is-asking { background: #fbbf24; color: #1f2937; }
+.fun-q { font-weight: 700; }
+.fun-scores { display: inline-flex; gap: 4px; }
+.fun-score { width: 28px; height: 28px; border-radius: 50%; border: 1px solid rgb(255 255 255 / 35%); background: transparent; color: inherit; font-weight: 700; cursor: pointer; }
+.fun-vote.is-asking .fun-score { border-color: #1f2937; }
+.fun-score.is-mine { background: #f9fafb; color: #1f2937; border-color: #f9fafb; }
+.fun-boring { color: #fca5a5; font-weight: 700; }
+.fun-vote.is-asking .fun-boring { color: #7f1d1d; }
+.fun-old summary { cursor: pointer; }
+.fun-old ul { margin: 4px 0 0; padding-left: 18px; }
+.brief-voice { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin-top: 8px; padding: 6px 8px; border-left: 4px solid #7e22ce; background: #faf5ff; border-radius: 4px; }
+.voice-label { font-size: 11px; font-weight: 700; text-transform: uppercase; color: #7e22ce; }
+.voice-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.voice-by { color: var(--muted); font-size: 12px; }
+.brief-voice .btn { margin-left: auto; }
+.q-homework { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
+.homework-chip { background: #ede9fe; color: #5b21b6; font-size: 12px; font-weight: 700; border-radius: 4px; padding: 1px 6px; }
+.my-homework { background: #ede9fe; color: #5b21b6; font-weight: 700; border-radius: 6px; padding: 2px 8px; font-size: 13px; }

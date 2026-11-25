@@ -1,4 +1,22 @@
-import type { Question, SessionPhase, Side, SliceFacts } from '@agent-board/model';
+import {
+  BORING_TEXT,
+  cannotAgreeAsReason,
+  cannotAnswerReason,
+  halfOf,
+  mayEditBrief,
+  mayEditVoice,
+  mayMarkReady,
+  myFunVote,
+  NO_VOICE,
+  SALES_NO_BRIEF,
+  SALES_NO_READY,
+  type FunRoundView,
+  type FunScore,
+  type Question,
+  type SessionPhase,
+  type Side,
+  type SliceFacts,
+} from '@agent-board/model';
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useBoardActions } from '../board/actions';
 import { statusText, UNSORTED, type ColumnView, type FrameView, type PartData } from '../board/derive';
@@ -52,12 +70,66 @@ const PHASES: [SessionPhase, string][] = [
 ];
 
 const SIDE_LABEL: Record<Side, string> = { product: 'product', engineering: 'engineering' };
+const SCORES: FunScore[] = [1, 2, 3, 4, 5];
+
+const dayOf = (at: number | null) => (at === null ? '' : new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }));
+const roundText = (r: FunRoundView) => (r.count === 0 ? 'no votes yet' : `${r.count} ${r.count === 1 ? 'vote' : 'votes'} · average ${r.average}`);
+
+/**
+ * "Was that fun?" (design 16.9): one tap to vote 1 to 5, the count and the average of this round,
+ * the line for a boring round, a new round, and the old rounds. It stands out once a slice is
+ * agreed or the tickets were copied, until this person votes.
+ */
+function FunVote({ fv, highlight }: { fv: FrameView; highlight: boolean }) {
+  const a = useBoardActions();
+  const fun = fv.flow.fun;
+  const mine = myFunVote(fun, a.me.name);
+  const cur = fun.current;
+  const old = fun.rounds.slice(0, -1);
+  return (
+    <div className={`fun-vote ${highlight && mine === null ? 'is-asking' : ''}`} data-testid="fun-vote" data-round={cur.n} data-count={cur.count} data-average={cur.average ?? ''} data-highlight={highlight && mine === null}>
+      <span className="fun-q">Was that fun?</span>
+      <span className="fun-scores" role="group" aria-label="Was that fun? 1 to 5">
+        {SCORES.map((n) => (
+          <button key={n} type="button" className={`fun-score ${mine === n ? 'is-mine' : ''}`} data-testid={`fun-${n}`} aria-pressed={mine === n} title={`${n} of 5`} onClick={() => a.voteFun(fv.frame.id, n)}>
+            {n}
+          </button>
+        ))}
+      </span>
+      <span className="fun-result" data-testid="fun-result">
+        Round {cur.n}: {roundText(cur)}
+      </span>
+      {cur.boring && (
+        <span className="fun-boring" data-testid="fun-boring">
+          {BORING_TEXT}
+        </span>
+      )}
+      <button type="button" className="btn flow-btn fun-new" data-testid="fun-new-round" disabled={cur.count === 0} title={cur.count === 0 ? 'Vote first. Then start a new round for the next session.' : 'Start a new round for the next session'} onClick={() => a.newFunRound(fv.frame.id)}>
+        New round
+      </button>
+      {old.length > 0 && (
+        <details className="fun-old" data-testid="fun-old">
+          <summary>Old rounds ({old.length})</summary>
+          <ul>
+            {old.map((r) => (
+              <li key={r.n} data-testid="fun-old-round" data-round={r.n}>
+                Round {r.n} · {dayOf(r.at)} · {roundText(r)}
+                {r.boring ? ' · boring' : ''}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
 
 /** The session bar: the frame's name, the phase, the counts, "+ slice" and "Copy as tickets". */
 export function SessionBar({ id, fv }: { id: string; fv: FrameView }) {
   const a = useBoardActions();
   const { summary } = fv;
   const now = PHASES.findIndex(([p]) => p === summary.phase);
+  const [copied, setCopied] = useState(false);
   return (
     <Part id={id} className="flow-bar" testId="session-bar" data={{ phase: summary.phase, frame: fv.frame.id }}>
       <div className="bar-row">
@@ -74,7 +146,7 @@ export function SessionBar({ id, fv }: { id: string; fv: FrameView }) {
             + slice
           </button>
           {summary.agreed > 0 && (
-            <button type="button" className="btn btn-primary flow-btn" data-testid="copy-tickets" onClick={() => a.copyTickets(fv.frame.id)}>
+            <button type="button" className="btn btn-primary flow-btn" data-testid="copy-tickets" onClick={() => (setCopied(true), a.copyTickets(fv.frame.id))}>
               Copy as tickets
             </button>
           )}
@@ -87,7 +159,13 @@ export function SessionBar({ id, fv }: { id: string; fv: FrameView }) {
           </span>
         )}
         <span data-testid="session-text">{summary.text}</span>
+        {summary.homework.length > 0 && (
+          <span className="bar-homework" data-testid="bar-homework">
+            Homework: {summary.homework.map((h) => `${h.name} ${h.count}`).join(', ')}
+          </span>
+        )}
       </div>
+      <FunVote fv={fv} highlight={summary.agreed > 0 || copied} />
     </Part>
   );
 }
@@ -97,6 +175,10 @@ export function BriefCard({ id, fv }: { id: string; fv: FrameView }) {
   const a = useBoardActions();
   const { brief, briefProposal } = fv.flow;
   const f = fv.frame.id;
+  const voice = brief?.voice;
+  const mayBrief = mayEditBrief(a.me);
+  const mayReady = mayMarkReady(a.me);
+  const mayVoice = mayEditVoice(a.me, a.mode);
   return (
     <Part id={id} className="flow-brief" testId="brief" data={{ ready: !!brief?.ready, frame: f }}>
       <div className="part-head">
@@ -122,27 +204,43 @@ export function BriefCard({ id, fv }: { id: string; fv: FrameView }) {
       ) : (
         <p className="part-empty">No brief yet. Write it here, or ask the product agent for a brief.md.</p>
       )}
+      <div className="brief-voice" data-testid="customer-voice" data-empty={!voice}>
+        <span className="voice-label">Customer voice</span>
+        {voice ? (
+          <>
+            <span className="voice-text" data-testid="customer-voice-text">
+              {voice.text}
+            </span>
+            <span className="voice-by">· {voice.by}</span>
+          </>
+        ) : (
+          <span className="muted">What the customer says. Sales writes it.</span>
+        )}
+        <button type="button" className="btn flow-btn" data-testid="edit-voice" disabled={!mayVoice} title={mayVoice ? undefined : NO_VOICE} onClick={() => a.editVoice(f)}>
+          {voice ? 'Edit voice' : 'Add the customer voice'}
+        </button>
+      </div>
       {briefProposal?.differs && (
         <div className="proposal-box" data-testid="brief-proposal">
           <div>
             <strong>{briefProposal.path}</strong> by {briefProposal.owner}'s agent
           </div>
           <div className="proposal-text">{briefProposal.proposal.problem || briefProposal.proposal.goal}</div>
-          <button type="button" className="btn btn-primary flow-btn" data-testid="use-brief" onClick={() => a.useBrief(f)}>
+          <button type="button" className="btn btn-primary flow-btn" data-testid="use-brief" disabled={!mayBrief} title={mayBrief ? undefined : SALES_NO_BRIEF} onClick={() => a.useBrief(f)}>
             Use this
           </button>
         </div>
       )}
       <div className="part-actions">
-        <button type="button" className="btn flow-btn" data-testid="edit-brief" onClick={() => a.editBrief(f)}>
+        <button type="button" className="btn flow-btn" data-testid="edit-brief" disabled={!mayBrief} title={mayBrief ? undefined : SALES_NO_BRIEF} onClick={() => a.editBrief(f)}>
           {brief ? 'Edit' : 'Write the brief'}
         </button>
         {brief?.ready ? (
-          <button type="button" className="btn flow-btn" data-testid="brief-undo" onClick={() => a.setBriefReady(f, false)}>
+          <button type="button" className="btn flow-btn" data-testid="brief-undo" disabled={!mayReady} title={mayReady ? undefined : SALES_NO_READY} onClick={() => a.setBriefReady(f, false)}>
             Undo ready
           </button>
         ) : (
-          <button type="button" className="btn btn-primary flow-btn" data-testid="brief-mark-ready" disabled={!brief} onClick={() => a.setBriefReady(f, true)}>
+          <button type="button" className="btn btn-primary flow-btn" data-testid="brief-mark-ready" disabled={!brief || !mayReady} title={mayReady ? undefined : SALES_NO_READY} onClick={() => a.setBriefReady(f, true)}>
             Mark ready
           </button>
         )}
@@ -228,7 +326,8 @@ function AgreeButtons({ c, s }: { c: ColumnView; s: SliceFacts }) {
     <div className="agree-row">
       {(['product', 'engineering'] as const).map((side) => {
         const by = namesOf(s, side);
-        const mine = a.mode === 'solo' || a.me.side === side;
+        const why = cannotAgreeAsReason(a.me, side, a.mode);
+        const mine = !why;
         return (
           <button
             key={side}
@@ -237,7 +336,7 @@ function AgreeButtons({ c, s }: { c: ColumnView; s: SliceFacts }) {
             data-testid={`agree-${side}`}
             aria-pressed={!!by}
             disabled={!!by || !mine}
-            title={mine ? undefined : `A person on the ${side} side agrees for it`}
+            title={why ?? undefined}
             onClick={() => a.agree(c.frame, c.id, side)}
           >
             ✓ Agree ({SIDE_LABEL[side]}){by && <span className="agree-by"> · {by}</span>}
@@ -265,6 +364,7 @@ export function SliceHead({ id, c, count }: { id: string; c: ColumnView; count: 
     );
   }
   const last = c.index >= count - 1;
+  const myHalf = halfOf(a.me.side);
   return (
     <Part id={id} className="flow-head" testId="slice-head" data={{ slice: c.id, status: s.status, index: c.index }}>
       <div className="head-row">
@@ -307,8 +407,8 @@ export function SliceHead({ id, c, count }: { id: string; c: ColumnView; count: 
             <button type="button" className="btn flow-btn" data-testid="slice-compare" onClick={() => a.compare(c.frame, c.id)}>
               Compare
             </button>
-            {!s.cannotAgree && (
-              <button type="button" className="btn btn-primary flow-btn" data-testid="agree-again" onClick={() => a.agree(c.frame, c.id, a.me.side)}>
+            {!s.cannotAgree && myHalf && (
+              <button type="button" className="btn btn-primary flow-btn" data-testid="agree-again" onClick={() => a.agree(c.frame, c.id, myHalf)}>
                 Agree again
               </button>
             )}
@@ -332,7 +432,8 @@ function who(q: Question): string {
 function QuestionItem({ q }: { q: Question }) {
   const a = useBoardActions();
   const [draft, setDraft] = useState('');
-  const mayAnswer = a.mode === 'solo' || a.me.side === q.to;
+  const cannotAnswer = cannotAnswerReason(a.me, q.to, a.mode);
+  const mayAnswer = !cannotAnswer;
   const mayFollowUp = a.mode === 'solo' || a.me.side === q.from.side;
   const send = () => {
     if (!draft.trim()) return;
@@ -344,6 +445,18 @@ function QuestionItem({ q }: { q: Question }) {
       <div className="q-meta">
         <span className={`side-dot side-${q.from.side}`} /> {who(q)} ({q.from.side}) → {q.to}
       </div>
+      {q.state === 'open' && (
+        <div className="q-homework">
+          {q.homework && (
+            <span className="homework-chip" data-testid="homework" data-name={q.homework.name}>
+              Homework: {q.homework.name}
+            </span>
+          )}
+          <button type="button" className="btn btn-small" data-testid="homework-set" title="Put one name on this question" onClick={() => a.homework(q.id)}>
+            {q.homework ? 'Change' : 'Homework'}
+          </button>
+        </div>
+      )}
       <div className="q-ask" data-testid="question-ask">
         {q.ask}
       </div>
@@ -409,7 +522,9 @@ function QuestionItem({ q }: { q: Question }) {
               </button>
             </div>
           ) : (
-            <div className="muted">A person on the {q.to} side answers.</div>
+            <div className="muted" data-testid="cannot-answer">
+              {cannotAnswer}
+            </div>
           )}
         </>
       )}

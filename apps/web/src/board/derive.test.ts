@@ -14,6 +14,7 @@ import {
   type FileItem,
   type HumanEdge,
   type Person,
+  type Side,
 } from '@agent-board/model';
 import { describe, expect, it } from 'vitest';
 import type * as Y from 'yjs';
@@ -47,7 +48,7 @@ function board(): Y.Doc {
   const doc = createBoardDoc();
   framesMap(doc).set('frame:b', { id: 'frame:b', name: 'b' });
   framesMap(doc).set('frame:a', { id: 'frame:a', name: 'a' });
-  for (const p of [dewi, arif]) boardMap<Device>(doc, 'devices').set(p.name, { id: p.name, name: p.name, side: p.side });
+  for (const p of [dewi, arif]) boardMap<Device>(doc, 'devices').set(p.name, { id: p.name, name: p.name, side: p.side as Side });
   return doc;
 }
 const put = (doc: Y.Doc, ...files: FileItem[]) => files.forEach((f) => itemsMap(doc).set(f.id, f));

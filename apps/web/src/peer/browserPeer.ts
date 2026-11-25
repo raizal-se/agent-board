@@ -1,4 +1,4 @@
-import { createBoardDoc, settleSliceAgreements, type Side } from '@agent-board/model';
+import { createBoardDoc, settleSliceAgreements, type PersonSide } from '@agent-board/model';
 import { RemoteOrigin, type ConnectionStatus } from '@agent-board/sync';
 import type { Invite } from '@agent-board/sync/peer';
 import * as Y from 'yjs';
@@ -20,7 +20,7 @@ export function lastInvite(): { invite: string; appUrl: string } | null {
 
 export interface Me {
   name: string;
-  side: Side;
+  side: PersonSide;
 }
 
 /** The name and side this browser used on a board. */

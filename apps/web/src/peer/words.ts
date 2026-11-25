@@ -1,4 +1,4 @@
-import { agentStateText, type AgentState, type Side } from '@agent-board/model';
+import { agentStateText, type AgentState, type PersonSide } from '@agent-board/model';
 import type { JoinStep, PeerState } from '@agent-board/sync/peer';
 import type { SessionView } from './session';
 
@@ -77,7 +77,7 @@ export function onlineNote(o: { via: string | null; kind: string; agent?: AgentS
 
 export interface AgentOnBoard {
   name: string;
-  side: Side;
+  side: PersonSide;
   state: AgentState;
 }
 

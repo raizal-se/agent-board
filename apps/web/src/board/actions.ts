@@ -1,4 +1,4 @@
-import { createBoardDoc, type AgentState, type FileItem, type Person, type Side } from '@agent-board/model';
+import { createBoardDoc, type AgentState, type FileItem, type FunScore, type Person, type Side } from '@agent-board/model';
 import { createContext, useContext } from 'react';
 import type * as Y from 'yjs';
 
@@ -44,6 +44,14 @@ export interface BoardActions {
   acceptSuggestion(question: string, item: string): void;
   followUp(question: string): void;
   copyTickets(frame: string): void;
+  /** Write or edit the customer voice of the brief (sales and product). */
+  editVoice(frame: string): void;
+  /** "Was that fun?": this person's score in the current round of the frame. */
+  voteFun(frame: string, score: FunScore): void;
+  /** Start a new round of the fun vote. */
+  newFunRound(frame: string): void;
+  /** Put a name on an open question, change it, or remove it. */
+  homework(question: string): void;
 }
 
 const noop = () => {};
@@ -72,5 +80,9 @@ export const BoardActionsContext = createContext<BoardActions>({
   acceptSuggestion: noop,
   followUp: noop,
   copyTickets: noop,
+  editVoice: noop,
+  voteFun: noop,
+  newFunRound: noop,
+  homework: noop,
 });
 export const useBoardActions = () => useContext(BoardActionsContext);
