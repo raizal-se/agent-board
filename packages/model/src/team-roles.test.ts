@@ -30,6 +30,8 @@ describe('sales: the customer voice', () => {
     expect(briefOf(doc, F)?.voice?.by).toBe('Dewi');
     expect(setCustomerVoice(doc, F, 'Nobody asks.', { by: arif })).toBe(false);
     expect(briefOf(doc, F)?.voice?.text).toBe('Shops ask for Apple Pay and Google Pay.');
+    expect(mayEditVoice(dewi, 'peer')).toBe(true);
+    expect(mayEditVoice(sari, 'peer')).toBe(true);
     expect(mayEditVoice(arif, 'peer')).toBe(false);
     expect(mayEditVoice(arif, 'solo')).toBe(true);
   });

@@ -82,7 +82,7 @@ export function TextDialog({
           <button type="button" className="btn" onClick={onCancel}>
             Cancel
           </button>
-          <button type="submit" className="btn btn-primary" disabled={empty}>
+          <button type="submit" className="btn btn-primary" data-testid="dialog-save" disabled={empty}>
             {submit}
           </button>
         </div>

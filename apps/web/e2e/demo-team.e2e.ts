@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { NO_VOICE } from '@agent-board/model';
 import { startLocalNostrRelay, type LocalRelay } from '../../../packages/sync/src/testing/local-nostr-relay';
 import { block, canvasUp, fitAll, frameEl, question, questionsOf, scene, showColumn, showIds, showTop, sliceHead } from './canvas';
 import { EngineeringAgent, ProductAgent } from './demo-agents';
@@ -141,6 +142,11 @@ test('team demo: sales writes the customer voice and asks; homework; agree per s
   await brief(page).getByTestId('use-brief').click();
   await expect(brief(page).getByTestId('brief-title')).toHaveText('Checkout');
   await pause();
+  // Product (Raizal, the host) and sales may write the customer voice; engineering may not.
+  await expect(brief(page).getByTestId('edit-voice')).toBeEnabled();
+  await showTop(budiPage, 'checkout');
+  await expect(brief(budiPage).getByTestId('edit-voice')).toBeDisabled();
+  await expect(brief(budiPage).getByTestId('edit-voice')).toHaveAttribute('title', NO_VOICE);
 
   await showTop(sari, 'checkout');
   await expect(brief(sari).getByTestId('brief-title')).toHaveText('Checkout', { timeout: 20_000 });
