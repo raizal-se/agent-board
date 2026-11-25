@@ -204,13 +204,13 @@ To see that, read `.agent-board/board.json` in the root.
 
 ### Fields
 
-Top level: `format` (`"agent-board/1"`), `agreement_mode`, `board` (`id`, `name`), `people`, `frames`, `items`, `edges`, `comments`, `brief`, `slices`, `unsorted`, `questions`, `milestone`, `session`, `notes`, `read_only`.
+Top level: `format` (`"agent-board/1"`), `agreement_mode`, `board` (`id`, `name`), `people`, `frames`, `items`, `edges`, `comments`, `brief`, `slices`, `unsorted`, `questions`, `milestone`, `session`, `fun`, `notes`, `read_only`.
 
 `notes`: short lines for agents, for example that `brief.md` and `slices.md` are proposals.
 
 `agreement_mode`: `"solo"` (one ✓ is enough) or `"peer"` (a shared board: a slice is agreed when one person from each side gives a ✓).
 
-`people`: the people on a shared board. Each has `name`, `side`, `online` (`true` when the person is on the board now) and `devices` (`device`, `kind`: `"cli"` or `"browser"`). A board that is not shared has an empty list or only its owner.
+`people`: the people on a shared board. Each has `name`, `side` (`"product"`, `"engineering"` or `"sales"`), `online` (`true` when the person is on the board now) and `devices` (`device`, `kind`: `"cli"` or `"browser"`). A board that is not shared has an empty list or only its owner. A sales person is the customer voice: sales asks questions and writes the customer voice, but has no half, no agent and no ✓.
 
 `frames`: `id` and `name`. Each first-level folder is one.
 
@@ -240,7 +240,7 @@ Top level: `format` (`"agent-board/1"`), `agreement_mode`, `board` (`id`, `name`
 `comments`: one entry per thread: `target` (the item id), `resolved`, `resolved_by`, and `comments` with `id`, `author`, `verdict`, `text`, `entry`, `at`.
 `verdict` is `null` for a comment. Old boards can have `"agree"` or `"reject"` lines. `entry` is how the line reads on the board.
 
-`brief`: one entry for each frame that has a brief, by frame id: `title`, `problem`, `goal`, `limits`, `ready` (`{by, at}`, or `null` while it is not ready), `by`, `updated_at`, `source_item` (the `brief.md` card it was imported from, or `null`).
+`brief`: one entry for each frame that has a brief, by frame id: `title`, `problem`, `goal`, `limits`, `ready` (`{by, at}`, or `null` while it is not ready), `by`, `updated_at`, `source_item` (the `brief.md` card it was imported from, or `null`), `customer_voice` (`{text, by, at}`: what the customer says, written by sales or product; or `null`). Check that your half fits the customer voice.
 
 `slices`: the live slices, frame by frame, in order.
 
@@ -268,23 +268,27 @@ Top level: `format` (`"agent-board/1"`), `agreement_mode`, `board` (`id`, `name`
 | `asked_in_slice` | The slice it was asked in, before a merge. |
 | `to` | The side that must answer. |
 | `ask` | The question. |
-| `from` | `{kind: "agent", owner, side, item, path}` or `{kind: "person", name, side}`. |
+| `from` | `{kind: "agent", owner, side, item, path}` or `{kind: "person", name, side}`. A person's `side` can be `"sales"`: the question comes from the customer voice. |
 | `state` | `"open"`, `"queued"` (waits for a free place) or `"answered"`. |
 | `answer` | While answered: `id`, `kind`, `text`, `by`, `side`, `at`, `suggested_by` (the agent's file when a person accepted a suggestion, or `null`). |
 | `follow_up` | While a follow-up opened it again: the same fields. |
 | `history` | All answers and follow-ups, oldest first. |
 | `suggestions` | Suggested answers that wait for a person: `text`, `owner`, `item`, `path`. |
+| `homework` | While open: the one person who must answer it, `{name, by, at}`, or `null`. It ends with the answer. |
 | `asked_at` | When it was asked. |
 
 `milestone`: the agreed slices, in slice order: `frame`, `slice`, `title`, `agreed_at`.
 
-`session`: by frame id: `phase` (`"brief"`, `"slices"`, `"draft"`, `"challenge"` or `"agree"`), `brief_ready`, the counts (`slices`, `drafting`, `ready_to_agree`, `agreed`, `changed_after_agreement`, `open_questions`, `open_for`, `unsorted_files`), `all_agreed`, and `text` (`"5 slices · 3 open questions (2 for engineering, 1 for product) · 1 agreed"`).
+`session`: by frame id: `phase` (`"brief"`, `"slices"`, `"draft"`, `"challenge"` or `"agree"`), `brief_ready`, the counts (`slices`, `drafting`, `ready_to_agree`, `agreed`, `changed_after_agreement`, `open_questions`, `open_for`, `unsorted_files`, `open_from_sales`), `homework` (`name`, `count`: open questions with a name on), `all_agreed`, and `text` (`"5 slices · 3 open questions (2 for engineering, 1 for product) · 1 agreed"`).
+
+`fun`: by frame id, the "Was that fun?" vote of the people: `current_round`, and `rounds` (`round`, `started_at`, `started_by`, `votes` with `name`, `side`, `score` 1 to 5 and `at`, `count`, `average`, `boring`). Agents do not vote. Read it only.
 
 ### What to do with it
 
 - An open thread on your file is a question or a request. Read it before you change the file.
 - A sticky in a frame is a note about that topic. Take it into account. Do not copy it into your files unless asked.
-- An open question for your side waits for an answer. Suggest one in your file, or tell your person.
+- An open question for your side waits for an answer. Suggest one in your file, or tell your person. If it has `homework`, tell that person.
+- A question from sales is the customer voice. Take it as seriously as a question from the other side.
 - An answer to your question is in `questions[].answer`. Change your files to follow it.
 - An agreed slice is a promise. Before you change one of its files, tell the person. After you change it, the slice shows "changed after agreement" and the people must agree again.
 
@@ -301,9 +305,10 @@ The events:
 
 | Event | When | Next step |
 |---|---|---|
-| `BRIEF READY` | A person marked the brief of a frame ready. Both sides get it. | Product agent: write `slices.md`. Engineering agent: read the brief. |
+| `BRIEF READY` | A person marked the brief of a frame ready. Both sides get it. It prints the customer voice, if there is one. | Product agent: write `slices.md`. Engineering agent: read the brief. |
+| `CUSTOMER VOICE` | Sales or product wrote or changed the customer voice of a brief. Both sides get it. | Read `brief.<frame>.customer_voice`. If your half does not fit it, tell your person or raise a question. |
 | `SLICES SET` | A person imported the slices, or changed them. | Write your half of each slice. Fix the `slice:` of files of a slice that is gone. |
-| `QUESTION <id>` | A question for your side is open, or a follow-up opened it again. | Suggest an answer in `answers:` in your file of that slice. If your person must decide, say so in the chat. |
+| `QUESTION <id>` | A question for your side is open, or a follow-up opened it again. A question from sales says "(Sales asks for the customer.)". | Suggest an answer in `answers:` in your file of that slice. If your person must decide, say so in the chat. |
 | `ANSWERED <id>` | A person answered your question, or accepted your suggested answer. It prints the answer. | Change your half to match. |
 | `SLICE CHANGED` | The other side changed its half of a slice. | Read it. If it does not fit your half, raise a question (at most 3 open per slice). |
 | `SLICE AGREED` | Both sides gave a ✓ to a slice. | Tell your person. Do not change its files without asking. |
@@ -359,6 +364,7 @@ A person can share a board with other people. Each person has an own copy of the
 - `agent-board invite <folder> --app-url <url>` prints an invitation link. Anyone with the link can ask to join. A person on the board lets them in with one click.
 - `agent-board join '<link>' <folder>` joins a shared board from a CLI. The CLI waits until a person lets it in, then watches the folder.
 - `agent-board app` serves the board page for people who join from a browser only.
+- `agent-board invite <folder> --for Sari --side sales` makes a personal invite for a sales person. Sales joins in the browser only: a CLI never joins as sales, and `setup --side sales` stops with an error.
 
 When you work on a shared board:
 

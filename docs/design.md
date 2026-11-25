@@ -1,11 +1,24 @@
 # agent-board: design
 
 Status: agreed in a grilling session on 2026-11-20, updated on 2026-11-21 after the screen
-review, on 2026-11-22 as the build went on, and on 2026-11-25 for the new planning flow
-(section 16). "agent-board" is a working name.
+review, on 2026-11-22 as the build went on, on 2026-11-25 for the new planning flow
+(section 16), and on 2026-11-26 for the team roles (section 16.9). "agent-board" is a working name.
 
 Why the product exists, and what grooming means here: [why.md](why.md). When a design choice is in
 doubt, choose the one that makes the session more fun.
+
+## What changed on 2026-11-26
+
+- **Sales, the customer voice** (section 16.9). A person can join as sales: by approval, or with a
+  sales invite (`agent-board invite <folder> --for Sari --side sales`). Sales writes the customer
+  voice on the brief and asks questions. Sales gives no ✓, does not answer, does not mark the brief
+  ready, owns no half and has no agent. A disabled control tells why.
+- **Fun vote** (section 16.9). The session bar asks "Was that fun?" (1 to 5). It shows the count
+  and the average. An average of 3 or lower says "Something was boring. Find the step and fix it."
+  A person can start a new round. Old rounds stay.
+- **Homework** (section 16.9). A person puts one name on an open question. The name is a person of
+  the side that answers. The homework ends with the answer.
+- The agents see the customer voice and sales questions in `wait` and in the export.
 
 ## What changed on 2026-11-25
 
@@ -755,3 +768,52 @@ On one branch, one after the other, because they share the model:
 3. **Agent side:** the prompt, the `wait` events (question for my side, answer to my question,
    suggestion accepted, slice agreed, slice changed by the other side), `docs/agents.md`, and a
    demo with two agents, recorded as a video.
+
+### 16.9 Team roles: sales, the fun vote, homework (built on 2026-11-26)
+
+The rules in `how-we-work.md` give the session three more parts. The board now supports them.
+
+**Sales is the customer voice.** Sales is a person side, not a half: a slice still has a product
+half and an engineering half.
+
+- A person joins as sales from a browser: by approval (pick "Sales" on the join screen), or with a
+  sales invite. A CLI never joins as sales. `setup --side sales`, `watch --side sales` and `join`
+  with a sales invite stop with "Sales has no agent yet. Join the board in the browser with a
+  sales invite."
+- Sales can:
+  - write the customer voice of a brief (product can also write it; engineering cannot),
+  - ask product or engineering a question, and ask a follow-up on a sales question,
+  - comment, and add stickies,
+  - vote "Was that fun?".
+- Sales cannot give a ✓, answer a question, mark the brief ready, or write the brief. Each
+  disabled control has a tooltip that tells why.
+- A slice is agreed with one product ✓ and one engineering ✓, as before.
+- The session bar counts the open sales questions ("1 from sales"). Sales has its own colour
+  (purple) and label.
+- The export: `brief[frame].customer_voice` (`text`, `by`, `at`, or `null`),
+  `session[frame].open_from_sales`, and people with `side: "sales"`.
+- The agents: `wait` prints `CUSTOMER VOICE` when the voice changes, and the voice under
+  `BRIEF READY`. A sales question for the agent's side prints as `QUESTION`, with "(Sales asks for
+  the customer.)".
+
+**Fun vote.** The session bar asks "Was that fun?" with the scores 1 to 5.
+
+- One tap votes. Each person has one vote in a round, and can change it. Agents do not vote. Sales
+  votes.
+- The vote is highlighted when a slice is agreed or after "Copy as tickets", until the person votes.
+- It shows the count and the average (one decimal). An average of 3 or lower shows "Something was
+  boring. Find the step and fix it."
+- "New round" starts the next round, when the current round has votes. Old rounds stay in the doc,
+  on the board ("Old rounds") and in the export: `fun[frame]` (`current_round`, `rounds` with
+  `round`, `started_at`, `started_by`, `votes`, `count`, `average`, `boring`).
+
+**Homework.** A question that is still open after the session gets one name.
+
+- Any person can set it, change it, or remove it. The name must be a person on the side that
+  answers the question.
+- The question shows "Homework: Budi". The session bar shows the count for each name. The person
+  sees "You have N homework questions" at the top.
+- The homework ends when the question is answered.
+- The export: `questions[].homework` (`name`, `by`, `at`, or `null`) and `session[frame].homework`
+  (`name`, `count`).
+
