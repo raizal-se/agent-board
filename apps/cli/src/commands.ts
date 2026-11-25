@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { boardIdOf, ensureBoardId } from '@agent-board/model';
-import { appUrlOf, normalizeName, parseInvite, type DeviceKey } from '@agent-board/sync/peer';
+import { boardIdOf, ensureBoardId, SALES_NO_AGENT } from '@agent-board/model';
+import { appUrlOf, decodeTicket, normalizeName, parseInvite, type DeviceKey } from '@agent-board/sync/peer';
 import { CONFIG_FILE, resolveIdentity, type Identity } from './config';
 import { linkOf, loadNetwork, loadOrCreateDevice, newShare, saveNetwork, type NetworkConfig } from './network';
 import { DOC_FILE, loadDoc, saveDoc, STATE_DIR } from './store';
@@ -58,6 +58,7 @@ export function inviteFolder(folder: string, opts: { appUrl?: string; device?: (
 export function joinFolder(invite: string, folder: string, opts: { appUrl?: string } = {}): NetworkConfig {
   const inv = parseInvite(invite);
   if (!inv) throw new Error('This is not an agent-board invite link.');
+  if (inv.ticket && decodeTicket(inv.ticket)?.side === 'sales') throw new Error(SALES_NO_AGENT);
   const appUrl = opts.appUrl ?? (invite.includes('#') ? appUrlOf(invite.trim()) : '');
   if (!/^https?:\/\//.test(appUrl)) throw new Error('Give the full invite link (it starts with http), or add --app-url <URL>.');
   const other = folderBoardId(folder);

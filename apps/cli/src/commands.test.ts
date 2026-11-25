@@ -25,6 +25,12 @@ describe('setup', () => {
     const file = join(tempDir('ab-home-'), 'config.json');
     expect(() => setupIdentity({ name: 'Dewi', side: 'design' }, file, dev)).toThrow(/product or engineering/);
   });
+
+  it('setup --side sales says that sales has no agent, and saves nothing', () => {
+    const file = join(tempDir('ab-home-'), 'config.json');
+    expect(() => setupIdentity({ name: 'Sari', side: 'sales' }, file, dev)).toThrow('Sales has no agent yet. Join the board in the browser with a sales invite.');
+    expect(existsSync(file)).toBe(false);
+  });
 });
 
 describe('invite', () => {

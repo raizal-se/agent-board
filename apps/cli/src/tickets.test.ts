@@ -1,6 +1,6 @@
 import { statSync } from 'node:fs';
 import { join } from 'node:path';
-import { createBoardDoc } from '@agent-board/model';
+import { createBoardDoc, SALES_NO_AGENT } from '@agent-board/model';
 import { decodeTicket, devicePk, makeRoot, newDeviceKey, parseInvite, ticketCancelsMap, ticketsMap } from '@agent-board/sync/peer';
 import { describe, expect, it } from 'vitest';
 import { inviteFolder, joinFolder } from './commands';
@@ -63,6 +63,17 @@ describe('invite --for', () => {
     saveDoc(doc, join(folder, STATE_DIR, DOC_FILE));
     // A forged entry does not count.
     expect(() => inviteTicket(folder, { forName: 'Budi', side: 'product', device: () => me })).toThrow(/not on the board/);
+  });
+});
+
+describe('invite --for --side sales', () => {
+  it('makes a sales invite for the browser; a CLI join with it says that sales has no agent', () => {
+    const folder = tempDir('ab-t-');
+    const { link, ticket } = inviteTicket(folder, { appUrl: APP, forName: 'Sari', side: 'sales', device: dev });
+    expect(ticket.side).toBe('sales');
+    expect(decodeTicket(parseInvite(link)!.ticket)).toMatchObject({ name: 'Sari', side: 'sales' });
+    expect(() => joinFolder(link, tempDir('ab-t-'))).toThrow(SALES_NO_AGENT);
+    expect(listTickets(folder, { device: dev }).map((t) => [t.name, t.side])).toEqual([['Sari', 'sales']]);
   });
 });
 

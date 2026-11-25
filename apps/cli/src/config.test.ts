@@ -1,5 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { SALES_NO_AGENT } from '@agent-board/model';
 import { describe, expect, it } from 'vitest';
 import { resolveIdentity } from './config';
 import { tempDir } from './test-helpers';
@@ -19,6 +20,14 @@ describe('resolveIdentity', () => {
   });
 
   it('rejects an unknown side', () => {
-    expect(() => resolveIdentity({ side: 'sales' }, '/nonexistent')).toThrow(/--side/);
+    expect(() => resolveIdentity({ side: 'design' }, '/nonexistent')).toThrow(/--side/);
+  });
+
+  it('sales has no agent: --side sales, or sales in the config file, says so', () => {
+    expect(() => resolveIdentity({ side: 'sales' }, '/nonexistent')).toThrow(SALES_NO_AGENT);
+    const file = join(tempDir('ab-cfg-'), 'config.json');
+    writeFileSync(file, JSON.stringify({ name: 'Sari', side: 'sales' }));
+    expect(() => resolveIdentity({}, file)).toThrow(SALES_NO_AGENT);
+    expect(resolveIdentity({ side: 'product' }, file)).toEqual({ name: 'Sari', side: 'product' });
   });
 });

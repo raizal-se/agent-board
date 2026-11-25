@@ -23,20 +23,23 @@ Commands:
   join <invite link> <folder>         join a shared board into the folder, then watch it
   wait <folder>                       for agents: wait for the next event on the board for this
                                       folder's agent (a comment, the brief is ready, the slices,
-                                      a question or an answer, a slice changed or agreed), print
+                                      a question or an answer, the customer voice, a slice changed
+                                      or agreed), print
                                       it with the next step, and exit
   app                                 serve the web app alone (the page an invite link opens)
 
 Options for watch and join:
   --port <n>       port on 127.0.0.1 (default 4747)
   --name <name>    your name on the board (default: ~/.agent-board/config.json, then your OS user)
-  --side <side>    product or engineering (default: config, then product)
+  --side <side>    product or engineering (default: config, then product). Sales has no
+                   agent: a sales person joins in the browser
   --app-url <URL>  where the web app is served, for invite links made from the page
   --poll           poll the folder instead of native file events
   --quiet          do not log each file change
 
 Options for invite --for:
-  --side <side>     product or engineering: the person can not change it, nor the name
+  --side <side>     product, engineering or sales: the person can not change it, nor the name.
+                    Sales is the customer voice: they join in the browser, with no agent
   --uses <n>        how many devices it lets in (default 1)
   --expires <time>  how long it works, for example 7d or 12h (default 7d, at most 30d)
   A personal invite works for whoever has the link first. If a link leaks, cancel it,

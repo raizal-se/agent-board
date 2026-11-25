@@ -66,16 +66,16 @@ ${cli === AGENT_BOARD_CLI ? `${installSteps()}\nThen run, in ${p.name}'s project
 
 ## 3. The planning flow
 A feature is planned in steps: brief, slices, draft, questions, agree per slice. You write files. People decide.
-1. **Brief.** Read \`brief\` in board.json. You may propose it in \`${folder}/checkout/brief.md\` (\`# Brief: <title>\`, then \`## Problem\`, \`## Goal\`, \`## Limits\`). A person imports it and marks it ready. Do not start the slices before it is ready.
+1. **Brief.** Read \`brief\` in board.json. \`brief.<frame>.customer_voice\` is what the customer says, written by a sales person. Make your half fit it. You may propose it in \`${folder}/checkout/brief.md\` (\`# Brief: <title>\`, then \`## Problem\`, \`## Goal\`, \`## Limits\`). A person imports it and marks it ready. Do not start the slices before it is ready.
 2. **Slices.** ${p.side === 'product' ? `When the brief is ready, you propose the slices in \`${folder}/checkout/slices.md\`: one \`## <title>\` for each slice, in order, with the lines \`- id: <slug>\` and \`- goal: <one line>\`. A person imports them. After that, the people own the slices.` : `When the brief is ready, the product agent proposes the slices in \`slices.md\`. A person imports them. If a slice must be split or merged, ask the product side a question.`}
 3. **Draft.** Write the ${p.side} half of each slice: one or more md or HTML files. Each file names its slice in the front matter: \`slice: pay-by-card\` (in HTML: \`<meta name="agent-board-slice" content="pay-by-card">\`). A file with no slice, or a slice that does not exist, goes to Unsorted.
 4. **Challenge.** Read the ${other} half of each slice. If it does not fit yours, raise a question in the front matter of your file of that slice: \`questions: [{ to: ${other}, ask: <text> }]\`. At most 3 open questions per slice. No questions on an agreed slice. Remove a question to take it back.
-5. **Answer.** For a question to your side, suggest an answer in your file of that slice: \`answers: [{ question: <id>, text: <text> }]\`. The id is in board.json (\`questions\`) and in the output of \`wait\`. If ${p.name} must decide, say so in this chat.
+5. **Answer.** A question can come from a sales person: sales is the customer voice. Sales asks, and does not answer or agree. For a question to your side, suggest an answer in your file of that slice: \`answers: [{ question: <id>, text: <text> }]\`. The id is in board.json (\`questions\`) and in the output of \`wait\`. If ${p.name} must decide, say so in this chat.
 6. **Agree.** Only people agree, one ✓ for each side. Never agree, and never close a question: a person accepts your suggestion or writes the answer.
 
 ## 4. Read the board
 - Read \`${folder}/.agent-board/board.json\` before you change anything, and again before each next step. It is rewritten after each change.
-- \`people\` lists who is on the board, with their side and \`online\`. \`items\` holds every card: yours, the ${other} side's work (\`owner\`) and stickies by people. \`brief\`, \`slices\`, \`questions\` and \`session\` show the plan.
+- \`people\` lists who is on the board, with their side and \`online\`. A sales person has no agent and no half. \`items\` holds every card: yours, the ${other} side's work (\`owner\`) and stickies by people. \`brief\`, \`slices\`, \`questions\` and \`session\` show the plan.
 - \`comments\` holds the threads on the cards.
 - An agreed slice is a promise. Tell ${p.name} before you change one of its files.
 
@@ -85,7 +85,7 @@ A feature is planned in steps: brief, slices, draft, questions, agree per slice.
 - Only people agree. Never agree for ${p.name}.
 
 ## 6. Wait for the board
-- When you are connected, run \`${cli} wait ${folder}\` (in the background if your tool can). It ends at the next event for you and prints what happened and what to do next: the brief is ready, the slices are set, a question for your side, an answer to your question, the ${other} side changed a slice, a slice is agreed or changed after agreement, or a comment on your card.
+- When you are connected, run \`${cli} wait ${folder}\` (in the background if your tool can). It ends at the next event for you and prints what happened and what to do next: the brief is ready, the customer voice changed, the slices are set, a question for your side, an answer to your question, the ${other} side changed a slice, a slice is agreed or changed after agreement, or a comment on your card.
 - Do the next step it prints: change your files. Then run \`wait\` again. Do this until ${p.name} tells you to stop.
 - If it ends with "nothing new" (after 30 minutes), run it again.
 `;

@@ -83,6 +83,8 @@ export interface AgentEvent {
   slice?: string | null;
   /** The question id, for question events. */
   question?: string;
+  /** The customer voice of the brief, when there is one (brief-ready). */
+  voice?: string;
 }
 
 /** What a row of EVENT_KINDS gets to find its events. */
@@ -142,7 +144,7 @@ function questionsForMe(exp: BoardExport, c: EventContext): AgentEvent[] {
       path: null,
       title: sliceTitle(exp, q.frame, q.slice),
       who: q.follow_up ? `${q.follow_up.by} (${q.follow_up.side})` : asker(q),
-      text: q.follow_up ? `${q.ask} Follow-up: ${q.follow_up.text}` : q.ask,
+      text: (q.follow_up ? `${q.ask} Follow-up: ${q.follow_up.text}` : q.ask) + (q.from.kind === 'person' && q.from.side === 'sales' ? ' (Sales asks for the customer.)' : ''),
       at: q.follow_up?.at ?? q.asked_at,
       frame: q.frame,
       slice: q.slice,
@@ -201,7 +203,7 @@ function otherHalfChanged(exp: BoardExport, c: EventContext): AgentEvent[] {
 }
 
 /** The kinds of event that wake `wait`. Each one has its row in EVENT_KINDS. */
-export type EventKind = 'comment' | 'brief-ready' | 'slices-set' | 'question-for-you' | 'answered' | 'slice-changed' | 'slice-agreed' | 'changed-after-agreement';
+export type EventKind = 'comment' | 'brief-ready' | 'customer-voice' | 'slices-set' | 'question-for-you' | 'answered' | 'slice-changed' | 'slice-agreed' | 'changed-after-agreement';
 
 export interface EventKindRow {
   /** The events of this kind in board.json, for the owner's agent. */
@@ -224,12 +226,29 @@ export const EVENT_KINDS: Record<EventKind, EventKindRow> = {
     // Wakes both sides, on every frame: the engineering agent may have no file there yet.
     find: (exp) =>
       Object.entries(exp.brief).flatMap(([frame, b]) =>
-        b.ready ? [{ id: `brief-ready:${frame}:${b.ready.at}`, kind: 'brief-ready' as const, path: null, title: b.title || frameName(exp, frame), who: b.ready.by, text: b.goal, at: b.ready.at, frame }] : [],
+        b.ready
+          ? [{ id: `brief-ready:${frame}:${b.ready.at}`, kind: 'brief-ready' as const, path: null, title: b.title || frameName(exp, frame), who: b.ready.by, text: b.goal, voice: b.customer_voice?.text, at: b.ready.at, frame }]
+          : [],
       ),
     print: (e, owner) => [
       `BRIEF READY in ${e.frame ? `frame ${e.frame}` : 'a frame'} ("${e.title}")`,
       `  ${e.who} marked the brief ready. Goal: ${e.text || '(none)'}`,
+      ...(e.voice ? [`  Customer voice (from sales): ${e.voice}`] : []),
       `  Next: read "brief" in board.json. Product agent: propose the slices in slices.md. Engineering agent: read the brief and wait for the slices. Tell ${owner} if the brief is not clear.`,
+    ],
+  },
+  'customer-voice': {
+    // Sales (or product) wrote what the customer says. Wakes both sides, once per text.
+    find: (exp) =>
+      Object.entries(exp.brief).flatMap(([frame, b]) =>
+        b.customer_voice
+          ? [{ id: idOf('customer-voice', frame, b.customer_voice.text), kind: 'customer-voice' as const, path: null, title: b.title || frameName(exp, frame), who: b.customer_voice.by, text: b.customer_voice.text, at: b.customer_voice.at, frame }]
+          : [],
+      ),
+    print: (e, owner) => [
+      `CUSTOMER VOICE in ${e.frame ? `frame ${e.frame}` : 'a frame'} ("${e.title}")`,
+      `  ${e.who}: ${e.text}`,
+      `  Next: read "customer_voice" in "brief" of board.json. Check that your half fits it. If it does not, tell ${owner} or raise a question in "questions:".`,
     ],
   },
   'slices-set': {
@@ -319,7 +338,8 @@ export function targetsOf(exp: BoardExport, owner: string): Map<string, Target> 
 export function sideIn(exp: BoardExport, owner: string, side?: AgentSide | null): AgentSide | null {
   if (side) return side;
   const p = exp.people.find((x) => x.name === owner);
-  if (p) return p.side;
+  // A sales person has no half and no agent.
+  if (p) return p.side === 'product' || p.side === 'engineering' ? p.side : null;
   const f = exp.items.find((i) => i.kind === 'file' && i.owner === owner);
   return f?.side ?? null;
 }

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
-import type { Side } from '@agent-board/model';
+import { SALES_NO_AGENT, type Side } from '@agent-board/model';
 
 export interface Identity {
   name: string;
@@ -35,6 +35,8 @@ export function resolveIdentity(flags: { name?: string; side?: string }, configF
   } catch {
     // no config file, or not JSON: use the defaults
   }
+  // Sales is the customer voice: a person in the browser, with no agent (design 16.9).
+  if (flags.side === 'sales' || (flags.side === undefined && config.side === 'sales')) throw new Error(SALES_NO_AGENT);
   if (flags.side !== undefined && !isSide(flags.side)) throw new Error(`--side must be product or engineering, not "${flags.side}"`);
   const name = flags.name?.trim() || (typeof config.name === 'string' && config.name.trim()) || osUserName();
   const side = (flags.side as Side | undefined) ?? (isSide(config.side) ? config.side : 'product');
