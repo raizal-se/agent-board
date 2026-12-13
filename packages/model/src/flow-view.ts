@@ -2,7 +2,6 @@ import type * as Y from 'yjs';
 import type { AgreeMode } from './agreement';
 import { briefOf, briefProposal, type Brief, type BriefProposalView } from './brief';
 import type { Side } from './index';
-import { funOf, type FunView } from './fun';
 import { homeworkCounts } from './homework';
 import { framesMap } from './items';
 import { isOpen } from './questions';
@@ -20,14 +19,12 @@ export interface FrameFlow extends FrameFacts {
   sliceProposal: SliceProposalView | null;
   /** The agreed slices, in slice order. */
   milestone: SliceFacts[];
-  /** The fun vote of the frame: the current round and the old ones. */
-  fun: FunView;
 }
 
 /** Everything of one frame: per slice, its halves, questions, status and ✓; and Unsorted. */
 export function sliceView(doc: Y.Doc, frame: string, opts: { mode?: AgreeMode } = {}): FrameFlow {
   const facts = frameFacts(doc, frame, opts);
-  return { ...facts, brief: briefOf(doc, frame), briefProposal: briefProposal(doc, frame), sliceProposal: sliceProposal(doc, frame), milestone: milestoneOf(facts), fun: funOf(doc, frame) };
+  return { ...facts, brief: briefOf(doc, frame), briefProposal: briefProposal(doc, frame), sliceProposal: sliceProposal(doc, frame), milestone: milestoneOf(facts) };
 }
 
 // --- the session bar ---

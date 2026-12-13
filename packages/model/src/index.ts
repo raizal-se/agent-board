@@ -10,7 +10,7 @@ export type Side = 'product' | 'engineering';
 export type PersonSide = Side | 'sales';
 
 /** Top-level maps of one board document (implementation plan, section 2.2). */
-export const BOARD_MAPS = ['frames', 'items', 'edges', 'devices', 'layout', 'meta', 'canvas', 'briefs', 'slices', 'sliceProposals', 'questions', 'answers', 'sliceAccepts', 'sliceAgreements', 'funRounds', 'funVotes', 'homework'] as const;
+export const BOARD_MAPS = ['frames', 'items', 'edges', 'devices', 'layout', 'meta', 'canvas', 'briefs', 'slices', 'sliceProposals', 'questions', 'answers', 'sliceAccepts', 'sliceAgreements', 'homework'] as const;
 export type BoardMapName = (typeof BOARD_MAPS)[number];
 
 /** Position and size. Layout only: it carries no meaning (design section 3.1). */
@@ -69,5 +69,4 @@ export * from './questions';
 export * from './slice-agree';
 export * from './flow-view';
 export * from './roles';
-export * from './fun';
 export * from './homework';

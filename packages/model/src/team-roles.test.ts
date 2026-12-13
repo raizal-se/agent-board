@@ -3,7 +3,6 @@ import { briefOf, setBrief, setBriefReady, setCustomerVoice, useBriefProposal } 
 import { exportBoard } from './export';
 import { sessionSummary, sliceView } from './flow-view';
 import { addSales, arif, budi, dewi, F, flow, flowDoc, putFile, sari } from './flow-test-helpers';
-import { currentFunRound, funOf, myFunVote, startFunRound, unvoteFun, voteFun } from './fun';
 import { homeworkCandidates, homeworkCounts, setHomework } from './homework';
 import { acceptSuggestion, answerQuestion, askQuestion, followUpQuestion, frameQuestions, questionById } from './questions';
 import { cannotAgreeAsReason, cannotAnswerReason, mayEditVoice, mayMarkReady } from './roles';
@@ -131,89 +130,15 @@ describe('sales: the customer voice', () => {
   });
 });
 
-describe('the fun vote', () => {
-  it('one vote per person per round; a person may change it; count and average', () => {
+describe('an old board with fun vote data', () => {
+  it('ignores the old funRounds and funVotes maps: the view and the export work and have no fun field', () => {
     const doc = teamDoc();
-    expect(voteFun(doc, F, 4, { by: dewi, now: 100 })).toBe(true);
-    expect(voteFun(doc, F, 5, { by: arif, now: 101 })).toBe(true);
-    expect(voteFun(doc, F, 2, { by: sari, now: 102 })).toBe(true);
-    expect(voteFun(doc, F, 5, { by: sari, now: 103 })).toBe(true);
-    const fun = funOf(doc, F);
-    expect(fun.current).toMatchObject({ n: 1, at: 100, by: 'Dewi', count: 3, average: 4.7, boring: false });
-    expect(myFunVote(fun, 'Sari')).toBe(5);
-    expect(myFunVote(fun, 'Budi')).toBeNull();
-  });
-
-  it('a score must be 1 to 5', () => {
-    const doc = teamDoc();
-    for (const bad of [0, 6, 2.5, Number.NaN]) expect(voteFun(doc, F, bad, { by: dewi })).toBe(false);
-    expect(funOf(doc, F).current.count).toBe(0);
-  });
-
-  it('an average of 3 or lower is boring', () => {
-    const doc = teamDoc();
-    voteFun(doc, F, 3, { by: dewi });
-    voteFun(doc, F, 3, { by: arif });
-    expect(funOf(doc, F).current).toMatchObject({ average: 3, boring: true });
-    voteFun(doc, F, 4, { by: arif });
-    expect(funOf(doc, F).current).toMatchObject({ average: 3.5, boring: false });
-  });
-
-  it('a new round keeps the old one; it needs a vote in the current round', () => {
-    const doc = teamDoc();
-    expect(startFunRound(doc, F, { by: dewi })).toBeNull();
-    voteFun(doc, F, 2, { by: dewi, now: 100 });
-    voteFun(doc, F, 3, { by: arif, now: 101 });
-    expect(startFunRound(doc, F, { by: arif, now: 200 })).toBe(2);
-    expect(currentFunRound(doc, F)).toBe(2);
-    expect(startFunRound(doc, F, { by: arif })).toBeNull();
-    voteFun(doc, F, 5, { by: dewi, now: 201 });
-    const fun = funOf(doc, F);
-    expect(fun.rounds.map((r) => [r.n, r.count, r.average, r.boring])).toEqual([
-      [1, 2, 2.5, true],
-      [2, 1, 5, false],
-    ]);
-    expect(fun.current).toMatchObject({ n: 2, at: 200, by: 'Arif' });
-  });
-
-  it('a person takes back a vote', () => {
-    const doc = teamDoc();
-    voteFun(doc, F, 4, { by: dewi });
-    expect(unvoteFun(doc, F, { by: dewi })).toBe(true);
-    expect(unvoteFun(doc, F, { by: dewi })).toBe(false);
-    expect(funOf(doc, F).current.count).toBe(0);
-  });
-
-  it('rounds are per frame', () => {
-    const doc = teamDoc();
-    voteFun(doc, F, 4, { by: dewi });
-    expect(funOf(doc, 'frame:other').current.count).toBe(0);
-  });
-
-  it('the export keeps every round with its date, votes and average', () => {
-    const doc = teamDoc();
-    voteFun(doc, F, 2, { by: dewi, now: 1000 });
-    voteFun(doc, F, 4, { by: sari, now: 1001 });
-    startFunRound(doc, F, { by: dewi, now: 2000 });
-    voteFun(doc, F, 5, { by: arif, now: 2001 });
-    expect(exportBoard(doc).fun[F]).toEqual({
-      current_round: 2,
-      rounds: [
-        {
-          round: 1,
-          started_at: new Date(1000).toISOString(),
-          started_by: 'Dewi',
-          votes: [
-            { name: 'Dewi', side: 'product', score: 2, at: new Date(1000).toISOString() },
-            { name: 'Sari', side: 'sales', score: 4, at: new Date(1001).toISOString() },
-          ],
-          count: 2,
-          average: 3,
-          boring: true,
-        },
-        { round: 2, started_at: new Date(2000).toISOString(), started_by: 'Dewi', votes: [{ name: 'Arif', side: 'engineering', score: 5, at: new Date(2001).toISOString() }], count: 1, average: 5, boring: false },
-      ],
-    });
+    doc.getMap('funRounds').set(`${F}|1`, { frame: F, n: 1, at: 100, by: 'Dewi' });
+    doc.getMap('funVotes').set(`${F}|1|Dewi`, { frame: F, round: 1, name: 'Dewi', side: 'product', score: 4, at: 100 });
+    expect(sliceView(doc, F)).not.toHaveProperty('fun');
+    const exp = exportBoard(doc);
+    expect(exp).not.toHaveProperty('fun');
+    expect(exp.session[F]).toBeDefined();
   });
 });
 

@@ -205,24 +205,6 @@ export function exportBoard(doc: Y.Doc, opts: { mode?: AgreeMode; online?: reado
       ];
     }),
   );
-  /** The fun vote per frame: every round, oldest first, with its date, votes and average. */
-  const fun = Object.fromEntries(
-    views.map((v) => [
-      v.frame,
-      {
-        current_round: v.fun.current.n,
-        rounds: v.fun.rounds.map((r) => ({
-          round: r.n,
-          started_at: iso(r.at ?? undefined),
-          started_by: r.by,
-          votes: r.votes.map((x) => ({ name: x.name, side: x.side, score: x.score, at: iso(x.at) })),
-          count: r.count,
-          average: r.average,
-          boring: r.boring,
-        })),
-      },
-    ]),
-  );
   const notes: string[] = [];
   if (peopleOf(doc).some((p) => p.side === 'sales')) {
     notes.push('Sales is the customer voice. Sales asks questions and writes brief.customer_voice. Sales gives no ✓, answers no question and has no half.');
@@ -254,7 +236,6 @@ export function exportBoard(doc: Y.Doc, opts: { mode?: AgreeMode; online?: reado
     questions,
     milestone,
     session,
-    fun,
     notes,
   };
 }
