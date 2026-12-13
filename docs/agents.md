@@ -204,7 +204,7 @@ To see that, read `.agent-board/board.json` in the root.
 
 ### Fields
 
-Top level: `format` (`"agent-board/1"`), `agreement_mode`, `board` (`id`, `name`), `people`, `frames`, `items`, `edges`, `comments`, `brief`, `slices`, `unsorted`, `questions`, `milestone`, `session`, `fun`, `notes`, `read_only`.
+Top level: `format` (`"agent-board/1"`), `agreement_mode`, `board` (`id`, `name`), `people`, `frames`, `items`, `edges`, `comments`, `brief`, `slices`, `unsorted`, `questions`, `milestone`, `session`, `notes`, `read_only`.
 
 `notes`: short lines for agents, for example that `brief.md` and `slices.md` are proposals.
 
@@ -280,8 +280,6 @@ Top level: `format` (`"agent-board/1"`), `agreement_mode`, `board` (`id`, `name`
 `milestone`: the agreed slices, in slice order: `frame`, `slice`, `title`, `agreed_at`.
 
 `session`: by frame id: `phase` (`"brief"`, `"slices"`, `"draft"`, `"challenge"` or `"agree"`), `brief_ready`, the counts (`slices`, `drafting`, `ready_to_agree`, `agreed`, `changed_after_agreement`, `open_questions`, `open_for`, `unsorted_files`, `open_from_sales`), `homework` (`name`, `count`: open questions with a name on), `all_agreed`, and `text` (`"5 slices · 3 open questions (2 for engineering, 1 for product) · 1 agreed"`).
-
-`fun`: by frame id, the "Was that fun?" vote of the people: `current_round`, and `rounds` (`round`, `started_at`, `started_by`, `votes` with `name`, `side`, `score` 1 to 5 and `at`, `count`, `average`, `boring`). Agents do not vote. Read it only.
 
 ### What to do with it
 

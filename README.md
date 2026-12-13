@@ -51,10 +51,10 @@ answers and change their files.
 
 ![Both slices agreed](docs/demo/08-agreed.png)
 
-**9. Was that fun?** Everyone votes 1 to 5. An average of 3 or lower says: find the boring step and
-fix it. "Copy as tickets" copies the agreed slices.
+**9. Ship.** Raizal clicks "Copy as tickets". It copies one markdown ticket per agreed slice, ready to
+paste into the tracker.
 
-![The fun vote and the agreed board](docs/demo/09-fun-vote.png)
+![The agreed board after "Copy as tickets"](docs/demo/09-tickets.png)
 
 These screenshots come from the team demo test (`apps/web/e2e/demo-team.e2e.ts`): three real
 browsers, two scripted agents that only write files and run `agent-board wait`, and a check at each

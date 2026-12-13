@@ -40,8 +40,6 @@ and the tickets.
 4. **Challenge:** agents and people ask questions. The owner of each question answers.
 5. **Agree:** one ✓ per side per slice.
 6. **Ship:** "Copy as tickets" from the agreed slices.
-7. **Fun vote:** everyone votes "Was that fun? 1 to 5" on the board. A 3 or lower means we find the
-   boring step and fix it.
 
 ## After the session
 
