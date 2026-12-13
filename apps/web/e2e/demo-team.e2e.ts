@@ -116,7 +116,7 @@ test.afterEach(async ({ page }) => {
   await relay?.close();
 });
 
-test('team demo: sales writes the customer voice and asks; homework; agree per slice; everyone votes', async ({ page, browser }) => {
+test('team demo: sales writes the customer voice and asks; homework; agree per slice; copy as tickets', async ({ page, browser }) => {
   test.setTimeout(300_000);
   const pause = (ms = 1500) => page.waitForTimeout(ms);
 
