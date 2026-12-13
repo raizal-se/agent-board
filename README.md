@@ -40,7 +40,7 @@ answer. Sari asks engineering about refunds. Sales asks, but does not answer.
 
 **6. Homework.** Raizal puts Budi's name on Sari's question. Budi's board shows it as homework.
 
-![Budi sees he has one homework question](docs/demo/06-homework.png)
+![Budi's board: one homework question](docs/demo/06-homework.png)
 
 **7. Answers.** Raizal answers the agent's question, and Budi answers the homework. The agents read the
 answers and change their files.
