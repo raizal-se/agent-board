@@ -25,6 +25,21 @@ import { HostCli, JoinCli, startApp, type Proc } from './peers';
 
 const DEMO_DIR = process.env.DEMO_DIR ?? '/private/tmp/claude-501/board-solo/team-demo-video';
 const SIZE = { width: 1440, height: 900 };
+/** SHOTS_DIR: also save a screenshot at each step, for the README (docs/demo). */
+const SHOTS_DIR = process.env.SHOTS_DIR;
+const shot = async (p: Page, name: string) => {
+  if (!SHOTS_DIR) return;
+  mkdirSync(SHOTS_DIR, { recursive: true });
+  await p.waitForTimeout(500);
+  await p.screenshot({ path: join(SHOTS_DIR, `${name}.png`) });
+};
+/** Zoom in on the parts of a kind (questions, slice-head) in these slice columns, for a readable screenshot. */
+const closeUp = async (p: Page, kind: string, slices: string[]) => {
+  if (!SHOTS_DIR) return;
+  const ids = (await scene(p)).filter((e) => e.ab?.ab === kind && slices.includes(e.ab.column as string)).map((e) => e.id);
+  await showIds(p, ids);
+  await p.waitForTimeout(1000);
+};
 
 test.use({
   video: { mode: 'on', size: SIZE },
@@ -150,6 +165,7 @@ test('team demo: sales writes the customer voice and asks; homework; agree per s
   const f = await frameId(page);
   await showTop(page, 'checkout');
   await expect(brief(page).getByTestId('brief-proposal')).toContainText('checkout/brief.md', { timeout: 20_000 });
+  await shot(page, '01-brief-proposal');
   await brief(page).getByTestId('use-brief').click();
   await expect(brief(page).getByTestId('brief-title')).toHaveText('Checkout');
   await pause();
@@ -167,6 +183,7 @@ test('team demo: sales writes the customer voice and asks; homework; agree per s
   await sari.getByTestId('voice-dialog').getByTestId('dialog-save').click();
   await expect(brief(sari).getByTestId('customer-voice-text')).toHaveText(VOICE);
   await expect(brief(page).getByTestId('customer-voice-text')).toHaveText(VOICE, { timeout: 20_000 });
+  await shot(sari, '02-customer-voice');
   await pause(2000);
 
   await brief(page).getByTestId('brief-mark-ready').click();
@@ -176,6 +193,7 @@ test('team demo: sales writes the customer voice and asks; homework; agree per s
   await showIds(page, [`${f}~proposal`]);
   const proposal = page.getByTestId('slice-proposal');
   await expect(proposal.getByTestId('proposal-entry')).toHaveCount(2, { timeout: 30_000 });
+  await shot(page, '03-slices-proposal');
   await pause();
   await proposal.getByTestId('use-slices').click();
   await expect(proposal).toHaveCount(0);
@@ -189,6 +207,8 @@ test('team demo: sales writes the customer voice and asks; homework; agree per s
       await expect(block(page, `checkout/${slice}-api.md`)).toHaveAttribute('data-side', 'engineering', SHORT);
     });
   }
+  await fitAll(page);
+  await shot(page, '04-draft');
 
   // --- 4. Sari asks engineering a question in "Pay by card".
   await inColumn(sari, PAY, () => expect(questionsOf(sari, PAY).getByTestId('ask-question')).toBeVisible(SHORT));
@@ -199,6 +219,8 @@ test('team demo: sales writes the customer voice and asks; homework; agree per s
   await ask.getByTestId('dialog-save').click();
   await inColumn(sari, PAY, () => expect(question(sari, ASK_SALES)).toContainText('Sari (sales) → engineering', SHORT));
   await expect(question(sari, ASK_SALES).getByTestId('cannot-answer')).toBeVisible();
+  await closeUp(sari, 'questions', [PAY]);
+  await shot(sari, '05-sales-question');
   await pause();
 
   // Raizal puts Budi's name on it: homework.
@@ -210,6 +232,7 @@ test('team demo: sales writes the customer voice and asks; homework; agree per s
   await showTop(page, 'checkout');
   await expect(page.getByTestId('bar-homework')).toContainText('Budi 1');
   await expect(budiPage.getByTestId('my-homework')).toHaveText('You have 1 homework question', { timeout: 20_000 });
+  await shot(budiPage, '06-homework');
   await pause();
 
   // Raizal takes the product questions of the engineering agent: one by hand, one with his words.
@@ -231,6 +254,8 @@ test('team demo: sales writes the customer voice and asks; homework; agree per s
   await question(budiPage, ASK_SALES).getByTestId('answer-send').click();
   await expect(question(budiPage, ASK_SALES)).toHaveAttribute('data-state', 'answered');
   await expect(budiPage.getByTestId('my-homework')).toHaveCount(0);
+  await closeUp(budiPage, 'questions', [PAY]);
+  await shot(budiPage, '07-answered');
   await inColumn(sari, PAY, () => expect(question(sari, ASK_SALES)).toHaveAttribute('data-state', 'answered', SHORT));
   await expect(question(sari, ASK_SALES).getByTestId('homework')).toHaveCount(0);
   await pause(2000);
@@ -249,6 +274,8 @@ test('team demo: sales writes the customer voice and asks; homework; agree per s
     await sliceHead(budiPage, slice).getByTestId('agree-engineering').click();
     await expect(sliceHead(budiPage, slice)).toHaveAttribute('data-status', 'agreed', { timeout: 20_000 });
   }
+  await closeUp(budiPage, 'slice-head', [PAY, RECEIPT]);
+  await shot(budiPage, '08-agreed');
 
   // --- 6. Copy as tickets, then everyone votes "Was that fun?" with one tap.
   await showTop(page, 'checkout');
@@ -266,6 +293,7 @@ test('team demo: sales writes the customer voice and asks; homework; agree per s
     await expect(p.getByTestId('fun-result')).toHaveText('Round 1: 3 votes · average 4.7', { timeout: 20_000 });
     await expect(p.getByTestId('fun-boring')).toHaveCount(0);
   }
+  await shot(page, '09-fun-vote');
   await pause(2500);
 
   // --- The record: board.json has the voice, the ended homework and the votes.

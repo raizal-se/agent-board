@@ -67,3 +67,6 @@ The demos record the planning flow as video, with scripted agents that use only 
 - `demo.e2e.ts`: two people (product and engineering) and their two agents.
 - `demo-team.e2e.ts`: three browsers (product, engineering, sales), with the customer voice,
   homework and the fun vote.
+
+With `SHOTS_DIR` set, the team demo also saves a screenshot of each step. The ones in
+`docs/demo/` and the root README come from `SHOTS_DIR=$PWD/../../docs/demo pnpm e2e demo-team`.
