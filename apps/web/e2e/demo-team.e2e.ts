@@ -16,7 +16,7 @@ import { HostCli, JoinCli, startApp, type Proc } from './peers';
  *   Budi's name on it (homework). Budi answers it, and the homework ends.
  * - The agents (demo-agents.ts) see the customer voice through `wait`.
  * - Each slice gets a product ✓ and an engineering ✓. Sales gives none.
- * - Each person votes "Was that fun?".
+ * - Raizal copies the agreed slices as tickets.
  *
  * Each step is checked, so the video is also a test. The pauses only make it watchable.
  * The videos go to DEMO_DIR: team-raizal.webm, team-budi.webm and team-sari.webm.
@@ -71,7 +71,6 @@ interface TeamExport {
   frames: { id: string; name: string }[];
   brief: Record<string, { customer_voice: { text: string; by: string } | null }>;
   questions: { ask: string; homework: { name: string } | null; state: string }[];
-  fun: Record<string, { rounds: { count: number; average: number | null; votes: { name: string; side: string; score: number }[] }[] }>;
 }
 const exportOf = (folder: string): TeamExport | undefined => {
   try {
@@ -277,33 +276,22 @@ test('team demo: sales writes the customer voice and asks; homework; agree per s
   await closeUp(budiPage, 'slice-head', [PAY, RECEIPT]);
   await shot(budiPage, '08-agreed');
 
-  // --- 6. Copy as tickets, then everyone votes "Was that fun?" with one tap.
+  // --- 6. Copy as tickets: one markdown ticket per agreed slice.
   await showTop(page, 'checkout');
   await page.getByTestId('copy-tickets').click();
   await expect(page.getByTestId('toast')).toHaveText('Tickets copied');
+  await shot(page, '09-tickets');
   const copied = await page.evaluate(() => (window as unknown as { __copied?: string }).__copied ?? '');
   expect(copied).toContain(ANSWER_SALES);
-  for (const [p, score] of [[page, 4], [budiPage, 5], [sari, 5]] as const) {
-    await showTop(p, 'checkout');
-    await expect(p.getByTestId('fun-vote')).toHaveAttribute('data-highlight', 'true', { timeout: 20_000 });
-    await p.waitForTimeout(700);
-    await p.getByTestId(`fun-${score}`).click();
-  }
-  for (const p of [page, budiPage, sari]) {
-    await expect(p.getByTestId('fun-result')).toHaveText('Round 1: 3 votes · average 4.7', { timeout: 20_000 });
-    await expect(p.getByTestId('fun-boring')).toHaveCount(0);
-  }
-  await shot(page, '09-fun-vote');
   await pause(2500);
 
-  // --- The record: board.json has the voice, the ended homework and the votes.
+  // --- The record: board.json has the voice and the ended homework.
   await expect
     .poll(() => {
       const e = exportOf(host.folder);
-      const fid = frameOf(e);
-      return e && { voice: e.brief[fid]?.customer_voice?.by, homework: e.questions.find((q) => q.ask === ASK_SALES)?.homework ?? null, votes: e.fun[fid]?.rounds[0]?.votes.map((v) => `${v.name}:${v.side}:${v.score}`).sort() };
+      return e && { voice: e.brief[frameOf(e)]?.customer_voice?.by, homework: e.questions.find((q) => q.ask === ASK_SALES)?.homework ?? null };
     }, { timeout: 20_000 })
-    .toEqual({ voice: 'Sari', homework: null, votes: ['Budi:engineering:5', 'Raizal:product:4', 'Sari:sales:5'] });
+    .toEqual({ voice: 'Sari', homework: null });
 
   // --- The agents saw the customer voice through `wait`: as its own event, or on "brief ready".
   const sawVoice = (a: ProductAgent | EngineeringAgent) =>

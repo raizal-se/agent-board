@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
-import { NO_VOICE, SALES_NO_AGENT, SALES_NO_AGREE, SALES_NO_BRIEF, SALES_NO_READY, BORING_TEXT } from '@agent-board/model';
+import { NO_VOICE, SALES_NO_AGENT, SALES_NO_AGREE, SALES_NO_BRIEF, SALES_NO_READY } from '@agent-board/model';
 import { startLocalNostrRelay, type LocalRelay } from '../../../packages/sync/src/testing/local-nostr-relay';
 import { block, question, questionsOf, showColumn, showTop, sliceHead } from './canvas';
 import { HostCli, JoinCli, startApp, type Proc } from './peers';
@@ -10,7 +10,7 @@ import { HostCli, JoinCli, startApp, type Proc } from './peers';
  * Team roles (design 16.9): Raizal's CLI (engineering, the host), Mei's CLI (product, joined with a
  * personal invite) and Sari in a browser (sales, with a sales invite). Sales writes the customer
  * voice and asks questions, and gives no ✓. A person puts a name on an open question (homework).
- * After a slice is agreed, each person votes "Was that fun?".
+ * One ✓ of each side agrees a slice; sales gives none.
  * Run from apps/web: `../../node_modules/.bin/playwright test -c e2e/playwright.config.ts team-roles`.
  */
 
@@ -47,7 +47,6 @@ interface Exp {
   brief: Record<string, { customer_voice: { text: string; by: string } | null }>;
   questions: { id: string; ask: string; from: { name?: string; side: string }; homework: { name: string; by: string } | null; state: string }[];
   session: Record<string, { open_from_sales: number; homework: { name: string; count: number }[] }>;
-  fun: Record<string, { current_round: number; rounds: { round: number; count: number; average: number | null; boring: boolean; votes: { name: string; side: string; score: number }[] }[] }>;
   people: { name: string; side: string }[];
 }
 const exportOf = (folder: string): Exp | undefined => {
@@ -201,12 +200,7 @@ test('homework: a person puts a name of the asked side on an open question; it e
   await expect(question(sari, ASK).getByTestId('follow-up')).toBeVisible();
 });
 
-test('fun vote: after the agreement each person votes once with one tap; the average, the boring line, a new round', async () => {
-  // Before an agreement the vote is there, but it does not ask for attention.
-  await showTop(meiPage, 'checkout');
-  await expect(meiPage.getByTestId('fun-vote')).toHaveAttribute('data-highlight', 'false');
-
-  // One ✓ of each side agrees the slice. Sales gives none.
+test('agreement: one ✓ of each side agrees the slice, sales gives none; every page sees it agreed', async () => {
   await showColumn(raizal, 'checkout', PAY);
   await sliceHead(raizal, PAY).getByTestId('agree-engineering').click();
   await showColumn(meiPage, 'checkout', PAY);
@@ -216,46 +210,6 @@ test('fun vote: after the agreement each person votes once with one tap; the ave
     await showColumn(page, 'checkout', PAY);
     await expect(sliceHead(page, PAY)).toHaveAttribute('data-status', 'agreed', { timeout: 20_000 });
     await showTop(page, 'checkout');
-    await expect(page.getByTestId('fun-vote')).toHaveAttribute('data-highlight', 'true');
+    await expect(page.getByTestId('copy-tickets')).toBeVisible();
   }
-
-  // One tap each. 2, 3 and 4: the average is 3, so a step was boring.
-  await meiPage.getByTestId('fun-2').click();
-  await raizal.getByTestId('fun-3').click();
-  await sari.getByTestId('fun-4').click();
-  for (const page of all()) {
-    await expect(page.getByTestId('fun-result')).toHaveText('Round 1: 3 votes · average 3', { timeout: 20_000 });
-    await expect(page.getByTestId('fun-boring')).toHaveText(BORING_TEXT);
-    await expect(page.getByTestId('fun-vote')).toHaveAttribute('data-highlight', 'false');
-  }
-  await expect(sari.getByTestId('fun-4')).toHaveAttribute('aria-pressed', 'true');
-
-  // Mei changes her vote: still one vote for her.
-  await meiPage.getByTestId('fun-5').click();
-  for (const page of all()) {
-    await expect(page.getByTestId('fun-result')).toHaveText('Round 1: 3 votes · average 4', { timeout: 20_000 });
-    await expect(page.getByTestId('fun-boring')).toHaveCount(0);
-  }
-
-  // A new round for the next session. The old round stays on the board and in board.json.
-  await raizal.getByTestId('fun-new-round').click();
-  for (const page of all()) {
-    await expect(page.getByTestId('fun-result')).toHaveText('Round 2: no votes yet', { timeout: 20_000 });
-    await expect(page.getByTestId('fun-old')).toContainText('Old rounds (1)');
-    await expect(page.getByTestId('fun-new-round')).toBeDisabled();
-  }
-  await expect
-    .poll(() => {
-      const e = exportOf(mei.folder);
-      const fun = e?.fun[frameOf(e)];
-      return fun && { current: fun.current_round, rounds: fun.rounds.map((r) => [r.round, r.count, r.average, r.boring]), sides: fun.rounds[0]?.votes.map((v) => `${v.name}:${v.side}:${v.score}`).sort() };
-    }, { timeout: 20_000 })
-    .toEqual({
-      current: 2,
-      rounds: [
-        [1, 3, 4, false],
-        [2, 0, null, false],
-      ],
-      sides: ['Mei:product:5', 'Raizal:engineering:3', 'Sari:sales:4'],
-    });
 });
