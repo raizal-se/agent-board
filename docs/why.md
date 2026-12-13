@@ -52,8 +52,7 @@ When these leak into grooming, it gets boring. Keep them out.
 
 The belief is also the test: **boring means something is wrong.**
 
-After each session, ask everyone one question: **"Was that fun? 1 to 5."** A 3 or lower means a
-step needs to be fixed. Find out which step, and fix it in the product or in how we work.
+When a step drags, find out which one, and fix it in the product or in how we work.
 
 Steps in the current flow to watch first:
 
