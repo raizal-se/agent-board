@@ -15,8 +15,6 @@ import {
   questionById,
   setCustomerVoice,
   setHomework,
-  startFunRound,
-  voteFun,
   mergeSlices,
   renameSlice,
   reorderSlices,
@@ -205,8 +203,6 @@ export function App({ conn }: { conn: BoardConnection }) {
         void copyText(text).then(() => setToast('Tickets copied'));
       },
       editVoice: (frame) => setAsk({ kind: 'voice', frame }),
-      voteFun: (frame, score) => void voteFun(doc, frame, score, { by: me }),
-      newFunRound: (frame) => void startFunRound(doc, frame, { by: me }),
       homework: (question) => setAsk({ kind: 'homework', question }),
     };
   }, [doc, me, mode, viewport, agentOf, heights, latest]);

@@ -1,17 +1,13 @@
 import {
-  BORING_TEXT,
   cannotAgreeAsReason,
   cannotAnswerReason,
   halfOf,
   mayEditBrief,
   mayEditVoice,
   mayMarkReady,
-  myFunVote,
   NO_VOICE,
   SALES_NO_BRIEF,
   SALES_NO_READY,
-  type FunRoundView,
-  type FunScore,
   type Question,
   type SessionPhase,
   type Side,
@@ -70,66 +66,12 @@ const PHASES: [SessionPhase, string][] = [
 ];
 
 const SIDE_LABEL: Record<Side, string> = { product: 'product', engineering: 'engineering' };
-const SCORES: FunScore[] = [1, 2, 3, 4, 5];
-
-const dayOf = (at: number | null) => (at === null ? '' : new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }));
-const roundText = (r: FunRoundView) => (r.count === 0 ? 'no votes yet' : `${r.count} ${r.count === 1 ? 'vote' : 'votes'} · average ${r.average}`);
-
-/**
- * "Was that fun?" (design 16.9): one tap to vote 1 to 5, the count and the average of this round,
- * the line for a boring round, a new round, and the old rounds. It stands out once a slice is
- * agreed or the tickets were copied, until this person votes.
- */
-function FunVote({ fv, highlight }: { fv: FrameView; highlight: boolean }) {
-  const a = useBoardActions();
-  const fun = fv.flow.fun;
-  const mine = myFunVote(fun, a.me.name);
-  const cur = fun.current;
-  const old = fun.rounds.slice(0, -1);
-  return (
-    <div className={`fun-vote ${highlight && mine === null ? 'is-asking' : ''}`} data-testid="fun-vote" data-round={cur.n} data-count={cur.count} data-average={cur.average ?? ''} data-highlight={highlight && mine === null}>
-      <span className="fun-q">Was that fun?</span>
-      <span className="fun-scores" role="group" aria-label="Was that fun? 1 to 5">
-        {SCORES.map((n) => (
-          <button key={n} type="button" className={`fun-score ${mine === n ? 'is-mine' : ''}`} data-testid={`fun-${n}`} aria-pressed={mine === n} title={`${n} of 5`} onClick={() => a.voteFun(fv.frame.id, n)}>
-            {n}
-          </button>
-        ))}
-      </span>
-      <span className="fun-result" data-testid="fun-result">
-        Round {cur.n}: {roundText(cur)}
-      </span>
-      {cur.boring && (
-        <span className="fun-boring" data-testid="fun-boring">
-          {BORING_TEXT}
-        </span>
-      )}
-      <button type="button" className="btn flow-btn fun-new" data-testid="fun-new-round" disabled={cur.count === 0} title={cur.count === 0 ? 'Vote first. Then start a new round for the next session.' : 'Start a new round for the next session'} onClick={() => a.newFunRound(fv.frame.id)}>
-        New round
-      </button>
-      {old.length > 0 && (
-        <details className="fun-old" data-testid="fun-old">
-          <summary>Old rounds ({old.length})</summary>
-          <ul>
-            {old.map((r) => (
-              <li key={r.n} data-testid="fun-old-round" data-round={r.n}>
-                Round {r.n} · {dayOf(r.at)} · {roundText(r)}
-                {r.boring ? ' · boring' : ''}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-    </div>
-  );
-}
 
 /** The session bar: the frame's name, the phase, the counts, "+ slice" and "Copy as tickets". */
 export function SessionBar({ id, fv }: { id: string; fv: FrameView }) {
   const a = useBoardActions();
   const { summary } = fv;
   const now = PHASES.findIndex(([p]) => p === summary.phase);
-  const [copied, setCopied] = useState(false);
   return (
     <Part id={id} className="flow-bar" testId="session-bar" data={{ phase: summary.phase, frame: fv.frame.id }}>
       <div className="bar-row">
@@ -146,7 +88,7 @@ export function SessionBar({ id, fv }: { id: string; fv: FrameView }) {
             + slice
           </button>
           {summary.agreed > 0 && (
-            <button type="button" className="btn btn-primary flow-btn" data-testid="copy-tickets" onClick={() => (setCopied(true), a.copyTickets(fv.frame.id))}>
+            <button type="button" className="btn btn-primary flow-btn" data-testid="copy-tickets" onClick={() => a.copyTickets(fv.frame.id)}>
               Copy as tickets
             </button>
           )}
@@ -165,7 +107,6 @@ export function SessionBar({ id, fv }: { id: string; fv: FrameView }) {
           </span>
         )}
       </div>
-      <FunVote fv={fv} highlight={summary.agreed > 0 || copied} />
     </Part>
   );
 }
