@@ -95,12 +95,13 @@ ${connectSection}
    - **put-back**: a file edit was restored from the board (for example, another agent is changing that component). Wait until it is your turn.
 3. Write only inside the task folder named by the event (or \`proposal.md\` for a split request). Never edit \`.agent-board/\`.
 4. **If your tool has sub-agents** (for example Claude Code's Agent tool run in the background):
-   - Give each request to one background sub-agent with the event text, the folder \`${folder}\`, the CLI command \`${cli}\`, and the files listed in the event.
+   - Give each request to one background sub-agent with the event text, the folder \`${folder}\`, the thread id, the CLI command \`${cli}\`, and the files listed in the event.
+   - For work that may take more than a few minutes, have the sub-agent run \`${cli} working ${folderArg} --thread <thread> --note "<short status>"\` at least every 10 minutes until \`reply\`, so the request does not time out and retry.
    - The sub-agent edits the files and finishes with \`${cli} reply ${folderArg} --thread <thread> "<short summary>"\`.
    - Run \`${cli} wait ${folderArg}\` again right away so new requests are picked up without waiting.
    - Never give the same request to two sub-agents.
    - Two requests that touch the same component must run one after the other, not in parallel.
-5. **For code changes that need their own branch**, you may use your tool's own way of starting a separate session or worktree, if it has one. The board does not manage that.
+5. **For code changes that need their own branch**, you may use your tool's own way of starting a separate session or worktree, if it has one. The board does not manage that. Tell the separate session the folder \`${folder}\`, the thread id, and the CLI command \`${cli}\` so it can run \`working\` (at least every 10 minutes on long jobs) and \`reply\` itself, or report back to the main agent, which runs them.
 6. **If your tool has no sub-agents**, handle requests one by one in order, finishing each with \`reply\` before starting the next:
 
     ${cli} reply ${folderArg} --thread <thread> "<short summary of what you changed>"

@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { DEFAULT_TIMEOUT_MS, durationOf, ownerOf, waitForEvents } from './agent-wait';
-import { isV2Folder, queueForFolder, replyToFolder, waitForV2Events } from './v2';
+import { isV2Folder, queueForFolder, replyToFolder, waitForV2Events, workingForFolder } from './v2';
 import { DEFAULT_WEB_DIR, startBoard } from './board';
 import { inviteFolder, joinFolder, setupIdentity } from './commands';
 import { cancelTicketCli, inviteTicket, listTickets, ticketLine } from './tickets';
@@ -27,6 +27,8 @@ Commands:
                                       folder's agent, print it with the next step, and exit
   queue <folder>                      for agents (v2): list open requests (queued and taken, with age)
                                       for this folder's agent and exit
+  working <folder> --thread <id>      for agents (v2): refresh the heartbeat of open taken requests
+                                      in a thread so long jobs do not retry (optional --note "<status>")
   reply <folder> --thread <n> "text"  for agents (v2): post a reply, attach a change card with
                                       your new versions, and move the thread to change-ready
   app                                 serve the web app alone (the page an invite link opens)
@@ -196,6 +198,34 @@ function queueCommand(args: string[]) {
   process.stdout.write(r.text);
 }
 
+function workingCommand(args: string[]) {
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      thread: { type: 'string' },
+      task: { type: 'string' },
+      name: { type: 'string' },
+      note: { type: 'string' },
+    },
+  });
+  if (positionals.length !== 1 || !values.thread) {
+    throw new Error(`working takes a folder and --thread <id|n|epic> [--note "<short status>"].\n\n${USAGE}`);
+  }
+  const folder = here(positionals[0]!);
+  if (!existsSync(folder)) throw new Error(`Folder not found: ${folder}`);
+  const owner = values.name?.trim() || ownerOf(folder) || resolveIdentity({}).name;
+  const res = workingForFolder(folder, {
+    thread: values.thread,
+    task: values.task,
+    owner,
+    note: values.note,
+  });
+  const n = res.refreshedIds.length;
+  const notePart = res.note ? ` · ${res.note}` : '';
+  out(`Working heartbeat recorded for ${res.threadId} (${n} ${n === 1 ? 'request' : 'requests'})${notePart}.`);
+}
+
 function replyCommand(args: string[]) {
   const { values, positionals } = parseArgs({
     args,
@@ -258,6 +288,7 @@ async function main(argv: string[]) {
   if (command === 'app') return appCommand(rest);
   if (command === 'wait') return waitCommand(rest);
   if (command === 'queue') return queueCommand(rest);
+  if (command === 'working') return workingCommand(rest);
   if (command === 'reply') return replyCommand(rest);
   throw new Error(`Unknown command: ${command}\n\n${USAGE}`);
 }

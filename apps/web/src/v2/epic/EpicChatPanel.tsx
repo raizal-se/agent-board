@@ -22,6 +22,7 @@ export function EpicChatPanel({
   actor,
   agents,
   agentTaken,
+  agentWorking,
   onConnectAgent,
 }: {
   doc: Y.Doc;
@@ -31,6 +32,8 @@ export function EpicChatPanel({
   agents?: readonly v2.AgentPresence[];
   /** Open request event ids currently taken (in progress) by the local CLI's agent. */
   agentTaken?: readonly string[];
+  /** Last heartbeat timestamp and optional short status note per taken event id. */
+  agentWorking?: Readonly<Record<string, { at: number; note?: string }>>;
   /** Opens the Connect your agent popover when the agent is offline. */
   onConnectAgent?: () => void;
 }) {
@@ -179,7 +182,9 @@ export function EpicChatPanel({
                     <span className="ep-msg-text">{msg.text}</span>
                     {(() => {
                       const q = queueByMessageId.get(msg.id);
-                      return q ? <AgentQueueState item={q} taken={takenSet.has(q.id)} /> : null;
+                      return q ? (
+                        <AgentQueueState item={q} taken={takenSet.has(q.id)} working={agentWorking?.[q.id]} now={now} />
+                      ) : null;
                     })()}
                     {msg.proposal && (
                       <ProposalCard

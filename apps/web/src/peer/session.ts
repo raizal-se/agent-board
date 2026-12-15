@@ -5,6 +5,13 @@ import type { PeerState } from '@agent-board/sync/peer';
  * The page's view of a shared board. Two sources give the same view: the CLI that serves the
  * page (hub mode, on the `ctl` channel), or the browser's own peer (peer mode).
  */
+export interface AgentWorkingInfo {
+  /** Timestamp (ms) when the request was taken or last refreshed by `working`. */
+  at: number;
+  /** Optional short plain-text status note (max 80 chars). */
+  note?: string;
+}
+
 export interface SessionView {
   mode: 'hub' | 'peer';
   /** Who acts on this page. Null until the CLI said it. */
@@ -26,6 +33,8 @@ export interface SessionView {
   agent: AgentState | null;
   /** Hub mode (v2): open request event ids currently taken (in progress) by this CLI's agent. */
   agentTaken?: string[];
+  /** Hub mode (v2): last heartbeat timestamp and optional short status note per taken event id. */
+  agentWorking?: Record<string, AgentWorkingInfo>;
   /** Hub mode: the last personal invite the CLI made for a page, by request id. */
   ticketLink?: { rid: string; link: string } | { rid: string; error: string } | null;
 }
@@ -60,7 +69,7 @@ export interface Session {
   setCursor(c: { x: number; y: number } | null): void;
 }
 
-export const EMPTY_VIEW: SessionView = { mode: 'hub', me: null, boardName: '', folder: null, cli: null, shared: false, link: null, appUrl: null, peer: null, agent: null, agentTaken: [] };
+export const EMPTY_VIEW: SessionView = { mode: 'hub', me: null, boardName: '', folder: null, cli: null, shared: false, link: null, appUrl: null, peer: null, agent: null, agentTaken: [], agentWorking: {} };
 
 /** A cursor as other pages send it. */
 export function cursorOf(v: unknown): { x: number; y: number } | null {

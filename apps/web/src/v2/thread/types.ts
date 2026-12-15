@@ -41,6 +41,8 @@ export interface ThreadPanelProps {
   agents?: readonly v2.AgentPresence[];
   /** Open request event ids currently taken (in progress) by the local CLI's agent. */
   agentTaken?: readonly string[];
+  /** Last heartbeat timestamp and optional short status note per taken event id. */
+  agentWorking?: Readonly<Record<string, { at: number; note?: string }>>;
   /** Opens the Connect your agent popover when the agent is offline. */
   onConnectAgent?: () => void;
 }

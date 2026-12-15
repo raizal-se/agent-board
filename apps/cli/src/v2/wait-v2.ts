@@ -18,6 +18,7 @@ import { taskDirName } from './mirror';
 export const PUT_BACKS_FILE = 'put-backs.json';
 export const QUEUE_FILE = 'queue.json';
 export const MAX_PUT_BACKS = 200;
+export const MAX_WORKING_NOTE = 80;
 
 export type V2EventKind = 'message-for-agent' | 'split-request' | 'undo' | 'put-back';
 
@@ -46,9 +47,18 @@ export interface V2AgentEvent {
   retry?: boolean;
 }
 
+export interface AgentWorkingInfo {
+  /** Timestamp (ms) when the request was taken or last refreshed by `working`. */
+  at: number;
+  /** Optional short plain-text status note (max 80 chars). */
+  note?: string;
+}
+
 export interface V2QueueState {
-  /** Event ids handed out by `wait` and still in progress: eventId -> timestamp (ms) when taken. */
+  /** Event ids handed out by `wait` and still in progress: eventId -> timestamp (ms) when taken or last refreshed. */
   taken: Record<string, number>;
+  /** Optional short status note per taken event id. */
+  notes?: Record<string, string>;
   /** Informational one-shot event ids (`undo:*`, `put-back:*`) already printed. */
   seenInfo: string[];
 }
@@ -57,6 +67,7 @@ export interface V2QueueEntry {
   item: modelV2.AgentQueueItem;
   status: 'queued' | 'taken';
   takenAt: number | null;
+  note: string | null;
   retry: boolean;
   location: string;
 }
@@ -64,6 +75,26 @@ export interface V2QueueEntry {
 export interface V2QueueResult {
   items: V2QueueEntry[];
   text: string;
+}
+
+export interface WorkingInput {
+  /** Thread id, thread number (e.g. "1"), or "epic" for epic chat. */
+  thread: string;
+  /** Optional task id or task number to disambiguate a thread number. */
+  task?: string;
+  /** Person whose agent is working. */
+  owner: string;
+  /** Optional short status note (plain text, max 80 chars). */
+  note?: string;
+  now?: number;
+  retryAfterMs?: number;
+}
+
+export interface WorkingResult {
+  threadId: string;
+  refreshedIds: string[];
+  at: number;
+  note: string | null;
 }
 
 const stateFile = (folder: string, name: string) => join(folder, STATE_DIR, name);
@@ -125,10 +156,16 @@ export function loadQueueState(
           if (typeof v === 'number' && Number.isFinite(v)) taken[k] = v;
         }
       }
+      const notes: Record<string, string> = {};
+      if (raw?.notes && typeof raw.notes === 'object') {
+        for (const [k, v] of Object.entries(raw.notes)) {
+          if (typeof v === 'string' && v.trim()) notes[k] = sanitizeWorkingNote(v);
+        }
+      }
       const seenInfo = Array.isArray(raw?.seenInfo)
         ? raw.seenInfo.filter((x): x is string => typeof x === 'string')
         : [];
-      return { taken, seenInfo };
+      return { taken, ...(Object.keys(notes).length ? { notes } : {}), seenInfo };
     } catch {
       return { taken: {}, seenInfo: [] };
     }
@@ -159,8 +196,15 @@ export function saveQueueState(folder: string, q: V2QueueState): void {
 
 interface ReconciledQueue {
   activeTaken: Record<string, number>;
+  activeNotes: Record<string, string>;
   retriedIds: Set<string>;
   seenInfo: Set<string>;
+}
+
+export function sanitizeWorkingNote(raw: string): string {
+  const clean = raw.replace(/\s+/g, ' ').trim();
+  if (clean.length <= MAX_WORKING_NOTE) return clean;
+  return `${clean.slice(0, MAX_WORKING_NOTE - 1).trimEnd()}…`;
 }
 
 function reconcileQueue(
@@ -170,6 +214,7 @@ function reconcileQueue(
   retryAfterMs = WORKING_MS,
 ): ReconciledQueue {
   const activeTaken: Record<string, number> = {};
+  const activeNotes: Record<string, string> = {};
   const retriedIds = new Set<string>();
   for (const [id, takenAt] of Object.entries(raw.taken)) {
     if (!openIds.has(id)) continue;
@@ -177,9 +222,31 @@ function reconcileQueue(
       retriedIds.add(id);
     } else {
       activeTaken[id] = takenAt;
+      const note = raw.notes?.[id];
+      if (note) activeNotes[id] = note;
     }
   }
-  return { activeTaken, retriedIds, seenInfo: new Set(raw.seenInfo) };
+  return { activeTaken, activeNotes, retriedIds, seenInfo: new Set(raw.seenInfo) };
+}
+
+/** Map of currently taken (in-progress, non-expired) open request event ids to `{ at, note? }` for `owner`. */
+export function activeWorkingMap(
+  folder: string,
+  state: modelV2.EpicState,
+  owner: string,
+  now = Date.now(),
+  retryAfterMs = WORKING_MS,
+): Record<string, AgentWorkingInfo> {
+  const openIds = new Set(modelV2.agentQueue(state, owner).map((q) => q.id));
+  if (openIds.size === 0) return {};
+  const raw = loadQueueState(folder, state, owner, now);
+  const { activeTaken, activeNotes } = reconcileQueue(raw, openIds, now, retryAfterMs);
+  const out: Record<string, AgentWorkingInfo> = {};
+  for (const id of Object.keys(activeTaken).sort()) {
+    const note = activeNotes[id];
+    out[id] = note ? { at: activeTaken[id]!, note } : { at: activeTaken[id]! };
+  }
+  return out;
 }
 
 /** Sorted list of currently taken (in-progress, non-expired) open request event ids for `owner`. */
@@ -190,11 +257,7 @@ export function activeTakenIds(
   now = Date.now(),
   retryAfterMs = WORKING_MS,
 ): string[] {
-  const openIds = new Set(modelV2.agentQueue(state, owner).map((q) => q.id));
-  if (openIds.size === 0) return [];
-  const raw = loadQueueState(folder, state, owner, now);
-  const { activeTaken } = reconcileQueue(raw, openIds, now, retryAfterMs);
-  return Object.keys(activeTaken).sort();
+  return Object.keys(activeWorkingMap(folder, state, owner, now, retryAfterMs));
 }
 
 function liveFilesForTask(
@@ -378,6 +441,7 @@ export function formatV2Events(
     'Next steps:',
     `- With sub-agents: hand each request to one background sub-agent, then run ${again} right away.`,
     `- Without sub-agents: handle them in order, one by one, then run ${again} again.`,
+    `- For long jobs (more than a few minutes): run \`agent-board working ${folder} --thread <thread> --note "<short status>"\` at least every 10 minutes until you reply.`,
     '',
   ].join('\n');
 }
@@ -415,7 +479,7 @@ export function queueForFolder(folder: string, owner: string, now = Date.now(), 
   const open = modelV2.agentQueue(state, owner);
   const openIds = new Set(open.map((q) => q.id));
   const raw = loadQueueState(folder, state, owner, now);
-  const { activeTaken, retriedIds } = reconcileQueue(raw, openIds, now, retryAfterMs);
+  const { activeTaken, activeNotes, retriedIds } = reconcileQueue(raw, openIds, now, retryAfterMs);
 
   const taskById = new Map(state.tasks.map((t) => [t.id, t]));
   const threadById = new Map(state.threads.map((t) => [t.id, t]));
@@ -423,6 +487,7 @@ export function queueForFolder(folder: string, owner: string, now = Date.now(), 
   const items: V2QueueEntry[] = open.map((item) => {
     const takenAt = activeTaken[item.id] ?? null;
     const status: 'queued' | 'taken' = takenAt !== null ? 'taken' : 'queued';
+    const note = status === 'taken' ? (activeNotes[item.id] ?? null) : null;
     const retry = retriedIds.has(item.id);
     let location = 'epic chat';
     if (item.kind === 'message-for-agent') {
@@ -433,7 +498,7 @@ export function queueForFolder(folder: string, owner: string, now = Date.now(), 
           ? `task ${task.number} ("${task.title}"), thread #${th.number} (${th.id})`
           : `thread ${item.thread}`;
     }
-    return { item, status, takenAt, retry, location };
+    return { item, status, takenAt, note, retry, location };
   });
 
   if (items.length === 0) {
@@ -450,14 +515,114 @@ export function queueForFolder(folder: string, owner: string, now = Date.now(), 
     const reqAge = `${formatAge(now - entry.item.at)} ago`;
     const tag =
       entry.status === 'taken' && entry.takenAt !== null
-        ? `taken ${formatAge(now - entry.takenAt)} ago · requested ${reqAge}`
+        ? `taken · last heartbeat ${formatAge(now - entry.takenAt)} ago · requested ${reqAge}`
         : `${entry.retry ? 'queued (retry)' : 'queued'} · requested ${reqAge}`;
     lines.push(`${entry.item.position}. [${tag}] ${entry.location}`);
+    if (entry.note) {
+      lines.push(`   Status: ${entry.note}`);
+    }
     lines.push(`   ${entry.item.owner}: ${entry.item.text}`);
   }
   lines.push('');
 
   return { items, text: lines.join('\n') };
+}
+
+function resolveThreadIdForWorking(
+  state: modelV2.EpicState,
+  ref: string,
+  owner: string,
+  taskRef?: string,
+): string {
+  if (ref === 'epic') return 'epic';
+  const byId = state.threads.find((t) => t.id === ref);
+  if (byId) return byId.id;
+
+  const num = Number(ref);
+  if (!Number.isInteger(num) || num < 1) {
+    throw new Error(`Thread not found: ${ref}`);
+  }
+
+  let matches = state.threads.filter((t) => t.number === num);
+  if (taskRef) {
+    const taskNum = Number(taskRef);
+    const task =
+      state.tasks.find((t) => t.id === taskRef) ??
+      (Number.isInteger(taskNum) ? state.tasks.find((t) => t.number === taskNum) : undefined);
+    if (!task) throw new Error(`Task not found: ${taskRef}`);
+    matches = matches.filter((t) => t.task === task.id);
+  }
+
+  if (matches.length === 0) throw new Error(`Thread #${num} not found.`);
+  if (matches.length === 1) return matches[0]!.id;
+
+  const claimed = matches.filter((t) => t.claim?.person === owner);
+  if (claimed.length === 1) return claimed[0]!.id;
+
+  throw new Error(`More than one task has thread #${num}. Pass --task <n> or the thread id.`);
+}
+
+/**
+ * Refreshes the taken timestamp (and optional short note) for all open taken requests in `input.thread`,
+ * keeping them alive past `WORKING_MS` without retrying. Fails clearly if the thread has no open taken request.
+ */
+export function workingForFolder(folder: string, input: WorkingInput): WorkingResult {
+  const docFile = stateFile(folder, DOC_FILE);
+  if (!existsSync(docFile)) {
+    throw new Error(`No board found in ${folder} (${docFile}).`);
+  }
+  const doc = loadDoc(docFile);
+  let state: modelV2.EpicState;
+  try {
+    if (modelV2.schemaOf(doc) !== modelV2.V2_SCHEMA) {
+      throw new Error('This board was made with agent-board 1. `working` works on v2 boards only.');
+    }
+    state = modelV2.readEpic(doc);
+  } finally {
+    doc.destroy();
+  }
+
+  const now = input.now ?? Date.now();
+  const retryAfterMs = input.retryAfterMs ?? WORKING_MS;
+  const threadId = resolveThreadIdForWorking(state, input.thread, input.owner, input.task);
+  const open = modelV2.agentQueue(state, input.owner);
+  const openIds = new Set(open.map((q) => q.id));
+  const raw = loadQueueState(folder, state, input.owner, now);
+  const reconciled = reconcileQueue(raw, openIds, now, retryAfterMs);
+
+  const openInThread = open.filter((q) => q.thread === threadId);
+  const takenInThread = openInThread.filter((q) => reconciled.activeTaken[q.id] !== undefined);
+  if (takenInThread.length === 0) {
+    if (openInThread.length > 0) {
+      throw new Error(
+        `No active taken request in ${threadId} for ${input.owner}'s agent (run wait first, or the previous one expired).`,
+      );
+    }
+    throw new Error(`No open taken request in ${threadId} for ${input.owner}'s agent.`);
+  }
+
+  const nextTaken: Record<string, number> = { ...reconciled.activeTaken };
+  const nextNotes: Record<string, string> = { ...reconciled.activeNotes };
+  const cleanNote = input.note !== undefined ? sanitizeWorkingNote(input.note) : undefined;
+  const refreshedIds: string[] = [];
+
+  for (const item of takenInThread) {
+    nextTaken[item.id] = now;
+    refreshedIds.push(item.id);
+    if (cleanNote !== undefined) {
+      if (cleanNote) nextNotes[item.id] = cleanNote;
+      else delete nextNotes[item.id];
+    }
+  }
+
+  saveQueueState(folder, {
+    taken: nextTaken,
+    ...(Object.keys(nextNotes).length ? { notes: nextNotes } : {}),
+    seenInfo: [...reconciled.seenInfo],
+  });
+
+  const resolvedNote = cleanNote !== undefined ? (cleanNote || null) : (nextNotes[takenInThread[0]!.id] ?? null);
+  return { threadId, refreshedIds, at: now, note: resolvedNote };
 }
 
 export interface WaitV2Options {
@@ -559,6 +724,7 @@ export async function waitForV2Events(o: WaitV2Options): Promise<WaitV2Result> {
         }
         const handOutAt = now();
         const nextTaken: Record<string, number> = { ...res.reconciled.activeTaken };
+        const nextNotes: Record<string, string> = { ...res.reconciled.activeNotes };
         const nextSeenInfo = new Set(res.reconciled.seenInfo);
         for (const e of res.events) {
           if (isRequestEvent(e.kind)) {
@@ -567,7 +733,11 @@ export async function waitForV2Events(o: WaitV2Options): Promise<WaitV2Result> {
             nextSeenInfo.add(e.id);
           }
         }
-        saveQueueState(o.folder, { taken: nextTaken, seenInfo: [...nextSeenInfo] });
+        saveQueueState(o.folder, {
+          taken: nextTaken,
+          ...(Object.keys(nextNotes).length ? { notes: nextNotes } : {}),
+          seenInfo: [...nextSeenInfo],
+        });
         writeHeartbeat(o.folder, { state: 'working', pid: process.pid, at: handOutAt });
         return {
           code: 0,

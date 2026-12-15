@@ -31,7 +31,7 @@ type TimelineItem =
  * Standalone comment thread panel (brief §7). Takes a Y.Doc, a thread id, and the viewer.
  * Reads live state through `useEpic(doc)`.
  */
-export function ThreadPanel({ doc, threadId, viewer, onClose, agents, agentTaken, onConnectAgent }: ThreadPanelProps) {
+export function ThreadPanel({ doc, threadId, viewer, onClose, agents, agentTaken, agentWorking, onConnectAgent }: ThreadPanelProps) {
   const state = useEpic(doc);
   const thread = state.threads.find((t) => t.id === threadId);
   const component = thread?.component ? state.components.find((c) => c.id === thread.component) : undefined;
@@ -475,7 +475,9 @@ export function ThreadPanel({ doc, threadId, viewer, onClose, agents, agentTaken
                   <p className="v2-th-text">{m.text}</p>
                   {(() => {
                     const q = queueByMessageId.get(m.id);
-                    return q ? <AgentQueueState item={q} taken={takenSet.has(q.id)} /> : null;
+                    return q ? (
+                      <AgentQueueState item={q} taken={takenSet.has(q.id)} working={agentWorking?.[q.id]} now={now} />
+                    ) : null;
                   })()}
                   {m.change && m.change.length > 0 && (
                     <ChangeCard doc={doc} state={state} threadId={thread.id} versionIds={m.change} viewer={viewer} />

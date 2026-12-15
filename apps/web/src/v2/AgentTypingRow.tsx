@@ -30,17 +30,29 @@ export function formatOrdinal(n: number): string {
 export interface AgentQueueStateProps {
   item: v2.AgentQueueItem;
   taken: boolean;
+  /** Optional heartbeat metadata (`at` and short `note`) from the hub snapshot. */
+  working?: { at: number; note?: string } | null;
+  /** Current wall-clock timestamp in ms (defaults to `Date.now()`). */
+  now?: number;
 }
 
 /**
  * Small status line under an open `to: 'agent'` request:
- * - "Working" when taken by the agent;
+ * - "Working · <note> · 3m ago" when taken with a status note;
+ * - "Working" when taken without a note;
  * - "Queued · 2nd in line" when behind earlier open requests for the same agent across the epic;
  * - "Queued" when 1st in line and not yet taken.
  */
-export function AgentQueueState({ item, taken }: AgentQueueStateProps) {
-  const state = taken ? 'working' : 'queued';
-  const label = taken ? 'Working' : item.position > 1 ? `Queued · ${formatOrdinal(item.position)} in line` : 'Queued';
+export function AgentQueueState({ item, taken, working, now }: AgentQueueStateProps) {
+  const isWorking = taken || Boolean(working);
+  const state = isWorking ? 'working' : 'queued';
+  const label = isWorking
+    ? working?.note
+      ? `Working · ${working.note} · ${formatElapsed((now ?? Date.now()) - working.at)} ago`
+      : 'Working'
+    : item.position > 1
+      ? `Queued · ${formatOrdinal(item.position)} in line`
+      : 'Queued';
   return (
     <div
       className={`v2-queue-state is-${state}`}
