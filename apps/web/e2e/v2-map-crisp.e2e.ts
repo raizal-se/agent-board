@@ -125,6 +125,22 @@ async function scorer(page: Page) {
   };
 }
 
+/**
+ * The box of `inner` (inside `frame`'s page) in main-page pixels. Worked out from the iframe's own
+ * box, because Playwright's box for elements in a zoomed and scaled iframe is not reliable.
+ */
+async function boxInFrame(frame: Locator, inner: Locator) {
+  const f = await frame.evaluate((el) => {
+    const b = el.getBoundingClientRect();
+    return { x: b.left, y: b.top, k: b.width / 420 };
+  });
+  const r = await inner.evaluate((el) => {
+    const b = el.getBoundingClientRect();
+    return { x: b.left, y: b.top, width: b.width, height: b.height };
+  });
+  return { x: f.x + r.x * f.k, y: f.y + r.y * f.k, width: r.width * f.k, height: r.height * f.k };
+}
+
 /** `box` cut to the map view (and to at most 700 x 500). */
 async function viewClip(page: Page, box: { x: number; y: number; width: number; height: number }) {
   const v = (await page.getByTestId('task-map-view').boundingBox())!;
@@ -174,7 +190,7 @@ async function idealPageText(page: Page, html: string, zoom: number, clip: { wid
     const label = p.frameLocator('iframe').locator('label').first();
     await expect(label).toBeVisible();
     await settle(p);
-    const b = (await label.boundingBox())!;
+    const b = await boxInFrame(p.locator('iframe'), label);
     return p.screenshot({ clip: { x: b.x, y: b.y, width: Math.min(clip.width, 1440 - b.x), height: Math.min(clip.height, 900 - b.y) } });
   } finally {
     await p.close();
@@ -293,11 +309,12 @@ test('v2 epic map: cards stay sharp from 50% to 400% (device pixel ratio 2)', as
     const pageFrame = uiCard.frameLocator('[data-testid="page-thumb"] iframe');
     const pageLabel = pageFrame.locator('label').first();
     await expect(pageLabel).toBeVisible();
-    const pageHtml = (await uiCard.locator('[data-testid="page-thumb"] iframe').getAttribute('srcdoc'))!;
+    const pageIframe = uiCard.locator('[data-testid="page-thumb"] iframe');
+    const pageHtml = (await pageIframe.getAttribute('srcdoc'))!;
     // Each region is zoomed on itself (`anchor`), so it is still on screen at 400%.
     const regions: { key: string; anchor: Locator; el: Locator }[] = [
       { key: 'page-preview', anchor: uiCard.locator('.ep-pv'), el: uiCard.locator('.ep-pv') },
-      { key: 'page-text', anchor: pageLabel, el: pageLabel },
+      { key: 'page-text', anchor: uiCard.locator('.ep-pv'), el: pageLabel },
       { key: 'title', anchor: uiCard.locator('.ep-nt'), el: uiCard.locator('.ep-nt') },
       { key: 'description', anchor: uiCard.getByTestId('task-description'), el: uiCard.getByTestId('task-description') },
       { key: 'diagram-preview', anchor: flowCard.locator('.ep-pv'), el: flowCard.locator('.ep-pv') },
@@ -311,7 +328,7 @@ test('v2 epic map: cards stay sharp from 50% to 400% (device pixel ratio 2)', as
         await settle(page);
         const stageStyle = await stage.evaluate((el) => ({ willChange: getComputedStyle(el).willChange, transform: (el as HTMLElement).style.transform, zoom: getComputedStyle(el).zoom }));
         // The arrow's box can be large: score a strip around its middle, inside the view.
-        const clip = r.key === 'page-text' ? await viewClip(page, (await r.el.boundingBox())!) : await r.el.evaluate((el) => {
+        const clip = r.key === 'page-text' ? await viewClip(page, await boxInFrame(pageIframe, pageLabel)) : await r.el.evaluate((el) => {
           const b = el.getBoundingClientRect();
           const v = document.querySelector('[data-testid="task-map-view"]')!.getBoundingClientRect();
           const x = Math.max(b.left, v.left);
