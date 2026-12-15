@@ -18,7 +18,7 @@
    buttons, the clickable content surface, and Track F pin overlays. */
 .excalidraw__embeddable-container .v2-component-actions button,
 .excalidraw__embeddable-container .v2-component-surface,
-.excalidraw__embeddable-container .v2-component-overlay > * {
+.excalidraw__embeddable-container .v2-component-overlay button {
   pointer-events: auto;
 }
 

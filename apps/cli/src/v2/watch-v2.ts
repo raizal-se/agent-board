@@ -1,11 +1,12 @@
 import { readFile } from 'node:fs/promises';
-import { relative, sep } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import type * as Y from 'yjs';
 import { watch } from 'chokidar';
+import { startSweep } from '../sweep';
 import { isIgnored } from '../watcher';
 import { V2FileTracker, type V2Actor, type V2Seal } from './attribute';
 import { clearBoardPid, watchInbox, writeBoardPid } from './inbox';
-import { mirrorEpic } from './mirror';
+import { mirrorEpic, readMirrorManifest } from './mirror';
 import { recordPutBack } from './wait-v2';
 
 export interface WatchV2Options {
@@ -120,6 +121,17 @@ export function watchV2Folder(
   w.on('unlink', onGone);
   w.on('error', (err) => log(`watch error: ${(err as Error).message}`));
 
+  let stopSweep = () => {};
+  if (!opts.poll) {
+    stopSweep = startSweep({
+      folder,
+      intervalMs: 100,
+      ignored: (r, isFile) => isIgnored(r) || (isFile && !isV2File(r)),
+      known: () => Object.keys(readMirrorManifest(folder).files),
+      onFile: (r) => onFile(join(folder, ...r.split('/'))),
+      onGone: (r) => onGone(join(folder, ...r.split('/'))),
+    });
+  }
   const ready = new Promise<void>((resolve) => {
     w.once('ready', () => resolve());
   });
@@ -128,6 +140,7 @@ export function watchV2Folder(
     ready,
     tracker,
     close: async () => {
+      stopSweep();
       if (mirrorTimer) {
         clearTimeout(mirrorTimer);
         mirrorTimer = undefined;
