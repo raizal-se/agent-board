@@ -153,7 +153,11 @@ export class MemberDesk {
       if (!known && this.recent.length >= RATE_PER_MINUTE) return;
       if (!known) this.recent.push(now);
     }
-    const removedEarlier = this.o.list.wasRevoked(pk) || this.o.list.wasNameRevoked(name);
+    const ticket = m.ticket !== undefined ? decodeTicket(m.ticket) : null;
+    const removedEarlier =
+      this.o.list.wasRevoked(pk) ||
+      this.o.list.wasNameRevoked(name) ||
+      (!!ticket && this.o.list.wasNameRevoked(ticket.name));
     if (!removedEarlier && m.ticket !== undefined && this.admitWithTicket(m, pk, from, known)) return;
     const nameTaken = this.o.list.list().some((x) => x.name.toLocaleLowerCase() === name.toLocaleLowerCase());
     const links = known?.links ?? new Set<string>();
@@ -182,6 +186,7 @@ export class MemberDesk {
     const check = checkTicket(this.o.doc, this.o.list, m.ticket, pk, now);
     if (!check.ok) return false;
     const t = check.ticket;
+    if (this.o.list.wasRevoked(pk) || this.o.list.wasNameRevoked(t.name)) return false;
     const invitedBy = this.o.list.entry(t.by)?.name ?? 'someone';
     this.sendDesk({ t: 'claim', pk, by: this.me });
     this.o.doc.transact(() => {

@@ -174,8 +174,9 @@ export class BoardPeer {
     const revCh = gate.raw('rv');
     const layers: Layers = { gate, sync, presence, desk, offs: [] };
     layers.offs.push(
-      revCh.onMessage((data) => {
+      revCh.onMessage((data, from) => {
         if (this.joinStep.step !== 'in') return;
+        if (!gate.isAdmitted(from)) return;
         let msg: { t?: unknown; r?: unknown } | null = null;
         try {
           msg = JSON.parse(new TextDecoder().decode(data)) as { t?: unknown; r?: unknown };
@@ -185,6 +186,7 @@ export class BoardPeer {
         if (msg?.t !== 'revoked') return;
         const r = msg.r;
         if (!verifyRevocation(this.o.doc, this.list, r, this.o.root) || r.pk !== this.pk) return;
+        if (!this.list.approved(r.by)) return;
         const m = this.list.entry(this.pk);
         if (m && m.at > r.at) return;
         revokedMap(this.o.doc).set(r.pk, r);

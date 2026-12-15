@@ -64,14 +64,14 @@ export function revoke(doc: Y.Doc, device: DeviceKey, pk: string, now = Date.now
   return r;
 }
 
-/** Check that a revocation record is well-formed and signed by a chained member of this board. */
+/** Check that a revocation record is well-formed and signed by a currently approved member of this board. */
 export function verifyRevocation(doc: Y.Doc, list: MemberList, r: unknown, root: string | undefined): r is Revocation {
   const boardId = boardIdOf(doc);
   if (!boardId || !r || typeof r !== 'object') return false;
   const x = r as Partial<Revocation>;
   if (!isDevicePk(x.pk) || !isDevicePk(x.by) || typeof x.at !== 'number' || typeof x.sig !== 'string') return false;
   if (x.pk === root) return false;
-  return !!list.entry(x.by) && verifyFor(x.by, REVOKE, revokePayload(boardId, { pk: x.pk, by: x.by, at: x.at }), x.sig);
+  return list.approved(x.by) && verifyFor(x.by, REVOKE, revokePayload(boardId, { pk: x.pk, by: x.by, at: x.at }), x.sig);
 }
 
 /**
@@ -119,12 +119,9 @@ export class MemberList {
     return !!this.entry(pk) && !this.revoked(pk);
   }
 
-  /** True when `pk` has a valid revocation record (even if later re-approved). */
+  /** True when `pk` has a valid revocation record signed by a member who was approved at that time. */
   wasRevoked(pk: string): boolean {
-    const r = revokedMap(this.doc).get(pk);
-    const boardId = boardIdOf(this.doc);
-    if (!r || !boardId || r.pk !== pk || pk === this.root()) return false;
-    return !!this.entry(r.by) && verifyFor(r.by, REVOKE, revokePayload(boardId, r), r.sig);
+    return this.validRevocation(pk, new Set()) !== undefined;
   }
 
   /** True when any device previously approved under `name` has a valid revocation record. */
@@ -140,12 +137,43 @@ export class MemberList {
   }
 
   revoked(pk: string): boolean {
-    if (!this.wasRevoked(pk)) return false;
-    const r = revokedMap(this.doc).get(pk)!;
+    const r = this.validRevocation(pk, new Set());
+    if (!r) return false;
     // A member entry signed strictly after the revocation re-admits this device.
     const m = this.entry(pk);
     if (m && m.at > r.at) return false;
     return true;
+  }
+
+  /**
+   * Return the revocation record for `pk` if it is signed by a member who was approved at `r.at`.
+   * A revocation signed by a device that was already revoked at or before `r.at` is ignored, while
+   * an earlier valid revocation signed before its signer was later revoked still holds.
+   */
+  private validRevocation(pk: string, seen: Set<string>): Revocation | undefined {
+    if (seen.has(pk)) return undefined;
+    const r = revokedMap(this.doc).get(pk);
+    const boardId = boardIdOf(this.doc);
+    if (!r || !boardId || r.pk !== pk || pk === this.root()) return undefined;
+    if (!this.entry(r.by) || !verifyFor(r.by, REVOKE, revokePayload(boardId, r), r.sig)) return undefined;
+    const next = new Set(seen);
+    next.add(pk);
+    if (!this.signerAllowedAt(r.by, r.at, next)) return undefined;
+    return r;
+  }
+
+  /** Whether `by` was approved at timestamp `at` (not already revoked at or before `at`). */
+  private signerAllowedAt(by: string, at: number, seen: Set<string>): boolean {
+    const m = this.entry(by);
+    if (!m) return false;
+    if (by === this.root()) return true;
+    const revBy = revokedMap(this.doc).get(by);
+    if (!revBy || revBy.at > at) return true;
+    // Signer has a revocation at or before `at`: check whether that revocation itself is valid.
+    const valid = this.validRevocation(by, seen);
+    if (!valid || valid.at > at) return true;
+    // If signer was re-approved after `valid.at` and before/at `at`, it was approved again at `at`.
+    return m.at > valid.at && at >= m.at;
   }
 
   /** Approved devices, oldest first. */

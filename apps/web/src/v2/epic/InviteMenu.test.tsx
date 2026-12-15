@@ -282,6 +282,10 @@ describe('InviteMenu', () => {
     const dewiRow = el.querySelector<HTMLElement>('[data-testid="person-row"][data-name="Dewi"]')!;
     await click(dewiRow.querySelector('[data-testid="person-remove"]'));
     expect(dewiRow.textContent).toContain('Remove Dewi? They lose access to this board on every device.');
+    // Both Dewi devices were approved independently by Raizal, so the confirm notes the other device.
+    expect(dewiRow.querySelector('[data-testid="person-remove-extra"]')?.textContent).toBe(
+      'This also removes 1 other device named Dewi.',
+    );
 
     // Cancel does nothing.
     await click(dewiRow.querySelector('[data-testid="person-remove-cancel"]'));

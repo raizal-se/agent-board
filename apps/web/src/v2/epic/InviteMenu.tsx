@@ -29,13 +29,15 @@ interface PersonGroup {
   isMe: boolean;
   isCreator: boolean;
   isOnline: boolean;
+  /** Number of additional devices under this name when they do not share one approval chain. */
+  otherDevices: number;
 }
 
 /** Group approved member devices into one row per person (by name, preserving join order). */
 export function groupPeople(peer: PeerState): PersonGroup[] {
   const onlinePks = new Set(peer.online.map((o) => o.pk));
   const meKey = peer.me.name.toLocaleLowerCase();
-  const byKey = new Map<string, PersonGroup>();
+  const byKey = new Map<string, PersonGroup & { bys: (string | null)[] }>();
   for (const m of peer.members) {
     const key = m.name.toLocaleLowerCase();
     let g = byKey.get(key);
@@ -49,21 +51,28 @@ export function groupPeople(peer: PeerState): PersonGroup[] {
         isMe: false,
         isCreator: false,
         isOnline: false,
+        otherDevices: 0,
+        bys: [],
       };
       byKey.set(key, g);
     }
     g.pks.push(m.pk);
+    g.bys.push(m.by);
     const label = m.kind === 'cli' ? 'agent' : 'browser';
     if (!g.devices.includes(label)) g.devices.push(label);
     if (m.pk === peer.me.pk || key === meKey) g.isMe = true;
     if (m.by === null) g.isCreator = true;
     if (onlinePks.has(m.pk)) g.isOnline = true;
   }
-  // Keep device hints in a consistent order: browser · agent.
-  for (const g of byKey.values()) {
+  const out: PersonGroup[] = [];
+  for (const { bys, ...g } of byKey.values()) {
     g.devices.sort((a, b) => (a === b ? 0 : a === 'browser' ? -1 : 1));
+    const pkSet = new Set(g.pks);
+    const independent = bys.filter((by) => !by || !pkSet.has(by)).length;
+    if (independent > 1) g.otherDevices = g.pks.length - 1;
+    out.push(g);
   }
-  return [...byKey.values()];
+  return out;
 }
 
 function PeopleOnBoard({ peer, session }: { peer: PeerState; session: Session }) {
@@ -107,6 +116,11 @@ function PeopleOnBoard({ peer, session }: { peer: PeerState; session: Session })
                   <p className="v2-person-confirm-text">
                     Remove {p.name}? They lose access to this board on every device.
                   </p>
+                  {p.otherDevices > 0 && (
+                    <p className="hint" data-testid="person-remove-extra">
+                      This also removes {p.otherDevices} other {p.otherDevices === 1 ? 'device' : 'devices'} named {p.name}.
+                    </p>
+                  )}
                   <div className="v2-person-confirm-actions">
                     <button
                       type="button"

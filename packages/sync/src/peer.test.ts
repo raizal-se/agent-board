@@ -2,7 +2,8 @@ import { v2 } from '@agent-board/model';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import { membersMap } from './board-maps';
-import { checkHelloProof, devicePk, helloProof, newDeviceKey, newNonce, type DeviceKey } from './device';
+import { checkHelloProof, devicePk, helloProof, newDeviceKey, newNonce, signFor, type DeviceKey } from './device';
+import { GatedTransport } from './gate';
 import { makeRoot, rootOf } from './members';
 import { BoardPeer, type PeerMe } from './peer';
 import { RATE_PER_MINUTE } from './requests';
@@ -350,6 +351,76 @@ describe('join with one click', () => {
     h.doc.getText('t').insert(0, 'welcome back');
     await net.settle();
     expect(text(gAgain.doc)).toBe('welcome back');
+  });
+
+  it('a revoked device cannot kick another member by sending a forged revocation over rv', async () => {
+    const net = new FakeNetwork();
+    const h = await host(net);
+    const alice = await guest(net, h.root, 'Alice', 'product');
+    const bob = await guest(net, h.root, 'Bob', 'engineering');
+    await net.settle();
+    h.p.approve(devicePk(alice.device));
+    h.p.approve(devicePk(bob.device));
+    await net.settle();
+
+    // Remove Bob.
+    expect(h.p.removePerson('Bob')).toBe(true);
+    await net.settle();
+    expect(bob.p.state().join).toEqual({ step: 'removed' });
+
+    // Removed Bob reconnects with a raw GatedTransport and sends a forged revocation of Alice over `rv`.
+    const bobInner = net.join('rogue-bob');
+    const bobGate = new GatedTransport(bobInner, { device: bob.device, admit: () => false });
+    await net.settle();
+
+    const boardId = String(h.doc.getMap('meta').get('id'));
+    const alicePk = devicePk(alice.device);
+    const bobPk = devicePk(bob.device);
+    const at = Date.now() + 1000;
+    const forged = {
+      pk: alicePk,
+      by: bobPk,
+      at,
+      sig: signFor(bob.device, 'agent-board/revoke/v1', JSON.stringify([boardId, alicePk, bobPk, at])),
+    };
+    bobGate.raw('rv').send(new TextEncoder().encode(JSON.stringify({ t: 'revoked', r: forged })));
+    await net.settle();
+
+    // Alice stays in and remains approved on both Alice and the host.
+    expect(alice.p.state().join).toEqual({ step: 'in' });
+    expect(alice.p.member).toBe(true);
+    expect(h.p.list.approved(alicePk)).toBe(true);
+    await bobGate.leave();
+  });
+
+  it('a personal ticket for a removed person never auto-admits even if a fresh key asks under another name', async () => {
+    const net = new FakeNetwork();
+    const h = await host(net);
+    const bob = await guest(net, h.root, 'Bob', 'engineering');
+    await net.settle();
+    h.p.approve(devicePk(bob.device));
+    await net.settle();
+
+    // Revoke Bob's device directly (leaving an uncancelled ticket for Bob).
+    const { ticket } = h.p.makeTicket({ name: 'Bob', side: 'engineering' });
+    expect(h.p.revoke(devicePk(bob.device))).toBe(true);
+    await net.settle();
+
+    // A fresh device key asks as "Robert" while presenting Bob's ticket over the raw join channel.
+    const freshDev = newDeviceKey();
+    const freshInner = net.join('fresh-robert');
+    const freshGate = new GatedTransport(freshInner, { device: freshDev, admit: () => false });
+    await net.settle();
+
+    const ask = { t: 'ask', rid: newNonce(), name: 'Robert', side: 'engineering', kind: 'browser', ticket };
+    freshGate.raw('jn').send(new TextEncoder().encode(JSON.stringify(ask)));
+    await net.settle();
+
+    // Must NOT auto-admit; goes to Waiting to join flagged removedEarlier.
+    expect(h.p.list.approved(devicePk(freshDev))).toBe(false);
+    const [req] = h.p.state().requests;
+    expect(req).toMatchObject({ pk: devicePk(freshDev), name: 'Robert', removedEarlier: true });
+    await freshGate.leave();
   });
 });
 
