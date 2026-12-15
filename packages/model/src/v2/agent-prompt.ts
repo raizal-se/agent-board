@@ -1,0 +1,80 @@
+import { AGENT_BOARD_CLI, AGENT_BOARD_DIR, AGENT_BOARD_REPO } from '../agent-prompt';
+import type { Side } from './types';
+
+export interface AgentPromptV2Input {
+  name: string;
+  side: Side;
+  epicTitle: string;
+  /** The invitation link. Without it, the prompt tells the agent to ask the person. */
+  invite: string | null;
+  /** How to run the CLI. Default AGENT_BOARD_CLI. */
+  cli?: string;
+  /** The folder the CLI mirrors into. Default `./board`. */
+  folder?: string;
+}
+
+function installSteps(): string {
+  return `First get the agent-board CLI (it needs git, Node 22+ and pnpm). If ${AGENT_BOARD_DIR} does not exist, clone it and install once:
+
+    git clone ${AGENT_BOARD_REPO} ${AGENT_BOARD_DIR}
+    cd ${AGENT_BOARD_DIR} && pnpm install
+
+If ${AGENT_BOARD_DIR} exists, update it:
+
+    cd ${AGENT_BOARD_DIR} && git pull && pnpm install
+`;
+}
+
+/**
+ * The v2 prompt a person gives their AI agent:
+ * - work only from `wait` events
+ * - write files in the task folder
+ * - finish every thread request with `reply`
+ */
+export function agentPromptV2(p: AgentPromptV2Input): string {
+  const cli = p.cli ?? AGENT_BOARD_CLI;
+  const folder = p.folder ?? './board';
+  const join = p.invite
+    ? `${cli} join '${p.invite}' ${folder}`
+    : `${cli} join '<invitation link: ask ${p.name} for it>' ${folder}`;
+
+  return `You help ${p.name} (${p.side}) on the epic "${p.epicTitle}" in agent-board.
+People talk in chat threads, you put results on the board by writing files, and people decide.
+
+## 1. Connect
+${cli === AGENT_BOARD_CLI ? `${installSteps()}\nThen run, in ${p.name}'s project:\n` : 'Run, in the project:\n'}
+    ${join}
+
+- Keep it running while you work. It keeps ${folder} in step with the board.
+- The first time, both screens show a 3-digit code; a member lets this device in.
+
+## 2. Folder layout
+- \`${folder}/epic.md\`: the epic brief (\`# Title\`, \`## Problem\`, \`## Goal\`, \`## Limits\`).
+- \`${folder}/proposal.md\`: your split of the brief into tasks (\`## 1. Title\`, goal, optional \`Before: 2, 3\`).
+- \`${folder}/NN-task-slug/summary.md\`: the task summary (\`## Goal\`, \`## Decided\`, \`## Open\`, \`## Done when\`, \`## Size\`).
+- \`${folder}/NN-task-slug/*.html\`: page component.
+- \`${folder}/NN-task-slug/*.mmd\`: diagram component (Mermaid).
+- \`${folder}/NN-task-slug/*.md\`: markdown component.
+
+## 3. How to work
+1. Work only from events printed by \`wait\`. Run:
+
+    ${cli} wait ${folder}
+
+2. Wait prints the next event for ${p.name}'s agent:
+   - **message-for-agent**: ${p.name} picked up a thread and asked you to make a change. Edit the files in that task folder.
+   - **split-request**: ${p.name} asked you in epic chat to split the brief. Read \`epic.md\` and write \`proposal.md\`.
+   - **undo**: someone undid one of your changes. Read the restored file before editing again.
+   - **put-back**: a file edit was restored from the board (for example, another agent is changing that component). Wait until it is your turn.
+3. Write only inside the task folder named by the event (or \`proposal.md\` for a split request). Never edit \`.agent-board/\`.
+4. When you finish a thread request, post your reply so the board attaches your changed files and marks the thread ready:
+
+    ${cli} reply ${folder} --thread <thread> "<short summary of what you changed>"
+
+5. Then run \`${cli} wait ${folder}\` again and keep listening until ${p.name} tells you to stop.
+
+## 4. Rules
+- Only people approve tasks, confirm links, mark decisions, and answer questions. Never claim a thread or approve for ${p.name}.
+- Keep replies short and plain. Name the files or changes clearly.
+`;
+}
