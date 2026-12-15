@@ -155,10 +155,16 @@ describe('E1 · TaskCanvas and ComponentEmbed on demoEpic()', () => {
     expect(el.textContent).not.toMatch(/[✓→]/);
   });
 
-  it('sets a component as task cover when Set as cover is clicked', () => {
+  it('uses v2.coverOf automatically and updates cover when Set as cover is clicked', () => {
     const doc = v2.demoEpic();
     const el = mount(<TaskCanvas doc={doc} taskId={v2.DEMO_IDS.tasks.ui} />);
+
+    // Automatic cover from v2.coverOf: first page component (Pay screen).
+    const payCard = el.querySelector(`[data-component-id="${v2.DEMO_IDS.payScreen}"]`)!;
+    expect(payCard.getAttribute('data-cover')).toBe('yes');
+
     const declinedCard = el.querySelector('[data-component-id="c-declined-card"]')!;
+    expect(declinedCard.getAttribute('data-cover')).toBe('no');
     const btn = declinedCard.querySelector('button[data-action="set-cover"]') as HTMLButtonElement;
     expect(btn).not.toBeNull();
 
@@ -168,6 +174,7 @@ describe('E1 · TaskCanvas and ComponentEmbed on demoEpic()', () => {
     const task = s.tasks.find((t) => t.id === v2.DEMO_IDS.tasks.ui)!;
     expect(task.cover).toBe('c-declined-card');
     expect(declinedCard.getAttribute('data-cover')).toBe('yes');
+    expect(payCard.getAttribute('data-cover')).toBe('no');
   });
 
   it('shows agent working state when a component has an active lease', () => {

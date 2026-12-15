@@ -29,8 +29,8 @@ export interface TaskCanvasProps {
   doc: Y.Doc;
   taskId: string;
   /**
-   * Optional resolved cover component id (e.g. from Track A's `coverOf`).
-   * Falls back to `task.cover` when omitted.
+   * Optional override for the cover component id.
+   * Defaults to `v2.coverOf(state, taskId)`.
    */
   coverId?: string | null;
   /** Track F hook: renders pins or annotations inside each component's content surface. */
@@ -170,7 +170,7 @@ export function TaskCanvas({
   const lastSelected = useRef<Record<string, true>>({});
   const fittedTask = useRef<string | null>(null);
 
-  const resolvedCover = coverId !== undefined ? coverId : (task?.cover ?? null);
+  const resolvedCover = coverId !== undefined ? coverId : v2.coverOf(state, taskId);
 
   const onSetCover = useCallback(
     (componentId: string) => {
