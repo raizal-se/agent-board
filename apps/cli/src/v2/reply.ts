@@ -87,6 +87,9 @@ export function buildReplyIntent(state: modelV2.EpicState, input: ReplyInput): R
   }
 
   const thread = resolveThread(state, input.thread, input.by, input.task);
+  if (modelV2.isDeprecated(state, thread.task)) {
+    throw new Error(`Cannot reply in thread #${thread.number}. ${modelV2.deprecatedWhy(state, thread.task)}`);
+  }
 
   if (thread.claim?.person !== input.by) {
     throw new Error(`Cannot reply in thread #${thread.number}: it is not claimed by ${input.by}.`);

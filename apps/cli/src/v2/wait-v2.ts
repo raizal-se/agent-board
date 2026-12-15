@@ -337,6 +337,8 @@ export function v2AgentEvents(
     const comp = compById.get(v.component);
     if (!comp) continue;
     const task = taskById.get(comp.task);
+    // Deprecated tasks are skipped: no events from them.
+    if (task?.deprecated) continue;
     const dir = task ? taskDirName(task) : '';
     const rel = dir ? `${dir}/${comp.file}` : comp.file;
     const actor = v.byAgent ? `${v.by}'s agent` : v.by;
@@ -585,6 +587,10 @@ export function workingForFolder(folder: string, input: WorkingInput): WorkingRe
   const now = input.now ?? Date.now();
   const retryAfterMs = input.retryAfterMs ?? WORKING_MS;
   const threadId = resolveThreadIdForWorking(state, input.thread, input.owner, input.task);
+  const threadTask = state.threads.find((t) => t.id === threadId)?.task;
+  if (threadTask && modelV2.isDeprecated(state, threadTask)) {
+    throw new Error(`Cannot record work in ${threadId}. ${modelV2.deprecatedWhy(state, threadTask)}`);
+  }
   const open = modelV2.agentQueue(state, input.owner);
   const openIds = new Set(open.map((q) => q.id));
   const raw = loadQueueState(folder, state, input.owner, now);

@@ -105,9 +105,12 @@ function titleFromContent(file: string, type: modelV2.ComponentType, text: strin
   return stem ? stem[0]!.toUpperCase() + stem.slice(1) : file;
 }
 
-/** Exact canonical folder match (`NN-slug`). */
+/**
+ * Exact canonical folder match (`NN-slug`). A deprecated task's folder matches nothing: its
+ * saves, renames and deletes are not copied back into the doc (docs/v2-brief.md "Deprecated tasks").
+ */
 function findTaskForDir(state: modelV2.EpicState, dir: string): modelV2.Task | undefined {
-  return state.tasks.find((t) => taskDirName(t) === dir);
+  return state.tasks.find((t) => !t.deprecated && taskDirName(t) === dir);
 }
 
 function personActorFor(state: modelV2.EpicState, me: V2Actor): modelV2.Actor {

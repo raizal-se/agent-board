@@ -11,7 +11,24 @@ export const MIRROR_MANIFEST_FILE = 'mirror.json';
 
 const SAFE_COMPONENT_FILE = /^[\w.-]+\.(md|html|mmd)$/;
 const SAFE_TASK_DIR = /^\d{2,}-[a-z0-9-]+$/;
-const RESERVED_COMPONENT_FILES = new Set(['summary.md', 'epic.md', 'proposal.md']);
+const RESERVED_COMPONENT_FILES = new Set(['summary.md', 'epic.md', 'proposal.md', 'deprecated.md']);
+
+/** Marker the mirror writes in a deprecated task's folder. Removed on restore. */
+export const DEPRECATED_MARKER_FILE = 'DEPRECATED.md';
+
+/** Text of a deprecated task's `DEPRECATED.md`: the reason and the replacement folders. */
+export function formatDeprecatedMarker(state: modelV2.EpicState, task: modelV2.Task): string {
+  const d = task.deprecated;
+  const lines = [`# Deprecated: ${task.number} · ${task.title}`, '', 'This task is deprecated: hidden on the board and read-only.', 'Edits in this folder are not copied to the board.', ''];
+  if (d?.reason) lines.push(`Reason: ${d.reason}`, '');
+  const reps = modelV2.replacementsOf(state, task);
+  if (reps.length) {
+    lines.push('Replaced by:');
+    for (const r of reps) lines.push(`- ${r.number} · ${r.title} (${taskDirName(r)}/)`);
+    lines.push('');
+  }
+  return lines.join('\n');
+}
 
 /** Minimal filesystem interface for `mirrorEpic` so tests can spy or substitute it. */
 export interface MirrorFs {
@@ -136,6 +153,7 @@ function resolveFsAndLog(fsOrOpts?: MirrorFs | MirrorOptions): { fs: MirrorFs; l
  * - `<root>/epic.md`
  * - `<root>/proposal.md` (when an epic chat proposal exists)
  * - `<root>/NN-task-slug/summary.md` (when a task has a summary)
+ * - `<root>/NN-task-slug/DEPRECATED.md` (while a task is deprecated; the folder stays)
  * - `<root>/NN-task-slug/<component.file>` for every safe, unique, live component head
  * - deletes files previously mirrored that are no longer produced (remote renames/deletes)
  *   and files of `gone` component heads
@@ -181,6 +199,8 @@ export function mirrorEpic(
     }
     dirByTask.set(task.id, dir);
     fs.mkdirSync(absDir, { recursive: true });
+
+    if (task.deprecated) produced.set(`${dir}/${DEPRECATED_MARKER_FILE}`, formatDeprecatedMarker(state, task));
 
     const summary = state.summaries[task.id];
     if (summary) {

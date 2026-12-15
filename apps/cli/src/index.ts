@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { DEFAULT_TIMEOUT_MS, durationOf, ownerOf, waitForEvents } from './agent-wait';
-import { isV2Folder, queueForFolder, replyToFolder, waitForV2Events, workingForFolder } from './v2';
+import { deprecateInFolder, isV2Folder, queueForFolder, replyToFolder, restoreInFolder, waitForV2Events, workingForFolder } from './v2';
 import { DEFAULT_WEB_DIR, startBoard } from './board';
 import { inviteFolder, joinFolder, setupIdentity } from './commands';
 import { cancelTicketCli, inviteTicket, listTickets, ticketLine } from './tickets';
@@ -31,6 +31,11 @@ Commands:
                                       in a thread so long jobs do not retry (optional --note "<status>")
   reply <folder> --thread <n> "text"  for agents (v2): post a reply, attach a change card with
                                       your new versions, and move the thread to change-ready
+  deprecate <folder> <task>           (v2) hide a task and keep it: it leaves the map and counts,
+                                      agents skip it, and it turns read-only. Options:
+                                      --reason "<why>", --replaced-by 7,8 (tasks that replace it),
+                                      --move-links (move its links to the replacements, as proposals)
+  restore <folder> <task>             (v2) show a deprecated task again
   app                                 serve the web app alone (the page an invite link opens)
 
 Options for watch and join:
@@ -255,6 +260,42 @@ function replyCommand(args: string[]) {
   out(`${base}${closedPart}.`);
 }
 
+const TASK_WRITE_OPTIONS = {
+  name: { type: 'string' },
+  side: { type: 'string' },
+} as const;
+
+function deprecateCommand(args: string[]) {
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: { ...TASK_WRITE_OPTIONS, reason: { type: 'string' }, 'replaced-by': { type: 'string' }, 'move-links': { type: 'boolean', default: false } },
+  });
+  if (positionals.length !== 2) throw new Error(`deprecate takes a folder and a task (number, id or folder name).\n\n${USAGE}`);
+  const folder = here(positionals[0]!);
+  if (!existsSync(folder)) throw new Error(`Folder not found: ${folder}`);
+  const me = resolveIdentity({ name: values.name?.trim() || ownerOf(folder) || undefined, side: values.side });
+  const replacedBy = (values['replaced-by'] ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  const r = deprecateInFolder(folder, { task: positionals[1]!, by: me.name, side: me.side, reason: values.reason, replacedBy, moveLinks: values['move-links'] });
+  const reps = r.replacedBy.length ? ` Replaced by ${r.replacedBy.map((t) => `${t.number} · ${t.title}`).join(', ')}.` : '';
+  out(`Deprecated task ${r.task.number} · ${r.task.title}.${reps}`);
+  if (values['move-links']) {
+    out(`Moved ${r.links.remove.length} ${r.links.remove.length === 1 ? 'link' : 'links'}: ${r.links.add.length} new ${r.links.add.length === 1 ? 'proposal' : 'proposals'} to confirm on the board${r.links.skipped.length ? `, ${r.links.skipped.length} skipped (duplicate, self-link or loop)` : ''}.`);
+  }
+  if (r.delivery === 'inbox') out('The running board applies it.');
+}
+
+function restoreCommand(args: string[]) {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: TASK_WRITE_OPTIONS });
+  if (positionals.length !== 2) throw new Error(`restore takes a folder and a task (number, id or folder name).\n\n${USAGE}`);
+  const folder = here(positionals[0]!);
+  if (!existsSync(folder)) throw new Error(`Folder not found: ${folder}`);
+  const me = resolveIdentity({ name: values.name?.trim() || ownerOf(folder) || undefined, side: values.side });
+  const r = restoreInFolder(folder, { task: positionals[1]!, by: me.name, side: me.side });
+  out(`Restored task ${r.task.number} · ${r.task.title}.`);
+  if (r.delivery === 'inbox') out('The running board applies it.');
+}
+
 function setupCommand(args: string[]) {
   const { values } = parseArgs({ args, options: { name: { type: 'string' }, side: { type: 'string' } } });
   const me = setupIdentity({ name: values.name, side: values.side });
@@ -290,6 +331,8 @@ async function main(argv: string[]) {
   if (command === 'queue') return queueCommand(rest);
   if (command === 'working') return workingCommand(rest);
   if (command === 'reply') return replyCommand(rest);
+  if (command === 'deprecate') return deprecateCommand(rest);
+  if (command === 'restore') return restoreCommand(rest);
   throw new Error(`Unknown command: ${command}\n\n${USAGE}`);
 }
 
