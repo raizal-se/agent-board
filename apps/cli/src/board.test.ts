@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import {
   addComment,
   addSticky,
@@ -248,11 +248,12 @@ describe('agent-board watch: Invite on the page shares the board', () => {
     await b.ready;
     const t = await tab(Number(new URL(b.url).port));
     const ctl = t.transport.channel('ctl');
-    let view: { shared?: boolean; link?: string | null; appUrl?: string | null } = {};
+    let view: { shared?: boolean; link?: string | null; appUrl?: string | null; folder?: string | null } = {};
     ctl.onMessage((d) => (view = JSON.parse(new TextDecoder().decode(d))));
     // The join snapshot came before this listener: any command sends a new one.
     ctl.send(new TextEncoder().encode(JSON.stringify({ cmd: 'hello' })));
     await until(() => view.shared === false, 3000, 'first snapshot: not shared');
+    expect(view.folder).toBe(resolve(folder));
     expect(view.appUrl).toBe(resolveAppUrl());
     ctl.send(new TextEncoder().encode(JSON.stringify({ cmd: 'share' })));
     const link = await until(() => view.link ?? undefined, 15_000, 'the link on the tab');
