@@ -6,8 +6,12 @@ export const MAP_COL_GAP = 238;
 export const MAP_ROW_GAP = 260;
 export const MAP_ORIGIN_X = 10;
 export const MAP_ORIGIN_Y = 40;
+/** Columns the design's map panel (696 px) holds at full size; later columns stack into the last. */
+export const MAP_MAX_COLS = 3;
 /** Room the suggested-link boxes need under a card. */
 const SUGGESTION_H = 76;
+/** Space between a card and the suggested-link box under it. */
+const SUGGESTION_GAP = 12;
 
 export interface Point {
   x: number;
@@ -31,8 +35,10 @@ export interface MapSuggestion {
  * Where each task card sits. Columns come from `v2.autoLayout` (a task sits right of every task
  * that must be done before it). A task with nothing before it moves right, to the column just
  * left of the first task that needs it, so it sits next to where it is used (as in the design).
- * Each column is centred against the tallest one. A place a person saved by moving a card
- * (`state.layout`) always wins.
+ * When there are more than `MAP_MAX_COLS` columns, the later ones stack under the last column
+ * (in order, so arrows there run straight down), as Receipt and Refund do in the design: the map
+ * then reads at full size in the panel instead of being scaled down. Each column is centred
+ * against the tallest one. A place a person saved by moving a card (`state.layout`) always wins.
  */
 export function layoutTaskMap(state: v2.EpicState): Record<string, Point> {
   const auto = v2.autoLayout({ ...state, layout: {} }, { colGap: 1, rowGap: 1, originX: 0, originY: 0 });
@@ -52,9 +58,13 @@ export function layoutTaskMap(state: v2.EpicState): Record<string, Point> {
     if (latest > column.get(t.id)!) column.set(t.id, latest);
   }
 
+  const rank = new Map([...new Set(column.values())].sort((a, b) => a - b).map((c, i) => [c, i]));
   const byColumn = new Map<number, v2.Task[]>();
-  for (const t of [...state.tasks].sort((a, b) => a.number - b.number)) {
-    const c = column.get(t.id)!;
+  const ordered = [...state.tasks].sort(
+    (a, b) => rank.get(column.get(a.id)!)! - rank.get(column.get(b.id)!)! || a.number - b.number,
+  );
+  for (const t of ordered) {
+    const c = Math.min(rank.get(column.get(t.id)!)!, MAP_MAX_COLS - 1);
     byColumn.set(c, [...(byColumn.get(c) ?? []), t]);
   }
   const maxRows = Math.max(1, ...[...byColumn.values()].map((list) => list.length));
@@ -125,7 +135,10 @@ export function buildMapArrows(
   });
 }
 
-/** Suggested-link boxes sit under the card the link starts from (stacked if there are several). */
+/**
+ * Suggested-link boxes sit just under the dashed arrow they belong to: centred between the two
+ * cards and below the lower of them (stacked if one card starts several).
+ */
 export function placeSuggestions(
   state: v2.EpicState,
   places: Record<string, Point>,
@@ -137,9 +150,14 @@ export function placeSuggestions(
     if (link.state !== 'proposed') continue;
     const from = places[link.from];
     if (!from) continue;
+    const to = places[link.to] ?? from;
     const n = used.get(link.from) ?? 0;
     used.set(link.from, n + 1);
-    out.push({ link, x: from.x, y: from.y + (heights[link.from] ?? TASK_CARD_H) + 24 + n * SUGGESTION_H });
+    const bottom = Math.max(
+      from.y + (heights[link.from] ?? TASK_CARD_H),
+      to.y + (heights[link.to] ?? TASK_CARD_H),
+    );
+    out.push({ link, x: Math.round((from.x + to.x) / 2), y: bottom + SUGGESTION_GAP + n * SUGGESTION_H });
   }
   return out;
 }
