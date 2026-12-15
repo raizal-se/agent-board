@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { agentPromptV2 } from './agent-prompt';
 
 describe('v2 agent prompt', () => {
-  it('tells the agent to work only from wait events, write files in the task folder, and finish with reply', () => {
+  it('tells the agent to join, work only from wait events, write files in the task folder, and finish with reply', () => {
     const prompt = agentPromptV2({
       name: 'Arif',
       side: 'engineering',
@@ -13,6 +13,7 @@ describe('v2 agent prompt', () => {
 
     expect(prompt).toContain('Arif');
     expect(prompt).toContain('Checkout');
+    expect(prompt).toContain("join 'https://example.com/#invite' ./checkout");
     expect(prompt).toContain('wait ./checkout');
     expect(prompt).toContain('reply ./checkout --thread');
     expect(prompt).toContain('epic.md');
@@ -21,5 +22,50 @@ describe('v2 agent prompt', () => {
     // Plain words, no ✓ or →
     expect(prompt).not.toContain('✓');
     expect(prompt).not.toContain('→');
+  });
+
+  it('asks for the invite link when invite is null on a shared board', () => {
+    const prompt = agentPromptV2({
+      name: 'Dewi',
+      side: 'product',
+      epicTitle: 'Checkout',
+      invite: null,
+    });
+
+    expect(prompt).toContain("join '<invitation link: ask Dewi for it>' ./board");
+    expect(prompt).toContain('wait ./board');
+  });
+
+  it('local board variant runs wait on the watched folder without join and notes watch must keep running', () => {
+    const prompt = agentPromptV2({
+      name: 'Dewi',
+      side: 'product',
+      epicTitle: 'Checkout',
+      invite: null,
+      local: { folder: '/Users/dewi/checkout' },
+    });
+
+    expect(prompt).toContain('Dewi');
+    expect(prompt).toContain('Checkout');
+    expect(prompt).toContain('wait /Users/dewi/checkout');
+    expect(prompt).toContain('reply /Users/dewi/checkout --thread');
+    expect(prompt).toContain('agent-board watch');
+    expect(prompt).toMatch(/keep .*watch.* running/i);
+    expect(prompt).not.toContain("join '");
+    expect(prompt).not.toContain('✓');
+    expect(prompt).not.toContain('→');
+  });
+
+  it('quotes local folder paths containing spaces in shell commands', () => {
+    const prompt = agentPromptV2({
+      name: 'Dewi',
+      side: 'product',
+      epicTitle: 'Checkout',
+      invite: null,
+      local: { folder: '/Users/dewi/My Board' },
+    });
+
+    expect(prompt).toContain("wait '/Users/dewi/My Board'");
+    expect(prompt).toContain("reply '/Users/dewi/My Board' --thread");
   });
 });

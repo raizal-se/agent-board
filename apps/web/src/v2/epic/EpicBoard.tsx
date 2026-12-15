@@ -109,6 +109,7 @@ export function EpicBoard({
         forYouCount={needs.length}
         onForYou={handleForYou}
         session={conn.session}
+        me={actor}
       />
 
       <div className="ep-body">

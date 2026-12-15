@@ -151,8 +151,19 @@
   align-items: center;
 }
 
-.ep-people > * + * {
+.ep-people > .v2-avatar + .v2-avatar {
   margin-left: -6px;
+}
+
+.ep-people > .ep-person-agent + *,
+.ep-people > * + .ep-person-agent {
+  margin-left: 6px;
+}
+
+.ep-person-agent {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .ep-invite {

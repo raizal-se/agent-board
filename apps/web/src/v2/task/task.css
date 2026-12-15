@@ -132,6 +132,12 @@
   background: #17803d;
 }
 
+.v2-task-agents {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .v2-count-chip {
   height: 18px;
   padding: 0 6px;

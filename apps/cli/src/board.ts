@@ -231,6 +231,7 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
             kind: 'hub',
             me: { name, side },
             boardName: String(boardMap<string>(doc, 'meta').get('name') ?? basename(folder)),
+            folder,
             shared: !!cfg,
             appUrl: cfg?.appUrl ?? defaultAppUrl,
             link: cfg && s?.member ? linkOf(cfg) : null,

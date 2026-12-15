@@ -13,6 +13,15 @@ export interface AgentPromptV2Input {
   cli?: string;
   /** The folder the CLI mirrors into. Default `./board`. */
   folder?: string;
+  /**
+   * Local board mode: the page is served by `agent-board watch <folder>` on this laptop,
+   * so the agent does not need `join` and runs `wait` directly on that folder.
+   */
+  local?: { folder: string };
+}
+
+function shellArg(value: string): string {
+  return /\s/.test(value) ? `'${value.replace(/'/g, "'\\''")}'` : value;
 }
 
 function installSteps(): string {
@@ -35,21 +44,33 @@ If ${AGENT_BOARD_DIR} exists, update it:
  */
 export function agentPromptV2(p: AgentPromptV2Input): string {
   const cli = p.cli ?? AGENT_BOARD_CLI;
-  const folder = p.folder ?? './board';
-  const join = p.invite
-    ? `${cli} join '${p.invite}' ${folder}`
-    : `${cli} join '<invitation link: ask ${p.name} for it>' ${folder}`;
+  const folder = p.local ? p.local.folder : (p.folder ?? './board');
+  const folderArg = shellArg(folder);
+  const connectSection = p.local
+    ? `This board is already watched on this laptop in \`${folder}\` with \`agent-board watch\`.
+You do not need \`join\`. Keep \`agent-board watch\` running while you work — it keeps \`${folder}\` in step with the board.
+
+Start listening on the watched folder:
+
+    ${cli} wait ${folderArg}
+`
+    : (() => {
+        const join = p.invite
+          ? `${cli} join '${p.invite}' ${folderArg}`
+          : `${cli} join '<invitation link: ask ${p.name} for it>' ${folderArg}`;
+        return `${cli === AGENT_BOARD_CLI ? `${installSteps()}\nThen run, in ${p.name}'s project:\n` : 'Run, in the project:\n'}
+    ${join}
+
+- Keep it running while you work. It keeps ${folder} in step with the board.
+- The first time, both screens show a 3-digit code; a member lets this device in.
+`;
+      })();
 
   return `You help ${p.name} (${p.side}) on the epic "${p.epicTitle}" in agent-board.
 People talk in chat threads, you put results on the board by writing files, and people decide.
 
 ## 1. Connect
-${cli === AGENT_BOARD_CLI ? `${installSteps()}\nThen run, in ${p.name}'s project:\n` : 'Run, in the project:\n'}
-    ${join}
-
-- Keep it running while you work. It keeps ${folder} in step with the board.
-- The first time, both screens show a 3-digit code; a member lets this device in.
-
+${connectSection}
 ## 2. Folder layout
 - \`${folder}/epic.md\`: the epic brief (\`# Title\`, \`## Problem\`, \`## Goal\`, \`## Limits\`).
 - \`${folder}/proposal.md\`: your split of the brief into tasks (\`## 1. Title\`, goal, optional \`Before: 2, 3\`).
@@ -61,7 +82,7 @@ ${cli === AGENT_BOARD_CLI ? `${installSteps()}\nThen run, in ${p.name}'s project
 ## 3. How to work
 1. Work only from events printed by \`wait\`. Run:
 
-    ${cli} wait ${folder}
+    ${cli} wait ${folderArg}
 
 2. Wait prints the next event for ${p.name}'s agent:
    - **message-for-agent**: ${p.name} picked up a thread and asked you to make a change. Edit the files in that task folder.
@@ -71,9 +92,9 @@ ${cli === AGENT_BOARD_CLI ? `${installSteps()}\nThen run, in ${p.name}'s project
 3. Write only inside the task folder named by the event (or \`proposal.md\` for a split request). Never edit \`.agent-board/\`.
 4. When you finish a thread request, post your reply so the board attaches your changed files and marks the thread ready:
 
-    ${cli} reply ${folder} --thread <thread> "<short summary of what you changed>"
+    ${cli} reply ${folderArg} --thread <thread> "<short summary of what you changed>"
 
-5. Then run \`${cli} wait ${folder}\` again and keep listening until ${p.name} tells you to stop.
+5. Then run \`${cli} wait ${folderArg}\` again and keep listening until ${p.name} tells you to stop.
 
 ## 4. Rules
 - Only people approve tasks, confirm links, mark decisions, and answer questions. Never claim a thread or approve for ${p.name}.

@@ -2,6 +2,9 @@ import { v2 } from '@agent-board/model';
 import { useMemo, type ReactNode } from 'react';
 import type * as Y from 'yjs';
 import type { Session } from '../../peer/session';
+import { useSession } from '../../peer/useSession';
+import { agentsOnBoard } from '../../peer/words';
+import { AgentStatusBadge, ConnectAgentMenu } from '../epic/ConnectAgentMenu';
 import { InviteMenu } from '../epic/InviteMenu';
 import { useEpic } from '../state';
 import { CheckIcon, LogoMark, OrderArrow, QuestionIcon } from './icons';
@@ -70,6 +73,8 @@ export function TaskBoard({
   session,
 }: TaskBoardProps) {
   const state = useEpic(doc);
+  const sessionView = useSession(session);
+  const agents = session ? agentsOnBoard(sessionView) : [];
   const task = state.tasks.find((t) => t.id === taskId) ?? null;
   const needs = useMemo(() => (me ? v2.needsYou(state, { person: me.person, side: me.side }) : []), [state, me]);
 
@@ -136,6 +141,13 @@ export function TaskBoard({
             {onlinePeople.length > 0 ? `Live · ${onlinePeople.join(', ')} here` : 'Live'}
           </span>
         )}
+        {agents.length > 0 && (
+          <div className="v2-task-agents" aria-label="Connected agents">
+            {agents.map((a) => (
+              <AgentStatusBadge key={a.name} agent={a} showName />
+            ))}
+          </div>
+        )}
         {me && (
           <button
             type="button"
@@ -154,6 +166,7 @@ export function TaskBoard({
             {needs.length > 0 && <span className="v2-count-chip">{needs.length}</span>}
           </button>
         )}
+        <ConnectAgentMenu session={session} me={me} epicTitle={state.epic?.title || 'agent-board'} />
         {session && <InviteMenu session={session} className="v2-tb-btn" />}
       </header>
 
