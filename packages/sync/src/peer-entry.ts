@@ -5,6 +5,7 @@ export * from './join-code';
 export * from './invite';
 export * from './members';
 export * from './owner';
+export * from './v2-guard';
 export * from './gate';
 export * from './requests';
 export * from './tickets';

@@ -1,3 +1,4 @@
+import { v2 } from '@agent-board/model';
 import type * as Y from 'yjs';
 import { Presence } from './awareness';
 import { boardIdOf, membersMap, type DeviceKind, type Member, type Side } from './board-maps';
@@ -6,6 +7,7 @@ import { joinCode } from './join-code';
 import { GatedTransport } from './gate';
 import { MemberList, revoke as revokeDevice, rootOf } from './members';
 import { OwnerGuard } from './owner';
+import { guardV2 } from './v2-guard';
 import { GuestDesk, MemberDesk, type ClosedRequest, type GuestStatus, type JoinRequest } from './requests';
 import { cancelTicket, encodeTicket, infoOf, makeTicket, openTickets, recordTicket, ticketCancelsMap, ticketsMap, ticketUsesMap, type OpenTicket, type TicketAsk } from './tickets';
 import type { Transport, Unsubscribe } from './transport';
@@ -92,6 +94,7 @@ export class BoardPeer {
   readonly list: MemberList;
   readonly guard: OwnerGuard;
   readonly pk: string;
+  private stopV2Guard: (() => void) | undefined;
   private layers: Layers | undefined;
   private readonly listeners = new Set<() => void>();
   private readonly offs: Unsubscribe[] = [];
@@ -111,6 +114,15 @@ export class BoardPeer {
     this.pk = devicePk(o.device);
     this.list = new MemberList(o.doc, () => o.root);
     this.guard = new OwnerGuard(o.doc, this.list);
+    const ensureV2Guard = () => {
+      if (!this.stopV2Guard && v2.schemaOf(o.doc) === v2.V2_SCHEMA) {
+        this.stopV2Guard = guardV2(o.doc, this.list);
+      }
+    };
+    ensureV2Guard();
+    const meta = o.doc.getMap('meta');
+    meta.observe(ensureV2Guard);
+    this.offs.push(() => meta.unobserve(ensureV2Guard));
     this.joinStep = this.list.approved(this.pk) ? { step: 'in' } : { step: 'looking' };
     // Tickets made, used or cancelled on any device: the open list changes.
     const ticketChange = () => this.emit();
@@ -399,6 +411,8 @@ export class BoardPeer {
   destroy() {
     void this.stop();
     for (const off of this.offs.splice(0)) off();
+    this.stopV2Guard?.();
+    this.stopV2Guard = undefined;
     this.guard.destroy();
     this.list.destroy();
     this.listeners.clear();
