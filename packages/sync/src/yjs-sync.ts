@@ -6,7 +6,11 @@ const MSG_UPDATE = 1; // a Yjs update (reply to a state vector, a live change, o
 
 /** Transaction origin for updates that came from a peer. */
 export class RemoteOrigin {
-  constructor(readonly peerId: string) {}
+  constructor(
+    readonly peerId: string,
+    /** True when the peer is a local browser tab on this same device (CLI hub). */
+    readonly trustedLocal = false,
+  ) {}
 }
 
 export interface SyncStats {
@@ -29,6 +33,8 @@ export interface YjsSyncOptions {
   forward?: boolean;
   /** Channel name. Default 'y'. */
   channelName?: string;
+  /** Mark updates from this transport as trusted local-device writes (CLI WebSocket hub). Default false. */
+  trustedLocal?: boolean;
 }
 
 /**
@@ -89,7 +95,7 @@ export class YjsSync {
           this.stats.received++;
           const before = this.stats.applied;
           try {
-            Y.applyUpdate(doc, body, new RemoteOrigin(from));
+            Y.applyUpdate(doc, body, new RemoteOrigin(from, !!opts.trustedLocal));
           } catch {
             // A malformed update must not take the hub down; drop it.
             this.stats.rejected++;

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -15,6 +15,7 @@ import {
   newDeviceKey,
 } from '@agent-board/sync/peer';
 import { newShare, saveNetwork, sealOwnV2Records } from '../network';
+import { startBoard } from '../board';
 import { DOC_FILE, loadDoc, saveDoc, STATE_DIR } from '../store';
 import { writeOwner } from '../agent-wait';
 import { applyInbox, clearBoardPid, writeBoardPid } from './inbox';
@@ -295,5 +296,36 @@ describe('I0-cli v2 signing and JSON inbox integration', () => {
     stopPeerGuard();
     doc.destroy();
     peerDoc.destroy();
+  });
+
+  it('startBoard switches to watchV2Folder and mirrors files when a v2 doc arrives on an empty joined folder', async () => {
+    const dir = tempDir('ab-v2-join-switch-');
+    const webDir = tempDir('ab-v2-web-');
+    writeFileSync(join(webDir, 'index.html'), '<!doctype html>');
+    const board = await startBoard({
+      folder: dir,
+      webDir,
+      identity: { name: 'Arif', side: 'engineering' },
+      port: 0,
+      poll: true,
+      log: () => {},
+      agentCheckMs: 0,
+      shareCheckMs: 0,
+    });
+    try {
+      await board.ready;
+      const src = modelV2.createEpicDoc(
+        { title: 'Checkout', problem: 'Slow', goal: 'Fast', limits: 'None', customerVoice: null },
+        { id: 'epic-joined-1' },
+      );
+      Y.applyUpdate(board.doc, Y.encodeStateAsUpdate(src), 'remote-peer');
+      src.destroy();
+
+      // Mirror runs synchronously on watchV2Folder start
+      expect(existsSync(join(dir, 'epic.md'))).toBe(true);
+      expect(readFileSync(join(dir, 'epic.md'), 'utf8')).toContain('# Checkout');
+    } finally {
+      await board.stop();
+    }
   });
 });
