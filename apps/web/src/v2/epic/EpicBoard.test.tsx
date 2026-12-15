@@ -7,6 +7,7 @@ import type * as Y from 'yjs';
 import type { BoardConnection } from '../../board/connection';
 
 import { EpicBoard } from './EpicBoard';
+import { taskCardDescription } from './TaskCard';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -532,5 +533,70 @@ describe('EpicBoard (demoEpic)', () => {
     const popover = el.querySelector(`[data-testid="proposed-link-${linkId}"]`);
     expect(popover).not.toBeNull();
     expect(popover?.textContent).toContain('Confirm');
+  });
+
+  it('shows a short description under each title: summary short, else the goal, else nothing', () => {
+    const doc = v2.demoEpic();
+    const state = v2.readEpic(doc);
+    const el = mount(<EpicBoard conn={fakeConn(doc)} me={ARIF} />);
+    const desc = (task: string) =>
+      el.querySelector(`[data-testid="task-card-${task}"] [data-testid="task-description"]`) as HTMLElement | null;
+
+    const { flow, refund } = v2.DEMO_IDS.tasks;
+    const flowShort = state.summaries[flow]!.short!;
+    expect(desc(flow)?.textContent).toBe(flowShort);
+    expect(desc(flow)?.title).toBe(flowShort);
+
+    const refundTask = state.tasks.find((t) => t.id === refund)!;
+    expect(state.summaries[refund]?.short).toBeFalsy();
+    expect(desc(refund)?.textContent).toBe(refundTask.goal.replace(/\s+/g, ' ').trim());
+
+    // Nothing to show: no element, so no empty gap.
+    const bare = { ...refundTask, goal: '  ' };
+    expect(taskCardDescription({ ...state, summaries: {} }, bare)).toBe('');
+  });
+
+  it('colours each arrow by its source task, saves a colour per task once, and never rewrites it', () => {
+    const doc = v2.demoEpic();
+    expect(v2.readEpic(doc).tasks.every((t) => !t.color)).toBe(true);
+
+    let updates = 0;
+    doc.on('update', () => updates++);
+    const el = mount(<EpicBoard conn={fakeConn(doc)} me={ARIF} />);
+
+    const state = v2.readEpic(doc);
+    expect(state.tasks.every((t) => v2.isTaskColor(t.color))).toBe(true);
+    // One transaction for all the tasks, and no further writes on re-render.
+    expect(updates).toBe(1);
+
+    const colorOf = new Map(state.tasks.map((t) => [t.id, t.color!]));
+    const paths = [...el.querySelectorAll('[data-testid="task-map"] path[data-link]')];
+    expect(paths.length).toBeGreaterThan(0);
+    for (const p of paths) {
+      const color = colorOf.get(p.getAttribute('data-from')!)!;
+      expect(p.getAttribute('stroke')).toBe(color);
+      // The arrowhead has the same colour as its line.
+      const markerId = p.getAttribute('marker-end')!.slice(5, -1);
+      expect(el.querySelector(`marker[id="${markerId}"] path`)?.getAttribute('fill')).toBe(color);
+    }
+    // The same source task gives the same colour to all its arrows.
+    const fromFlow = paths.filter((p) => p.getAttribute('data-from') === v2.DEMO_IDS.tasks.flow);
+    expect(new Set(fromFlow.map((p) => p.getAttribute('stroke'))).size).toBe(1);
+
+    // A second viewer of the synced doc reuses the saved colours.
+    cleanup?.();
+    cleanup = null;
+    mount(<EpicBoard conn={fakeConn(doc)} me={DEWI} />);
+    expect(updates).toBe(1);
+  });
+
+  it('does not write colours for an unknown (read-only) viewer; arrows use the fallback colour', () => {
+    const doc = v2.demoEpic();
+    let updates = 0;
+    doc.on('update', () => updates++);
+    const el = mount(<EpicBoard conn={fakeConn(doc)} />);
+    expect(updates).toBe(0);
+    const p = el.querySelector('[data-testid="task-map"] path[data-link]')!;
+    expect(p.getAttribute('stroke')).toBe(v2.fallbackTaskColor(p.getAttribute('data-from')!));
   });
 });

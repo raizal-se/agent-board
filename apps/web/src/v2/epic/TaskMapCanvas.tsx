@@ -1,5 +1,5 @@
 import { v2 } from '@agent-board/model';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import type * as Y from 'yjs';
 import { ArrowRightIcon, QuestionIcon } from './icons';
 import {
@@ -12,6 +12,7 @@ import {
   type Point,
 } from './mapScene';
 import {
+  EPIC_MAP_MAX_ZOOM,
   fitMapView,
   isTypingTarget,
   MAP_ZOOM_STEP,
@@ -116,6 +117,11 @@ function useViewSize() {
   return { viewRef, size };
 }
 
+/** SVG marker id for an arrowhead of one colour (`#2563EB` -> `ep-ah-2563eb`). */
+export function arrowMarkerId(color: string): string {
+  return `ep-ah-${color.replace('#', '').toLowerCase()}`;
+}
+
 export function TaskMapCanvas({
   doc,
   state,
@@ -151,6 +157,17 @@ export function TaskMapCanvas({
     () => (dragPlace ? placeSuggestions(state, places, heights, arrows) : baseSuggestions),
     [dragPlace, state, places, heights, arrows, baseSuggestions],
   );
+  // One arrowhead marker per colour in use: an arrow's head matches its line.
+  const arrowColors = useMemo(() => [...new Set(arrows.map((a) => a.color))].sort(), [arrows]);
+  const arrowColorById = useMemo(() => new Map(arrows.map((a) => [a.id, a.color])), [arrows]);
+
+  // Every task gets a saved line colour the first time the map needs one (brief §14). One write by
+  // whoever can write; tasks that already have a colour are never rewritten, so there is no loop.
+  const missingColor = actor !== null && state.tasks.some((t) => !v2.isTaskColor(t.color));
+  useEffect(() => {
+    if (missingColor) v2.assignTaskColors(doc);
+  }, [doc, missingColor]);
+
   const extent = useMemo(
     () => mapExtent(basePlaces, baseSuggestions, heights, baseArrows),
     [basePlaces, baseSuggestions, heights, baseArrows],
@@ -458,39 +475,35 @@ export function TaskMapCanvas({
         >
           <svg className="ep-map-arrows" width={extent.width} height={extent.height} aria-hidden="true">
             <defs>
-              <marker id="ep-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-                <path d="M0 0L10 5L0 10z" fill="#1d1d1f" />
-              </marker>
-              <marker id="ep-ahg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
-                <path d="M0 0L10 5L0 10z" fill="#8a8983" />
-              </marker>
+              {arrowColors.map((color) => (
+                <marker
+                  key={color}
+                  id={arrowMarkerId(color)}
+                  viewBox="0 0 10 10"
+                  refX="9"
+                  refY="5"
+                  markerWidth="7"
+                  markerHeight="7"
+                  orient="auto"
+                >
+                  <path d="M0 0L10 5L0 10z" fill={color} />
+                </marker>
+              ))}
             </defs>
-            {arrows.map((a) =>
-              a.state === 'proposed' ? (
-                <path
-                  key={a.id}
-                  d={a.d}
-                  data-link={a.id}
-                  data-state={a.state}
-                  stroke="#8a8983"
-                  strokeWidth={1.6}
-                  strokeDasharray="5 4"
-                  fill="none"
-                  markerEnd="url(#ep-ahg)"
-                />
-              ) : (
-                <path
-                  key={a.id}
-                  d={a.d}
-                  data-link={a.id}
-                  data-state={a.state}
-                  stroke="#1d1d1f"
-                  strokeWidth={1.6}
-                  fill="none"
-                  markerEnd="url(#ep-ah)"
-                />
-              ),
-            )}
+            {arrows.map((a) => (
+              <path
+                key={a.id}
+                d={a.d}
+                data-link={a.id}
+                data-state={a.state}
+                data-from={a.from}
+                stroke={a.color}
+                strokeWidth={1.6}
+                strokeDasharray={a.state === 'proposed' ? '5 4' : undefined}
+                fill="none"
+                markerEnd={`url(#${arrowMarkerId(a.color)})`}
+              />
+            ))}
           </svg>
 
           {state.tasks.map((task) => {
@@ -525,6 +538,8 @@ export function TaskMapCanvas({
             const confirmReason = !confirmPerm.ok ? confirmPerm.why : (problem ?? undefined);
             const rejectReason = confirmPerm.ok ? undefined : confirmPerm.why;
             const isOpen = mode === 'dot' && openSuggId === link.id;
+            const lineColor = arrowColorById.get(link.id) ?? v2.fallbackTaskColor(link.from);
+            const tint = { '--ep-line': lineColor } as CSSProperties;
 
             const boxContent = (
               <>
@@ -570,7 +585,7 @@ export function TaskMapCanvas({
                   <button
                     type="button"
                     className={`ep-sugg-dot${isOpen ? ' is-open' : ''}`}
-                    style={{ left: x, top: y, width, height }}
+                    style={{ ...tint, left: x, top: y, width, height }}
                     data-testid={`proposed-link-dot-${link.id}`}
                     aria-label={`Suggested link: ${fromTitle} before ${toTitle}`}
                     aria-expanded={isOpen}
@@ -582,7 +597,7 @@ export function TaskMapCanvas({
                   {isOpen && (
                     <div
                       className="ep-sugg is-popover"
-                      style={{ left: popX, top: popY, width: SUGGESTION_W }}
+                      style={{ ...tint, left: popX, top: popY, width: SUGGESTION_W }}
                       data-testid={`proposed-link-${link.id}`}
                     >
                       {boxContent}
@@ -596,7 +611,7 @@ export function TaskMapCanvas({
               <div
                 key={link.id}
                 className="ep-sugg"
-                style={{ left: x, top: y, width }}
+                style={{ ...tint, left: x, top: y, width }}
                 data-testid={`proposed-link-${link.id}`}
               >
                 {boxContent}
@@ -629,6 +644,7 @@ export function TaskMapCanvas({
           ariaLabel="Map controls"
           fitLabel="Fit the map"
           testIdPrefix="map-zoom"
+          maxZoom={EPIC_MAP_MAX_ZOOM}
           leading={
             <>
               <button
@@ -667,6 +683,7 @@ export function TaskMapCanvas({
           </svg>
           Suggested, not confirmed
         </span>
+        <span className="ep-legend-item ep-mu">Each line has the colour of the task it starts from</span>
       </div>
     </section>
   );

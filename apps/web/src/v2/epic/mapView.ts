@@ -7,6 +7,18 @@ import { clampZoom, isTypingTarget, MAP_MAX_ZOOM, MAP_MIN_ZOOM, MAP_ZOOM_STEP, m
 
 export { clampZoom, isTypingTarget, MAP_MAX_ZOOM, MAP_MIN_ZOOM, MAP_ZOOM_STEP, mapZoomKey };
 
+/**
+ * The task map zooms further in than the task board (400%, not 200%) so a card's preview can be
+ * read up close; cards stay sharp across the whole range (brief §14).
+ */
+export const EPIC_MAP_MAX_ZOOM = 4;
+
+/** Clamps a task map zoom to [MAP_MIN_ZOOM, EPIC_MAP_MAX_ZOOM]. */
+export function clampMapZoom(zoom: number): number {
+  if (!Number.isFinite(zoom)) return 1;
+  return Math.min(EPIC_MAP_MAX_ZOOM, Math.max(MAP_MIN_ZOOM, zoom));
+}
+
 /** Room kept free around the map when it is fitted. */
 export const MAP_FIT_PAD = 8;
 
@@ -37,7 +49,7 @@ export function fitMapView(extent: Size, space: Size, pad = MAP_FIT_PAD): MapVie
   }
   const availW = Math.max(1, space.width - 2 * pad);
   const availH = Math.max(1, space.height - 2 * pad);
-  const zoom = clampZoom(Math.min(1, availW / extent.width, availH / extent.height));
+  const zoom = clampMapZoom(Math.min(1, availW / extent.width, availH / extent.height));
   const shownW = extent.width * zoom;
   const x = shownW <= availW ? (space.width - shownW) / 2 : pad;
   return { x, y: pad, zoom };
@@ -45,7 +57,7 @@ export function fitMapView(extent: Size, space: Size, pad = MAP_FIT_PAD): MapVie
 
 /** Zooms to `zoom` (clamped) keeping the map point under `at` (view coordinates) in place. */
 export function zoomMapAt(view: MapView, zoom: number, at: { x: number; y: number }): MapView {
-  const next = clampZoom(zoom);
+  const next = clampMapZoom(zoom);
   if (next === view.zoom) return view;
   const mx = (at.x - view.x) / view.zoom;
   const my = (at.y - view.y) / view.zoom;

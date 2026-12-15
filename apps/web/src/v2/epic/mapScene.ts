@@ -1,4 +1,4 @@
-import type { v2 } from '@agent-board/model';
+import { v2 } from '@agent-board/model';
 import {
   arrangeTaskMap,
   MAP_COL_GAP,
@@ -39,6 +39,10 @@ const GUTTER_LANE_STEP = 14;
 export interface MapArrow {
   id: string;
   state: v2.Link['state'];
+  /** The source task (the one that must be done first). */
+  from: string;
+  /** Line, arrowhead and suggestion colour: the source task's colour (`v2.taskColorOf`). */
+  color: string;
   /** SVG path leaving the right side of the source card and entering the left side of the target. */
   d: string;
   /** Polyline vertices / sampled points along the path from start to end. */
@@ -372,8 +376,15 @@ export function buildMapArrows(
   }
 
   const lanes = assignGutterLanes(gutterHops);
+  const taskById = new Map(state.tasks.map((t) => [t.id, t]));
+  const colorOf = (id: string) => {
+    const t = taskById.get(id);
+    return t ? v2.taskColorOf(t) : v2.fallbackTaskColor(id);
+  };
 
-  return links.map((link) => {
+  return links.map((link): MapArrow => ({ ...route(link), from: link.from, color: colorOf(link.from) }));
+
+  function route(link: v2.Link): Omit<MapArrow, 'from' | 'color'> {
     const a = places[link.from]!;
     const b = places[link.to]!;
     const ha = h(link.from);
@@ -459,7 +470,7 @@ export function buildMapArrows(
       points: hop.points,
       firstHoriz: { x1, x2: hop.horizEndX, y: y1 },
     };
-  });
+  }
 }
 
 function pointAtFraction(points: Point[], t: number): Point {

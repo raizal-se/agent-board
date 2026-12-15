@@ -63,6 +63,7 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
   const openQuestions = v2.openQuestions(state, taskId);
 
   const [editing, setEditing] = useState(false);
+  const [shortDraft, setShortDraft] = useState('');
   const [goalDraft, setGoalDraft] = useState('');
   const [decidedDraft, setDecidedDraft] = useState('');
   const [openDraft, setOpenDraft] = useState('');
@@ -71,6 +72,7 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
 
   const startEdit = () => {
     if (!editCheck.ok) return;
+    setShortDraft(summary?.short ?? '');
     setGoalDraft(summary?.goal ?? '');
     setDecidedDraft((summary?.decided ?? []).join('\n'));
     setOpenDraft((summary?.open ?? []).join('\n'));
@@ -84,6 +86,7 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
     if (!me || !editCheck.ok) return;
     v2.setSummary(doc, {
       task: taskId,
+      short: shortDraft,
       goal: goalDraft.trim(),
       decided: linesToList(decidedDraft),
       open: linesToList(openDraft),
@@ -116,6 +119,22 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
 
         {editing ? (
           <form className="v2-summary-form" data-testid="summary-edit-form" onSubmit={saveEdit}>
+            <label className="v2-field">
+              <span className="v2-field-head">
+                <span className="v2-k">Short summary · shown on the epic map</span>
+                <span className="v2-count" data-testid="short-summary-count" aria-live="polite">
+                  {shortDraft.length}/{v2.SHORT_SUMMARY_MAX}
+                </span>
+              </span>
+              <input
+                type="text"
+                name="short"
+                maxLength={v2.SHORT_SUMMARY_MAX}
+                placeholder="One sentence: what this task delivers"
+                value={shortDraft}
+                onChange={(e) => setShortDraft(e.target.value.replace(/\s*\n\s*/g, ' '))}
+              />
+            </label>
             <label className="v2-field">
               <span className="v2-k">Goal</span>
               <textarea name="goal" rows={2} value={goalDraft} onChange={(e) => setGoalDraft(e.target.value)} />
@@ -152,6 +171,12 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
           </form>
         ) : summary ? (
           <>
+            {summary.short && (
+              <section className="v2-summary-section" data-testid="summary-short">
+                <h3 className="v2-k">Short summary</h3>
+                <p className="v2-li">{summary.short}</p>
+              </section>
+            )}
             <section className="v2-summary-section">
               <h3 className="v2-k">Goal</h3>
               <p className="v2-li">{summary.goal || 'No goal written yet.'}</p>

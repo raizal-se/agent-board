@@ -175,4 +175,44 @@ describe('E2 · SummaryPanel and approvals', () => {
     const after = v2.readEpic(doc);
     expect(after.summaries[v2.DEMO_IDS.tasks.ui]?.goal).toBe('Updated card payment goal.');
   });
+
+  it('shows the short summary first, as a one-line field with a counter, and saves it', () => {
+    const doc = v2.demoEpic();
+    const el = mount(<SummaryPanel doc={doc} taskId={v2.DEMO_IDS.tasks.ui} me={DEWI} />);
+
+    // View: the short summary is the first section.
+    const firstHeading = el.querySelector('.v2-summary-section h3')!;
+    expect(firstHeading.textContent).toBe('Short summary');
+    expect(el.querySelector('[data-testid="summary-short"]')?.textContent).toContain(
+      v2.readEpic(doc).summaries[v2.DEMO_IDS.tasks.ui]!.short!,
+    );
+
+    act(() => (el.querySelector('button[data-action="edit-summary"]') as HTMLButtonElement).click());
+
+    const form = el.querySelector('form[data-testid="summary-edit-form"]') as HTMLFormElement;
+    const firstField = form.querySelector('input, textarea, select') as HTMLInputElement;
+    expect(firstField.name).toBe('short');
+    expect(firstField.tagName).toBe('INPUT');
+    expect(firstField.maxLength).toBe(v2.SHORT_SUMMARY_MAX);
+
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    act(() => {
+      setter.call(firstField, 'Pay by card on the cart screen.');
+      firstField.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(el.querySelector('[data-testid="short-summary-count"]')?.textContent).toBe(`31/${v2.SHORT_SUMMARY_MAX}`);
+
+    act(() => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(v2.readEpic(doc).summaries[v2.DEMO_IDS.tasks.ui]?.short).toBe('Pay by card on the cart screen.');
+  });
+
+  it('hides the short summary section when the summary has none (old summaries)', () => {
+    const doc = new Y.Doc();
+    v2.setSummary(doc, { task: 't-old', goal: 'An old goal.', decided: [], open: [], doneWhen: [], size: null, by: 'Dewi' });
+    const el = mount(<SummaryPanel doc={doc} taskId="t-old" me={DEWI} />);
+    expect(el.querySelector('[data-testid="summary-short"]')).toBeNull();
+    expect(el.textContent).toContain('An old goal.');
+  });
 });

@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import {
+  clampMapZoom,
   clampZoom,
+  EPIC_MAP_MAX_ZOOM,
   fitMapView,
   isTypingTarget,
   MAP_MAX_ZOOM,
@@ -22,6 +24,14 @@ describe('clampZoom', () => {
     expect(clampZoom(1.3)).toBe(1.3);
     expect(clampZoom(Number.NaN)).toBe(1);
   });
+
+  it('lets the task map zoom in to 400% (the task board stays at 200%)', () => {
+    expect(EPIC_MAP_MAX_ZOOM).toBe(4);
+    expect(clampMapZoom(5)).toBe(4);
+    expect(clampMapZoom(3)).toBe(3);
+    expect(clampMapZoom(0.1)).toBe(0.4);
+    expect(clampMapZoom(Number.NaN)).toBe(1);
+  });
 });
 
 describe('zoomMapAt', () => {
@@ -36,8 +46,8 @@ describe('zoomMapAt', () => {
   });
 
   it('clamps, and returns the same view when the zoom does not change', () => {
-    const view = { x: 0, y: 0, zoom: 2 };
-    expect(zoomMapAt(view, 3, { x: 10, y: 10 })).toBe(view);
+    const view = { x: 0, y: 0, zoom: 4 };
+    expect(zoomMapAt(view, 5, { x: 10, y: 10 })).toBe(view);
     expect(zoomMapAt({ x: 0, y: 0, zoom: 1 }, 0.01, { x: 0, y: 0 }).zoom).toBe(0.4);
   });
 });

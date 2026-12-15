@@ -8,8 +8,17 @@ import { BotIcon, CheckIcon, DiagramIcon, MarkdownIcon, PageIcon, QuestionIcon }
 
 /** Card width on the map, as in the design. */
 export const TASK_CARD_W = 200;
-/** Height used for arrows before a card has been measured. */
-export const TASK_CARD_H = 232;
+/** Height used for arrows before a card has been measured (a card with a two-line description). */
+export const TASK_CARD_H = 264;
+
+/**
+ * The line under a card's title: the summary's short summary, else the task's goal, else nothing
+ * (brief §5). Whitespace is collapsed so it reads as one paragraph.
+ */
+export function taskCardDescription(state: v2.EpicState, task: v2.Task): string {
+  const text = state.summaries[task.id]?.short || task.goal || '';
+  return text.replace(/\s+/g, ' ').trim();
+}
 
 /** The preview box width inside a card (card width minus padding). */
 const PREVIEW_W = TASK_CARD_W - 20;
@@ -141,6 +150,7 @@ export function TaskCard({
   else statusLabel = 'Drafting';
 
   const hasSummary = !!state.summaries[task.id];
+  const description = taskCardDescription(state, task);
   const showSlots = hasSummary || approvalCount > 0 || !!prodApproval;
   const hasAnyActivity = workingPerson !== null || showSlots || taskThreads.length > 0;
 
@@ -225,6 +235,12 @@ export function TaskCard({
       <span className="ep-nt">
         {task.number} · {task.title}
       </span>
+
+      {description && (
+        <p className="ep-desc" data-testid="task-description" title={description}>
+          {description}
+        </p>
+      )}
 
       {counts.length > 0 && (
         <div className="ep-ic" aria-label="Components">
