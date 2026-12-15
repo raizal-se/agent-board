@@ -112,7 +112,8 @@ export class HostCli {
   async start() {
     seedV1Board(this.folder);
     this.port ||= await freePort();
-    const p = await run(['watch', this.folder, '--port', String(this.port), '--name', this.name, '--side', this.side], this.env, /Board: (http:\/\/\S+)/);
+    // --app-url: links made with Invite on the page open the local web app, not the hosted one.
+    const p = await run(['watch', this.folder, '--port', String(this.port), '--name', this.name, '--side', this.side, '--app-url', this.appUrl], this.env, /Board: (http:\/\/\S+)/);
     this.url = p.match[1]!;
     this.proc = p;
   }

@@ -254,17 +254,13 @@ test('v2 team e2e: comment pin, claim, scripted agent edit + reply, decision, ap
   host = new HostCli(relay.url, `${app.url}/`, 'product', 'Dewi');
   mkdirSync(host.folder, { recursive: true });
   seedV2Epic(host.folder);
-  host.invite();
   await host.start();
-
-  arifCli = new JoinCli(relay.url, 'Arif', 'engineering');
-  await arifCli.join(host.inviteFor('Arif', 'engineering'));
-  await expect.poll(() => host.out(), { timeout: 25_000 }).toContain('Arif joined with an invite from Dewi.');
 
   const setRelays = (url: string) => {
     if (window === window.top) localStorage.setItem('agent-board:relays', url);
   };
   await page.context().addInitScript(setRelays, relay.url);
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(host.url).origin });
   page.on('pageerror', (e) => pageErrors.push(`Dewi: ${e.message}`));
 
   const openBrowser = async (name: string): Promise<Page> => {
@@ -276,18 +272,54 @@ test('v2 team e2e: comment pin, claim, scripted agent edit + reply, decision, ap
     return p;
   };
 
-  const arifPage = await openBrowser('Arif');
-  const sariPage = await openBrowser('Sari');
-
-  // Product (Dewi) and Engineering (Arif) open their CLI-served boards; Sales (Sari) opens her invite link.
+  // Product (Dewi) opens her CLI-served board. It is not shared yet.
   await page.goto(host.url);
   await expect(page.getByTestId('epic')).toBeVisible({ timeout: 25_000 });
   await expect(page.getByTestId('epic-title')).toHaveText('Checkout');
 
+  // Dewi shares the board from the Invite popover (no CLI command) and copies the link.
+  await page.getByTestId('invite-button').click();
+  const invitePop = page.getByTestId('invite-pop');
+  await expect(invitePop).toHaveAttribute('data-step', 'share');
+  await invitePop.getByTestId('share-board').click();
+  await expect(invitePop).toHaveAttribute('data-step', 'invite', { timeout: 20_000 });
+  const linkField = invitePop.getByTestId('invite-link');
+  await expect(linkField).not.toHaveValue('');
+  expect((await linkField.inputValue()).startsWith(`${app.url}/#`)).toBe(true);
+  const linkCopy = invitePop.locator('.invite').first().getByTestId('copy');
+  await linkCopy.click();
+  await expect(linkCopy).toHaveText('Copied');
+  const boardLink = await page.evaluate(() => navigator.clipboard.readText());
+  expect(boardLink).toBe(await linkField.inputValue());
+
+  // Engineering (Arif) joins with the copied link; Dewi lets him in from the same popover.
+  arifCli = new JoinCli(relay.url, 'Arif', 'engineering');
+  await arifCli.join(boardLink);
+  const arifRequest = invitePop.locator('[data-testid="join-request"][data-name="Arif"]');
+  await expect(arifRequest).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('invite-waiting-count')).toHaveText('1');
+  await expect(arifRequest.getByTestId('join-code')).toHaveText(/\d{3}/);
+  await arifRequest.getByRole('button', { name: 'Let in' }).click();
+  await expect.poll(() => arifCli.out(), { timeout: 25_000 }).toContain("You're in");
+  await expect(arifRequest).toHaveCount(0);
+
+  // A personal invite for Sales (Sari), made in the popover.
+  await invitePop.getByTestId('ticket-name').fill('Sari');
+  await invitePop.getByRole('radio', { name: 'Sales' }).check();
+  await invitePop.getByTestId('ticket-make').click();
+  const sariLink = await invitePop.getByTestId('ticket-link').inputValue();
+  expect(sariLink.startsWith(`${app.url}/#`)).toBe(true);
+  await expect(invitePop.locator('[data-testid="open-ticket"][data-name="Sari"]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(invitePop).toHaveCount(0);
+
+  const arifPage = await openBrowser('Arif');
+  const sariPage = await openBrowser('Sari');
+
   await arifPage.goto(arifCli.url);
   await expect(arifPage.getByTestId('epic')).toBeVisible({ timeout: 25_000 });
 
-  await sariPage.goto(host.inviteFor('Sari', 'sales'));
+  await sariPage.goto(sariLink);
   await expect(sariPage.getByTestId('epic')).toBeVisible({ timeout: 30_000 });
 
   // The epic board: the task map branches at 1 and joins at 4 (2 and 3 before 4).
