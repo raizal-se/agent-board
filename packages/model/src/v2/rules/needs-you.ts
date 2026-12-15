@@ -1,6 +1,6 @@
 import type { Addressee, EpicState, PersonSide, Thread } from '../types';
 import { approvalValid } from './approval';
-import { canApproveTask, taskStatus } from './status';
+import { approvalRequired, canApproveTask, taskStatus } from './status';
 
 /**
  * Open questions, Needs you, and Catch-up lists (docs/v2-brief.md sections 5, 8, 11, decisions 13–14).
@@ -46,7 +46,7 @@ function actorLabel(by: string, byAgent: boolean): string {
 /**
  * Up to `max` (default 3) next actions for `me`, ordered:
  * 1. Open questions addressed to `me` or `me.side`
- * 2. Tasks `me` can approve right now
+ * 2. Tasks waiting for the required engineering approval (engineering people only)
  * 3. Proposed links waiting for confirmation
  * 4. Change notices on components `me` authored that someone else edited
  */
@@ -73,12 +73,13 @@ export function needsYou(s: EpicState, me: Viewer, opts: { max?: number } = {}):
     items.push({ kind: 'answer', label, task: t.id, thread: qs[0]!.id });
   }
 
-  // 2. Approvals I can give right now
-  if (me.side !== 'sales') {
+  // 2. Approvals I can give right now: only the required one (engineering). Product may approve,
+  // but it is optional, so it is never asked for.
+  if (approvalRequired(me.side)) {
     for (const t of s.tasks) {
       if (!canApproveTask(s, t.id).ok) continue;
       const st = taskStatus(s, t.id);
-      if (st.approvals[me.side] !== null) continue;
+      if (st.approvals.engineering !== null) continue;
       items.push({ kind: 'approve', label: `Approve ${t.title}`, task: t.id });
     }
   }

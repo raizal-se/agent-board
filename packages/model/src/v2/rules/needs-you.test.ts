@@ -45,11 +45,29 @@ describe('needsYou', () => {
     // Question addressed to Dewi's side
     addThread(doc, { task: t1, component: c1, anchor: null, type: 'question', to: { side: 'product' }, by: 'Arif', text: 'Which currency?', at: 7 });
 
+    // Question addressed to Arif's side
+    addThread(doc, { task: t1, component: c1, anchor: null, type: 'question', to: { side: 'engineering' }, by: 'Dewi', text: 'Which API?', at: 8 });
+
     const s = readEpic(doc);
-    const top3 = needsYou(s, { person: 'Dewi', side: 'product' });
+    const top3 = needsYou(s, { person: 'Arif', side: 'engineering' });
     expect(top3.map((i) => i.kind)).toEqual(['answer', 'approve', 'confirm-link']);
     expect(top3[1]!.label).toBe('Approve Task two');
     expect(top3[2]!.label).toBe('Confirm link: Task one before Task two');
+  });
+
+  it('asks only engineering people to approve; a product approval is optional and never asked for', () => {
+    const doc = createEpicDoc(brief);
+    const t = addTask(doc, { title: 'Task one', goal: '', by: 'Dewi', at: 1 });
+    setSummary(doc, { task: t, goal: 'g', decided: [], open: [], doneWhen: [], size: 'S', by: 'Dewi', at: 2 });
+    const kinds = (side: 'product' | 'engineering' | 'sales') => needsYou(readEpic(doc), { person: 'X', side }).map((i) => i.kind);
+    expect(kinds('product')).not.toContain('approve');
+    expect(kinds('sales')).not.toContain('approve');
+    expect(kinds('engineering')).toEqual(['approve']);
+    // A product approval does not take the ask away from engineering.
+    approve(doc, { task: t, side: 'product', person: 'Dewi', at: 3 });
+    expect(kinds('engineering')).toEqual(['approve']);
+    approve(doc, { task: t, side: 'engineering', person: 'Arif', at: 4 });
+    expect(kinds('engineering')).toEqual([]);
   });
 
   it('gives Dewi a changed-by notice when Nia\'s agent edits Dewi\'s agent\'s component', () => {

@@ -1,4 +1,4 @@
-import type { Approval, EpicState, TaskStatus } from '../types';
+import type { Approval, EpicState, PersonSide, TaskStatus } from '../types';
 import { approvalValid } from './approval';
 import type { PermissionResult } from './permissions';
 
@@ -11,7 +11,7 @@ export interface TaskStatusResult {
   status: TaskStatus;
   /** Numbers of confirmed blocker tasks that are not yet approved, ascending. */
   waitingOn: number[];
-  /** Currently valid approvals per side (null when missing or reset). */
+  /** Currently valid approvals per side (null when missing or reset). Engineering is required, product optional. */
   approvals: { product: Approval | null; engineering: Approval | null };
   /** Plain next-step copy for the card and approve area. */
   next: string;
@@ -22,6 +22,14 @@ export function formatApproveAfter(numbers: number[]): string {
   if (numbers.length === 0) return '';
   if (numbers.length === 1) return `Approve after ${numbers[0]}`;
   return `Approve after ${numbers.slice(0, -1).join(', ')} and ${numbers[numbers.length - 1]}`;
+}
+
+/** Approvals a task needs: one engineering person. A product approval is optional and does not block. */
+export const REQUIRED_APPROVALS = 1;
+
+/** Does this side's approval block the task? Only engineering does. */
+export function approvalRequired(side: PersonSide): boolean {
+  return side === 'engineering';
 }
 
 function openQuestionCount(s: EpicState, task: string): number {
@@ -65,7 +73,8 @@ function deriveStatus(s: EpicState, task: string, visiting: Set<string>): TaskSt
   let status: TaskStatus;
   if (!summary) {
     status = 'drafting';
-  } else if (product && engineering && openCount === 0 && waitingOn.length === 0) {
+  } else if (engineering && openCount === 0 && waitingOn.length === 0) {
+    // Engineering approval is required; product approval is optional (docs/v2-brief.md section 8).
     status = 'approved';
   } else {
     status = 'in-review';
@@ -81,8 +90,8 @@ function deriveStatus(s: EpicState, task: string, visiting: Set<string>): TaskSt
   } else if (status === 'drafting') {
     next = 'Drafting';
   } else {
-    const count = (product ? 1 : 0) + (engineering ? 1 : 0);
-    next = `In review · ${count} of 2`;
+    // Only the required approval counts: one engineering person.
+    next = `In review · ${engineering ? 1 : 0} of ${REQUIRED_APPROVALS}`;
   }
 
   return { status, waitingOn, approvals: { product, engineering }, next };
