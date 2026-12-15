@@ -9,6 +9,16 @@ import { BotIcon, ChevronDownIcon } from './icons';
 import { ProposalCard } from './ProposalCard';
 import { canActor } from './viewer';
 
+/** Scroll epic chat to one message (after the panel renders), e.g. from an agent's queue. */
+export function revealEpicMessage(messageId: string): void {
+  const reveal = () => {
+    const el = document.querySelector<HTMLElement>(`[data-testid="epic-msg-${messageId.replace(/["\\]/g, '\\$&')}"]`);
+    el?.scrollIntoView?.({ block: 'center' });
+  };
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(reveal);
+  else setTimeout(reveal, 0);
+}
+
 /** Never guess pronouns: a message to the sender's own agent says "to their agent". */
 function formatToLabel(to: v2.Message['to']): string | null {
   if (to === 'thread') return null;

@@ -55,9 +55,48 @@ export interface OnlinePeer {
   cursor: unknown;
   /** What this person's agent does now (a CLI peer only): an `agent-board wait` runs, or it works on an event. */
   agent: PeerAgent | null;
+  /** v2: request event ids this person's agent has taken (a CLI peer only). Missing on older peers. */
+  agentTaken?: string[];
+  /** v2: last heartbeat and optional short status note per taken event id (a CLI peer only). */
+  agentWorking?: Record<string, PeerAgentWorking>;
 }
 
 export type PeerAgent = 'listening' | 'working';
+
+/** The working heartbeat of one taken request, as `agent-board working` sets it. */
+export interface PeerAgentWorking {
+  at: number;
+  note?: string;
+}
+
+/** What this person's agent has taken from its v2 queue: shared in presence so other browsers show Working. */
+export interface PeerAgentWork {
+  taken: string[];
+  working: Record<string, PeerAgentWorking>;
+}
+
+/** Caps for the presence payload: it is re-sent on every heartbeat. */
+const MAX_TAKEN = 50;
+const MAX_ID = 200;
+const MAX_NOTE = 80;
+
+/** Read an agent's work from a presence entry; anything malformed is dropped. */
+export function agentWorkOf(taken: unknown, working: unknown): PeerAgentWork {
+  const ids = Array.isArray(taken)
+    ? taken.filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= MAX_ID).slice(0, MAX_TAKEN)
+    : [];
+  const out: Record<string, PeerAgentWorking> = {};
+  if (working && typeof working === 'object') {
+    for (const id of ids) {
+      const w = (working as Record<string, unknown>)[id];
+      if (!w || typeof w !== 'object') continue;
+      const { at, note } = w as { at?: unknown; note?: unknown };
+      if (typeof at !== 'number' || !Number.isFinite(at)) continue;
+      out[id] = typeof note === 'string' && note.trim() ? { at, note: note.trim().slice(0, MAX_NOTE) } : { at };
+    }
+  }
+  return { taken: ids, working: out };
+}
 
 export type JoinStep = GuestStatus | { step: 'in' } | { step: 'rejected' } | { step: 'removed' };
 
@@ -101,6 +140,7 @@ export class BoardPeer {
   private readonly offs: Unsubscribe[] = [];
   private cursor: unknown = null;
   private agent: PeerAgent | null = null;
+  private agentWork: PeerAgentWork = { taken: [], working: {} };
   private joinStep: JoinStep;
   private verifyTimer: ReturnType<typeof setTimeout> | undefined;
   private watchdog: ReturnType<typeof setInterval> | undefined;
@@ -234,7 +274,8 @@ export class BoardPeer {
 
   private presenceState() {
     const { name, side, kind } = this.o.me;
-    return { name, side, kind, pk: this.pk, cursor: this.cursor, agent: this.agent };
+    const { taken, working } = this.agentWork;
+    return { name, side, kind, pk: this.pk, cursor: this.cursor, agent: this.agent, taken, working };
   }
 
   /** The guest checks the board it got: the creator from the invite, and a chain to it for us and our approver. */
@@ -345,6 +386,15 @@ export class BoardPeer {
     this.emit();
   }
 
+  /** Tell the others which v2 requests this person's agent has taken, with its heartbeat notes. Sent only when it changed. */
+  setAgentWork(work: PeerAgentWork | null) {
+    const next = agentWorkOf(work?.taken, work?.working);
+    if (JSON.stringify(next) === JSON.stringify(this.agentWork)) return;
+    this.agentWork = next;
+    this.layers?.presence.setState(this.presenceState());
+    this.emit();
+  }
+
   /** Change the name or side shown to others (presence only; the approved entry stays). */
   setMe(me: Partial<PeerMe>) {
     Object.assign(this.o.me, me);
@@ -436,7 +486,7 @@ export class BoardPeer {
     const names = new Map<string, string>();
     const online: OnlinePeer[] = [];
     for (const e of l?.presence.others() ?? []) {
-      const st = e.state as Partial<OnlinePeer> & { name?: string };
+      const st = e.state as Partial<OnlinePeer> & { name?: string; taken?: unknown; working?: unknown };
       if (!st?.name || !st.pk) continue;
       names.set(e.id, st.name);
       online.push({
@@ -448,6 +498,10 @@ export class BoardPeer {
         via: direct.has(e.id) ? null : e.via,
         cursor: st.cursor ?? null,
         agent: st.agent === 'listening' || st.agent === 'working' ? st.agent : null,
+        ...(() => {
+          const w = agentWorkOf(st.taken, st.working);
+          return { agentTaken: w.taken, agentWorking: w.working };
+        })(),
       });
     }
     for (const p of online) if (p.via !== null) p.via = names.get(p.via) ?? null;

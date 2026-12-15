@@ -4,8 +4,9 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import type { BoardConnection } from '../board/connection';
 import { RemovedScreen } from '../peer/JoinScreen';
 import { useSession } from '../peer/useSession';
-import { agentsOnBoard } from '../peer/words';
+import { agentsOnBoard, allAgentWork } from '../peer/words';
 import { EpicBoard } from './epic';
+import { revealEpicMessage } from './epic/EpicChatPanel';
 import { useEpic } from './state';
 import { TaskBoard } from './task';
 import './theme.css';
@@ -83,6 +84,8 @@ export function EpicApp({
   const [draftPin, setDraftPin] = useState<DraftPin | null>(null);
   const [connectAgentOpen, setConnectAgentOpen] = useState(false);
   const agents = useMemo(() => (conn.session ? agentsOnBoard(view) : []), [conn.session, view]);
+  // Taken/working from every agent we can see (this page's CLI and the agents of people online).
+  const agentWork = useMemo(() => allAgentWork(view), [view]);
 
   // One viewer across D, E, and F; null when identity is not yet known (read-only).
   const viewer = useMemo<ThreadViewer | null>(() => {
@@ -133,6 +136,19 @@ export function EpicApp({
     [epicId],
   );
 
+  // A row in an agent's queue: open its task with the thread, or go to the epic and show the message in chat.
+  const handleOpenAgentRequest = useCallback(
+    (item: v2.AgentQueueItem) => {
+      if (item.task) {
+        navigateToTask(item.task, item.thread);
+        return;
+      }
+      navigateToTask(null);
+      revealEpicMessage(item.messageId);
+    },
+    [navigateToTask],
+  );
+
   const handleGoNeed = useCallback(
     (need: v2.NeedItem) => {
       if (need.task) {
@@ -180,6 +196,7 @@ export function EpicApp({
         session={conn.session}
         connectAgentOpen={connectAgentOpen}
         onConnectAgentOpenChange={setConnectAgentOpen}
+        onOpenAgentRequest={handleOpenAgentRequest}
         coverId={v2.coverOf(state, openTaskId)}
         focusedComponentId={focusedComponentId}
         onBackToEpic={() => navigateToTask(null)}
@@ -228,8 +245,8 @@ export function EpicApp({
                 threadId={openThreadId}
                 viewer={viewer}
                 agents={agents}
-                agentTaken={view.agentTaken}
-                agentWorking={view.agentWorking}
+                agentTaken={agentWork.taken}
+                agentWorking={agentWork.working}
                 onConnectAgent={() => setConnectAgentOpen(true)}
                 onClose={() => setOpenThreadId(null)}
                 onOpenThread={(threadId) => {
@@ -315,6 +332,7 @@ export function EpicApp({
       onOpenTask={(taskId) => navigateToTask(taskId)}
       onGoNeed={handleGoNeed}
       renderNeedItem={renderNeedItem}
+      onOpenAgentRequest={handleOpenAgentRequest}
     />
   );
 }

@@ -283,6 +283,62 @@ describe('EpicApp (I0-web integration)', () => {
     expect(share).toHaveBeenCalledTimes(2);
   });
 
+  it("an agent badge row opens that task and thread, and an epic chat row goes back to the epic", async () => {
+    const doc = v2.demoEpic();
+    const base = Date.now();
+    v2.setClaim(doc, v2.DEMO_IDS.thread1, { person: 'Arif', device: 'd-arif', at: base });
+    v2.addMessage(doc, { thread: v2.DEMO_IDS.thread1, by: 'Arif', byAgent: false, to: 'agent', text: 'Group the card digits', at: base + 1_000 });
+    const epicAsk = v2.addMessage(doc, { thread: 'epic', by: 'Arif', byAgent: false, to: 'agent', text: 'Split the refund task', at: base + 2_000 });
+    const scrolled: Element[] = [];
+    const scrollIntoView = vi.fn(function (this: Element) {
+      scrolled.push(this);
+    });
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { value: scrollIntoView, configurable: true });
+    try {
+      const view = { ...EMPTY_VIEW, mode: 'hub' as const, me: { name: 'Arif', side: 'engineering' as const }, agent: 'listening' as const };
+      const session: Session = {
+        view: () => view,
+        onChange: () => () => {},
+        approve: vi.fn(),
+        deny: vi.fn(),
+        revoke: vi.fn(),
+        removePerson: vi.fn(),
+        makeTicket: vi.fn(),
+        cancelTicket: vi.fn(),
+        share: vi.fn(),
+        setCursor: vi.fn(),
+      };
+      const el = mount(<EpicApp conn={{ ...fakeConn(doc), session }} me={ARIF} />);
+      const openRow = (threadId: string) => {
+        act(() => el.querySelector<HTMLButtonElement>('[data-testid="agent-badge"][data-name="Arif"]')!.click());
+        act(() => el.querySelector<HTMLButtonElement>(`[data-testid="agent-queue-row"][data-thread-id="${threadId}"]`)!.click());
+      };
+
+      openRow(v2.DEMO_IDS.thread1);
+      expect(el.querySelector('[data-testid="v2-task-board"]')?.getAttribute('data-task-id')).toBe(v2.DEMO_IDS.tasks.ui);
+      expect(el.querySelector('[data-testid="thread-panel"]')?.getAttribute('data-thread-id')).toBe(v2.DEMO_IDS.thread1);
+      expect(window.location.search).toContain(`task=${v2.DEMO_IDS.tasks.ui}`);
+
+      openRow('epic');
+      expect(el.querySelector('[data-testid="v2-task-board"]')).toBeNull();
+      expect(el.querySelector('[data-testid="epic-chat"]')).not.toBeNull();
+      expect(window.location.search).toBe('');
+      // The request is shown in epic chat.
+      // The task map draws on a canvas after a frame: jsdom has no 2d context.
+      const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+      try {
+        await act(async () => {
+          await new Promise((r) => requestAnimationFrame(() => r(null)));
+        });
+      } finally {
+        getContext.mockRestore();
+      }
+      expect(scrolled.map((e) => e.getAttribute('data-testid'))).toContain(`epic-msg-${epicAsk}`);
+    } finally {
+      delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
   it('opens the task and thread from Needs-you Go and persists open task across reload', () => {
     const doc = v2.demoEpic();
     const el = mount(<EpicApp conn={fakeConn(doc)} me={ARIF} />);

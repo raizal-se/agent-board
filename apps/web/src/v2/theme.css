@@ -306,3 +306,151 @@
 .v2-agent-working .v2-agent-badge-dot {
   background: var(--v2-agent, #8f3a0a);
 }
+
+/* Agent badge as a button, with the agent's queue popover (same look as the Connect popover). */
+.v2-agent-queue-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.v2-agent-badge-btn {
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.v2-agent-badge-btn:hover {
+  filter: brightness(0.97);
+}
+
+.v2-agent-badge-btn:focus-visible {
+  outline: 2px solid var(--v2-link, #2f54c8);
+  outline-offset: 1px;
+}
+
+.v2-agent-queue-count {
+  font-weight: 500;
+  opacity: 0.85;
+}
+
+.v2-agent-queue-count::before {
+  content: '·';
+  margin-right: 4px;
+}
+
+.v2-agent-queue-pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: min(380px, calc(100vw - 32px));
+  max-height: min(70vh, 520px);
+  overflow-y: auto;
+  padding: 12px;
+  background: var(--v2-panel, #ffffff);
+  border: 1px solid var(--v2-line, #e6e5df);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
+  color: var(--v2-ink, #1d1d1f);
+  font-size: 12px;
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 40;
+  white-space: normal;
+  text-align: left;
+}
+
+.v2-agent-queue-pop > b {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.v2-agent-queue-empty {
+  margin: 0;
+  color: var(--v2-muted, #5f5e58);
+  font-size: 11.5px;
+}
+
+.v2-agent-queue-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.v2-agent-queue-row {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.v2-agent-queue-row:hover {
+  background: var(--v2-soft, #f6f5f1);
+}
+
+.v2-agent-queue-row:focus-visible {
+  outline: 2px solid var(--v2-link, #2f54c8);
+  outline-offset: -2px;
+}
+
+.v2-agent-queue-pos {
+  flex: none;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--v2-soft, #f6f5f1);
+  color: var(--v2-muted, #5f5e58);
+  font-size: 11px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.v2-agent-queue-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.v2-agent-queue-where b {
+  font-weight: 600;
+}
+
+.v2-agent-queue-thread,
+.v2-agent-queue-meta time {
+  color: var(--v2-muted, #5f5e58);
+}
+
+.v2-agent-queue-text {
+  overflow-wrap: anywhere;
+}
+
+.v2-agent-queue-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+.v2-agent-queue-meta .v2-queue-state {
+  margin-top: 0;
+}
+
+.v2-agent-queue-pop:focus {
+  outline: none;
+}

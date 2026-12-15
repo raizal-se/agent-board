@@ -1,6 +1,6 @@
 import { agentStateText, type AgentState, type PersonSide } from '@agent-board/model';
 import type { JoinStep, PeerState } from '@agent-board/sync/peer';
-import type { SessionView } from './session';
+import type { AgentWorkingInfo, SessionView } from './session';
 
 /** Everything a person reads about the shared board: plain words, no ports, relays or keys. */
 
@@ -100,4 +100,45 @@ export function agentsOnBoard(view: Pick<SessionView, 'me' | 'agent' | 'peer'>):
 /** "Raizal's agent listening". */
 export function agentBadgeText(a: Pick<AgentOnBoard, 'name' | 'state'>): string {
   return `${a.name}'s ${agentStateText(a.state)}`;
+}
+
+/** What one person's agent has taken from its v2 queue, with the working heartbeat per request. */
+export interface AgentWork {
+  taken: ReadonlySet<string>;
+  working: Readonly<Record<string, AgentWorkingInfo>>;
+}
+
+/**
+ * Taken requests and working notes per person: the CLI that serves this page (hub snapshot), and
+ * the CLI peers of the people online (presence). A browser that joined sees others' agents here too.
+ */
+export function agentWorkByName(view: Pick<SessionView, 'me' | 'peer' | 'agentTaken' | 'agentWorking'>): Map<string, AgentWork> {
+  const out = new Map<string, { taken: Set<string>; working: Record<string, AgentWorkingInfo> }>();
+  const add = (name: string, taken: readonly string[] | undefined, working: Readonly<Record<string, AgentWorkingInfo>> | undefined) => {
+    if (!taken?.length) return;
+    let w = out.get(name);
+    if (!w) out.set(name, (w = { taken: new Set(), working: {} }));
+    for (const id of taken) {
+      w.taken.add(id);
+      const info = working?.[id];
+      if (info && (!w.working[id] || w.working[id]!.at < info.at)) w.working[id] = info;
+    }
+  };
+  if (view.me) add(view.me.name, view.agentTaken, view.agentWorking);
+  for (const o of view.peer?.online ?? []) add(o.name, o.agentTaken, o.agentWorking);
+  return out;
+}
+
+/** Every agent's taken ids and working notes in one set (request ids are unique across the board). */
+export function allAgentWork(view: Pick<SessionView, 'me' | 'peer' | 'agentTaken' | 'agentWorking'>): {
+  taken: string[];
+  working: Record<string, AgentWorkingInfo>;
+} {
+  const taken: string[] = [];
+  const working: Record<string, AgentWorkingInfo> = {};
+  for (const w of agentWorkByName(view).values()) {
+    taken.push(...w.taken);
+    Object.assign(working, w.working);
+  }
+  return { taken, working };
 }
