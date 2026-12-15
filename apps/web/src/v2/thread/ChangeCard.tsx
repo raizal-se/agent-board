@@ -2,7 +2,6 @@ import { lineDiff, v2 } from '@agent-board/model';
 import { useState } from 'react';
 import type * as Y from 'yjs';
 import { GuardedButton } from './controls';
-import { DiffIcon, UndoIcon } from './icons';
 import type { Viewer } from './types';
 
 export interface ComponentChangeGroup {
@@ -194,6 +193,24 @@ export function VersionDiff({ state, versionIds }: { state: v2.EpicState; versio
   );
 }
 
+function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? '' : 's'}`;
+}
+
+/** "+ 1 line", "+ 3 lines, − 1 line", "new" or "removed": the size of one component's change. */
+export function changeSize(g: ComponentChangeGroup): string {
+  if (g.latest.gone) return 'removed';
+  if (!g.before || g.before.gone) return 'new';
+  let added = 0;
+  let removed = 0;
+  for (const r of lineDiff(g.before.text, g.latest.text)) {
+    if (r.kind === 'added' || r.kind === 'changed') added += 1;
+    if (r.kind === 'removed' || r.kind === 'changed') removed += 1;
+  }
+  const parts = [added > 0 ? `+ ${plural(added, 'line')}` : '', removed > 0 ? `− ${plural(removed, 'line')}` : ''].filter(Boolean);
+  return parts.length > 0 ? parts.join(', ') : 'no line changes';
+}
+
 /** Change card inside an agent message: changed components + Show change + Undo. */
 export function ChangeCard({
   doc,
@@ -217,39 +234,37 @@ export function ChangeCard({
   const undoCheck = canUndoVersions(state, versionIds, viewer, thread);
 
   return (
-    <div className="v2-change-card" data-testid="change-card">
-      <ul className="v2-change-list">
-        {groups.map((g) => (
-          <li key={g.componentId} className="v2-change-chip">
-            {g.component?.title ?? g.componentId}
-          </li>
-        ))}
-      </ul>
-      <div className="v2-change-actions">
+    <div className="v2-th-change" data-testid="change-card">
+      <div className="v2-th-change-row">
+        <ul className="v2-th-change-list">
+          {groups.map((g) => (
+            <li key={g.componentId}>
+              <b>{g.component?.title ?? g.componentId}</b> {changeSize(g)}
+            </li>
+          ))}
+        </ul>
         <button
           type="button"
-          className="v2-btn"
+          className="v2-th-btn v2-th-sm"
           data-testid="change-show"
           aria-expanded={open ? 'true' : 'false'}
           onClick={() => setOpen((x) => !x)}
         >
-          <DiffIcon size={12} />
-          <span>{open ? 'Hide change' : 'Show change'}</span>
+          {open ? 'Hide change' : 'Show change'}
         </button>
         {alreadyUndone ? (
-          <span className="v2-change-undone" data-testid="change-undone">
+          <span className="v2-th-change-undone" data-testid="change-undone">
             Undone
           </span>
         ) : (
           <GuardedButton
             allowed={undoCheck.ok}
             why={undoCheck.ok ? undefined : undoCheck.why}
-            className="v2-btn"
+            className="v2-th-btn v2-th-sm"
             testId="change-undo"
             onClick={() => undoVersions(doc, state, { versionIds, threadId, viewer })}
           >
-            <UndoIcon size={12} />
-            <span>Undo</span>
+            Undo
           </GuardedButton>
         )}
       </div>

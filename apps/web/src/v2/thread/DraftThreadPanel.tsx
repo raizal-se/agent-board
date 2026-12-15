@@ -2,7 +2,7 @@ import { v2 } from '@agent-board/model';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useEpic } from '../state';
 import { GuardedButton } from './controls';
-import { CloseIcon, CommentIcon, QuestionIcon } from './icons';
+import { CommentIcon } from './icons';
 import type { DraftThreadPanelProps } from './types';
 import './thread.css';
 
@@ -88,54 +88,49 @@ export function DraftThreadPanel({ doc, draft, viewer, onCreated, onDiscard }: D
       aria-label="New thread"
       data-testid="draft-thread-panel"
     >
-      <header className="v2-thread-header">
-        <div className="v2-thread-header-info">
-          <div className="v2-thread-titles">
-            <span className="v2-thread-anchor">{draft.label || 'New comment'}</span>
-            {component && <span className="v2-thread-component">{component.title}</span>}
-          </div>
+      <header className="v2-th-head">
+        <div className="v2-th-row">
+          <span className="v2-th-pin v2-th-pin-unclaimed" aria-hidden="true">
+            <CommentIcon size={10} />
+          </span>
+          <b className="v2-th-anchor">{draft.label || 'New comment'}</b>
+          {component && <span className="v2-th-mu v2-th-component">· {component.title}</span>}
+          <span className="v2-th-fill" />
+          <button type="button" className="v2-th-btn v2-th-sm" onClick={onDiscard} data-testid="draft-discard" aria-label="Cancel">
+            Cancel
+          </button>
         </div>
-        <button type="button" className="v2-icon-btn" onClick={onDiscard} data-testid="draft-discard" aria-label="Cancel">
-          <CloseIcon size={14} />
-          <span>Cancel</span>
-        </button>
-      </header>
 
-      <div className="v2-type-bar">
-        <div className="v2-type-row">
-          <span className="v2-type-label">This thread is a:</span>
-          <div className="v2-type-group" role="group" aria-label="Thread type">
-            <GuardedButton
-              allowed={canChangeType.ok}
-              why={canChangeType.ok ? undefined : canChangeType.why}
-              active={type === 'comment'}
-              className={`v2-pill-btn${type === 'comment' ? ' v2-active' : ''}`}
-              testId="draft-type-comment"
-              onClick={() => setType('comment')}
-            >
-              <CommentIcon size={12} />
-              <span>Comment</span>
-            </GuardedButton>
-            <GuardedButton
-              allowed={canChangeType.ok}
-              why={canChangeType.ok ? undefined : canChangeType.why}
-              active={type === 'question'}
-              className={`v2-pill-btn${type === 'question' ? ' v2-active-question' : ''}`}
-              testId="draft-type-question"
-              onClick={() => setType('question')}
-            >
-              <QuestionIcon size={12} />
-              <span>Question</span>
-            </GuardedButton>
-          </div>
+        <div className="v2-th-row" role="group" aria-label="Thread type">
+          <span className="v2-th-mu v2-th-small">This thread is a</span>
+          <GuardedButton
+            allowed={canChangeType.ok}
+            why={canChangeType.ok ? undefined : canChangeType.why}
+            active={type === 'comment'}
+            className={`v2-th-btn v2-th-sm${type === 'comment' ? ' v2-th-on v2-th-on-comment' : ''}`}
+            testId="draft-type-comment"
+            onClick={() => setType('comment')}
+          >
+            Comment
+          </GuardedButton>
+          <GuardedButton
+            allowed={canChangeType.ok}
+            why={canChangeType.ok ? undefined : canChangeType.why}
+            active={type === 'question'}
+            className={`v2-th-btn v2-th-sm${type === 'question' ? ' v2-th-on v2-th-on-question' : ''}`}
+            testId="draft-type-question"
+            onClick={() => setType('question')}
+          >
+            Question
+          </GuardedButton>
         </div>
 
         {type === 'question' && (
-          <label className="v2-question-to">
-            <span>For:</span>
+          <label className="v2-th-row v2-th-small">
+            <span className="v2-th-mu">For</span>
             <span className="v2-tip-wrap">
               <select
-                className="v2-select"
+                className="v2-th-select"
                 data-testid="draft-question-to"
                 value={encodeAddressee(questionTo)}
                 aria-disabled={canSetQuestionFor.ok ? undefined : 'true'}
@@ -162,36 +157,38 @@ export function DraftThreadPanel({ doc, draft, viewer, onCreated, onDiscard }: D
             </span>
           </label>
         )}
+      </header>
+
+      <div className="v2-th-body">
+        <p className="v2-th-mu v2-th-small v2-th-draft-note">Nothing is saved until you send the first message.</p>
       </div>
 
       <form
-        className="v2-composer"
+        className="v2-th-composer"
         data-testid="draft-composer-form"
         onSubmit={(e) => {
           e.preventDefault();
           handleSend();
         }}
       >
-        <textarea
-          ref={inputRef}
-          rows={3}
-          aria-label="First message"
-          data-testid="draft-composer-input"
-          placeholder="Start a comment on this spot…"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-              e.preventDefault();
-              handleSend();
-            }
-          }}
-        />
-        <div className="v2-composer-actions">
-          <button type="button" className="v2-btn" onClick={onDiscard}>
-            Cancel
-          </button>
-          <button type="submit" className="v2-btn v2-btn-primary" data-testid="draft-composer-send" disabled={text.trim() === ''}>
+        <div className="v2-th-input-row">
+          <textarea
+            ref={inputRef}
+            rows={1}
+            className="v2-th-input"
+            aria-label="First message"
+            data-testid="draft-composer-input"
+            placeholder="Start a comment on this spot…"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                e.preventDefault();
+                handleSend();
+              }
+            }}
+          />
+          <button type="submit" className="v2-th-btn v2-th-pri" data-testid="draft-composer-send" disabled={text.trim() === ''}>
             Send
           </button>
         </div>
