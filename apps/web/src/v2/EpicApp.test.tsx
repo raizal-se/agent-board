@@ -283,6 +283,62 @@ describe('EpicApp (I0-web integration)', () => {
     expect(share).toHaveBeenCalledTimes(2);
   });
 
+  it("an agent badge row opens that task and thread, and an epic chat row goes back to the epic", async () => {
+    const doc = v2.demoEpic();
+    const base = Date.now();
+    v2.setClaim(doc, v2.DEMO_IDS.thread1, { person: 'Arif', device: 'd-arif', at: base });
+    v2.addMessage(doc, { thread: v2.DEMO_IDS.thread1, by: 'Arif', byAgent: false, to: 'agent', text: 'Group the card digits', at: base + 1_000 });
+    const epicAsk = v2.addMessage(doc, { thread: 'epic', by: 'Arif', byAgent: false, to: 'agent', text: 'Split the refund task', at: base + 2_000 });
+    const scrolled: Element[] = [];
+    const scrollIntoView = vi.fn(function (this: Element) {
+      scrolled.push(this);
+    });
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { value: scrollIntoView, configurable: true });
+    try {
+      const view = { ...EMPTY_VIEW, mode: 'hub' as const, me: { name: 'Arif', side: 'engineering' as const }, agent: 'listening' as const };
+      const session: Session = {
+        view: () => view,
+        onChange: () => () => {},
+        approve: vi.fn(),
+        deny: vi.fn(),
+        revoke: vi.fn(),
+        removePerson: vi.fn(),
+        makeTicket: vi.fn(),
+        cancelTicket: vi.fn(),
+        share: vi.fn(),
+        setCursor: vi.fn(),
+      };
+      const el = mount(<EpicApp conn={{ ...fakeConn(doc), session }} me={ARIF} />);
+      const openRow = (threadId: string) => {
+        act(() => el.querySelector<HTMLButtonElement>('[data-testid="agent-badge"][data-name="Arif"]')!.click());
+        act(() => el.querySelector<HTMLButtonElement>(`[data-testid="agent-queue-row"][data-thread-id="${threadId}"]`)!.click());
+      };
+
+      openRow(v2.DEMO_IDS.thread1);
+      expect(el.querySelector('[data-testid="v2-task-board"]')?.getAttribute('data-task-id')).toBe(v2.DEMO_IDS.tasks.ui);
+      expect(el.querySelector('[data-testid="thread-panel"]')?.getAttribute('data-thread-id')).toBe(v2.DEMO_IDS.thread1);
+      expect(window.location.search).toContain(`task=${v2.DEMO_IDS.tasks.ui}`);
+
+      openRow('epic');
+      expect(el.querySelector('[data-testid="v2-task-board"]')).toBeNull();
+      expect(el.querySelector('[data-testid="epic-chat"]')).not.toBeNull();
+      expect(window.location.search).toBe('');
+      // The request is shown in epic chat.
+      // The task map draws on a canvas after a frame: jsdom has no 2d context.
+      const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+      try {
+        await act(async () => {
+          await new Promise((r) => requestAnimationFrame(() => r(null)));
+        });
+      } finally {
+        getContext.mockRestore();
+      }
+      expect(scrolled.map((e) => e.getAttribute('data-testid'))).toContain(`epic-msg-${epicAsk}`);
+    } finally {
+      delete (HTMLElement.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
   it('opens the task and thread from Needs-you Go and persists open task across reload', () => {
     const doc = v2.demoEpic();
     const el = mount(<EpicApp conn={fakeConn(doc)} me={ARIF} />);
@@ -375,5 +431,54 @@ describe('EpicApp (I0-web integration)', () => {
     expect(el.querySelector('[data-testid="removed-screen"]')?.textContent).toContain('You were removed from this board');
     expect(el.querySelector('[data-testid="epic-topbar"]')).toBeNull();
     expect(el.querySelector('[data-testid="v2-task-board"]')).toBeNull();
+  });
+});
+
+describe('EpicApp: deprecated task board', () => {
+  const PRODUCT: ThreadViewer = { person: 'Product lead', side: 'product', hasAgent: true, device: 'demo-product' };
+  const T = v2.DEMO_IDS.tasks;
+
+  it('deprecates from the top bar, then shows the banner and read-only composers; comments stay readable', () => {
+    const doc = v2.demoEpic();
+    window.history.replaceState(null, '', `/?task=${T.ui}`);
+    const el = mount(<EpicApp conn={fakeConn(doc)} me={PRODUCT} />);
+    expect(el.querySelector(`[data-testid="v2-task-board"][data-task-id="${T.ui}"]`)).toBeTruthy();
+    expect(el.querySelector('[data-testid="deprecated-banner"]')).toBeNull();
+
+    act(() => el.querySelector<HTMLButtonElement>('[data-testid="task-deprecate"]')!.click());
+    const receiptNumber = v2.readEpic(doc).tasks.find((t) => t.id === T.receipt)!.number;
+    act(() => {
+      const reason = el.querySelector<HTMLTextAreaElement>('[data-testid="deprecate-reason"]')!;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(reason, 'Split in three');
+      reason.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    act(() => el.querySelector<HTMLInputElement>(`[data-testid="deprecate-replacement-${receiptNumber}"]`)!.click());
+    act(() => el.querySelector<HTMLInputElement>('[data-testid="deprecate-move-links"]')!.click());
+    act(() => el.querySelector<HTMLButtonElement>('[data-testid="deprecate-confirm"]')!.click());
+
+    expect(v2.isDeprecated(v2.readEpic(doc), T.ui)).toBe(true);
+    // Links were not moved: they stay in the doc, hidden.
+    expect(v2.readEpic(doc).links.some((l) => l.from === T.ui || l.to === T.ui)).toBe(true);
+
+    const banner = el.querySelector('[data-testid="deprecated-banner"]')!;
+    expect(banner.textContent).toContain('This task is deprecated');
+    expect(banner.textContent).toContain('Split in three');
+    expect(banner.querySelector(`[data-testid="deprecated-replacement-${receiptNumber}"]`)).not.toBeNull();
+    expect(el.querySelector('[data-testid="task-deprecate"]')).toBeNull();
+    expect(el.querySelector('[data-testid="task-composer-input"]')).toBeNull();
+    expect(el.querySelector('[data-testid="task-composer-read-only"]')?.textContent).toContain('deprecated');
+
+    // An existing thread still reads, but its composer is read-only.
+    act(() => el.querySelector<HTMLButtonElement>(`[data-testid="threads-tab-row-${v2.DEMO_IDS.thread1}"]`)!.click());
+    const panel = el.querySelector('[data-testid="thread-panel"]')!;
+    expect(panel.getAttribute('data-thread-id')).toBe(v2.DEMO_IDS.thread1);
+    const firstComment = v2.readEpic(doc).messages.find((m) => m.thread === v2.DEMO_IDS.thread1)!;
+    expect(panel.textContent).toContain(firstComment.text.slice(0, 20));
+    expect(panel.querySelector('[data-testid="composer-read-only"]')).not.toBeNull();
+
+    // Restore brings the board back to normal.
+    act(() => el.querySelector<HTMLButtonElement>('[data-testid="deprecated-banner"] [data-testid="restore-task"]')!.click());
+    expect(el.querySelector('[data-testid="deprecated-banner"]')).toBeNull();
+    expect(el.querySelector('[data-testid="task-deprecate"]')).not.toBeNull();
   });
 });

@@ -70,7 +70,7 @@ flowchart TB
 | Object | Main fields | Notes |
 |---|---|---|
 | **Epic** | title, brief (problem, goal, limits, customer voice), tasks, links, chat | One per feature. The brief is a markdown file. Sales or product writes the customer voice. |
-| **Task** | number, title, goal, status, components, threads, summary, approvals, cover, line colour | Has its own board. A task can be a feature ("Receipt") or one discipline ("Card form UI", "Payments API"). Links set the order. No owner role. |
+| **Task** | number, title, goal, status, components, threads, summary, approvals, cover, line colour, deprecated (by, time, reason, replaced by) | Has its own board. A task can be a feature ("Receipt") or one discipline ("Card form UI", "Payments API"). Links set the order. No owner role. A deprecated task is hidden and read-only but kept (see **Deprecated tasks** under §8). |
 | **Link** | from task, to task, state (suggested / confirmed), suggested by | "From" must be done before "to". |
 | **Component** | type (page / diagram / markdown), file, title, author, last editor, position on the board | A file written by an agent or a person. The board holds its content. Every person's CLI keeps a copy, so any claimer's agent can edit it. |
 | **Thread** | component and anchor (spot on the component), or none for a task-level thread, type (comment / question / decision), to (for a question: product / engineering / a person), state, claimed by, messages | Shown as a numbered pin. A task-level thread has no pin; the threads list labels it "Task". |
@@ -116,10 +116,10 @@ flowchart TB
 
 **Layout (desktop, about 1440 × 900):**
 
-- **Top bar:** logo, `Epic` tag + epic name, **For you** (count), live status ("Live · 3 here"), avatars of people online (each with a small "listening" or "working" badge when their agent is connected), **Connect your agent** (disabled for sales; shows a subtle dot when nobody's agent is connected), **Invite** (shows requests waiting to join, who is on the board with the option to remove someone, the board link, and personal invites).
+- **Top bar:** logo, `Epic` tag + epic name, **For you** (count), live status ("Live · 3 here"), avatars of people online (each with a small "listening" or "working" badge when their agent is connected; with open requests the badge adds a count such as "3 queued · 1 working", and clicking it opens that agent's queue: see **Agent queue popover** under §8 Claim and queue), **Connect your agent** (disabled for sales; shows a subtle dot when nobody's agent is connected), **Invite** (shows requests waiting to join, who is on the board with the option to remove someone, the board link, and personal invites).
 - **Left · Dashboard panel** (about 340 px):
   - Brief summary (goal + limits) and **Open brief**.
-  - Progress: "1 of 5 tasks approved" with a segmented bar (one segment per task).
+  - Progress: "1 of 5 tasks approved" with a segmented bar (one segment per task). Deprecated tasks are not counted here, in the stats, in the top bar or in the agent queue counts.
   - 4 stats: In review, Drafting, Waiting on another task, Open questions (red).
   - **Needs you:** max 3 items for the viewer (approve a task, confirm a link, answer a question). Only engineering people are asked to approve; product approval is optional and never asked for. Each has **Go**. Show the next step the viewer can take now: if a task can't be approved yet because of a question for them, show "Answer 1 question in Card form UI", not "Approve".
   - **Live activity:** newest first, short lines ("Arif's agent is changing Payments API").
@@ -144,6 +144,10 @@ Each card shows, from top to bottom:
 
 Click a card to open its task board.
 
+Each card has a small **More** menu (three-dot icon) in its corner with **Deprecate task…** (disabled with the reason for people who may not, e.g. sales).
+
+**Deprecated cards** are hidden by default. When at least one task is deprecated, the map head shows a **Show deprecated (n)** toggle. With it on, deprecated cards show greyed, with a "Deprecated" chip, the reason, "Replaced by 4 · Receipt" links and **Restore**.
+
 ### Arrows
 
 - Solid line = confirmed "must be done before".
@@ -153,6 +157,7 @@ Click a card to open its task board.
   - Each task gets its colour at random from a palette of 12 distinct, readable colours (no red, which means "open question"), the first time the map needs it. It is picked to avoid colours already in use where possible.
   - The colour is saved on the task for everyone, in one update by the first person with write access who opens the map, so it never changes on reload. A task's saved colour is never rewritten.
   - Until it is saved (or for a viewer who can't write yet), the map uses a colour derived from the task's id, so nothing flickers.
+- Links to or from a deprecated task are hidden with the card. With **Show deprecated** on, they show as a light, finely dashed grey line with no suggestion box (not the task's colour).
 - Always show a legend at the bottom of the map. It explains solid and dashed lines and says each line has the colour of the task it starts from; it does not list colours.
 
 **Arrange:** a button in the map's control pill (next to zoom) lays out every task left to right by its confirmed and suggested links, routes multi-column arrows through row gaps, places suggested-link boxes in empty space (or as a compact `?` dot on crowded edges), saves the new places for everyone in one update, and fits the map. A short "Arranged · Undo" toast lets the person who clicked it put the previous places back. Any known member may arrange the map.
@@ -181,7 +186,9 @@ Notes:
 
 **Layout:**
 
-- **Top bar:** breadcrumb `Checkout / 2 · Card form UI`, status chip, live status ("Live · Dewi, Sari here"), connected agent badges ("listening" / "working"), **For you**, **Connect your agent** (disabled for sales), **Invite** (shows requests waiting to join, who is on the board with the option to remove someone, the board link, and personal invites).
+- **Top bar:** breadcrumb `Checkout / 2 · Card form UI`, status chip, live status ("Live · Dewi, Sari here"), connected agent badges ("Arif · listening" / "Arif · working", with the same "3 queued · 1 working" count and **Agent queue popover** as on the epic board), **For you**, **Connect your agent** (disabled for sales), **Invite** (shows requests waiting to join, who is on the board with the option to remove someone, the board link, and personal invites).
+- **Deprecate task…** in the top bar of a live task (same permission as the card menu). It opens the same dialog.
+- **Deprecated banner** under the top bar of a deprecated task: "This task is deprecated. It is read-only: comments in its threads stay readable.", the reason, links to the replacement tasks, and **Restore**. Composers, pick up, layout and summary edits are disabled with the reason; existing threads stay readable.
 - **Order strip** under the top bar: `Before this: [✓ 1 · Checkout flow] → This task → [4 · Receipt waits for this]`. Each chip links to that task. Right side: "5 components · 4 threads" and **+ Add component**.
 - **Canvas:** components placed freely, like artboards. Each component has a small label above it: type icon, title, author ("Dewi's agent, edited by Arif's agent"). Any person can move or resize a component (dragging its bottom-right handle); the layout is shared with everyone on the board and never resets approvals. By default markdown and diagram components grow to fit their full content; resizing a component keeps the chosen height (markdown scrolls inside with a subtle bottom fade), and double-clicking the resize handle or clicking **Fit** returns it to auto height.
 - **Pins** on components = comment threads. Numbered. The pin colour + icon shows the thread state (see legend below).
@@ -236,7 +243,7 @@ When someone clicks a spot on a component, a pin is created and a thread panel o
   - Agent messages: bot icon, "Arif's agent", time.
   - System lines: "Arif picked this up · only their agent edits from this thread".
   - **Agent working placeholder** (bottom of the thread, and in epic chat after a "to my agent" request): a live bot message row shown until the agent replies (or the thread is released/resolved). With several requests pending, it shows one row per thread, not one per message. When the agent is listening, it reads "Sent to Arif's agent" with a calm pulsing dot; when working, animated dots with "Arif's agent is working…" (and a live file count such as "· changed 2 files" as edits land); after 10 minutes without a file change, a soft "still working…" with elapsed time; and if no agent is connected, a muted note explaining it will pick the request up when it runs `wait`, with a link to **Connect your agent**.
-  - **Queue state** under each open "to my agent" message: **Working** when the agent has taken the request (or **Working · &lt;note&gt; · 3m ago** when the agent sends a status note with `working`), **Queued · 2nd in line** when it sits behind earlier open requests for the same agent across the epic (or **Queued** when first in line and not yet taken), and nothing once the agent replies.
+  - **Queue state** under each open "to my agent" message: **Working** when the agent has taken the request (or **Working · &lt;note&gt; · 3m ago** when the agent sends a status note with `working`), **Queued · 2nd in line** when it sits behind earlier open requests for the same agent across the epic (or **Queued** when first in line and not yet taken), and nothing once the agent replies. Every browser on the board sees the same state, not only the agent owner's own tab.
   - **Change card** inside an agent message: list of changed components + **Show change** + **Undo**.
   - **Decision box** (green): the decided text, who, when, "Added to the task summary".
 - **Composer:** **To** picker (The thread / my agent / @person) + text field + **Send**. After sending, the composer keeps the To choice the person picked; it falls back to The thread if "My agent" is no longer allowed (for example, when a claim is released or taken by someone else). "My agent" is only enabled for the person who claimed the thread. For others it stays visible, with the reason as a tooltip: "Arif has this thread. Reply here, and Arif asks their agent."
@@ -319,6 +326,7 @@ sequenceDiagram
 | Use a proposal ("Use this") | ✓ | ✓ | ✗ | ✗ |
 | Edit summary by hand | ✓ | ✓ | ✗ | drafts it |
 | Remove a person from the board | ✓ | ✓ | ✓ | ✗ |
+| Deprecate / restore a task | ✓ | ✓ | ✗ | ✗ |
 
 Disabled actions stay visible, with the reason as a tooltip (hover and keyboard focus). Example: "Only product or engineering can approve. You joined as sales."
 
@@ -329,6 +337,7 @@ Disabled actions stay visible, with the reason as a tooltip (hover and keyboard 
 - If a component is being edited by another agent, the new request waits. Show "Waiting its turn" with who is editing.
 - The claimer can **Release** a thread. It goes back to Unclaimed. When a person is removed from the board, any threads they claimed are released automatically with a system line so their work is not stuck.
 - **Per-agent work queue:** every open "to my agent" request (in threads the person claimed and in epic chat) stays open in that agent's queue, oldest first, until their agent posts a message in the same thread after it. One reply closes every earlier open request in that thread. `agent-board wait` marks handed-out requests as **taken** locally so parallel sub-agents never receive the same request twice. For long jobs, the agent refreshes the heartbeat with `agent-board working <folder> --thread <id> [--note "<short status>"]`; if no heartbeat arrives for 30 minutes without a reply, the request returns to the queue as a retry. Undo and put-back notices are informational (printed once) and are not queue items.
+- **Agent queue popover:** the agent badge in the epic and task top bars is a button. Clicking it lists that agent's open requests across all tasks and epic chat, oldest first. Each row shows the position, the task ("2 · Card form UI") or "Epic chat", the thread number ("thread #1"; none for epic chat), the first ~60 characters of the request, its state (**Queued**, or **Working** / **Working · &lt;note&gt;**), and its age ("3m ago"). Clicking a row opens that task with the thread, or goes to the epic and shows the request in epic chat. With nothing open it says "Nothing waiting". Escape or a click outside closes it. It works for every person's agent, not only the viewer's: Queued is derived from the board, so every browser has it; the taken requests and working notes come from the agent's CLI, which shares them in presence next to "listening"/"working", so other people's browsers see **Working** too (a peer on an older version shows only **Queued**). Only agents that are connected now have a badge.
 - **No reminders.** An unclaimed thread never sends a reminder, a notice or an email, however long it waits. It still counts in "Open questions", shows in **Needs you** for the side or person it is addressed to, and blocks approval while it is open.
 
 ### Editing another agent's component
@@ -357,6 +366,18 @@ Approvals reset when the summary changes or any component in the task changes, e
 
 - An agent's split of the brief into tasks is a **proposal**. Nothing changes until a person clicks **Use this**.
 - If the agent changes it again later, show "New proposal · Review changes".
+
+### Deprecated tasks
+
+Hide a task that is no longer needed (for example, one split into three new tasks) while keeping its data. Deleting the folder does not work: the mirror copies it back.
+
+- **Deprecate:** from the card's **More** menu on the map or **Deprecate task…** in the task top bar. A dialog asks for an optional **reason** and optional **Replaced by** tasks (the epic's other live tasks). Product and engineering may deprecate; sales and agents may not ("Only product or engineering can deprecate or restore a task. You joined as sales."). The task stores `deprecated: {by, at, reason?, replacedBy?}`; older boards load unchanged.
+- **Hidden by default:** a deprecated task leaves the map (card and arrows), the order strip, progress and stats, **Needs you**, the catch-up list, the For you count, and the agent queue counts. Its number and folder name stay the same, so other numbers do not shift. Links to it do not make other tasks wait. **Show deprecated (n)** on the map brings it back greyed (see §5).
+- **Links:** with Replaced by set, the dialog offers **Move its links to the replacements** (checked by default). Each X → old becomes X → each replacement and each old → Y becomes each replacement → Y; duplicates, self-links and links that would make a loop are skipped. Moved links are **suggested** (dashed) by the person who deprecated, so the usual confirmation applies. Without moving, the old links stay on the board but hidden.
+- **Read-only:** every write to a deprecated task is refused with the reason naming the replacements ("Task 2 · Payment page is deprecated. Use 4 · Card form or 5 · Receipt instead."). The task board shows the deprecated banner (see §6). Comments in existing threads stay readable.
+- **Agents:** open "to my agent" requests in its threads close with a short system line ("This task was deprecated. Open requests to agents are closed."), threads an agent was working on go back to claimed, and their leases are cleared. `wait` and `queue` skip deprecated tasks; `reply` and `working` refuse with the reason.
+- **Folder mirror:** the task folder stays and gets a `DEPRECATED.md` marker with the reason and the replacements. Edits in that folder are no longer copied back to the board.
+- **Restore:** **Restore** on the greyed card or the banner, or `agent-board restore`, with the same permission. It clears the flag and removes `DEPRECATED.md`. Links come back unless they were moved. Closed agent requests stay closed.
 
 ---
 
@@ -400,12 +421,14 @@ Approvals reset when the summary changes or any component in the task changes, e
 - Components live on the board, not in one person's folder. Every CLI keeps a copy and writes changes back. In v1 only the owner's CLI could change a card.
 - Agents work from a derived queue of open requests: `agent-board wait <folder>` returns immediately whenever open untaken requests exist (numbered oldest first, with how many are still in progress, plus guidance to fan out to background sub-agents or work one by one in order), `agent-board queue <folder>` prints all open queued and taken requests with last heartbeat time and status note, `agent-board working <folder> --thread <id> [--note "<short status>"]` refreshes the taken heartbeat (and optional short status shown on the board) so long jobs do not retry, and `agent-board reply <folder> --thread <thread> "<text>"` posts the agent reply (attaching changed files and closing every earlier open request in that thread).
 - **Undo** and **Show change** need the board to restore a component's earlier content on every copy.
+- `agent-board deprecate <folder> <task> [--reason ".."] [--replaced-by 6,7] [--move-links]` and `agent-board restore <folder> <task>` make the same writes as the board's dialog and Restore button. `<task>` may be a number (`6`, `#6`, `P6`), an id, a folder name or a unique title. With the board running they go through it; otherwise they write the board file directly.
 
 ## 13. Out of scope (for now)
 
 - Account system, login, pricing.
 - Pushing tasks to an outside tracker (later). **Linear first:** one issue per approved task, with "must be done before" links as "blocks".
 - Phone layout (later: read summary, answer, approve).
+- Hard delete of a task. Deprecate hides it and keeps its data. Delete may come later, only for empty tasks (no components and no threads).
 
 ## 14. Decisions (2026-12-15)
 
@@ -427,6 +450,7 @@ Approvals reset when the summary changes or any component in the task changes, e
 | 14 | An agent edits a component another agent wrote | **Allowed, without asking.** The author gets a "Changed by Arif's agent" notice with Show change and Undo. |
 | 15 | Does every task need product approval? | **No.** One engineering approval is required; product approval is optional and does not block. |
 | 16 | Must a thread be on a component? | **No.** A thread can be about the whole task, started from the right panel's composer. The claimer's agent gets the task folder and all its component files. |
+| 17 | How is a task removed? | **Deprecate, not delete:** hidden by default, read-only, kept with its threads; Restore brings it back. See **Deprecated tasks** under §8. |
 
 ### Changes to the reference screens
 

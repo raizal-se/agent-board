@@ -25,6 +25,27 @@ export interface ReplyIntent {
   messageId?: string;
 }
 
+/** Deprecate a task (`agent-board deprecate`), applied by the running board. */
+export interface DeprecateIntent {
+  kind: 'deprecate';
+  task: string;
+  by: string;
+  at: number;
+  reason?: string;
+  replacedBy?: string[];
+  moveLinks?: boolean;
+}
+
+/** Restore a deprecated task (`agent-board restore`), applied by the running board. */
+export interface RestoreIntent {
+  kind: 'restore';
+  task: string;
+  by: string;
+  at: number;
+}
+
+export type InboxIntent = ReplyIntent | DeprecateIntent | RestoreIntent;
+
 const stateFile = (folder: string, name: string) => join(folder, STATE_DIR, name);
 
 function isPidAlive(pid: number): boolean {
@@ -66,7 +87,7 @@ export function isBoardRunning(folder: string, checkAlive: (pid: number) => bool
 }
 
 /** Writes one reply intent JSON file atomically into `.agent-board/inbox/`. */
-export function enqueueInboxIntent(folder: string, intent: ReplyIntent): string {
+export function enqueueInboxIntent(folder: string, intent: InboxIntent): string {
   const dir = stateFile(folder, INBOX_DIR);
   mkdirSync(dir, { recursive: true });
   const name = `${String(Date.now()).padStart(15, '0')}-${process.pid}-${randomUUID().slice(0, 8)}.json`;
@@ -88,12 +109,46 @@ function isReplyIntent(v: unknown): v is ReplyIntent {
   );
 }
 
+function isTaskIntent(v: unknown): v is DeprecateIntent | RestoreIntent {
+  if (!v || typeof v !== 'object') return false;
+  const r = v as Partial<DeprecateIntent>;
+  return (r.kind === 'deprecate' || r.kind === 'restore') && typeof r.task === 'string' && typeof r.by === 'string' && typeof r.at === 'number';
+}
+
+/** Applies a deprecate or restore intent in a LOCAL transaction. False when it changed nothing. */
+export function applyTaskIntent(doc: Y.Doc, intent: DeprecateIntent | RestoreIntent): boolean {
+  if (intent.kind === 'restore') return modelV2.restoreTask(doc, intent.task, { by: intent.by, at: intent.at });
+  const replacedBy = Array.isArray(intent.replacedBy) ? intent.replacedBy.filter((x): x is string => typeof x === 'string') : undefined;
+  return (
+    modelV2.deprecateTask(doc, intent.task, {
+      by: intent.by,
+      at: intent.at,
+      reason: typeof intent.reason === 'string' ? intent.reason : undefined,
+      replacedBy,
+      moveLinks: intent.moveLinks === true,
+    }) !== null
+  );
+}
+
+/**
+ * Why the running board refuses a queued reply, or null. `reply` checked the file on disk;
+ * the board may have deprecated the task since.
+ */
+export function replyRefusal(state: modelV2.EpicState, intent: ReplyIntent): string | null {
+  if (intent.thread === 'epic') return null;
+  const task = state.threads.find((t) => t.id === intent.thread)?.task;
+  if (!task || !modelV2.isDeprecated(state, task)) return null;
+  return `Cannot reply in thread ${intent.thread}. ${modelV2.deprecatedWhy(state, task)}`;
+}
+
 /**
  * Applies a single reply intent to `doc` in a LOCAL Yjs transaction (`tr.local === true`),
  * so `autoSignV2` signs any records and lease removals.
  */
 export function applyReplyIntent(doc: Y.Doc, intent: ReplyIntent): string {
   const state = modelV2.readEpic(doc);
+  const refused = replyRefusal(state, intent);
+  if (refused) throw new Error(refused);
   let change = intent.change ? [...intent.change] : [];
 
   // Also pick up any unattached versions in the live doc that had not yet flushed to disk when `reply` ran.
@@ -160,8 +215,14 @@ export function applyInbox(doc: Y.Doc, folder: string, log?: (line: string) => v
     try {
       const parsed = JSON.parse(readFileSync(abs, 'utf8')) as unknown;
       if (isReplyIntent(parsed)) {
-        applyReplyIntent(doc, parsed);
-        applied++;
+        const refused = replyRefusal(modelV2.readEpic(doc), parsed);
+        if (refused) log?.(`inbox: ${refused}`);
+        else {
+          applyReplyIntent(doc, parsed);
+          applied++;
+        }
+      } else if (isTaskIntent(parsed)) {
+        if (applyTaskIntent(doc, parsed)) applied++;
       }
       rmSync(abs, { force: true });
     } catch (err) {

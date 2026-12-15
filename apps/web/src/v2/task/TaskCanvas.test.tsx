@@ -288,6 +288,13 @@ describe('E1 · TaskCanvas and ComponentEmbed on demoEpic()', () => {
     const afterReset = v2.readEpic(doc);
     expect(afterReset.tasks.find((t) => t.id === v2.DEMO_IDS.tasks.ui)!.cover).toBeNull();
     expect(payCard.getAttribute('data-cover')).toBe('yes');
+
+    // A deprecated task is read-only: Set as cover does nothing.
+    act(() => {
+      v2.deprecateTask(doc, v2.DEMO_IDS.tasks.ui, { by: 'Product lead' });
+    });
+    act(() => btn.click());
+    expect(v2.readEpic(doc).tasks.find((t) => t.id === v2.DEMO_IDS.tasks.ui)!.cover).toBeNull();
     expect(declinedCard.getAttribute('data-cover')).toBe('no');
   });
 

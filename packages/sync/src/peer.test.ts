@@ -5,7 +5,7 @@ import { membersMap, revokedMap } from './board-maps';
 import { checkHelloProof, devicePk, helloProof, newDeviceKey, newNonce, signFor, type DeviceKey } from './device';
 import { GatedTransport } from './gate';
 import { makeRoot, revoke, rootOf } from './members';
-import { BoardPeer, type PeerMe } from './peer';
+import { agentWorkOf, BoardPeer, type PeerMe } from './peer';
 import { RATE_PER_MINUTE } from './requests';
 import { FakeNetwork } from './testing/fake-network';
 import { signV2 } from './v2-guard';
@@ -101,6 +101,41 @@ describe('join with one click', () => {
     h.p.setAgent(null);
     await net.settle();
     expect(seen()).toBeNull();
+  });
+
+  it("the others see which v2 requests a person's agent took, with its working note", async () => {
+    const net = new FakeNetwork();
+    const h = await host(net);
+    const g = await guest(net, h.root);
+    await net.settle();
+    h.p.approve(h.p.state().requests[0]!.pk);
+    await net.settle();
+    const seen = () => {
+      const o = g.p.state().online.find((p) => p.name === 'Raizal');
+      return { taken: o?.agentTaken, working: o?.agentWorking };
+    };
+    expect(seen()).toEqual({ taken: [], working: {} });
+
+    h.p.setAgentWork({
+      taken: ['message-for-agent:m1', 'split-request:m2'],
+      working: { 'message-for-agent:m1': { at: 1000, note: 'running the tests' } },
+    });
+    await net.settle();
+    expect(seen()).toEqual({
+      taken: ['message-for-agent:m1', 'split-request:m2'],
+      working: { 'message-for-agent:m1': { at: 1000, note: 'running the tests' } },
+    });
+
+    h.p.setAgentWork(null);
+    await net.settle();
+    expect(seen()).toEqual({ taken: [], working: {} });
+  });
+
+  it('agentWorkOf drops malformed entries and caps notes', () => {
+    expect(agentWorkOf('x', null)).toEqual({ taken: [], working: {} });
+    const w = agentWorkOf(['a', 7, '', 'b'], { a: { at: 5, note: ` ${'n'.repeat(100)} ` }, b: { at: 'soon' }, c: { at: 1 } });
+    expect(w.taken).toEqual(['a', 'b']);
+    expect(w.working).toEqual({ a: { at: 5, note: 'n'.repeat(80) } });
   });
 
   it('a denied guest gets nothing', async () => {
