@@ -209,9 +209,34 @@
 }
 
 .ep-dash-goal {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   margin: 0;
   font-size: 13px;
   line-height: 1.5;
+}
+
+/* Brief text from epic.md: paragraphs and lists. */
+.ep-brief-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ep-brief-text p,
+.ep-brief-text ul,
+.ep-brief-text ol {
+  margin: 0;
+}
+
+.ep-brief-text ul,
+.ep-brief-text ol {
+  padding-left: 18px;
+}
+
+.ep-brief-text li + li {
+  margin-top: 2px;
 }
 
 .ep-dash-progress {
@@ -1063,11 +1088,11 @@
   gap: 4px;
 }
 
-.ep-drawer-field p {
+.ep-drawer-field p,
+.ep-drawer-field .ep-brief-text {
   margin: 0;
   font-size: 13px;
   line-height: 1.5;
-  white-space: pre-wrap;
 }
 
 .ep-voice {

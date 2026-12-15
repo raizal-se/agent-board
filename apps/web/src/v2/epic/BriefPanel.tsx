@@ -2,6 +2,7 @@ import { v2 } from '@agent-board/model';
 import { useState } from 'react';
 import type * as Y from 'yjs';
 import { Avatar } from './Avatar';
+import { BriefText } from './BriefText';
 import { formatTime } from './formatTime';
 import { CloseIcon } from './icons';
 import { canActor } from './viewer';
@@ -55,17 +56,17 @@ export function BriefPanel({
         <div className="ep-drawer-body">
           <section className="ep-drawer-field">
             <h3 className="ep-k">Problem</h3>
-            <p data-testid="brief-problem">{epic?.problem || 'No problem statement yet.'}</p>
+            <BriefText testId="brief-problem" text={epic?.problem ?? ''} fallback="No problem statement yet." />
           </section>
 
           <section className="ep-drawer-field">
             <h3 className="ep-k">Goal</h3>
-            <p data-testid="brief-goal">{epic?.goal || 'No goal yet.'}</p>
+            <BriefText testId="brief-goal" text={epic?.goal ?? ''} fallback="No goal yet." />
           </section>
 
           <section className="ep-drawer-field">
             <h3 className="ep-k">Limits</h3>
-            <p data-testid="brief-limits">{epic?.limits || 'No limits listed.'}</p>
+            <BriefText testId="brief-limits" text={epic?.limits ?? ''} fallback="No limits listed." />
           </section>
 
           <section className="ep-voice" data-testid="customer-voice-section">
