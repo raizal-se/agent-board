@@ -1,10 +1,12 @@
 import { v2 } from '@agent-board/model';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import '@fontsource-variable/inter';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { BoardConnection } from '../board/connection';
 import { useSession } from '../peer/useSession';
 import { EpicBoard } from './epic';
 import { useEpic } from './state';
 import { TaskBoard } from './task';
+import './theme.css';
 import {
   DraftThreadPanel,
   NeedThreadNotice,
@@ -14,6 +16,11 @@ import {
   type DraftPin,
   type Viewer as ThreadViewer,
 } from './thread';
+
+/** The v2 root carries the font, base type and palette (theme.css) for every v2 screen. */
+function wrapRoot(node: ReactNode) {
+  return <div className="v2-root">{node}</div>;
+}
 
 const STORAGE_PREFIX = 'agent-board:v2:task:';
 
@@ -145,7 +152,7 @@ export function EpicApp({
     const focusedComponentId =
       draftPin?.componentId ??
       (openThreadId ? (state.threads.find((t) => t.id === openThreadId)?.component ?? null) : null);
-    return (
+    return wrapRoot(
       <TaskBoard
         doc={conn.doc}
         taskId={openTaskId}
@@ -256,7 +263,7 @@ export function EpicApp({
     );
   }
 
-  return (
+  return wrapRoot(
     <EpicBoard
       conn={conn}
       me={actor}

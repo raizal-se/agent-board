@@ -1,0 +1,184 @@
+/*
+ * agent-board v2 · shared theme (the Claude Design sample: reports/design/*.html).
+ * Imported once from EpicApp. Every v2 screen sits inside `.v2-root`, which sets the font and base
+ * type, so the task board and thread panel can use `font-family: inherit`.
+ * Inter is bundled (@fontsource-variable/inter): the board is local-first, no CDN font loads.
+ */
+
+.v2-root {
+  /* Palette from the design */
+  --v2-ink: #1d1d1f;
+  --v2-muted: #5f5e58;
+  --v2-faint: #8a8983;
+  --v2-line: #e6e5df;
+  --v2-line-strong: #d6d5cf;
+  --v2-card-line: #dddcd6;
+  --v2-canvas: #fbfbf8;
+  --v2-dot: #dcdbd5;
+  --v2-soft: #f6f5f1;
+  --v2-preview: #f3f2ee;
+  --v2-panel: #ffffff;
+  --v2-link: #2f54c8;
+  --v2-link-hover: #1f3a99;
+
+  /* Status colours (brief section 9) */
+  --v2-green: #17803d;
+  --v2-green-bg: #ecf6ef;
+  --v2-green-line: #9ccdab;
+  --v2-green-preview: #e1efe5;
+  --v2-teal: #0f6e5a;
+  --v2-teal-bg: #e7f5f1;
+  --v2-red: #a11d34;
+  --v2-red-bg: #fdecef;
+  --v2-slate: #3f4b5c;
+  --v2-slate-bg: #eef1f5;
+  --v2-slate-bar: #8aa0b8;
+  --v2-agent: #8f3a0a;
+  --v2-agent-bg: #fdeee3;
+  --v2-amber: #e2b100;
+  --v2-amber-bg: #fffbea;
+
+  /* Side colours (brief section 9) */
+  --v2-product: #2f54c8;
+  --v2-engineering: #b4480d;
+  --v2-sales: #7a3cd6;
+
+  --v2-panel-radius: 14px;
+  --v2-panel-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+  --v2-font: 'Inter Variable', Inter, system-ui, -apple-system, sans-serif;
+
+  width: 100%;
+  height: 100%;
+  font-family: var(--v2-font);
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--v2-ink);
+  font-feature-settings: 'cv11';
+  -webkit-font-smoothing: antialiased;
+}
+
+.v2-root *,
+.v2-root *::before,
+.v2-root *::after {
+  box-sizing: border-box;
+}
+
+.v2-root button,
+.v2-root input,
+.v2-root textarea,
+.v2-root select {
+  font-family: inherit;
+}
+
+.v2-root a {
+  color: var(--v2-link);
+}
+
+.v2-root a:hover {
+  color: var(--v2-link-hover);
+}
+
+/* Buttons (design `.btn`, `.btn.pri`, `.btn.sm`) */
+.v2-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 11px;
+  font: 600 12.5px/1 var(--v2-font, inherit);
+  color: #1d1d1f;
+  background: #ffffff;
+  border: 1px solid #d6d5cf;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.v2-btn:hover:not(:disabled) {
+  background: #f6f5f1;
+}
+
+.v2-btn:focus-visible {
+  outline: 2px solid #2f54c8;
+  outline-offset: 2px;
+}
+
+.v2-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.v2-btn-primary {
+  background: #1d1d1f;
+  border-color: #1d1d1f;
+  color: #ffffff;
+}
+
+.v2-btn-primary:hover:not(:disabled) {
+  background: #3a3a3d;
+  border-color: #3a3a3d;
+}
+
+.v2-btn-sm {
+  height: 24px;
+  min-height: 24px;
+  padding: 0 8px;
+  font-size: 11.5px;
+  border-radius: 6px;
+}
+
+.v2-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: #1d1d1f;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.v2-muted {
+  color: #5f5e58;
+  font-size: 12px;
+  margin: 0;
+}
+
+/* Side-coded avatars: product circle, engineering rounded square, sales diamond */
+.v2-avatar {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.v2-avatar-shape {
+  display: block;
+}
+
+.v2-avatar-letter {
+  position: absolute;
+  color: #ffffff;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
+  user-select: none;
+}
+
+.v2-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
