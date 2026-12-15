@@ -1,6 +1,7 @@
 import { lineDiff, v2 } from '@agent-board/model';
 import { useState } from 'react';
 import type * as Y from 'yjs';
+import { CompactDiff } from './CompactDiff';
 import { GuardedButton } from './controls';
 import type { Viewer } from './types';
 
@@ -156,7 +157,7 @@ export function undoVersions(
   return { ok: true, createdIds };
 }
 
-/** Side-by-side before/after diff for one or more versions, grouped per component. */
+/** The changed lines (with a line of context) for one or more versions, grouped per component. */
 export function VersionDiff({ state, versionIds }: { state: v2.EpicState; versionIds: readonly string[] }) {
   const groups = groupComponentChanges(state, versionIds);
 
@@ -166,7 +167,6 @@ export function VersionDiff({ state, versionIds }: { state: v2.EpicState; versio
         const title = g.component?.title ?? g.componentId;
         const beforeText = g.before && !g.before.gone ? g.before.text : '';
         const afterText = g.latest.gone ? '' : g.latest.text;
-        const rows = lineDiff(beforeText, afterText);
         return (
           <div key={g.componentId} className="v2-diff-file" data-testid="change-diff-file">
             <div className="v2-diff-title">
@@ -174,18 +174,7 @@ export function VersionDiff({ state, versionIds }: { state: v2.EpicState; versio
               {!g.before && ' · new'}
               {g.latest.gone && ' · removed'}
             </div>
-            <div className="v2-diff-lines">
-              {rows.map((r, i) => (
-                <div key={i} className="v2-diff-row" data-kind={r.kind}>
-                  <div className={`v2-diff-cell${r.kind === 'removed' || r.kind === 'changed' ? ' v2-diff-del' : ''}`}>
-                    {'left' in r ? r.left : ''}
-                  </div>
-                  <div className={`v2-diff-cell${r.kind === 'added' || r.kind === 'changed' ? ' v2-diff-add' : ''}`}>
-                    {'right' in r ? r.right : ''}
-                  </div>
-                </div>
-              ))}
-            </div>
+            <CompactDiff before={beforeText} after={afterText} />
           </div>
         );
       })}
