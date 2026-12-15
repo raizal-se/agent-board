@@ -1,11 +1,13 @@
 import { v2 } from '@agent-board/model';
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import type * as Y from 'yjs';
 import type { Session } from '../../peer/session';
 import { useSession } from '../../peer/useSession';
 import { agentsOnBoard, agentWorkByName } from '../../peer/words';
 import { AgentQueueBadge } from '../epic/AgentQueueBadge';
 import { ConnectAgentMenu } from '../epic/ConnectAgentMenu';
+import { DeprecatedBanner, DeprecateTaskDialog } from '../epic/DeprecateTask';
+import { canActor } from '../epic/viewer';
 import { InviteMenu } from '../epic/InviteMenu';
 import { useEpic } from '../state';
 import { CheckIcon, LogoMark, OrderArrow, QuestionIcon } from './icons';
@@ -94,6 +96,9 @@ export function TaskBoard({
       else onBackToEpic?.();
     });
   const needs = useMemo(() => (me ? v2.needsYou(state, { person: me.person, side: me.side }) : []), [state, me]);
+  // Counts and the order strip leave deprecated tasks out (docs/v2-brief.md "Deprecated tasks").
+  const active = useMemo(() => v2.activeEpic(state), [state]);
+  const [deprecateOpen, setDeprecateOpen] = useState(false);
 
   if (!task) {
     return (
@@ -106,7 +111,8 @@ export function TaskBoard({
   const status = v2.taskStatus(state, taskId);
   const liveCount = liveComponentsOf(state, taskId).length;
   const taskThreads = state.threads.filter((t) => t.task === taskId);
-  const taskById = new Map(state.tasks.map((t) => [t.id, t]));
+  const taskById = new Map(active.tasks.map((t) => [t.id, t]));
+  const deprecatePerm = canActor('deprecate-task', me, { ...state, task: taskId });
   const focusedComponent = focusedComponentId ? state.components.find((c) => c.id === focusedComponentId) ?? null : null;
 
   const beforeTasks = state.links
@@ -165,7 +171,7 @@ export function TaskBoard({
                 key={a.name}
                 agent={a}
                 showName
-                state={state}
+                state={active}
                 work={workByName.get(a.name)}
                 onOpenRequest={openAgentRequest}
               />
@@ -190,6 +196,18 @@ export function TaskBoard({
             {needs.length > 0 && <span className="v2-count-chip">{needs.length}</span>}
           </button>
         )}
+        {!task.deprecated && (
+          <button
+            type="button"
+            className="v2-tb-btn"
+            data-testid="task-deprecate"
+            disabled={!deprecatePerm.ok}
+            title={deprecatePerm.ok ? 'Hide this task and keep it, for example after a split' : deprecatePerm.why}
+            onClick={() => setDeprecateOpen(true)}
+          >
+            Deprecate task…
+          </button>
+        )}
         <ConnectAgentMenu
           session={session}
           me={me}
@@ -199,6 +217,11 @@ export function TaskBoard({
         />
         {session && <InviteMenu session={session} className="v2-tb-btn" />}
       </header>
+
+      {task.deprecated && <DeprecatedBanner doc={doc} state={state} task={task} actor={me} onOpenTask={onSelectTask} />}
+      {deprecateOpen && !task.deprecated && (
+        <DeprecateTaskDialog doc={doc} state={state} task={task} actor={me} onClose={() => setDeprecateOpen(false)} />
+      )}
 
       <div className="v2-task-body">
         <div className="v2-order-strip v2-float" data-testid="v2-order-strip">

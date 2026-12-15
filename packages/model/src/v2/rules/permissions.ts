@@ -1,4 +1,5 @@
 import type { EpicState, PersonSide, Side, Thread } from '../types';
+import { deprecatedWhy, isDeprecated } from './deprecated';
 
 /**
  * Who can do what on a v2 epic board (docs/v2-brief.md section 8).
@@ -24,7 +25,9 @@ export type Action =
   | 'undo'
   | 'set-question-for'
   | 'layout-component'
-  | 'remove-person';
+  | 'remove-person'
+  /** Deprecate a task (hide it, keep it) or restore it. */
+  | 'deprecate-task';
 
 export interface Actor {
   person: string;
@@ -40,7 +43,12 @@ export type PermissionContext = EpicState & {
   side?: Side;
   /** True when the thread's claimer is being removed from the board. */
   claimerRemoved?: boolean;
+  /** The task the action is on (defaults to the thread's task). A deprecated task is read-only. */
+  task?: string;
 };
+
+/** Actions still allowed on a deprecated task: restoring it, and board-wide ones. */
+const ALLOWED_WHEN_DEPRECATED: ReadonlySet<Action> = new Set<Action>(['deprecate-task', 'remove-person']);
 
 export type PermissionResult = { ok: true } | { ok: false; why: string };
 
@@ -49,6 +57,10 @@ const no = (why: string): PermissionResult => ({ ok: false, why });
 
 /** Whether `actor` may perform `action` in `ctx`, with tooltip copy when refused. */
 export function can(action: Action, actor: Actor, ctx: PermissionContext): PermissionResult {
+  const taskId = ctx.task ?? ctx.thread?.task;
+  if (taskId && !ALLOWED_WHEN_DEPRECATED.has(action) && ctx.tasks && isDeprecated(ctx, taskId)) {
+    return no(deprecatedWhy(ctx, taskId));
+  }
   if (actor.isAgent) {
     if (action === 'comment' || action === 'suggest-answer' || action === 'edit-summary') return OK;
     return no('Only people can do this.');
@@ -139,6 +151,11 @@ export function can(action: Action, actor: Actor, ctx: PermissionContext): Permi
 
     case 'undo':
       if (actor.side === 'sales') return no('Only product or engineering can undo a change. You joined as sales.');
+      return OK;
+
+    case 'deprecate-task':
+      // Whoever may edit the task or the epic (product or engineering) may deprecate or restore it.
+      if (actor.side === 'sales') return no('Only product or engineering can deprecate or restore a task. You joined as sales.');
       return OK;
 
     case 'set-question-for':

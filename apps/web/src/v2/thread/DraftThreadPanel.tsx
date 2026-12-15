@@ -61,6 +61,8 @@ export function DraftThreadPanel({ doc, draft, viewer, onCreated, onDiscard }: D
   const handleSend = () => {
     const trimmed = text.trim();
     if (!trimmed) return;
+    // The task may have been deprecated while the draft was open.
+    if (!v2.can('comment', viewer, { ...state, task: draft.taskId }).ok) return;
     let createdId = '';
     doc.transact(() => {
       createdId = v2.addThread(doc, {

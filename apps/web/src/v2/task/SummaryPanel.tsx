@@ -55,7 +55,7 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
   const status = v2.taskStatus(state, taskId);
   const readyCheck = v2.canApproveTask(state, taskId);
   const staleList = v2.staleApprovals(state, taskId);
-  const editCheck = canActor('edit-summary', me, state);
+  const editCheck = canActor('edit-summary', me, { ...state, task: taskId });
 
   const liveCount = liveComponentsOf(state, taskId).length;
   const taskThreads = state.threads.filter((t) => t.task === taskId);
@@ -256,7 +256,7 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
         {SIDES.map((side) => {
           const valid = status.approvals[side];
           const stale = !valid ? staleList.find((a) => a.side === side) ?? null : null;
-          const perm = canActor('approve', me, { ...state, side });
+          const perm = canActor('approve', me, { ...state, side, task: taskId });
           const canClick = perm.ok && readyCheck.ok;
           const disabledReason = !perm.ok ? perm.why : !readyCheck.ok ? readyCheck.why : null;
           const slotState = valid ? 'approved' : stale ? 'stale' : 'waiting';

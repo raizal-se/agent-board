@@ -41,7 +41,8 @@ Rules for files:
   - `.html` becomes a page component. Keep it in one file with inline CSS and scripts. Do not use `localStorage`, `sessionStorage`, cookies, or IndexedDB.
   - `.mmd` becomes a rendered Mermaid diagram component.
   - `.md` becomes a markdown component.
-- Component file names must be bare names matching `^[\w.-]+\.(md|html|mmd)$` (no slashes, no `..`, not `summary.md`, `epic.md`, or `proposal.md`).
+- Component file names must be bare names matching `^[\w.-]+\.(md|html|mmd)$` (no slashes, no `..`, not `summary.md`, `epic.md`, `proposal.md`, or `DEPRECATED.md`).
+- **`NN-task-slug/DEPRECATED.md`**: written by the CLI when a task is deprecated, with the reason and the replacement tasks. Do not edit it or anything else in that folder: edits there are not copied to the board. The CLI removes the file when the task is restored.
 - Never edit anything inside `.agent-board/`. The CLI keeps its own state there.
 
 ## The agent loop: `wait` and `reply`
@@ -154,8 +155,25 @@ What `reply` does:
 - **Delete:** removing a component file creates a `gone` version after a 1 second rename window. Existing approvals on that task no longer match the new head, and Undo restores the file on every copy.
 - **Rename:** deleting a component file and adding a file with the same content in the same task folder within 1 second keeps the same component id and version history, updating only its `file` name. This works whether the operating system reports delete-before-add or add-before-delete.
 
+## Deprecated tasks
+
+A person can deprecate a task (for example, after splitting it into new tasks). The task is then hidden on the board and read-only, but its folder and threads are kept.
+
+- `wait` and `queue` skip deprecated tasks. Open requests to agents in its threads are closed with a system line.
+- `reply` and `working` in its threads, and other CLI writes to it, are refused with a message that names the replacement tasks. Work in those instead.
+- File edits in its folder are not copied back to the board (see `DEPRECATED.md` above).
+
+People (not agents) deprecate and restore tasks, on the board or with the CLI:
+
+```bash
+agent-board deprecate <folder> <task> [--reason "<text>"] [--replaced-by 6,7] [--move-links]
+agent-board restore <folder> <task>
+```
+
+`<task>` is a number (`6`, `#6`, `P6`), a task id, a folder name, or a unique title. `--move-links` (needs `--replaced-by`) moves the task's links to the replacements as suggested links that a person confirms. With `watch` running these go through the running board, like `reply`.
+
 ## Rules
 
-- Only people approve tasks, confirm or reject links, mark decisions, claim or release threads, and answer questions.
+- Only people approve tasks, confirm or reject links, mark decisions, claim or release threads, answer questions, and deprecate or restore tasks.
 - Keep replies short and plain. Name the files or changes clearly.
 - On v1 boards (no `meta.schema = 2`), `agent-board wait` only wakes for comments on your person's cards in `.agent-board/board.json`, and `reply` is not available.

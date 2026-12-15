@@ -111,5 +111,6 @@ ${connectSection}
 ## 4. Rules
 - Only people approve tasks, confirm links, mark decisions, and answer questions. Never claim a thread or approve for ${p.name}.
 - Keep replies short and plain. Name the files or changes clearly.
+- A task marked deprecated (its folder has \`DEPRECATED.md\`) is read-only: \`wait\` and \`queue\` skip it, the CLI refuses writes to it, and file edits there are not copied back. Work in its replacement tasks instead.
 `;
 }

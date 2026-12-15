@@ -219,7 +219,8 @@ export function EpicApp({
           />
         )}
         onComponentClick={({ component, fx, fy }) => {
-          if (!viewer) return;
+          // A deprecated task is read-only: clicking a component starts no new thread.
+          if (!viewer || v2.isDeprecated(state, openTaskId)) return;
           setOpenThreadId(null);
           setDraftPin({ taskId: openTaskId, componentId: component.id, x: fx, y: fy });
         }}
