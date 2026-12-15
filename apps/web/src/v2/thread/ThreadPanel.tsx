@@ -1,6 +1,6 @@
 import { v2 } from '@agent-board/model';
 import { type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { AgentTypingRow } from '../AgentTypingRow';
+import { AgentQueueState, AgentTypingRow } from '../AgentTypingRow';
 import { useEpic } from '../state';
 import { ChangeCard } from './ChangeCard';
 import { GuardedButton } from './controls';
@@ -30,7 +30,7 @@ type TimelineItem =
  * Standalone comment thread panel (brief §7). Takes a Y.Doc, a thread id, and the viewer.
  * Reads live state through `useEpic(doc)`.
  */
-export function ThreadPanel({ doc, threadId, viewer, onClose, agents, onConnectAgent }: ThreadPanelProps) {
+export function ThreadPanel({ doc, threadId, viewer, onClose, agents, agentTaken, onConnectAgent }: ThreadPanelProps) {
   const state = useEpic(doc);
   const thread = state.threads.find((t) => t.id === threadId);
   const component = thread?.component ? state.components.find((c) => c.id === thread.component) : undefined;
@@ -54,6 +54,12 @@ export function ThreadPanel({ doc, threadId, viewer, onClose, agents, onConnectA
     [state, thread, agents, now],
   );
   const hasAgentWork = agentWork !== null;
+
+  const queueByMessageId = useMemo(() => {
+    if (!thread?.claim) return new Map<string, v2.AgentQueueItem>();
+    return new Map(v2.agentQueue(state, thread.claim.person).map((q) => [q.messageId, q]));
+  }, [state, thread?.claim]);
+  const takenSet = useMemo(() => new Set(agentTaken ?? []), [agentTaken]);
 
   // Tick elapsed time while an agent is working so "Taking long" activates without doc changes.
   useEffect(() => {
@@ -449,6 +455,10 @@ export function ThreadPanel({ doc, threadId, viewer, onClose, agents, onConnectA
                     </time>
                   </span>
                   <p className="v2-th-text">{m.text}</p>
+                  {(() => {
+                    const q = queueByMessageId.get(m.id);
+                    return q ? <AgentQueueState item={q} taken={takenSet.has(q.id)} /> : null;
+                  })()}
                   {m.change && m.change.length > 0 && (
                     <ChangeCard doc={doc} state={state} threadId={thread.id} versionIds={m.change} viewer={viewer} />
                   )}

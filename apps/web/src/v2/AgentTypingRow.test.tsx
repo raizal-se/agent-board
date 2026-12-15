@@ -7,14 +7,13 @@ import type * as Y from 'yjs';
 import type { BoardConnection } from '../board/connection';
 import { EpicBoard } from './epic/EpicBoard';
 import { EpicChatPanel } from './epic/EpicChatPanel';
-import { ThreadPanel, type Viewer } from './thread';
+import { TaskThreadComposer, ThreadPanel, type Viewer } from './thread';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-let cleanup: (() => void) | null = null;
+const cleanups: Array<() => void> = [];
 afterEach(() => {
-  cleanup?.();
-  cleanup = null;
+  while (cleanups.length) cleanups.pop()!();
   vi.useRealTimers();
 });
 
@@ -23,10 +22,10 @@ function mount(node: React.ReactNode): { el: HTMLElement; rerender: (next: React
   document.body.appendChild(el);
   const root: Root = createRoot(el);
   act(() => root.render(node));
-  cleanup = () => {
+  cleanups.push(() => {
     act(() => root.unmount());
     el.remove();
-  };
+  });
   return {
     el,
     rerender: (next) => act(() => root.render(next)),
@@ -277,5 +276,189 @@ describe('EpicChatPanel · agent-typing placeholder', () => {
       el.querySelector<HTMLButtonElement>('[data-testid="agent-typing-connect"]')!.click();
     });
     expect(el.querySelector('[data-testid="connect-agent"]')).not.toBeNull();
+  });
+});
+
+describe('Sticky To picker across composers', () => {
+  it('ThreadPanel keeps My agent selected after send, sends a second request to agent, and falls back on release', () => {
+    const doc = v2.demoEpic();
+    const threadId = v2.DEMO_IDS.thread1;
+    v2.setThreadState(doc, threadId, 'claimed');
+
+    const { el } = mount(<ThreadPanel doc={doc} threadId={threadId} viewer={ARIF} />);
+    const toAgent = () => el.querySelector<HTMLButtonElement>('[data-testid="to-agent"]')!;
+    const toThread = () => el.querySelector<HTMLButtonElement>('[data-testid="to-thread"]')!;
+    const input = () => el.querySelector<HTMLTextAreaElement>('[data-testid="composer-input"]')!;
+    const form = () => el.querySelector<HTMLFormElement>('[data-testid="composer-form"]')!;
+
+    act(() => toAgent().click());
+    expect(toAgent().getAttribute('aria-pressed')).toBe('true');
+
+    // First send
+    act(() => setInputValue(input(), 'First agent request'));
+    act(() => form().dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    // Stays on My agent
+    expect(toAgent().getAttribute('aria-pressed')).toBe('true');
+
+    // Second send without re-clicking My agent
+    act(() => setInputValue(input(), 'Second agent request'));
+    act(() => form().dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    expect(toAgent().getAttribute('aria-pressed')).toBe('true');
+
+    const sent = v2.readEpic(doc).messages.filter((m) => m.thread === threadId).slice(-2);
+    expect(sent.map((m) => ({ text: m.text, to: m.to }))).toEqual([
+      { text: 'First agent request', to: 'agent' },
+      { text: 'Second agent request', to: 'agent' },
+    ]);
+
+    // Releasing the claim falls back to The thread
+    act(() => {
+      v2.setClaim(doc, threadId, null);
+    });
+    expect(toThread().getAttribute('aria-pressed')).toBe('true');
+    expect(toAgent().getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('TaskThreadComposer keeps My agent selected after send', () => {
+    const doc = v2.demoEpic();
+    const onCreated = vi.fn();
+    const { el } = mount(
+      <TaskThreadComposer doc={doc} taskId={v2.DEMO_IDS.tasks.ui} viewer={ARIF} onCreated={onCreated} />,
+    );
+    const toAgent = () => el.querySelector<HTMLButtonElement>('[data-testid="task-to-agent"]')!;
+    const input = () => el.querySelector<HTMLTextAreaElement>('[data-testid="task-composer-input"]')!;
+    const form = () => el.querySelector<HTMLFormElement>('.v2-th-composer')!;
+
+    act(() => toAgent().click());
+    expect(toAgent().getAttribute('aria-pressed')).toBe('true');
+
+    act(() => setInputValue(input(), 'Task ask 1'));
+    act(() => form().dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    expect(onCreated).toHaveBeenCalledTimes(1);
+    expect(toAgent().getAttribute('aria-pressed')).toBe('true');
+
+    act(() => setInputValue(input(), 'Task ask 2'));
+    act(() => form().dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    expect(onCreated).toHaveBeenCalledTimes(2);
+    const secondThreadId = onCreated.mock.calls[1]![0] as string;
+    const secondMsg = v2.readEpic(doc).messages.find((m) => m.thread === secondThreadId)!;
+    expect(secondMsg.to).toBe('agent');
+  });
+
+  it('EpicChatPanel keeps the selected To target after send', () => {
+    const doc = v2.demoEpic();
+    const { el } = mount(<EpicChatPanel doc={doc} state={v2.readEpic(doc)} actor={DEWI_ACTOR} />);
+    const select = el.querySelector<HTMLSelectElement>('[data-testid="epic-chat-to"]')!;
+    const input = el.querySelector<HTMLInputElement>('[data-testid="epic-chat-input"]')!;
+    const form = el.querySelector<HTMLFormElement>('[data-testid="epic-chat-composer"]')!;
+
+    expect(select.value).toBe('agent');
+    act(() => setInputValue(input, 'Epic request 1'));
+    act(() => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    expect(select.value).toBe('agent');
+  });
+});
+
+describe('Agent queue state badges on open requests', () => {
+  it('shows Working for taken requests, Queued · 2nd in line for queued requests, one typing row per thread, and clears on reply', () => {
+    const doc = v2.createEpicDoc({ title: 'Checkout', problem: '', goal: '', limits: '', customerVoice: null });
+    const taskId = v2.addTask(doc, { title: 'Card form UI', goal: 'Pay', by: 'Dewi', at: 1_000 });
+    const c1 = v2.addComponent(doc, {
+      task: taskId,
+      type: 'page',
+      title: 'Pay screen',
+      file: 'pay.html',
+      text: '<p>Pay</p>',
+      by: 'Dewi',
+      byAgent: true,
+      at: 1_100,
+    });
+    const th1 = v2.addThread(doc, {
+      task: taskId,
+      component: c1,
+      anchor: { x: 0.5, y: 0.5, label: 'Email' },
+      by: 'Sari',
+      text: 'Add email?',
+      at: 2_000,
+    });
+    v2.setClaim(doc, th1, { person: 'Arif', device: ARIF.device, at: 2_100 });
+    v2.setThreadState(doc, th1, 'agent-working');
+
+    const m1 = v2.addMessage(doc, { thread: th1, by: 'Arif', byAgent: false, to: 'agent', text: 'Ask 1', at: 3_000 });
+    const m2 = v2.addMessage(doc, { thread: th1, by: 'Arif', byAgent: false, to: 'agent', text: 'Ask 2', at: 4_000 });
+
+    const { el, rerender } = mount(
+      <ThreadPanel
+        doc={doc}
+        threadId={th1}
+        viewer={ARIF}
+        agents={[{ name: 'Arif', state: 'working' }]}
+        agentTaken={[`message-for-agent:${m1}`]}
+      />,
+    );
+
+    // One AgentTypingRow for the thread, not one per message
+    expect(el.querySelectorAll('[data-testid="agent-typing"]')).toHaveLength(1);
+
+    const badges = [...el.querySelectorAll<HTMLElement>('[data-testid="agent-queue-state"]')];
+    expect(badges).toHaveLength(2);
+    expect(badges[0]!.dataset.state).toBe('working');
+    expect(badges[0]!.dataset.position).toBe('1');
+    expect(badges[0]!.textContent).toBe('Working');
+
+    expect(badges[1]!.dataset.state).toBe('queued');
+    expect(badges[1]!.dataset.position).toBe('2');
+    expect(badges[1]!.textContent).toBe('Queued · 2nd in line');
+
+    // Epic chat request at position 3 across the epic shows "Queued · 3rd in line"
+    let mEpic = '';
+    act(() => {
+      mEpic = v2.addMessage(doc, { thread: 'epic', by: 'Arif', byAgent: false, to: 'agent', text: 'Split brief', at: 5_000 });
+    });
+    const epicMount = mount(
+      <EpicChatPanel
+        doc={doc}
+        state={v2.readEpic(doc)}
+        actor={{ person: 'Arif', side: 'engineering', hasAgent: true }}
+        agents={[{ name: 'Arif', state: 'working' }]}
+        agentTaken={[`message-for-agent:${m1}`]}
+      />,
+    );
+    const epicBadge = epicMount.el.querySelector<HTMLElement>('[data-testid="agent-queue-state"]')!;
+    expect(epicBadge.dataset.state).toBe('queued');
+    expect(epicBadge.dataset.position).toBe('3');
+    expect(epicBadge.textContent).toBe('Queued · 3rd in line');
+
+    // Once mEpic is taken, it shows Working
+    epicMount.rerender(
+      <EpicChatPanel
+        doc={doc}
+        state={v2.readEpic(doc)}
+        actor={{ person: 'Arif', side: 'engineering', hasAgent: true }}
+        agents={[{ name: 'Arif', state: 'working' }]}
+        agentTaken={[`message-for-agent:${m1}`, `split-request:${mEpic}`]}
+      />,
+    );
+    expect(epicMount.el.querySelector<HTMLElement>('[data-testid="agent-queue-state"]')!.dataset.state).toBe('working');
+
+    // Once Arif's agent replies in th1, both badges in th1 disappear
+    act(() => {
+      doc.transact(() => {
+        v2.addMessage(doc, { thread: th1, by: 'Arif', byAgent: true, to: 'thread', text: 'Done both.', at: 6_000 });
+        v2.setThreadState(doc, th1, 'change-ready');
+      });
+    });
+    rerender(
+      <ThreadPanel
+        doc={doc}
+        threadId={th1}
+        viewer={ARIF}
+        agents={[{ name: 'Arif', state: 'listening' }]}
+        agentTaken={[]}
+      />,
+    );
+    expect(el.querySelectorAll('[data-testid="agent-queue-state"]')).toHaveLength(0);
+    // Avoid unused variable warning
+    expect(m2).toBeTruthy();
   });
 });

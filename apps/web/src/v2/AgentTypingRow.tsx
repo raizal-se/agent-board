@@ -12,6 +12,48 @@ export function formatElapsed(ms: number): string {
   return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
 }
 
+export function formatOrdinal(n: number): string {
+  const mod100 = n % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+  switch (n % 10) {
+    case 1:
+      return `${n}st`;
+    case 2:
+      return `${n}nd`;
+    case 3:
+      return `${n}rd`;
+    default:
+      return `${n}th`;
+  }
+}
+
+export interface AgentQueueStateProps {
+  item: v2.AgentQueueItem;
+  taken: boolean;
+}
+
+/**
+ * Small status line under an open `to: 'agent'` request:
+ * - "Working" when taken by the agent;
+ * - "Queued · 2nd in line" when behind earlier open requests for the same agent across the epic;
+ * - "Queued" when 1st in line and not yet taken.
+ */
+export function AgentQueueState({ item, taken }: AgentQueueStateProps) {
+  const state = taken ? 'working' : 'queued';
+  const label = taken ? 'Working' : item.position > 1 ? `Queued · ${formatOrdinal(item.position)} in line` : 'Queued';
+  return (
+    <div
+      className={`v2-queue-state is-${state}`}
+      data-testid="agent-queue-state"
+      data-state={state}
+      data-position={String(item.position)}
+    >
+      <span className="v2-queue-dot" aria-hidden="true" />
+      <span>{label}</span>
+    </div>
+  );
+}
+
 export interface AgentTypingRowProps {
   work: v2.AgentWorkStatus;
   /** Visual container variant: `'thread'` renders an `<li>` inside `.v2-th-messages`, `'epic'` renders an `<article>` inside `.ep-chat-msgs`. */
