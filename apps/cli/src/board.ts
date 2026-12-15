@@ -195,6 +195,7 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
     agentTaken = nextTaken;
     agentWorking = nextWorking;
     net?.peer.setAgent(agent);
+    net?.peer.setAgentWork({ taken: agentTaken, working: agentWorking });
     changed();
   };
   checkAgent();
@@ -220,6 +221,7 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
     });
     if (net.peer.member) applyOutbox(doc, folder, device);
     net.peer.setAgent(agent);
+    net.peer.setAgentWork({ taken: agentTaken, working: agentWorking });
     netOff = net.peer.onChange(() => {
       const names = online()?.join('|') ?? '';
       if (names !== lastOnline) {
