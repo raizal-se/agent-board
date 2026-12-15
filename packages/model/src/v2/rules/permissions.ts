@@ -18,7 +18,11 @@ export type Action =
   | 'approve'
   | 'confirm-link'
   | 'use-proposal'
-  | 'edit-summary';
+  | 'edit-summary'
+  | 'resolve'
+  | 'reopen'
+  | 'undo'
+  | 'set-question-for';
 
 export interface Actor {
   person: string;
@@ -115,6 +119,24 @@ export function can(action: Action, actor: Actor, ctx: PermissionContext): Permi
 
     case 'edit-summary':
       if (actor.side === 'sales') return no('Only product or engineering can edit the summary. You joined as sales.');
+      return OK;
+
+    case 'resolve':
+      if (actor.side === 'sales') return no('Only product or engineering can resolve a thread. You joined as sales.');
+      if (ctx.thread?.state === 'resolved') return no('This thread is already resolved.');
+      return OK;
+
+    case 'reopen':
+      if (actor.side === 'sales') return no('Only product or engineering can reopen a thread. You joined as sales.');
+      if (ctx.thread && ctx.thread.state !== 'resolved') return no('This thread is still open.');
+      return OK;
+
+    case 'undo':
+      if (actor.side === 'sales') return no('Only product or engineering can undo a change. You joined as sales.');
+      return OK;
+
+    case 'set-question-for':
+      if (actor.side === 'sales') return no('Only product or engineering can choose who answers. You joined as sales.');
       return OK;
   }
 }

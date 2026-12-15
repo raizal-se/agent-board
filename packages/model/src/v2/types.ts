@@ -104,7 +104,7 @@ export interface Thread {
   /** Pin number, 1.. per task, by `at` then `id`. Derived by `readEpic`, never stored. */
   number: number;
   component: string | null;
-  /** Spot on the component, in the component's own pixels, with a name ("Email field"). */
+  /** Spot on the component as fractions (0..1) of its content box, so it holds at any zoom or size, with a name ("Email field"). */
   anchor: { x: number; y: number; label: string } | null;
   type: ThreadType;
   /** For a question: who must answer. */

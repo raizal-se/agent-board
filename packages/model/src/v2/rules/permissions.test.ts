@@ -135,3 +135,24 @@ describe('can (v2 permissions)', () => {
     }
   });
 });
+
+describe('can: resolve, reopen, undo, set-question-for', () => {
+  const s = readEpic(demoEpic());
+  const sales = { person: 'Sari', side: 'sales' as const, hasAgent: false };
+  const eng = { person: 'Arif', side: 'engineering' as const, hasAgent: true };
+  it('refuses sales with plain copy', () => {
+    expect(can('resolve', sales, s)).toEqual({ ok: false, why: 'Only product or engineering can resolve a thread. You joined as sales.' });
+    expect(can('undo', sales, s)).toEqual({ ok: false, why: 'Only product or engineering can undo a change. You joined as sales.' });
+    expect(can('set-question-for', sales, s).ok).toBe(false);
+    expect(can('reopen', sales, s).ok).toBe(false);
+  });
+  it('lets product or engineering act, by thread state', () => {
+    const open = Object.values(s.threads).find((t) => t.state !== 'resolved')!;
+    expect(can('resolve', eng, { ...s, thread: open })).toEqual({ ok: true });
+    expect(can('reopen', eng, { ...s, thread: open })).toEqual({ ok: false, why: 'This thread is still open.' });
+    expect(can('undo', eng, s)).toEqual({ ok: true });
+  });
+  it('refuses agents', () => {
+    expect(can('undo', { ...eng, isAgent: true }, s).ok).toBe(false);
+  });
+});
