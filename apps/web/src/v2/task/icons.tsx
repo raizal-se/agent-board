@@ -176,3 +176,22 @@ export function ComponentTypeIcon({ type, size = 14 }: { type: v2.ComponentType;
   if (type === 'diagram') return <DiagramIcon size={size} />;
   return <MarkdownIcon size={size} />;
 }
+
+/** The agent-board mark: two columns, as in the design's top bar. */
+export function LogoMark({ size = 14 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="#fff" strokeWidth="1.6" aria-hidden="true">
+      <rect x="2" y="2" width="5" height="12" rx="1" />
+      <rect x="9" y="2" width="5" height="7" rx="1" />
+    </svg>
+  );
+}
+
+/** The order strip's long arrow ("must be done before"). */
+export function OrderArrow() {
+  return (
+    <svg width="22" height="10" viewBox="0 0 22 10" aria-hidden="true" className="v2-order-arrow">
+      <path d="M0 5h18M14 1l5 4-5 4" stroke="currentColor" strokeWidth="1.5" fill="none" />
+    </svg>
+  );
+}

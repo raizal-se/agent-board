@@ -9,18 +9,20 @@ import { startLocalNostrRelay, type LocalRelay } from '../../../packages/sync/sr
 import { HostCli, JoinCli, startApp, type Proc } from './peers';
 
 /**
- * Phase 2 · I1 two-person (+ sales viewer) end-to-end test for agent-board v2:
+ * Phase 2 · I1 two-person (+ sales viewer) end-to-end test for agent-board v2, on the demo
+ * "Checkout" epic (`v2.demoEpic`, Card form UI at its start: the first Pay screen, with the
+ * heading typo "oder", and the 3-D Secure question for Arif open):
  *
  * - Dewi (product, host CLI) + Arif (engineering, joined CLI) + Sari (sales, browser peer).
- * - Brief §7 sequence: Sari comments on Pay screen (pin + thread), Arif picks it up with their
- *   agent, asks their agent to add an email field, scripted agent edits component files in Arif's
- *   folder and runs `agent-board reply`, change card + Show change diff, Dewi replies to the
- *   thread and marks it a Decision.
- * - Question answered -> 1 product + 1 engineering approve -> Approved.
+ * - Brief §7 sequence on task 2 (Card form UI): Sari comments on the Pay screen (pin + thread),
+ *   Arif picks it up with their agent and asks for an email field, the scripted agent edits
+ *   the component files in Arif's folder and runs `agent-board reply`, change card + Show change
+ *   diff, Dewi replies to the thread and marks it a Decision.
+ * - Question answered and resolved -> 1 product + 1 engineering approve -> Approved.
  * - Typo fix by Arif's agent -> approvals reset -> Still OK shows before/after diff and
  *   re-approves in one click.
- * - Saves screenshots `docs/demo/v2-0N-*.png` (set `SHOTS_DIR` to override; defaults to
- *   `docs/demo` in the repo root).
+ * - Saves framed screenshots `docs/demo/v2-0N-*.png` (set `SHOTS_DIR` to override; defaults to
+ *   `docs/demo` in the repo root): the 1440x900 board on the design sample's page, with a caption.
  *
  * Run from apps/web:
  *   ../../node_modules/.bin/playwright test -c e2e/playwright.config.ts v2-team.e2e.ts
@@ -31,102 +33,67 @@ const DEFAULT_SHOTS_DIR = fileURLToPath(new URL('../../../docs/demo', import.met
 const SHOTS_DIR = process.env.SHOTS_DIR ?? DEFAULT_SHOTS_DIR;
 const SIZE = { width: 1440, height: 900 };
 
-const TASK_UI = 'task-ui';
-const COMP_PAY = 'c-pay-screen';
-const COMP_RULES = 'c-validation-rules';
-const THREAD_Q = 'th-ui-q1';
+const TASK_DIR = '02-card-form-ui';
+const COMP_PAY = v2.DEMO_IDS.payScreen;
+const COMP_RULES = v2.DEMO_IDS.validationRules;
+/** The 3-D Secure question for Arif: thread 1 of Card form UI at its start. */
+const THREAD_Q = v2.DEMO_IDS.thread2;
 
-const PAY_V1 = `<main class="pay">
-  <h1>Pay for your oder</h1>
-  <p class="row"><span>2 items</span><b>€48.00</b></p>
-  <label>Card number <input placeholder="1234 1234 1234 1234"></label>
-  <button>Pay €48.00</button>
-</main>
-`;
+/** The page around each screenshot, from the design sample (agent-board.html). */
+const FRAME_CSS =
+  'html{background:#f5f4ef;color:#1f1e1d;font:14px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}' +
+  'body{margin:0;padding:48px;display:inline-block}' +
+  '.board h2{margin:0 0 12px;font-size:13px;font-weight:500;color:#6b6a68}' +
+  '.board img{display:block;border:0;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.12)}';
 
-const RULES_V1 = `# Validation
-
-- Card number: check while typing
-- Expiry: not in the past
-- Errors show under the field, in words
-`;
-
-async function shot(page: Page, name: string) {
-  if (!SHOTS_DIR) return;
-  mkdirSync(SHOTS_DIR, { recursive: true });
-  await page.waitForTimeout(300);
-  await page.screenshot({ path: join(SHOTS_DIR, `${name}.png`) });
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-/** Seeds a fresh v2 epic Y.Doc into `<folder>/.agent-board/board.ydoc` before `invite`/`watch`. */
-function seedV2Epic(folder: string): void {
-  const doc = v2.createEpicDoc(
-    {
-      title: 'Checkout',
-      problem: 'Paying takes three pages, and guests get no receipt.',
-      goal: 'A buyer pays by card on one screen and gets a receipt.',
-      limits: 'No new payment provider.',
-      customerVoice: { text: 'Customers ask for a receipt by email, also when they pay as a guest.', by: 'Sari', at: Date.now() - 60_000 },
-    },
-    { id: 'v2-e2e-checkout' },
-  );
-  const t0 = Date.now() - 50_000;
-  doc.transact(() => {
-    v2.addTask(doc, {
-      id: TASK_UI,
-      title: 'Card form UI',
-      goal: 'The buyer pays by card on the cart screen, without a new page.',
-      by: 'Dewi',
-      at: t0,
-    });
-    v2.addComponent(doc, {
-      id: COMP_PAY,
-      versionId: 'v-pay-1',
-      task: TASK_UI,
-      type: 'page',
-      title: 'Pay screen',
-      file: 'pay-screen.html',
-      text: PAY_V1,
-      by: 'Dewi',
-      byAgent: true,
-      at: t0 + 1000,
-    });
-    v2.addComponent(doc, {
-      id: COMP_RULES,
-      versionId: 'v-rules-1',
-      task: TASK_UI,
-      type: 'markdown',
-      title: 'Validation rules',
-      file: 'validation-rules.md',
-      text: RULES_V1,
-      by: 'Dewi',
-      byAgent: true,
-      at: t0 + 2000,
-    });
-    v2.setSummary(doc, {
-      task: TASK_UI,
-      goal: 'The buyer pays by card on the cart screen, without a new page.',
-      decided: ['No saved cards in this version'],
-      open: ['Does 3-D Secure open in a popup or a new page?'],
-      doneWhen: ['Pays on the cart screen', 'Errors show under the field'],
-      size: 'M',
-      by: 'Dewi',
-      at: t0 + 3000,
-    });
-    v2.addThread(doc, {
-      id: THREAD_Q,
-      messageId: 'm-q-1',
-      task: TASK_UI,
-      component: COMP_PAY,
-      anchor: { x: 0.72, y: 0.78, label: 'Pay button' },
-      type: 'question',
-      to: { person: 'Arif' },
-      by: 'Dewi',
-      text: 'Does 3-D Secure open in a popup or a new page?',
-      at: t0 + 4000,
-    });
-  });
+/** A clean moment: no focus ring, no hover, nothing animating. */
+async function settle(page: Page) {
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
+  await page.mouse.move(SIZE.width - 2, SIZE.height - 2);
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined))));
+  await page.waitForTimeout(400);
+}
 
+/** Takes the 1440x900 board and frames it like the design sample page, with a caption. */
+async function shot(page: Page, name: string, caption: string) {
+  if (!SHOTS_DIR) return;
+  mkdirSync(SHOTS_DIR, { recursive: true });
+  await settle(page);
+  const png = await page.screenshot();
+  const frame = await page.context().newPage();
+  try {
+    await frame.setViewportSize({ width: SIZE.width + 96, height: SIZE.height + 160 });
+    await frame.setContent(
+      `<!doctype html><html><head><meta charset="utf-8"><style>${FRAME_CSS}</style></head><body>` +
+        `<section class="board"><h2>${escapeHtml(caption)}</h2>` +
+        `<img alt="" width="${SIZE.width}" height="${SIZE.height}" src="data:image/png;base64,${png.toString('base64')}"></section>` +
+        `</body></html>`,
+    );
+    await frame.locator('.board img').evaluate((img: HTMLImageElement) => img.decode());
+    await frame.locator('body').screenshot({ path: join(SHOTS_DIR, `${name}.png`) });
+  } finally {
+    await frame.close();
+  }
+}
+
+/**
+ * Seeds the demo Checkout epic into `<folder>/.agent-board/board.ydoc` before `invite`/`watch`.
+ * Its day runs from two hours ago, so every time on the board is in the past. People join for
+ * real, so the fixture adds no members.
+ */
+function seedV2Epic(folder: string): void {
+  const base = Date.now() - 2 * 3600_000;
+  const doc = v2.demoEpic({
+    id: 'v2-e2e-checkout',
+    people: false,
+    cardFormUi: 'start',
+    payScreen: v2.demoPayScreen({ heading: 'Pay for your oder' }),
+    time: (h, m, sec = 0) => base + ((h - 9) * 3600 + m * 60 + sec) * 1000,
+  });
   const stateDir = join(folder, '.agent-board');
   mkdirSync(stateDir, { recursive: true });
   writeFileSync(join(stateDir, 'board.ydoc'), Buffer.from(Y.encodeStateAsUpdate(doc)));
@@ -142,6 +109,7 @@ class ScriptedV2Agent {
   private waitProc: ChildProcess | undefined;
   private loop: Promise<void> | undefined;
   readonly log: string[] = [];
+  private readonly handled = new Set<string>();
 
   constructor(
     private readonly folder: string,
@@ -206,29 +174,43 @@ class ScriptedV2Agent {
         continue;
       }
       this.log.push(out);
-      const header = /MESSAGE FOR AGENT in task \d+ \("[^"]+"\), thread #\d+ \(([^)]+)\)/.exec(out);
-      if (!header) continue;
-      const threadId = header[1]!;
-      const payPath = join(this.folder, '01-card-form-ui', 'pay-screen.html');
-      const rulesPath = join(this.folder, '01-card-form-ui', 'validation-rules.md');
+      // Every "MESSAGE FOR AGENT" block; old requests on the demo board (other tasks) are not ours.
+      const blocks = out.split(/\n(?=MESSAGE FOR AGENT )/).filter((x) => x.startsWith('MESSAGE FOR AGENT '));
+      for (const block of blocks) {
+        const header = /^MESSAGE FOR AGENT in task \d+ \("[^"]+"\), thread #\d+ \(([^)]+)\)\n {2}(.*)/.exec(block);
+        if (!header) continue;
+        const threadId = header[1]!;
+        const request = header[2]!;
+        const key = `${threadId}\n${request}`;
+        if (this.handled.has(key)) continue;
+        this.handled.add(key);
+        const payPath = join(this.folder, TASK_DIR, 'pay-screen.html');
+        const rulesPath = join(this.folder, TASK_DIR, 'validation-rules.md');
 
-      if (/email field/i.test(out)) {
-        const payNow = readFileSync(payPath, 'utf8');
-        const payNext = payNow.replace(
-          '  <button>',
-          '  <label>Email for your receipt <input type="email" placeholder="you@example.com" data-required="guest"></label>\n  <button>',
-        );
-        writeFileSync(payPath, payNext);
-        const rulesNow = readFileSync(rulesPath, 'utf8');
-        writeFileSync(rulesPath, rulesNow.replace('- Errors show', '- Email: required for guests only\n- Errors show'));
-        await this.waitForDocText(COMP_PAY, 'Email for your receipt');
-        await this.waitForDocText(COMP_RULES, 'Email: required for guests only');
-        this.reply(threadId, 'Done. I changed 2 components.');
-      } else if (/typo/i.test(out)) {
-        const payNow = readFileSync(payPath, 'utf8');
-        writeFileSync(payPath, payNow.replace('Pay for your oder', 'Pay for your order'));
-        await this.waitForDocText(COMP_PAY, 'Pay for your order');
-        this.reply(threadId, 'Fixed the typo in the heading.');
+        if (/email field/i.test(request)) {
+          const payNow = readFileSync(payPath, 'utf8');
+          if (!payNow.includes('Email for your receipt')) {
+            writeFileSync(
+              payPath,
+              payNow.replace(
+                '  <div class="grow">',
+                '  <label>Email for your receipt <small>guests only</small> <input type="email" placeholder="you@example.com" data-required="guest"></label>\n  <div class="grow">',
+              ),
+            );
+          }
+          const rulesNow = readFileSync(rulesPath, 'utf8');
+          if (!rulesNow.includes('Email: required')) {
+            writeFileSync(rulesPath, rulesNow.replace('- Errors show', '- Email: required for guests only\n- Errors show'));
+          }
+          await this.waitForDocText(COMP_PAY, 'Email for your receipt');
+          await this.waitForDocText(COMP_RULES, 'Email: required for guests only');
+          this.reply(threadId, 'Done. I changed 2 components.');
+        } else if (/typo/i.test(request)) {
+          const payNow = readFileSync(payPath, 'utf8');
+          writeFileSync(payPath, payNow.replace('Pay for your oder', 'Pay for your order'));
+          await this.waitForDocText(COMP_PAY, 'Pay for your order');
+          this.reply(threadId, 'Fixed the typo in the heading.');
+        }
       }
     }
   }
@@ -307,13 +289,15 @@ test('v2 team e2e: comment pin, claim, scripted agent edit + reply, decision, ap
   await sariPage.goto(host.inviteFor('Sari', 'sales'));
   await expect(sariPage.getByTestId('epic')).toBeVisible({ timeout: 30_000 });
 
-  await shot(page, 'v2-01-epic-board');
+  // The epic board: the task map branches at 1 and joins at 4 (2 and 3 before 4).
+  await expect(page.getByTestId('order-task-5')).toBeVisible({ timeout: 15_000 });
+  await shot(page, 'v2-01-epic-board', 'v2 · Epic board: dashboard + task map');
 
   // Start Arif's scripted v2 agent once Arif's CLI has mirrored the folder.
   await expect
     .poll(() => {
       try {
-        return readFileSync(join(arifCli.folder, '01-card-form-ui', 'pay-screen.html'), 'utf8');
+        return readFileSync(join(arifCli.folder, TASK_DIR, 'pay-screen.html'), 'utf8');
       } catch {
         return '';
       }
@@ -323,25 +307,30 @@ test('v2 team e2e: comment pin, claim, scripted agent edit + reply, decision, ap
   agent = new ScriptedV2Agent(arifCli.folder, { AGENT_BOARD_HOME: arifCli.home, AGENT_BOARD_RELAYS: relay.url });
   agent.start();
 
-  // --- 1. All three open Task 1 ("Card form UI").
+  // --- 1. All three open Task 2 ("Card form UI").
   for (const p of [page, arifPage, sariPage]) {
-    await p.getByTestId('order-task-1').click();
+    await p.getByTestId('order-task-2').click();
     await expect(p.getByTestId('v2-task-board')).toBeVisible({ timeout: 15_000 });
   }
-  await shot(page, 'v2-02-task-board');
+  await expect(page.getByTestId('task-status-chip')).toBeVisible();
+  await shot(page, 'v2-02-task-board', 'v2 · Task board: components + summary');
 
-  // --- 2. Brief §7: Sari (sales) clicks Pay screen to create a comment pin + thread.
+  // --- 2. Brief §7: Sari (sales) clicks Pay screen, under the card fields, to start a thread.
   const sariPaySurface = sariPage.locator(`[data-testid="v2-component"][data-component-id="${COMP_PAY}"] [data-testid="component-surface"]`);
   await expect(sariPaySurface).toBeVisible({ timeout: 15_000 });
-  await sariPaySurface.click({ position: { x: 120, y: 120 } });
+  const box = (await sariPaySurface.boundingBox())!;
+  await sariPaySurface.click({ position: { x: box.width / 2, y: Math.round(box.height * 0.5) } });
   await expect(sariPage.getByTestId('draft-thread-panel')).toBeVisible();
   await sariPage.getByTestId('draft-composer-input').fill('Customers ask this a lot: can guests get the receipt by email?');
   await sariPage.getByTestId('draft-composer-send').click();
   await expect(sariPage.getByTestId('thread-panel')).toBeVisible({ timeout: 15_000 });
-  await shot(sariPage, 'v2-03-comment-pin');
+  await expect(sariPage.getByTestId('claim-bar')).toContainText('Nobody has it yet');
+  const sariThread = (await sariPage.getByTestId('thread-panel').getAttribute('data-thread-id'))!;
+  expect(sariThread).toBeTruthy();
+  await shot(sariPage, 'v2-03-comment-pin', 'v2 · A comment opens a thread');
 
-  // --- 3. Arif picks up the new thread (#2, since #1 is the open question) and asks their agent.
-  const arifNewPin = arifPage.locator('[data-testid="thread-pin"]').filter({ hasText: '2' });
+  // --- 3. Arif picks up Sari's thread and asks their agent.
+  const arifNewPin = arifPage.locator(`[data-testid="thread-pin"][data-thread-id="${sariThread}"]`);
   await expect(arifNewPin).toBeVisible({ timeout: 25_000 });
   await arifNewPin.click();
   await expect(arifPage.getByTestId('thread-panel')).toBeVisible();
@@ -361,14 +350,14 @@ test('v2 team e2e: comment pin, claim, scripted agent edit + reply, decision, ap
   // Show change diff
   await arifPage.getByTestId('change-show').click();
   await expect(arifPage.getByTestId('change-diff')).toContainText('Email for your receipt');
-  await shot(arifPage, 'v2-04-change-card');
+  await shot(arifPage, 'v2-04-change-card', "v2 · The agent's change");
 
   // --- 4. Dewi (product) replies to the thread (not to an agent) and marks it a Decision.
-  const raizalPin2 = page.locator('[data-testid="thread-pin"]').filter({ hasText: '2' });
-  await expect(raizalPin2).toBeVisible({ timeout: 25_000 });
-  await raizalPin2.click();
+  const dewiPin = page.locator(`[data-testid="thread-pin"][data-thread-id="${sariThread}"]`);
+  await expect(dewiPin).toBeVisible({ timeout: 25_000 });
+  await dewiPin.click();
   await expect(page.getByTestId('change-card')).toBeVisible({ timeout: 25_000 });
-  await page.getByTestId('composer-input').fill('Required only for guests, please.');
+  await page.getByTestId('composer-input').fill('Required only for guests, please. Logged-in buyers already have an email.');
   await page.getByTestId('composer-send').click();
   await expect(page.getByTestId('thread-messages')).toContainText('Required only for guests, please.');
 
@@ -376,7 +365,7 @@ test('v2 team e2e: comment pin, claim, scripted agent edit + reply, decision, ap
   await page.getByTestId('decision-input').fill("Guests give an email for the receipt. Logged-in buyers don't.");
   await page.getByTestId('decision-save').click();
   await expect(page.getByTestId('decision-box')).toContainText('Added to the task summary');
-  await shot(page, 'v2-05-decision');
+  await shot(page, 'v2-05-decision', 'v2 · A decision');
   await page.getByTestId('thread-close').click();
 
   // --- 5. Open question blocks approval; Arif answers and resolves it; 1 product + 1 engineering approve.
@@ -401,7 +390,7 @@ test('v2 team e2e: comment pin, claim, scripted agent edit + reply, decision, ap
 
   await expect(page.getByTestId('task-status-chip')).toContainText('Approved', { timeout: 25_000 });
   await expect(arifPage.getByTestId('task-status-chip')).toContainText('Approved', { timeout: 25_000 });
-  await shot(page, 'v2-06-approved');
+  await shot(page, 'v2-06-approved', 'v2 · Approved');
 
   // --- 6. Typo fix by Arif's agent -> approvals reset -> Still OK diff & re-approve.
   await arifNewPin.click();
@@ -415,7 +404,7 @@ test('v2 team e2e: comment pin, claim, scripted agent edit + reply, decision, ap
   await expect(prodStillOk).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('still-ok-diff').first()).toContainText('Pay for your oder');
   await expect(page.getByTestId('still-ok-diff').first()).toContainText('Pay for your order');
-  await shot(page, 'v2-07-still-ok');
+  await shot(page, 'v2-07-still-ok', 'v2 · A change resets approvals: Still OK');
 
   // One-click Still OK on both sides re-approves the task
   await prodStillOk.click();
@@ -425,7 +414,7 @@ test('v2 team e2e: comment pin, claim, scripted agent edit + reply, decision, ap
 
   await expect(page.getByTestId('task-status-chip')).toContainText('Approved', { timeout: 25_000 });
   await expect(arifPage.getByTestId('task-status-chip')).toContainText('Approved', { timeout: 25_000 });
-  await shot(page, 'v2-08-reapproved');
+  await shot(page, 'v2-08-reapproved', 'v2 · Approved again');
 
   expect(pageErrors).toEqual([]);
 });

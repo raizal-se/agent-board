@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react';
 import type * as Y from 'yjs';
 import { canActor } from '../epic/viewer';
 import { useEpic } from '../state';
-import { CheckIcon, QuestionIcon, SideAvatar, TriangleIcon } from './icons';
+import { CheckIcon, TriangleIcon } from './icons';
 import { liveComponentsOf } from './scene';
 import './task.css';
 
@@ -94,53 +94,44 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
 
   const componentTitle = (id: string) => state.components.find((c) => c.id === id)?.title ?? id;
 
+  const sideName = (side: v2.Side) => {
+    const onSide = state.people.filter((p) => p.side === side);
+    return onSide.length === 1 ? onSide[0]!.name : SIDE_LABEL[side];
+  };
+
   return (
     <aside className="v2-summary-panel" data-testid="v2-summary-panel" data-task-id={taskId}>
       <div className="v2-summary-scroll">
-        <div className="v2-summary-header">
-          <div>
-            <h2 className="v2-summary-heading">Summary</h2>
-            {summary && (
-              <p className="v2-summary-byline">
-                Summary by {summary.by} · from {liveCount} {liveCount === 1 ? 'component' : 'components'} and{' '}
-                {decisions.length} {decisions.length === 1 ? 'decision' : 'decisions'}
-              </p>
-            )}
-          </div>
-          {!editing && (
-            <button
-              type="button"
-              className="v2-btn-subtle"
-              data-action="edit-summary"
-              disabled={!editCheck.ok}
-              title={editCheck.ok ? 'Edit the task summary' : editCheck.why}
-              onClick={startEdit}
-            >
-              {summary ? 'Edit summary' : 'Write summary'}
-            </button>
-          )}
-        </div>
+        {summary && !editing && (
+          <p className="v2-summary-byline">
+            <SummaryIcon />
+            <span>
+              Summary by {summary.by} · from {liveCount} {liveCount === 1 ? 'component' : 'components'} and{' '}
+              {decisions.length} {decisions.length === 1 ? 'decision' : 'decisions'}
+            </span>
+          </p>
+        )}
 
         {editing ? (
           <form className="v2-summary-form" data-testid="summary-edit-form" onSubmit={saveEdit}>
             <label className="v2-field">
-              <span>Goal</span>
+              <span className="v2-k">Goal</span>
               <textarea name="goal" rows={2} value={goalDraft} onChange={(e) => setGoalDraft(e.target.value)} />
             </label>
             <label className="v2-field">
-              <span>Decided (one per line)</span>
+              <span className="v2-k">Decided · one per line</span>
               <textarea name="decided" rows={3} value={decidedDraft} onChange={(e) => setDecidedDraft(e.target.value)} />
             </label>
             <label className="v2-field">
-              <span>Open (one per line)</span>
+              <span className="v2-k">Open · one per line</span>
               <textarea name="open" rows={2} value={openDraft} onChange={(e) => setOpenDraft(e.target.value)} />
             </label>
             <label className="v2-field">
-              <span>Done when (one per line)</span>
+              <span className="v2-k">Done when · one per line</span>
               <textarea name="doneWhen" rows={3} value={doneWhenDraft} onChange={(e) => setDoneWhenDraft(e.target.value)} />
             </label>
             <label className="v2-field">
-              <span>Size</span>
+              <span className="v2-k">Size</span>
               <select name="size" value={sizeDraft} onChange={(e) => setSizeDraft(e.target.value as '' | 'S' | 'M' | 'L')}>
                 <option value="">Not sized</option>
                 <option value="S">S</option>
@@ -149,40 +140,43 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
               </select>
             </label>
             <div className="v2-form-actions">
-              <button type="submit" className="v2-btn-primary">
+              <button type="submit" className="v2-tb-btn v2-tb-sm v2-tb-pri">
                 Save summary
               </button>
-              <button type="button" className="v2-btn-subtle" onClick={() => setEditing(false)}>
+              <button type="button" className="v2-tb-btn v2-tb-sm" onClick={() => setEditing(false)}>
                 Cancel
               </button>
             </div>
           </form>
         ) : summary ? (
-          <div className="v2-summary-sections">
+          <>
             <section className="v2-summary-section">
-              <h3>Goal</h3>
-              <p>{summary.goal || 'No goal written yet.'}</p>
+              <h3 className="v2-k">Goal</h3>
+              <p className="v2-li">{summary.goal || 'No goal written yet.'}</p>
             </section>
 
             <section className="v2-summary-section">
-              <h3>Decided</h3>
+              <h3 className="v2-k">Decided</h3>
               {summary.decided.length === 0 && decisions.length === 0 ? (
-                <p className="v2-muted">No decisions yet.</p>
+                <p className="v2-li v2-muted">No decisions yet.</p>
               ) : (
                 <ul className="v2-summary-list">
                   {summary.decided.map((item, i) => (
                     <li key={`d-${i}`}>{item}</li>
                   ))}
                   {decisions.map((th) => (
-                    <li key={th.id} className="v2-decision-link-item">
-                      <span>
-                        {th.decision!.text} <span className="v2-muted">({th.decision!.by})</span>
+                    <li key={th.id}>
+                      {th.decision!.text}{' '}
+                      <span className="v2-muted">
+                        · {th.decision!.by},{' '}
+                        {onOpenThread ? (
+                          <button type="button" className="v2-link-btn" onClick={() => onOpenThread(th.id)}>
+                            thread {th.number}
+                          </button>
+                        ) : (
+                          `thread ${th.number}`
+                        )}
                       </span>
-                      {onOpenThread && (
-                        <button type="button" className="v2-link-btn" onClick={() => onOpenThread(th.id)}>
-                          Thread {th.number}
-                        </button>
-                      )}
                     </li>
                   ))}
                 </ul>
@@ -191,37 +185,37 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
 
             {(openQuestions.length > 0 || summary.open.length > 0) && (
               <section className="v2-summary-section v2-open-box" data-testid="summary-open-box">
-                <h3 className="v2-open-heading">
-                  <QuestionIcon size={14} />
-                  <span>Open · blocks approval</span>
-                </h3>
-                <ul className="v2-summary-list">
+                <h3 className="v2-k v2-open-heading">Open · blocks approval</h3>
+                <ul className="v2-summary-list v2-plain-list">
                   {openQuestions.map((th) => {
                     const first = state.messages.find((m) => m.thread === th.id);
                     const label = first?.text ?? th.anchor?.label ?? `Question ${th.number}`;
                     return (
-                      <li key={th.id} className="v2-open-item">
-                        <span>
-                          {label} <span className="v2-open-for">For {addresseeLabel(th.to)}</span>
+                      <li key={th.id}>
+                        {label}{' '}
+                        <span className="v2-muted">
+                          ·{' '}
+                          {onOpenThread ? (
+                            <button type="button" className="v2-link-btn" onClick={() => onOpenThread(th.id)}>
+                              thread {th.number}
+                            </button>
+                          ) : (
+                            `thread ${th.number}`
+                          )}
+                          , for {addresseeLabel(th.to)}
                         </span>
-                        {onOpenThread && (
-                          <button type="button" className="v2-link-btn" onClick={() => onOpenThread(th.id)}>
-                            Open
-                          </button>
-                        )}
                       </li>
                     );
                   })}
-                  {openQuestions.length === 0 &&
-                    summary.open.map((text, i) => <li key={`o-${i}`}>{text}</li>)}
+                  {openQuestions.length === 0 && summary.open.map((text, i) => <li key={`o-${i}`}>{text}</li>)}
                 </ul>
               </section>
             )}
 
             <section className="v2-summary-section">
-              <h3>Done when</h3>
+              <h3 className="v2-k">Done when</h3>
               {summary.doneWhen.length === 0 ? (
-                <p className="v2-muted">No criteria listed yet.</p>
+                <p className="v2-li v2-muted">No criteria listed yet.</p>
               ) : (
                 <ul className="v2-summary-list">
                   {summary.doneWhen.map((item, i) => (
@@ -231,123 +225,151 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
               )}
             </section>
 
-            <section className="v2-summary-section v2-size-row">
-              <h3>Size</h3>
-              <span className="v2-size-pill">{summary.size ?? 'Not sized'}</span>
+            <section className="v2-summary-section">
+              <h3 className="v2-k">Size</h3>
+              <p className="v2-li">{summary.size ?? 'Not sized'}</p>
             </section>
-          </div>
+          </>
         ) : (
-          <div className="v2-summary-empty">
-            <p>No summary yet. Ask an agent to draft one, or write it here.</p>
-          </div>
+          <p className="v2-li v2-muted">No summary yet. Ask an agent to draft one, or write it here.</p>
+        )}
+
+        {!editing && (
+          <button
+            type="button"
+            className="v2-tb-btn v2-tb-sm v2-edit-summary"
+            data-action="edit-summary"
+            disabled={!editCheck.ok}
+            title={editCheck.ok ? 'Edit the task summary' : editCheck.why}
+            onClick={startEdit}
+          >
+            {summary ? 'Edit summary' : 'Write summary'}
+          </button>
         )}
       </div>
 
-      <section className="v2-approve-area" data-testid="v2-approve-area">
-        <div className="v2-approve-head">
-          <h3>Approve · 1 product + 1 engineering</h3>
-          <span className={`v2-status-text v2-status-${status.status}`}>{status.next}</span>
-        </div>
+      <section className="v2-approve-area" data-testid="v2-approve-area" data-status={status.status}>
+        <h3 className="v2-k">Approve · 2 people</h3>
 
-        <div className="v2-approval-slots">
-          {SIDES.map((side) => {
-            const valid = status.approvals[side];
-            const stale = !valid ? staleList.find((a) => a.side === side) ?? null : null;
-            const perm = canActor('approve', me, { ...state, side });
-            const canClick = perm.ok && readyCheck.ok;
-            const disabledReason = !perm.ok ? perm.why : !readyCheck.ok ? readyCheck.why : null;
-            const slotState = valid ? 'approved' : stale ? 'stale' : 'waiting';
-            const diffs = stale ? v2.stillOkDiff(state, stale) : [];
-            const summaryChanged = stale !== null && summary !== null && stale.summaryHash !== summary.hash;
+        {SIDES.map((side) => {
+          const valid = status.approvals[side];
+          const stale = !valid ? staleList.find((a) => a.side === side) ?? null : null;
+          const perm = canActor('approve', me, { ...state, side });
+          const canClick = perm.ok && readyCheck.ok;
+          const disabledReason = !perm.ok ? perm.why : !readyCheck.ok ? readyCheck.why : null;
+          const slotState = valid ? 'approved' : stale ? 'stale' : 'waiting';
+          const diffs = stale ? v2.stillOkDiff(state, stale) : [];
+          const summaryChanged = stale !== null && summary !== null && stale.summaryHash !== summary.hash;
+          const action = stale ? 'still-ok' : 'approve';
+          const verb = stale ? 'Still OK' : 'Approve';
+          // The readiness reason is short ("Next: answer 1 question") and goes on the button, as in the design.
+          // A permission reason is a sentence and goes under it.
+          const reasonOnButton = !perm.ok ? null : disabledReason;
+          const reasonId = `slot-reason-${taskId}-${side}`;
 
-            return (
-              <div
-                key={side}
-                className={`v2-approval-slot v2-slot-${slotState}`}
-                data-approval-slot={side}
-                data-slot-state={slotState}
-              >
-                <div className="v2-slot-header">
+          return (
+            <div
+              key={side}
+              className={`v2-approval-slot v2-slot-${slotState}`}
+              data-approval-slot={side}
+              data-slot-state={slotState}
+            >
+              {valid ? (
+                <div className="v2-approved-bar">
+                  <CheckIcon size={11} />
+                  <span>
+                    {valid.person} · {formatClock(valid.at)}
+                  </span>
                   <span className="v2-slot-side">{SIDE_LABEL[side]}</span>
-                  {valid ? (
-                    <span className="v2-approved-chip">
-                      <CheckIcon size={13} />
-                      <SideAvatar name={valid.person} side={side} size={18} />
-                      <span>
-                        {valid.person} · {formatClock(valid.at)}
-                      </span>
-                    </span>
-                  ) : canClick ? (
+                </div>
+              ) : (
+                <>
+                  {stale && (
+                    <div className="v2-stale-box">
+                      <div className="v2-stale-banner">
+                        <TriangleIcon size={12} />
+                        <span>Changed since {stale.person} approved</span>
+                      </div>
+                      {summaryChanged && <p className="v2-stale-note">The summary changed.</p>}
+                      {diffs.map((d) => (
+                        <div key={d.component} className="v2-still-ok-diff" data-testid="still-ok-diff" data-component-id={d.component}>
+                          <div className="v2-diff-title">{componentTitle(d.component)}</div>
+                          <div className="v2-diff-grid">
+                            <div className="v2-diff-pane v2-diff-before">
+                              <span className="v2-diff-label">Before</span>
+                              <pre>{d.before || '(empty)'}</pre>
+                            </div>
+                            <div className="v2-diff-pane v2-diff-after">
+                              <span className="v2-diff-label">After</span>
+                              <pre>{d.after || '(removed)'}</pre>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {canClick ? (
                     <button
                       type="button"
-                      className={stale ? 'v2-btn-still-ok' : 'v2-btn-approve'}
-                      data-action={stale ? 'still-ok' : 'approve'}
+                      className="v2-tb-btn v2-tb-pri v2-slot-btn"
+                      data-action={action}
                       title={stale ? 'Approve again with these changes' : `Approve for ${SIDE_LABEL[side].toLowerCase()}`}
                       onClick={() => {
                         if (!me) return;
                         v2.approve(doc, { task: taskId, side, person: me.person });
                       }}
                     >
-                      {stale ? 'Still OK' : 'Approve'}
+                      <span className="v2-slot-side">{SIDE_LABEL[side]}</span>
+                      <span>· {verb}</span>
                     </button>
                   ) : (
                     <span
-                      className="v2-disabled-tip"
+                      className="v2-disabled-tip v2-slot-tip"
                       tabIndex={0}
                       data-tooltip={disabledReason ?? undefined}
-                      aria-describedby={disabledReason ? `slot-reason-${taskId}-${side}` : undefined}
+                      aria-describedby={disabledReason ? reasonId : undefined}
                     >
                       <button
                         type="button"
-                        className={stale ? 'v2-btn-still-ok' : 'v2-btn-approve'}
-                        data-action={stale ? 'still-ok' : 'approve'}
+                        className="v2-tb-btn v2-slot-btn"
+                        data-action={action}
                         disabled
                         title={disabledReason ?? undefined}
-                        aria-describedby={disabledReason ? `slot-reason-${taskId}-${side}` : undefined}
+                        aria-describedby={disabledReason ? reasonId : undefined}
                       >
-                        {stale ? 'Still OK' : 'Approve'}
+                        <span>{sideName(side)}</span>
+                        <span aria-hidden={reasonOnButton ? true : undefined}>· {reasonOnButton ?? verb}</span>
+                        {sideName(side) !== SIDE_LABEL[side] && <span className="v2-sr-only"> ({SIDE_LABEL[side]})</span>}
                       </button>
                     </span>
                   )}
-                </div>
+                </>
+              )}
 
-                {!valid && disabledReason && (
-                  <p id={`slot-reason-${taskId}-${side}`} className="v2-slot-reason" data-testid={`slot-reason-${side}`}>
-                    {disabledReason}
-                  </p>
-                )}
-
-                {stale && (
-                  <div className="v2-stale-box">
-                    <div className="v2-stale-banner">
-                      <TriangleIcon size={13} />
-                      <span>Changed since {stale.person} approved</span>
-                    </div>
-                    {summaryChanged && <p className="v2-stale-note">The summary changed.</p>}
-                    {diffs.map((d) => (
-                      <div key={d.component} className="v2-still-ok-diff" data-testid="still-ok-diff" data-component-id={d.component}>
-                        <div className="v2-diff-title">{componentTitle(d.component)}</div>
-                        <div className="v2-diff-grid">
-                          <div className="v2-diff-pane v2-diff-before">
-                            <span className="v2-diff-label">Before</span>
-                            <pre>{d.before || '(empty)'}</pre>
-                          </div>
-                          <div className="v2-diff-pane v2-diff-after">
-                            <span className="v2-diff-label">After</span>
-                            <pre>{d.after || '(removed)'}</pre>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
+              {!valid && disabledReason && (
+                <p
+                  id={reasonId}
+                  className={`v2-slot-reason${reasonOnButton ? ' v2-sr-only' : ''}`}
+                  data-testid={`slot-reason-${side}`}
+                >
+                  {disabledReason}
+                </p>
+              )}
+            </div>
+          );
+        })}
 
         <p className="v2-approve-note">If the summary or a component changes, approvals reset.</p>
       </section>
     </aside>
+  );
+}
+
+function SummaryIcon() {
+  return (
+    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+      <rect x="2.5" y="5" width="11" height="8" rx="2" />
+      <path d="M8 2v3" />
+    </svg>
   );
 }

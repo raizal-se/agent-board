@@ -58,7 +58,7 @@ describe('EpicBoard (demoEpic)', () => {
 
     // One arrow per link; the suggested one is dashed.
     const arrows = el.querySelectorAll('[data-testid="task-map"] path[data-link]');
-    expect(arrows).toHaveLength(5);
+    expect(arrows).toHaveLength(6);
     expect(el.querySelectorAll('path[data-state="proposed"][stroke-dasharray]')).toHaveLength(1);
 
     // A page cover renders at its task-board box size (420 x 360) and scales to the preview width.

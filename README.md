@@ -21,7 +21,8 @@ to peer.
 
 **1. The epic board.** The brief with Sari's customer voice, the dashboard (tasks approved, open
 questions, Needs you), the task map, and the epic chat. An agent proposes the tasks and links;
-a person clicks **Use this**.
+a person clicks **Use this**. The map branches: Card form UI and Payments API both follow Checkout
+flow, and both must finish before Receipt.
 
 ![The epic board: brief, dashboard, task map and epic chat](docs/demo/v2-01-epic-board.png)
 

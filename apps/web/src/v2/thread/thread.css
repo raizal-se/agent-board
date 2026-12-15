@@ -1,30 +1,36 @@
-/* Track F · v2 threads (brief §7, §9, §10) */
+/* Track F · v2 threads, in the look of the Claude Design sample (thread.html / task.html). */
+
+/* ---------- Pins: teardrops on the right edge of a component ---------- */
 
 .v2-pin-layer {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family: inherit;
 }
 
+/* The design pins every thread on the component's right edge at its height; the x anchor
+   stays in the data (and inline style) but is not used for placement. */
 .v2-pin {
   position: absolute;
+  left: auto !important;
+  right: -13px;
+  transform: translateY(-50%);
   pointer-events: auto;
-  transform: translate(-50%, -50%);
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  min-width: 28px;
-  height: 28px;
-  padding: 0 7px;
-  border-radius: 999px;
-  border: 2px solid #ffffff;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50% 50% 50% 0;
+  background: #77766f;
   color: #ffffff;
-  background: #525866;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.22);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
   cursor: pointer;
   z-index: 2;
 }
@@ -34,18 +40,8 @@
   outline-offset: 2px;
 }
 
-.v2-pin-selected {
-  box-shadow: 0 0 0 3px rgba(47, 84, 200, 0.35), 0 2px 8px rgba(15, 23, 42, 0.28);
-  z-index: 3;
-}
-
-.v2-pin-unclaimed,
-.v2-pin-draft {
-  background: #5c6370;
-}
-
-.v2-pin-draft {
-  border-style: dashed;
+.v2-pin-icon {
+  display: none;
 }
 
 .v2-pin-question {
@@ -59,152 +55,41 @@
 .v2-pin-waiting,
 .v2-pin-agent-working,
 .v2-pin-change-ready {
-  background: #1f2430;
-}
-
-.v2-pin-waiting {
-  border-style: dashed;
-  border-color: #cbd5e1;
+  background: #3f4b5c;
 }
 
 .v2-pin-resolved {
-  background: #e2e8f0;
-  color: #334155;
-  border-color: #94a3b8;
+  background: #a8a7a0;
 }
 
-.v2-pin-icon {
-  display: inline-flex;
-  align-items: center;
-}
-
-/* Thread panel */
-
-.v2-thread-panel {
-  display: flex;
-  flex-direction: column;
-  width: 380px;
-  max-width: 100%;
-  max-height: 100%;
-  background: #ffffff;
-  color: #111827;
-  border: 1px solid #e2e8f0;
-  border-radius: 12px;
-  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
-  font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  font-size: 13px;
-  line-height: 1.45;
-  overflow: hidden;
-}
-
-.v2-thread-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 12px 14px;
-  border-bottom: 1px solid #e2e8f0;
-  background: #f8fafc;
-}
-
-.v2-thread-header-info {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.v2-thread-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 24px;
-  height: 24px;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: #1f2430;
-  color: #ffffff;
+.v2-pin-selected {
+  width: 28px;
+  height: 28px;
+  right: -14px;
   font-size: 12px;
-  font-weight: 600;
-  flex-shrink: 0;
+  box-shadow: 0 0 0 4px rgba(29, 29, 31, 0.15);
+  z-index: 3;
 }
 
-.v2-thread-titles {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
+.v2-pin-selected.v2-pin-decision {
+  box-shadow: 0 0 0 4px rgba(23, 128, 61, 0.2);
 }
 
-.v2-thread-anchor {
-  font-weight: 600;
-  color: #111827;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.v2-pin-selected.v2-pin-question {
+  box-shadow: 0 0 0 4px rgba(161, 29, 52, 0.2);
 }
 
-.v2-thread-component {
-  font-size: 12px;
-  color: #475569;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.v2-pin-draft {
+  background: #1d1d1f;
+  outline: 2px dashed #ffffff;
+  outline-offset: -4px;
 }
 
-.v2-icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-width: 32px;
-  min-height: 32px;
-  padding: 4px 8px;
-  border-radius: 6px;
-  border: 1px solid #cbd5e1;
-  background: #ffffff;
-  color: #1e293b;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
+.v2-pin-draft .v2-pin-icon {
+  display: grid;
 }
 
-.v2-icon-btn:hover {
-  background: #f1f5f9;
-}
-
-.v2-icon-btn:focus-visible {
-  outline: 2px solid #2f54c8;
-  outline-offset: 2px;
-}
-
-/* Type picker */
-
-.v2-type-bar {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 14px;
-  border-bottom: 1px solid #e2e8f0;
-  background: #ffffff;
-}
-
-.v2-type-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.v2-type-label {
-  font-size: 12px;
-  color: #475569;
-  font-weight: 500;
-}
-
-.v2-type-group {
-  display: inline-flex;
-  gap: 4px;
-}
+/* ---------- Shared bits (also used by the epic view and change notices) ---------- */
 
 .v2-pill-btn {
   position: relative;
@@ -255,8 +140,6 @@
   cursor: not-allowed;
 }
 
-/* Tooltip shown on hover and keyboard focus for disabled actions (brief §8) */
-
 .v2-tip-wrap {
   position: relative;
   display: inline-flex;
@@ -285,14 +168,6 @@
   display: block;
 }
 
-.v2-question-to {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: #334155;
-}
-
 .v2-select {
   padding: 4px 8px;
   border-radius: 6px;
@@ -300,94 +175,6 @@
   background: #ffffff;
   color: #0f172a;
   font-size: 12px;
-}
-
-.v2-decision-form {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px;
-  border-radius: 8px;
-  background: #f0fdf4;
-  border: 1px solid #bbf7d0;
-}
-
-.v2-decision-form input {
-  padding: 6px 8px;
-  border-radius: 6px;
-  border: 1px solid #86efac;
-  font-size: 12px;
-  color: #0f172a;
-  background: #ffffff;
-}
-
-.v2-decision-form-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-}
-
-/* Claim bar & notices */
-
-.v2-claim-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-  padding: 8px 14px;
-  border-bottom: 1px solid #e2e8f0;
-  background: #f8fafc;
-  font-size: 12px;
-  color: #334155;
-}
-
-.v2-claim-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.v2-lost-claim {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 14px;
-  background: #fef3c7;
-  color: #78350f;
-  border-bottom: 1px solid #fcd34d;
-  font-size: 12px;
-  font-weight: 500;
-}
-
-/* Messages */
-
-.v2-messages {
-  flex: 1 1 auto;
-  overflow-y: auto;
-  list-style: none;
-  margin: 0;
-  padding: 12px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.v2-system-line {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  border-radius: 6px;
-  background: #f1f5f9;
-  color: #334155;
-  font-size: 12px;
-}
-
-.v2-system-line-waiting {
-  border: 1px dashed #94a3b8;
-  background: #f8fafc;
 }
 
 .v2-msg {
@@ -438,8 +225,6 @@
   word-break: break-word;
 }
 
-/* Avatar */
-
 .v2-avatar {
   position: relative;
   display: inline-flex;
@@ -473,51 +258,11 @@
   flex-shrink: 0;
 }
 
-/* Change card */
-
-.v2-change-card {
-  margin-left: 30px;
-  margin-top: 4px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  border: 1px solid #cbd5e1;
-  background: #f8fafc;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.v2-change-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.v2-change-chip {
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: #e2e8f0;
-  color: #0f172a;
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.v2-change-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .v2-change-undone {
   font-size: 12px;
   color: #475569;
   font-style: italic;
 }
-
-/* Diff view */
 
 .v2-diff {
   border-top: 1px solid #e2e8f0;
@@ -571,71 +316,6 @@
   color: #14532d;
 }
 
-/* Suggestion card */
-
-.v2-suggestion-bar {
-  margin-left: 30px;
-  margin-top: 4px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  border: 1px solid #ddd6fe;
-  background: #f5f3ff;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 12px;
-  color: #4c1d95;
-}
-
-.v2-suggestion-accepted {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: #17803d;
-  font-weight: 600;
-}
-
-/* Decision box */
-
-.v2-decision-box {
-  margin: 0 14px 12px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  border: 1px solid #86efac;
-  background: #f0fdf4;
-  color: #14532d;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.v2-decision-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 700;
-  color: #17803d;
-  font-size: 12px;
-}
-
-.v2-decision-text {
-  margin: 0;
-  font-size: 13px;
-  color: #0f172a;
-}
-
-.v2-decision-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 11px;
-  color: #166534;
-}
-
-/* Composer */
-
 .v2-composer {
   display: flex;
   flex-direction: column;
@@ -643,13 +323,6 @@
   padding: 10px 14px 12px;
   border-top: 1px solid #e2e8f0;
   background: #f8fafc;
-}
-
-.v2-to-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
 }
 
 .v2-composer textarea {
@@ -668,12 +341,6 @@
 .v2-composer textarea:focus {
   outline: 2px solid #2f54c8;
   outline-offset: 1px;
-}
-
-.v2-composer-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
 }
 
 .v2-btn {
@@ -711,8 +378,6 @@
   background: #0f172a;
 }
 
-/* Needs-you change notice */
-
 .v2-notice-card {
   display: flex;
   align-items: center;
@@ -741,11 +406,525 @@
 }
 
 @media (max-width: 640px) {
-  .v2-pin,
   .v2-btn,
   .v2-pill-btn,
-  .v2-icon-btn {
+  .v2-thread-panel .v2-th-btn {
     min-height: 44px;
     min-width: 44px;
   }
+}
+
+/* ---------- Thread panel (thread.html .pn, 470 wide) ---------- */
+
+.v2-thread-panel {
+  display: flex;
+  flex-direction: column;
+  width: 470px;
+  max-width: 100%;
+  max-height: 100%;
+  box-sizing: border-box;
+  background: #ffffff;
+  color: #1d1d1f;
+  border: 1px solid #e6e5df;
+  border-radius: 14px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  overflow: hidden;
+}
+
+.v2-thread-panel .v2-th-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+  border-bottom: 1px solid #e6e5df;
+}
+
+.v2-thread-panel .v2-th-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.v2-thread-panel .v2-th-head > .v2-th-row:first-child {
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+
+.v2-thread-panel .v2-th-fill {
+  flex: 1 1 auto;
+}
+
+.v2-thread-panel .v2-th-mu {
+  color: #5f5e58;
+}
+
+.v2-thread-panel .v2-th-ink {
+  color: #1d1d1f;
+}
+
+.v2-thread-panel .v2-th-small {
+  font-size: 11.5px;
+}
+
+.v2-thread-panel .v2-th-anchor {
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.v2-thread-panel .v2-th-component {
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* Pin in the header and in state cards (thread.html .pin) */
+.v2-thread-panel .v2-th-pin {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50% 50% 50% 0;
+  background: #77766f;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.v2-thread-panel .v2-th-pin-small {
+  width: 16px;
+  height: 16px;
+  font-size: 9px;
+}
+
+.v2-thread-panel .v2-th-pin-question {
+  background: #a11d34;
+}
+
+.v2-thread-panel .v2-th-pin-decision {
+  background: #17803d;
+}
+
+.v2-thread-panel .v2-th-pin-waiting,
+.v2-thread-panel .v2-th-pin-agent-working,
+.v2-thread-panel .v2-th-pin-change-ready,
+.v2-thread-panel .v2-th-pin-claimed {
+  background: #3f4b5c;
+}
+
+.v2-thread-panel .v2-th-pin-resolved,
+.v2-thread-panel .v2-th-pin-unclaimed {
+  background: #a8a7a0;
+}
+
+/* Buttons (thread.html .btn / .btn.sm / .btn.pri) */
+.v2-thread-panel .v2-th-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid #d6d5cf;
+  background: #ffffff;
+  color: #1d1d1f;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.v2-thread-panel .v2-th-btn.v2-th-sm {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 11.5px;
+}
+
+.v2-thread-panel .v2-th-btn:hover:not(:disabled):not([aria-disabled='true']) {
+  background: #f3f2ee;
+}
+
+.v2-thread-panel .v2-th-btn.v2-th-pri,
+.v2-thread-panel .v2-th-btn.v2-th-on {
+  background: #1d1d1f;
+  border-color: #1d1d1f;
+  color: #ffffff;
+}
+
+.v2-thread-panel .v2-th-btn.v2-th-on-question {
+  background: #a11d34;
+  border-color: #a11d34;
+}
+
+.v2-thread-panel .v2-th-btn.v2-th-on-decision {
+  background: #17803d;
+  border-color: #17803d;
+}
+
+.v2-thread-panel .v2-th-btn.v2-th-pri:hover:not(:disabled):not([aria-disabled='true']),
+.v2-thread-panel .v2-th-btn.v2-th-on:hover:not(:disabled):not([aria-disabled='true']) {
+  background: #000000;
+}
+
+.v2-thread-panel .v2-th-btn.v2-th-on-question:hover:not(:disabled):not([aria-disabled='true']) {
+  background: #8a1a2d;
+}
+
+.v2-thread-panel .v2-th-btn.v2-th-on-decision:hover:not(:disabled):not([aria-disabled='true']) {
+  background: #136b33;
+}
+
+.v2-thread-panel .v2-th-btn:disabled,
+.v2-thread-panel .v2-th-btn[aria-disabled='true'] {
+  background: #f3f2ee;
+  border-color: #e6e5df;
+  color: #77766f;
+  cursor: not-allowed;
+}
+
+.v2-thread-panel .v2-th-btn.v2-th-on[aria-disabled='true'] {
+  background: #5f5e58;
+  border-color: #5f5e58;
+  color: #ffffff;
+}
+
+.v2-thread-panel .v2-th-btn.v2-th-on-question[aria-disabled='true'] {
+  background: #a11d34;
+  border-color: #a11d34;
+  opacity: 0.75;
+}
+
+.v2-thread-panel .v2-th-btn.v2-th-on-decision[aria-disabled='true'] {
+  background: #17803d;
+  border-color: #17803d;
+  opacity: 0.75;
+}
+
+.v2-thread-panel .v2-th-btn:focus-visible,
+.v2-thread-panel .v2-th-select:focus-visible,
+.v2-thread-panel .v2-th-input:focus-visible {
+  outline: 2px solid #2f54c8;
+  outline-offset: 1px;
+}
+
+.v2-thread-panel .v2-th-select {
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid #d6d5cf;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #1d1d1f;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.v2-thread-panel .v2-th-select[aria-disabled='true'] {
+  background: #f3f2ee;
+  color: #77766f;
+  cursor: not-allowed;
+}
+
+.v2-thread-panel .v2-th-input-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.v2-thread-panel .v2-th-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 36px;
+  min-height: 36px;
+  padding: 8px 10px;
+  border: 1px solid #d6d5cf;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #1d1d1f;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  resize: none;
+}
+
+.v2-thread-panel textarea.v2-th-input {
+  field-sizing: content;
+  max-height: 140px;
+}
+
+.v2-thread-panel .v2-th-input::placeholder {
+  color: #8a8983;
+}
+
+.v2-thread-panel .v2-th-input-row > .v2-th-btn {
+  height: 36px;
+}
+
+.v2-thread-panel .v2-th-decision-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.v2-thread-panel .v2-th-decision-form .v2-th-input {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 10px;
+}
+
+.v2-thread-panel .v2-th-decision-form .v2-th-btn {
+  height: 30px;
+}
+
+.v2-thread-panel .v2-th-lost {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-bottom: 1px solid #f1dcc4;
+  background: #fdf3e7;
+  color: #8f3a0a;
+  font-size: 12px;
+}
+
+/* Body: messages, decision, state card */
+.v2-thread-panel .v2-th-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+}
+
+.v2-thread-panel .v2-th-messages {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.v2-thread-panel .v2-th-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+.v2-thread-panel .v2-th-mb {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.v2-thread-panel .v2-th-who {
+  font-size: 11.5px;
+}
+
+.v2-thread-panel .v2-th-sales {
+  color: #5e2bae;
+}
+
+.v2-thread-panel .v2-th-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Avatars (thread.html .avP / .avE / .avS / .bot) */
+.v2-thread-panel .v2-th-av {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.v2-thread-panel .v2-th-av-product {
+  border-radius: 50%;
+  background: #2f54c8;
+}
+
+.v2-thread-panel .v2-th-av-engineering {
+  border-radius: 5px;
+  background: #b4480d;
+}
+
+.v2-thread-panel .v2-th-av-sales {
+  width: 24px;
+  height: 24px;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+  background: #7a3cd6;
+}
+
+.v2-thread-panel .v2-th-av-bot {
+  border-radius: 6px;
+  background: #fdeee3;
+  color: #8f3a0a;
+}
+
+.v2-thread-panel .v2-th-av-small {
+  width: 16px;
+  height: 16px;
+  font-size: 8px;
+}
+
+.v2-thread-panel .v2-th-av-small.v2-th-av-engineering {
+  border-radius: 4px;
+}
+
+.v2-thread-panel .v2-th-av-small.v2-th-av-sales {
+  width: 18px;
+  height: 18px;
+}
+
+/* System line (thread.html .sys) */
+.v2-thread-panel .v2-th-sys {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 31px;
+  color: #5f5e58;
+  font-size: 11.5px;
+}
+
+.v2-thread-panel .v2-th-waiting {
+  align-items: flex-start;
+}
+
+/* Change card inside an agent message */
+.v2-thread-panel .v2-th-change {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid #e6e5df;
+  border-radius: 8px;
+  background: #fafaf7;
+}
+
+.v2-thread-panel .v2-th-change-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.v2-thread-panel .v2-th-change-list {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.v2-thread-panel .v2-th-change-undone {
+  color: #5f5e58;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.v2-thread-panel .v2-th-change .v2-diff {
+  margin: 0;
+  background: #ffffff;
+}
+
+.v2-thread-panel .v2-th-suggestion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+.v2-thread-panel .v2-th-suggestion-ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #17803d;
+  font-weight: 600;
+}
+
+/* Decision box */
+.v2-thread-panel .v2-th-decision {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  border: 1px solid #9ccdab;
+  border-radius: 9px;
+  background: #ecf6ef;
+}
+
+.v2-thread-panel .v2-th-decision-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #17803d;
+  font-size: 12.5px;
+}
+
+.v2-thread-panel .v2-th-decision-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+/* "Nobody has it yet" (thread.html .st / .sh) */
+.v2-thread-panel .v2-th-state {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 11px;
+  border: 1.5px solid #1d1d1f;
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.v2-thread-panel .v2-th-state-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.v2-thread-panel .v2-th-state-text {
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.v2-thread-panel .v2-th-draft-note {
+  margin: 0;
+}
+
+/* Composer */
+.v2-thread-panel .v2-th-composer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid #e6e5df;
 }

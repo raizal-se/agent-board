@@ -37,8 +37,8 @@ describe('task map arrows', () => {
     const state = v2.readEpic(v2.demoEpic());
     const arrows = buildMapArrows(state, layoutTaskMap(state));
 
-    expect(arrows).toHaveLength(5);
-    expect(arrows.filter((a) => a.state === 'confirmed')).toHaveLength(4);
+    expect(arrows).toHaveLength(6);
+    expect(arrows.filter((a) => a.state === 'confirmed')).toHaveLength(5);
     expect(arrows.filter((a) => a.state === 'proposed')).toHaveLength(1);
     for (const a of arrows) expect(a.d).toMatch(/^M[\d.-]+ [\d.-]+ [CL] /);
   });

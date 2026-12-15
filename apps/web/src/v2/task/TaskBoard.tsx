@@ -1,8 +1,8 @@
 import { v2 } from '@agent-board/model';
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import type * as Y from 'yjs';
 import { useEpic } from '../state';
-import { ArrowRightIcon, CheckIcon, QuestionIcon } from './icons';
+import { CheckIcon, LogoMark, OrderArrow, QuestionIcon } from './icons';
 import { liveComponentsOf } from './scene';
 import { SummaryPanel } from './SummaryPanel';
 import {
@@ -11,6 +11,9 @@ import {
 } from './TaskCanvas';
 import type { ComponentClickContext, ComponentOverlayContext } from './ComponentEmbed';
 import './task.css';
+
+/** Floating chrome over the canvas: order strip on top, summary panel on the right, legend below. */
+const BOARD_CHROME = { top: 84, right: 372, bottom: 64 };
 
 export interface TaskBoardProps {
   doc: Y.Doc;
@@ -29,6 +32,11 @@ export interface TaskBoardProps {
   focusedComponentId?: string | null;
   /** Optional custom content for the Threads tab in the right panel (Track F). */
   renderThreadsTab?: (ctx: { task: v2.Task; state: v2.EpicState }) => ReactNode;
+  /**
+   * Names of the people online now, for the top bar's "Live · Dewi, Sari here" pill.
+   * Leave out to hide the pill (TaskBoard has no connection of its own).
+   */
+  onlinePeople?: readonly string[];
 }
 
 /**
@@ -48,10 +56,12 @@ export function TaskBoard({
   renderOverlay,
   focusedComponentId,
   renderThreadsTab,
+  onlinePeople,
 }: TaskBoardProps) {
   const state = useEpic(doc);
   const [tab, setTab] = useState<'summary' | 'threads'>('summary');
   const task = state.tasks.find((t) => t.id === taskId) ?? null;
+  const needs = useMemo(() => (me ? v2.needsYou(state, { person: me.person, side: me.side }) : []), [state, me]);
 
   if (!task) {
     return (
@@ -65,6 +75,7 @@ export function TaskBoard({
   const liveCount = liveComponentsOf(state, taskId).length;
   const taskThreads = state.threads.filter((t) => t.task === taskId);
   const taskById = new Map(state.tasks.map((t) => [t.id, t]));
+  const focusedComponent = focusedComponentId ? state.components.find((c) => c.id === focusedComponentId) ?? null : null;
 
   const beforeTasks = state.links
     .filter((l) => l.state === 'confirmed' && l.to === taskId)
@@ -78,51 +89,93 @@ export function TaskBoard({
   return (
     <div className="v2-task-board" data-testid="v2-task-board" data-task-id={taskId}>
       <header className="v2-task-topbar">
-        <div className="v2-breadcrumb">
+        <span className="v2-brand">
+          <span className="v2-brand-mark">
+            <LogoMark />
+          </span>
+          <b>agent-board</b>
+        </span>
+        <nav className="v2-breadcrumb" aria-label="Where you are">
+          <span className="v2-crumb-sep">/</span>
           <button type="button" className="v2-link-btn" onClick={onBackToEpic}>
             {state.epic?.title || 'Epic'}
           </button>
           <span className="v2-crumb-sep">/</span>
-          <strong>
-            {task.number} · {task.title}
-          </strong>
-        </div>
+          {focusedComponent ? (
+            <>
+              <span className="v2-crumb">
+                {task.number} · {task.title}
+              </span>
+              <span className="v2-crumb-sep">/</span>
+              <strong>{focusedComponent.title}</strong>
+            </>
+          ) : (
+            <strong>
+              {task.number} · {task.title}
+            </strong>
+          )}
+        </nav>
         <span className={`v2-status-chip v2-status-${status.status}`} data-testid="task-status-chip">
-          {status.status === 'approved' && <CheckIcon size={12} />}
+          {status.status === 'approved' && <CheckIcon size={11} />}
           <span>{status.next}</span>
         </span>
+        <span className="v2-topbar-fill" />
+        {onlinePeople && (
+          <span className="v2-live-chip" data-testid="task-live">
+            <span className="v2-live-dot" aria-hidden="true" />
+            {onlinePeople.length > 0 ? `Live · ${onlinePeople.join(', ')} here` : 'Live'}
+          </span>
+        )}
+        {me && (
+          <button
+            type="button"
+            className="v2-tb-btn"
+            data-testid="task-for-you"
+            disabled={needs.length === 0}
+            title={needs[0]?.label ?? 'Nothing needs you now'}
+            onClick={() => {
+              const need = needs[0];
+              if (!need) return;
+              if (need.thread && need.task === taskId) onOpenThread?.(need.thread);
+              else if (need.task) onSelectTask?.(need.task);
+            }}
+          >
+            For you
+            {needs.length > 0 && <span className="v2-count-chip">{needs.length}</span>}
+          </button>
+        )}
       </header>
 
-      <div className="v2-order-strip" data-testid="v2-order-strip">
-        <div className="v2-order-flow">
+      <div className="v2-task-body">
+        <div className="v2-order-strip v2-float" data-testid="v2-order-strip">
           {beforeTasks.length > 0 && (
             <>
-              <span className="v2-order-label">Before this:</span>
+              <span className="v2-order-label">Before this</span>
               {beforeTasks.map((bt) => {
-                const btStatus = v2.taskStatus(state, bt.id);
+                const done = v2.taskStatus(state, bt.id).status === 'approved';
                 return (
                   <button
                     key={bt.id}
                     type="button"
-                    className={`v2-order-chip${btStatus.status === 'approved' ? ' v2-order-chip-done' : ''}`}
+                    className={`v2-order-chip${done ? ' v2-order-chip-done' : ''}`}
                     onClick={() => onSelectTask?.(bt.id)}
                   >
-                    {btStatus.status === 'approved' && <CheckIcon size={12} />}
+                    {done && <CheckIcon size={11} />}
                     <span>
                       {bt.number} · {bt.title}
                     </span>
                   </button>
                 );
               })}
-              <ArrowRightIcon size={14} className="v2-order-arrow" />
+              <OrderArrow />
             </>
           )}
-          <span className="v2-order-current">This task</span>
+          <b className="v2-order-current">This task</b>
           {afterTasks.length > 0 && (
             <>
-              <ArrowRightIcon size={14} className="v2-order-arrow" />
+              <OrderArrow />
               {afterTasks.map((at) => (
-                <button key={at.id} type="button" className="v2-order-chip" onClick={() => onSelectTask?.(at.id)}>
+                <button key={at.id} type="button" className="v2-order-chip v2-order-chip-waits" onClick={() => onSelectTask?.(at.id)}>
                   <span>
                     {at.number} · {at.title} waits for this
                   </span>
@@ -130,14 +183,13 @@ export function TaskBoard({
               ))}
             </>
           )}
+          <span className="v2-topbar-fill" />
+          <span className="v2-order-counts">
+            {liveCount} {liveCount === 1 ? 'component' : 'components'} · {taskThreads.length}{' '}
+            {taskThreads.length === 1 ? 'thread' : 'threads'}
+          </span>
         </div>
-        <div className="v2-order-counts">
-          {liveCount} {liveCount === 1 ? 'component' : 'components'} · {taskThreads.length}{' '}
-          {taskThreads.length === 1 ? 'thread' : 'threads'}
-        </div>
-      </div>
 
-      <div className="v2-task-body">
         <TaskCanvas
           doc={doc}
           taskId={taskId}
@@ -146,15 +198,16 @@ export function TaskBoard({
           onComponentClick={onComponentClick}
           renderOverlay={renderOverlay}
           focusedComponentId={focusedComponentId}
+          chrome={BOARD_CHROME}
         />
 
-        <div className="v2-right-rail">
+        <div className="v2-right-rail v2-float" aria-label="Task summary">
           <div className="v2-rail-tabs" role="tablist">
             <button
               type="button"
               role="tab"
               aria-selected={tab === 'summary'}
-              className={`v2-rail-tab${tab === 'summary' ? ' v2-rail-tab-active' : ''}`}
+              className={`v2-tb-btn v2-tb-sm${tab === 'summary' ? ' v2-tb-on' : ''}`}
               onClick={() => setTab('summary')}
             >
               Summary
@@ -163,7 +216,7 @@ export function TaskBoard({
               type="button"
               role="tab"
               aria-selected={tab === 'threads'}
-              className={`v2-rail-tab${tab === 'threads' ? ' v2-rail-tab-active' : ''}`}
+              className={`v2-tb-btn v2-tb-sm${tab === 'threads' ? ' v2-tb-on' : ''}`}
               onClick={() => setTab('threads')}
             >
               Threads · {taskThreads.length}

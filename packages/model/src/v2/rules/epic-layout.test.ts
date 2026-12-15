@@ -11,9 +11,9 @@ describe('autoLayout', () => {
     for (const l of s.links) {
       expect(pos[l.to]!.x).toBeGreaterThan(pos[l.from]!.x);
     }
-    // Task 1 (col 0) and Task 3 (col 0) share column 0, ordered by task number (1 above 3)
-    expect(pos[DEMO_IDS.tasks.flow]!.x).toBe(pos[DEMO_IDS.tasks.api]!.x);
-    expect(pos[DEMO_IDS.tasks.flow]!.y).toBeLessThan(pos[DEMO_IDS.tasks.api]!.y);
+    // The map branches at 1: Task 2 and Task 3 share column 1, ordered by task number (2 above 3)
+    expect(pos[DEMO_IDS.tasks.ui]!.x).toBe(pos[DEMO_IDS.tasks.api]!.x);
+    expect(pos[DEMO_IDS.tasks.ui]!.y).toBeLessThan(pos[DEMO_IDS.tasks.api]!.y);
     // Longest chain: 1 -> 2 -> 4 -> 5 puts 5 in column 3
     expect(pos[DEMO_IDS.tasks.ui]!.x).toBeGreaterThan(pos[DEMO_IDS.tasks.flow]!.x);
     expect(pos[DEMO_IDS.tasks.receipt]!.x).toBeGreaterThan(pos[DEMO_IDS.tasks.ui]!.x);

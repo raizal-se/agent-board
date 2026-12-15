@@ -1,9 +1,10 @@
 import { v2 } from '@agent-board/model';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useEpic } from '../state';
 import { ChangeCard } from './ChangeCard';
 import { GuardedButton } from './controls';
-import { AlertIcon, BotIcon, CheckIcon, CloseIcon, CommentIcon, DotsIcon, formatTime, PersonAvatar, QuestionIcon } from './icons';
+import { AlertIcon, BotIcon, CheckIcon, DotsIcon, formatTime, QuestionIcon } from './icons';
+import { pinKindOf } from './Pin';
 import type { ThreadPanelProps } from './types';
 import './thread.css';
 
@@ -83,12 +84,12 @@ export function ThreadPanel({ doc, threadId, viewer, onClose }: ThreadPanelProps
   if (!thread) {
     return (
       <aside className="v2-thread-panel" data-testid="thread-panel" aria-label="Thread">
-        <div className="v2-thread-header">
-          <span>Thread not found.</span>
+        <div className="v2-th-head v2-th-row">
+          <span className="v2-th-mu">Thread not found.</span>
+          <span className="v2-th-fill" />
           {onClose && (
-            <button type="button" className="v2-icon-btn" onClick={onClose} data-testid="thread-close" aria-label="Close">
-              <CloseIcon size={14} />
-              <span>Close</span>
+            <button type="button" className="v2-th-btn v2-th-sm" onClick={onClose} data-testid="thread-close" aria-label="Close">
+              Close
             </button>
           )}
         </div>
@@ -181,6 +182,48 @@ export function ThreadPanel({ doc, threadId, viewer, onClose }: ThreadPanelProps
     setText('');
   };
 
+  const kind = pinKindOf(thread, state);
+  const claimer = thread.claim?.person ?? null;
+  const viewerHasClaim = claimer === viewer.person;
+  const asker = messages[0]?.by ?? null;
+  const askerHasAgent = asker ? peopleByName.get(asker)?.agent ?? false : false;
+  const toHint = claimer ? (viewerHasClaim ? 'your agent takes requests here' : `${claimer}'s agent takes requests here`) : null;
+  const placeholder =
+    effectiveTo === 'agent'
+      ? 'Ask your agent to change this…'
+      : viewerHasClaim && canAskAgent.ok
+        ? 'Reply, or ask your agent…'
+        : 'Reply in this thread…';
+
+  const resolveButton = (
+    <GuardedButton
+      allowed={canResolve.ok}
+      why={canResolve.ok ? undefined : canResolve.why}
+      className="v2-th-btn v2-th-sm"
+      testId="thread-resolve"
+      onClick={() => v2.setThreadState(doc, thread.id, 'resolved')}
+    >
+      Resolve
+    </GuardedButton>
+  );
+
+  const typeButton = (type: v2.ThreadType, label: string, icon: ReactNode) => {
+    const on = thread.type === type;
+    return (
+      <GuardedButton
+        allowed={canChangeType.ok}
+        why={canChangeType.ok ? undefined : canChangeType.why}
+        active={on}
+        className={`v2-th-btn v2-th-sm${on ? ` v2-th-on v2-th-on-${type}` : ''}`}
+        testId={`type-${type}`}
+        onClick={() => handleTypeClick(type)}
+      >
+        {icon}
+        <span>{label}</span>
+      </GuardedButton>
+    );
+  };
+
   return (
     <aside
       className="v2-thread-panel"
@@ -189,147 +232,36 @@ export function ThreadPanel({ doc, threadId, viewer, onClose }: ThreadPanelProps
       data-testid="thread-panel"
       data-thread-id={thread.id}
     >
-      <header className="v2-thread-header" data-testid="thread-header">
-        <div className="v2-thread-header-info">
-          <span className="v2-thread-badge" data-testid="thread-number">
+      <header className="v2-th-head" data-testid="thread-header">
+        <div className="v2-th-row">
+          <span className={`v2-th-pin v2-th-pin-${kind}`} data-testid="thread-number">
             {thread.number}
           </span>
-          <div className="v2-thread-titles">
-            <span className="v2-thread-anchor">{thread.anchor?.label || `Thread ${thread.number}`}</span>
-            {component && <span className="v2-thread-component">{component.title}</span>}
-          </div>
+          <b className="v2-th-anchor">{thread.anchor?.label || `Thread ${thread.number}`}</b>
+          {component && component.title !== thread.anchor?.label && (
+            <span className="v2-th-mu v2-th-component">· {component.title}</span>
+          )}
+          <span className="v2-th-fill" />
+          {onClose && (
+            <button type="button" className="v2-th-btn v2-th-sm" onClick={onClose} data-testid="thread-close" aria-label="Close">
+              Close
+            </button>
+          )}
         </div>
-        {onClose && (
-          <button type="button" className="v2-icon-btn" onClick={onClose} data-testid="thread-close" aria-label="Close">
-            <CloseIcon size={14} />
-            <span>Close</span>
-          </button>
-        )}
-      </header>
 
-      {lostNotice && (
-        <div className="v2-lost-claim" role="status" data-testid="lost-claim-banner">
-          <AlertIcon size={14} />
-          <span>{lostNotice}</span>
-        </div>
-      )}
-
-      <div className="v2-claim-bar" data-testid="claim-bar">
-        {thread.state === 'resolved' ? (
-          <>
-            <span>Resolved</span>
-            <div className="v2-claim-actions">
-              <GuardedButton
-                allowed={canReopen.ok}
-                why={canReopen.ok ? undefined : canReopen.why}
-                className="v2-btn"
-                testId="thread-reopen"
-                onClick={() => v2.setThreadState(doc, thread.id, thread.claim ? 'claimed' : 'unclaimed')}
-              >
-                Reopen
-              </GuardedButton>
-            </div>
-          </>
-        ) : thread.claim ? (
-          <>
-            <span>{thread.claim.person} has this</span>
-            <div className="v2-claim-actions">
-              <GuardedButton
-                allowed={canRelease.ok}
-                why={canRelease.ok ? undefined : canRelease.why}
-                className="v2-btn"
-                testId="claim-release"
-                onClick={handleRelease}
-              >
-                Release
-              </GuardedButton>
-              <GuardedButton
-                allowed={canResolve.ok}
-                why={canResolve.ok ? undefined : canResolve.why}
-                className="v2-btn"
-                testId="thread-resolve"
-                onClick={() => v2.setThreadState(doc, thread.id, 'resolved')}
-              >
-                Resolve
-              </GuardedButton>
-            </div>
-          </>
-        ) : (
-          <>
-            <span>Nobody has it yet</span>
-            <div className="v2-claim-actions">
-              <GuardedButton
-                allowed={canPickUp.ok}
-                why={canPickUp.ok ? undefined : canPickUp.why}
-                className="v2-btn v2-btn-primary"
-                testId="claim-pickup"
-                onClick={handlePickUp}
-              >
-                Pick up with my agent
-              </GuardedButton>
-              <button type="button" className="v2-btn" data-testid="claim-just-reply" onClick={handleJustReply}>
-                Just reply
-              </button>
-              <GuardedButton
-                allowed={canResolve.ok}
-                why={canResolve.ok ? undefined : canResolve.why}
-                className="v2-btn"
-                testId="thread-resolve"
-                onClick={() => v2.setThreadState(doc, thread.id, 'resolved')}
-              >
-                Resolve
-              </GuardedButton>
-            </div>
-          </>
-        )}
-      </div>
-
-      <div className="v2-type-bar" data-testid="type-picker">
-        <div className="v2-type-row">
-          <span className="v2-type-label">This thread is a:</span>
-          <div className="v2-type-group" role="group" aria-label="Thread type">
-            <GuardedButton
-              allowed={canChangeType.ok}
-              why={canChangeType.ok ? undefined : canChangeType.why}
-              active={thread.type === 'comment'}
-              className={`v2-pill-btn${thread.type === 'comment' ? ' v2-active' : ''}`}
-              testId="type-comment"
-              onClick={() => handleTypeClick('comment')}
-            >
-              <CommentIcon size={12} />
-              <span>Comment</span>
-            </GuardedButton>
-            <GuardedButton
-              allowed={canChangeType.ok}
-              why={canChangeType.ok ? undefined : canChangeType.why}
-              active={thread.type === 'question'}
-              className={`v2-pill-btn${thread.type === 'question' ? ' v2-active-question' : ''}`}
-              testId="type-question"
-              onClick={() => handleTypeClick('question')}
-            >
-              <QuestionIcon size={12} />
-              <span>Question</span>
-            </GuardedButton>
-            <GuardedButton
-              allowed={canChangeType.ok}
-              why={canChangeType.ok ? undefined : canChangeType.why}
-              active={thread.type === 'decision'}
-              className={`v2-pill-btn${thread.type === 'decision' ? ' v2-active-decision' : ''}`}
-              testId="type-decision"
-              onClick={() => handleTypeClick('decision')}
-            >
-              <CheckIcon size={12} />
-              <span>Decision</span>
-            </GuardedButton>
-          </div>
+        <div className="v2-th-row" role="group" aria-label="Thread type" data-testid="type-picker">
+          <span className="v2-th-mu v2-th-small">This thread is a</span>
+          {typeButton('comment', 'Comment', null)}
+          {typeButton('question', 'Question', null)}
+          {typeButton('decision', 'Decision', thread.type === 'decision' ? <CheckIcon size={11} /> : null)}
         </div>
 
         {thread.type === 'question' && (
-          <label className="v2-question-to">
-            <span>For:</span>
+          <label className="v2-th-row v2-th-small">
+            <span className="v2-th-mu">For</span>
             <span className="v2-tip-wrap">
               <select
-                className="v2-select"
+                className="v2-th-select"
                 data-testid="question-to-select"
                 value={encodeAddressee(thread.to)}
                 aria-disabled={canSetQuestionFor.ok ? undefined : 'true'}
@@ -360,152 +292,234 @@ export function ThreadPanel({ doc, threadId, viewer, onClose }: ThreadPanelProps
         )}
 
         {editingDecision && (
-          <div className="v2-decision-form" data-testid="decision-form">
-            <label htmlFor={`decision-input-${thread.id}`}>What was decided?</label>
-            <input
-              id={`decision-input-${thread.id}`}
-              type="text"
-              data-testid="decision-input"
-              value={decisionDraft}
-              onChange={(e) => setDecisionDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  handleSaveDecision();
-                }
-              }}
-            />
-            <div className="v2-decision-form-actions">
-              <button type="button" className="v2-btn" onClick={() => setEditingDecision(false)}>
+          <div className="v2-th-decision-form" data-testid="decision-form">
+            <label htmlFor={`decision-input-${thread.id}`} className="v2-th-mu v2-th-small">
+              What was decided?
+            </label>
+            <div className="v2-th-input-row">
+              <input
+                id={`decision-input-${thread.id}`}
+                type="text"
+                className="v2-th-input"
+                data-testid="decision-input"
+                value={decisionDraft}
+                onChange={(e) => setDecisionDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleSaveDecision();
+                  }
+                }}
+              />
+              <button type="button" className="v2-th-btn" onClick={() => setEditingDecision(false)}>
                 Cancel
               </button>
-              <button type="button" className="v2-btn v2-btn-primary" data-testid="decision-save" onClick={handleSaveDecision}>
+              <button type="button" className="v2-th-btn v2-th-pri" data-testid="decision-save" onClick={handleSaveDecision}>
                 Mark decision
               </button>
             </div>
           </div>
         )}
-      </div>
 
-      <ol className="v2-messages" data-testid="thread-messages">
-        {timeline.map((item) => {
-          if (item.kind === 'claim') {
-            return (
-              <li key={item.id} className="v2-system-line" data-testid="thread-system-line">
-                <span>
-                  {item.claim.person} picked this up · only their agent edits from this thread
+        {(thread.state === 'resolved' || thread.claim) && (
+          <div className="v2-th-row v2-th-small" data-testid="claim-bar">
+            {thread.state === 'resolved' ? (
+              <>
+                <span className="v2-th-mu">Resolved</span>
+                <span className="v2-th-fill" />
+                <GuardedButton
+                  allowed={canReopen.ok}
+                  why={canReopen.ok ? undefined : canReopen.why}
+                  className="v2-th-btn v2-th-sm"
+                  testId="thread-reopen"
+                  onClick={() => v2.setThreadState(doc, thread.id, thread.claim ? 'claimed' : 'unclaimed')}
+                >
+                  Reopen
+                </GuardedButton>
+              </>
+            ) : (
+              <>
+                <span className="v2-th-mu">
+                  <b className="v2-th-ink">{claimer} has this</b>
                 </span>
-              </li>
-            );
-          }
-          const m = item.message;
-          const person = peopleByName.get(m.by);
-          const side: v2.PersonSide = person?.side ?? 'product';
-          const toLabel = m.to === 'agent' ? 'to their agent' : typeof m.to === 'object' ? `@${m.to.person}` : null;
-          const toAttr = m.to === 'agent' ? 'agent' : m.to === 'thread' ? 'thread' : `person:${m.to.person}`;
-
-          return (
-            <li
-              key={m.id}
-              className={`v2-msg${m.byAgent ? ' v2-msg-agent' : ''}`}
-              data-testid="thread-message"
-              data-message-id={m.id}
-              data-by-agent={m.byAgent ? 'true' : 'false'}
-              data-to={toAttr}
-            >
-              <div className="v2-msg-head">
-                {m.byAgent ? (
-                  <span className="v2-agent-avatar" aria-hidden="true">
-                    <BotIcon size={14} />
-                  </span>
-                ) : (
-                  <PersonAvatar name={m.by} side={side} size={24} />
-                )}
-                <span className="v2-msg-author">{m.byAgent ? `${m.by}'s agent` : m.by}</span>
-                {!m.byAgent && <span className="v2-msg-side">{side}</span>}
-                {toLabel && <span className="v2-msg-to">{toLabel}</span>}
-                <time className="v2-msg-time" dateTime={new Date(m.at).toISOString()}>
-                  {formatTime(m.at)}
-                </time>
-              </div>
-              <p className="v2-msg-text">{m.text}</p>
-              {m.change && m.change.length > 0 && (
-                <ChangeCard doc={doc} state={state} threadId={thread.id} versionIds={m.change} viewer={viewer} />
-              )}
-              {m.suggestion && (
-                <div className="v2-suggestion-bar" data-testid="suggestion-bar">
-                  {m.suggestion.accepted ? (
-                    <span className="v2-suggestion-accepted">
-                      <CheckIcon size={13} />
-                      <span>
-                        Accepted by {m.suggestion.accepted.by} · {formatTime(m.suggestion.accepted.at)}
-                      </span>
-                    </span>
-                  ) : (
-                    <>
-                      <span>Suggested answer</span>
-                      <GuardedButton
-                        allowed={canAcceptSuggestion.ok}
-                        why={canAcceptSuggestion.ok ? undefined : canAcceptSuggestion.why}
-                        className="v2-btn v2-btn-primary"
-                        testId="suggestion-accept"
-                        onClick={() =>
-                          v2.acceptSuggestion(doc, m.id, {
-                            by: viewer.person,
-                            device: viewer.device,
-                          })
-                        }
-                      >
-                        Accept answer
-                      </GuardedButton>
-                    </>
-                  )}
-                </div>
-              )}
-            </li>
-          );
-        })}
-
-        {isWaitingOnLease && blockingLease && thread.claim && (
-          <li className="v2-system-line v2-system-line-waiting" data-testid="thread-waiting-line">
-            <DotsIcon size={14} />
-            <span>
-              Waiting its turn: {blockingLease.person}&apos;s agent is changing {component?.title ?? 'this component'} now.{' '}
-              {thread.claim.person}&apos;s request starts when theirs is done.
-            </span>
-          </li>
+                <span className="v2-th-fill" />
+                <GuardedButton
+                  allowed={canRelease.ok}
+                  why={canRelease.ok ? undefined : canRelease.why}
+                  className="v2-th-btn v2-th-sm"
+                  testId="claim-release"
+                  onClick={handleRelease}
+                >
+                  Release
+                </GuardedButton>
+                {resolveButton}
+              </>
+            )}
+          </div>
         )}
-      </ol>
+      </header>
 
-      {thread.type === 'decision' && thread.decision && (
-        <section className="v2-decision-box" data-testid="decision-box" aria-label="Decision">
-          <div className="v2-decision-head">
-            <CheckIcon size={14} />
-            <span>Decision</span>
-          </div>
-          <p className="v2-decision-text">{thread.decision.text}</p>
-          <div className="v2-decision-meta">
-            <span>
-              {thread.decision.by} · {formatTime(thread.decision.at)}
-            </span>
-            <span>Added to the task summary</span>
-          </div>
-        </section>
+      {lostNotice && (
+        <div className="v2-th-lost" role="status" data-testid="lost-claim-banner">
+          <AlertIcon size={13} />
+          <span>{lostNotice}</span>
+        </div>
       )}
 
+      <div className="v2-th-body">
+        <ol className="v2-th-messages" data-testid="thread-messages">
+          {timeline.map((item) => {
+            if (item.kind === 'claim') {
+              const side = peopleByName.get(item.claim.person)?.side ?? 'product';
+              return (
+                <li key={item.id} className="v2-th-sys" data-testid="thread-system-line">
+                  <Avatar name={item.claim.person} side={side} small />
+                  <span>
+                    <b className="v2-th-ink">{item.claim.person} picked this up</b> · {formatTime(item.claim.at)} · only their
+                    agent edits from this thread
+                  </span>
+                </li>
+              );
+            }
+            const m = item.message;
+            const person = peopleByName.get(m.by);
+            const side: v2.PersonSide = person?.side ?? 'product';
+            const toLabel = m.to === 'agent' ? 'to their agent' : typeof m.to === 'object' ? `to ${m.to.person}` : null;
+            const toAttr = m.to === 'agent' ? 'agent' : m.to === 'thread' ? 'thread' : `person:${m.to.person}`;
+            const meta = [!m.byAgent && side === 'sales' ? 'sales' : null, toLabel, formatTime(m.at)].filter(Boolean).join(' · ');
+
+            return (
+              <li
+                key={m.id}
+                className={`v2-th-msg${m.byAgent ? ' v2-th-msg-agent' : ''}`}
+                data-testid="thread-message"
+                data-message-id={m.id}
+                data-by-agent={m.byAgent ? 'true' : 'false'}
+                data-to={toAttr}
+              >
+                {m.byAgent ? (
+                  <span className="v2-th-av v2-th-av-bot" aria-hidden="true">
+                    <BotIcon size={13} />
+                  </span>
+                ) : (
+                  <Avatar name={m.by} side={side} />
+                )}
+                <div className="v2-th-mb">
+                  <span className="v2-th-who">
+                    <b className={!m.byAgent && side === 'sales' ? 'v2-th-sales' : undefined}>{m.byAgent ? `${m.by}'s agent` : m.by}</b>{' '}
+                    <time className="v2-th-mu" dateTime={new Date(m.at).toISOString()}>
+                      · {meta}
+                    </time>
+                  </span>
+                  <p className="v2-th-text">{m.text}</p>
+                  {m.change && m.change.length > 0 && (
+                    <ChangeCard doc={doc} state={state} threadId={thread.id} versionIds={m.change} viewer={viewer} />
+                  )}
+                  {m.suggestion && (
+                    <div className="v2-th-suggestion" data-testid="suggestion-bar">
+                      {m.suggestion.accepted ? (
+                        <span className="v2-th-suggestion-ok">
+                          <CheckIcon size={12} />
+                          <span>
+                            Accepted by {m.suggestion.accepted.by} · {formatTime(m.suggestion.accepted.at)}
+                          </span>
+                        </span>
+                      ) : (
+                        <>
+                          <span className="v2-th-mu">Suggested answer</span>
+                          <GuardedButton
+                            allowed={canAcceptSuggestion.ok}
+                            why={canAcceptSuggestion.ok ? undefined : canAcceptSuggestion.why}
+                            className="v2-th-btn v2-th-sm v2-th-pri"
+                            testId="suggestion-accept"
+                            onClick={() =>
+                              v2.acceptSuggestion(doc, m.id, {
+                                by: viewer.person,
+                                device: viewer.device,
+                              })
+                            }
+                          >
+                            Accept answer
+                          </GuardedButton>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+
+          {isWaitingOnLease && blockingLease && thread.claim && (
+            <li className="v2-th-sys v2-th-waiting" data-testid="thread-waiting-line">
+              <span className="v2-th-pin v2-th-pin-small v2-th-pin-waiting" aria-hidden="true">
+                <DotsIcon size={10} />
+              </span>
+              <span>
+                Waiting its turn: {blockingLease.person}&apos;s agent is changing {component?.title ?? 'this component'} now.{' '}
+                {thread.claim.person}&apos;s request starts when theirs is done.
+              </span>
+            </li>
+          )}
+        </ol>
+
+        {thread.type === 'decision' && thread.decision && (
+          <section className="v2-th-decision" data-testid="decision-box" aria-label="Decision">
+            <b className="v2-th-decision-head">
+              <CheckIcon size={11} />
+              <span>
+                Decision · {thread.decision.by} · {formatTime(thread.decision.at)}
+              </span>
+            </b>
+            <p className="v2-th-decision-text">{thread.decision.text}</p>
+            <span className="v2-th-mu v2-th-small">Added to the task summary.</span>
+          </section>
+        )}
+
+        {thread.state !== 'resolved' && !thread.claim && (
+          <div className="v2-th-state" data-testid="claim-bar">
+            <div className="v2-th-state-head">
+              <span className="v2-th-pin v2-th-pin-small v2-th-pin-unclaimed" aria-hidden="true">
+                <QuestionIcon size={10} />
+              </span>
+              Nobody has it yet
+            </div>
+            <span className="v2-th-state-text">
+              {asker ? `${asker} asked${askerHasAgent ? '' : ' and has no agent'}. ` : ''}Anyone can take it.
+            </span>
+            <div className="v2-th-row">
+              <GuardedButton
+                allowed={canPickUp.ok}
+                why={canPickUp.ok ? undefined : canPickUp.why}
+                className="v2-th-btn v2-th-sm v2-th-pri"
+                testId="claim-pickup"
+                onClick={handlePickUp}
+              >
+                Pick up with my agent
+              </GuardedButton>
+              <button type="button" className="v2-th-btn v2-th-sm" data-testid="claim-just-reply" onClick={handleJustReply}>
+                Just reply
+              </button>
+              <span className="v2-th-fill" />
+              {resolveButton}
+            </div>
+          </div>
+        )}
+      </div>
+
       <form
-        className="v2-composer"
+        className="v2-th-composer"
         data-testid="composer-form"
         onSubmit={(e) => {
           e.preventDefault();
           handleSend(false);
         }}
       >
-        <div className="v2-to-row" role="group" aria-label="Send to">
-          <span className="v2-type-label">To:</span>
+        <div className="v2-th-row v2-th-small" role="group" aria-label="Send to">
+          <span className="v2-th-mu">To</span>
           <button
             type="button"
-            className={`v2-pill-btn${effectiveTo === 'thread' ? ' v2-active' : ''}`}
+            className={`v2-th-btn v2-th-sm${effectiveTo === 'thread' ? ' v2-th-on' : ''}`}
             data-testid="to-thread"
             aria-pressed={effectiveTo === 'thread' ? 'true' : 'false'}
             onClick={() => setTo('thread')}
@@ -516,16 +530,16 @@ export function ThreadPanel({ doc, threadId, viewer, onClose }: ThreadPanelProps
             allowed={canAskAgent.ok}
             why={canAskAgent.ok ? undefined : canAskAgent.why}
             active={effectiveTo === 'agent'}
-            className={`v2-pill-btn${effectiveTo === 'agent' ? ' v2-active' : ''}`}
+            className={`v2-th-btn v2-th-sm${effectiveTo === 'agent' ? ' v2-th-on' : ''}`}
             testId="to-agent"
             onClick={() => setTo('agent')}
           >
-            <BotIcon size={12} />
+            <BotIcon size={11} />
             <span>My agent</span>
           </GuardedButton>
           {otherPeople.length > 0 && (
             <select
-              className="v2-select"
+              className="v2-th-select"
               aria-label="Send to person"
               data-testid="to-person-select"
               value={typeof effectiveTo === 'object' ? effectiveTo.person : ''}
@@ -534,35 +548,37 @@ export function ThreadPanel({ doc, threadId, viewer, onClose }: ThreadPanelProps
                 setTo(name ? { person: name } : 'thread');
               }}
             >
-              <option value="">@person</option>
+              <option value="">A person</option>
               {otherPeople.map((p) => (
                 <option key={p.name} value={p.name}>
-                  @{p.name}
+                  {p.name}
                 </option>
               ))}
             </select>
           )}
+          {toHint && <span className="v2-th-mu">· {toHint}</span>}
         </div>
-        <textarea
-          ref={inputRef}
-          rows={2}
-          aria-label="Message"
-          data-testid="composer-input"
-          placeholder={effectiveTo === 'agent' ? 'Ask your agent to change this…' : 'Reply in this thread…'}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-              e.preventDefault();
-              handleSend(false);
-            }
-          }}
-        />
-        <div className="v2-composer-actions">
+        <div className="v2-th-input-row">
+          <textarea
+            ref={inputRef}
+            rows={1}
+            className="v2-th-input"
+            aria-label="Message"
+            data-testid="composer-input"
+            placeholder={placeholder}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                e.preventDefault();
+                handleSend(false);
+              }
+            }}
+          />
           {showSuggestButton && (
             <button
               type="button"
-              className="v2-btn"
+              className="v2-th-btn"
               data-testid="composer-suggest"
               disabled={text.trim() === ''}
               onClick={() => handleSend(true)}
@@ -570,11 +586,20 @@ export function ThreadPanel({ doc, threadId, viewer, onClose }: ThreadPanelProps
               Suggest answer
             </button>
           )}
-          <button type="submit" className="v2-btn v2-btn-primary" data-testid="composer-send" disabled={text.trim() === ''}>
+          <button type="submit" className="v2-th-btn v2-th-pri" data-testid="composer-send" disabled={text.trim() === ''}>
             Send
           </button>
         </div>
       </form>
     </aside>
+  );
+}
+
+/** The design's letter avatars: product circle, engineering rounded square, sales diamond. */
+function Avatar({ name, side, small }: { name: string; side: v2.PersonSide; small?: boolean }) {
+  return (
+    <span className={`v2-th-av v2-th-av-${side}${small ? ' v2-th-av-small' : ''}`} data-side={side} aria-hidden="true">
+      {(name.trim()[0] ?? '?').toUpperCase()}
+    </span>
   );
 }

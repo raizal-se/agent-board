@@ -9,17 +9,27 @@ export interface LiveComponent {
   version: v2.Version;
 }
 
+/**
+ * Element sizes include the component's title row (TITLE_ROW px) above its white box.
+ * Sizes follow the design's task board: the first page is a tall phone-like screen, later
+ * pages are small state screens, diagrams and markdown notes sit between them.
+ */
+export const TITLE_ROW = 26;
+/** Room on the right of each box for its thread pins, which stick out of the box's edge. */
+export const PIN_ROOM = 14;
+const FIRST_PAGE_SIZE = { width: 330 + PIN_ROOM, height: 520 + TITLE_ROW };
 const DEFAULT_SIZE: Record<v2.ComponentType, { width: number; height: number }> = {
-  page: { width: 420, height: 360 },
-  diagram: { width: 460, height: 320 },
-  markdown: { width: 380, height: 320 },
+  page: { width: 240 + PIN_ROOM, height: 260 + TITLE_ROW },
+  diagram: { width: 350 + PIN_ROOM, height: 260 + TITLE_ROW },
+  markdown: { width: 300 + PIN_ROOM, height: 216 + TITLE_ROW },
 };
 
-const COL_GAP = 48;
-const ROW_GAP = 48;
-const MAX_COLS = 3;
-const ORIGIN_X = 48;
-const ORIGIN_Y = 48;
+const COL_GAP = 40 - PIN_ROOM;
+const ROW_GAP = 40;
+/** Width of the flow area to the right of the first page (two small components per row). */
+const FLOW_WIDTH = 640 + 2 * PIN_ROOM;
+const ORIGIN_X = 40;
+const ORIGIN_Y = 40;
 
 /** Live (non-gone) components of a task, paired with their current head version. */
 export function liveComponentsOf(state: v2.EpicState, taskId: string): LiveComponent[] {
@@ -69,37 +79,39 @@ export function buildTaskScene(
   items: readonly LiveComponent[],
   existing: ReadonlyMap<string, Pick<El, 'x' | 'y' | 'width' | 'height'>>,
 ): El[] {
-  let col = 0;
-  let cursorX = ORIGIN_X;
+  // The first page (if it is first) stands tall on the left; the rest flow in rows to its right.
+  const leadIsPage = items[0]?.component.type === 'page';
+  const flowX = leadIsPage ? ORIGIN_X + FIRST_PAGE_SIZE.width + COL_GAP : ORIGIN_X;
+  const flowWidth = leadIsPage ? FLOW_WIDTH : FLOW_WIDTH + FIRST_PAGE_SIZE.width + COL_GAP;
+  let cursorX = flowX;
   let cursorY = ORIGIN_Y;
   let rowHeight = 0;
 
-  return items.map(({ component }) => {
-    const def = DEFAULT_SIZE[component.type];
+  return items.map(({ component }, i) => {
     const kept = existing.get(component.id);
-    const x = kept ? kept.x : cursorX;
-    const y = kept ? kept.y : cursorY;
-    const width = kept ? kept.width : def.width;
-    const height = kept ? kept.height : def.height;
-
-    if (!kept) {
-      rowHeight = Math.max(rowHeight, def.height);
-      col++;
-      if (col >= MAX_COLS) {
-        col = 0;
-        cursorX = ORIGIN_X;
+    let def = DEFAULT_SIZE[component.type];
+    let at = { x: 0, y: 0 };
+    if (i === 0 && leadIsPage) {
+      def = FIRST_PAGE_SIZE;
+      at = { x: ORIGIN_X, y: ORIGIN_Y };
+    } else {
+      if (cursorX > flowX && cursorX + def.width > flowX + flowWidth) {
+        cursorX = flowX;
         cursorY += rowHeight + ROW_GAP;
         rowHeight = 0;
-      } else {
+      }
+      at = { x: cursorX, y: cursorY };
+      if (!kept) {
         cursorX += def.width + COL_GAP;
+        rowHeight = Math.max(rowHeight, def.height);
       }
     }
 
     return base(component.id, 'embeddable', undefined, {
-      x,
-      y,
-      width,
-      height,
+      x: kept ? kept.x : at.x,
+      y: kept ? kept.y : at.y,
+      width: kept ? kept.width : def.width,
+      height: kept ? kept.height : def.height,
       strokeColor: 'transparent',
       backgroundColor: 'transparent',
       link: embedLink(component.id),
