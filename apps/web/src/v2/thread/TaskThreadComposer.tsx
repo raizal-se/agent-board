@@ -1,6 +1,7 @@
 import { v2 } from '@agent-board/model';
 import { useState } from 'react';
 import type * as Y from 'yjs';
+import { encodeTo, writeSavedTo } from '../composerTo';
 import { useEpic } from '../state';
 import { GuardedButton } from './controls';
 import { BotIcon } from './icons';
@@ -49,6 +50,7 @@ export function TaskThreadComposer({
       if (effectiveTo === 'agent') v2.setThreadState(doc, createdId, 'agent-working');
     });
     setText('');
+    writeSavedTo(state.meta.id ?? state.epic?.id ?? null, createdId, viewer.person, encodeTo(effectiveTo));
     onCreated(createdId);
   };
 

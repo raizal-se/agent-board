@@ -2,6 +2,7 @@ import { v2 } from '@agent-board/model';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type * as Y from 'yjs';
 import { AgentQueueState, AgentTypingRow } from '../AgentTypingRow';
+import { readSavedTo, writeSavedTo } from '../composerTo';
 import { Avatar } from './Avatar';
 import { formatAgo } from './formatTime';
 import { BotIcon, ChevronDownIcon } from './icons';
@@ -43,7 +44,11 @@ export function EpicChatPanel({
   const commentPerm = useMemo(() => canActor('comment', actor, state), [actor, state]);
   const askAgentPerm = useMemo(() => canActor('ask-agent', actor, state), [actor, state]);
 
-  const [target, setTarget] = useState<string>(askAgentPerm.ok ? 'agent' : 'thread');
+  const boardId = state.meta.id ?? state.epic?.id ?? null;
+  const viewerName = actor?.person ?? null;
+  const [target, setTarget] = useState<string>(
+    () => readSavedTo(boardId, 'epic', viewerName) ?? (askAgentPerm.ok ? 'agent' : 'thread'),
+  );
   const [text, setText] = useState('');
   const [now, setNow] = useState(() => Date.now());
   const listRef = useRef<HTMLDivElement>(null);
@@ -89,13 +94,13 @@ export function EpicChatPanel({
     stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 32;
   };
 
-  // Reset `target` when ask-agent permission changes (e.g. actor connects/loses agent or changes).
+  // Restore remembered epic chat target when switching board or viewer.
   useEffect(() => {
-    setTarget((prev) => {
-      if (!askAgentPerm.ok && prev === 'agent') return 'thread';
-      return prev;
-    });
-  }, [askAgentPerm.ok]);
+    const saved = readSavedTo(boardId, 'epic', viewerName);
+    setTarget(saved ?? (askAgentPerm.ok ? 'agent' : 'thread'));
+  }, [boardId, viewerName]);
+
+  const effectiveTarget = target === 'agent' && !askAgentPerm.ok ? 'thread' : target;
 
   // Track the first used proposal and the newest proposal in epic chat.
   const { firstUsedIdx, newestProposalIdx } = useMemo(() => {
@@ -116,11 +121,11 @@ export function EpicChatPanel({
     const trimmed = text.trim();
     if (!trimmed) return;
     let to: v2.Message['to'] = 'thread';
-    if (target === 'agent') {
+    if (effectiveTarget === 'agent') {
       if (!askAgentPerm.ok) return;
       to = 'agent';
-    } else if (target.startsWith('person:')) {
-      to = { person: target.slice('person:'.length) };
+    } else if (effectiveTarget.startsWith('person:')) {
+      to = { person: effectiveTarget.slice('person:'.length) };
     }
     stickToBottomRef.current = true;
     v2.addMessage(doc, {
@@ -211,9 +216,13 @@ export function EpicChatPanel({
             <select
               id="v2-epic-chat-to"
               data-testid="epic-chat-to"
-              value={target}
+              value={effectiveTarget}
               disabled={!commentPerm.ok}
-              onChange={(e) => setTarget(e.target.value)}
+              onChange={(e) => {
+                const next = e.target.value;
+                setTarget(next);
+                writeSavedTo(boardId, 'epic', viewerName, next);
+              }}
               title={!commentPerm.ok ? commentPerm.why : !askAgentPerm.ok && target === 'agent' ? askAgentPerm.why : undefined}
             >
               <option value="agent" disabled={!askAgentPerm.ok} title={askAgentPerm.ok ? undefined : askAgentPerm.why}>
