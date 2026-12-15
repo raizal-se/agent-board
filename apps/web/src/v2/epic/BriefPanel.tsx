@@ -1,9 +1,10 @@
 import { v2 } from '@agent-board/model';
 import { useState } from 'react';
 import type * as Y from 'yjs';
-import { Avatar } from './Avatar';
+import { Avatar, SIDE_COLORS } from './Avatar';
 import { formatTime } from './formatTime';
 import { CloseIcon } from './icons';
+import { canActor } from './viewer';
 
 export function BriefPanel({
   doc,
@@ -13,12 +14,12 @@ export function BriefPanel({
 }: {
   doc: Y.Doc;
   state: v2.EpicState;
-  actor: v2.Actor;
+  actor: v2.Actor | null;
   onClose: () => void;
 }) {
   const epic = state.epic;
   const voice = epic?.customerVoice ?? null;
-  const voicePerm = v2.can('write-customer-voice', actor, state);
+  const voicePerm = canActor('write-customer-voice', actor, state);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(voice?.text ?? '');
 
@@ -26,7 +27,7 @@ export function BriefPanel({
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!voicePerm.ok) return;
+    if (!actor || !voicePerm.ok) return;
     const trimmed = draft.trim();
     v2.setCustomerVoice(doc, trimmed ? { text: trimmed, by: actor.person, at: Date.now() } : null);
     setEditing(false);
@@ -66,7 +67,7 @@ export function BriefPanel({
 
           <section className="v2-customer-voice" data-testid="customer-voice-section">
             <div className="v2-customer-voice-head">
-              <h3 style={{ margin: 0, fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#6b21a8' }}>
+              <h3 style={{ margin: 0, fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.04em', color: SIDE_COLORS.sales }}>
                 Customer voice
               </h3>
               {!editing && (

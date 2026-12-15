@@ -473,6 +473,13 @@
   height: 100%;
 }
 
+/* Only task cards and links live on the epic map; hide Excalidraw's freehand drawing tools. */
+.v2-map-canvas .App-toolbar-container,
+.v2-map-canvas .App-toolbar,
+.v2-map-canvas .App-menu_top__left {
+  display: none !important;
+}
+
 .v2-map-proposed-bar {
   position: absolute;
   top: 12px;
@@ -912,6 +919,24 @@
   flex-direction: column;
   gap: 4px;
   font-size: 12px;
+}
+
+.v2-proposal-diff {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.v2-proposal-diff-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.v2-proposal-diff-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #57564f;
 }
 
 .v2-proposal-links {

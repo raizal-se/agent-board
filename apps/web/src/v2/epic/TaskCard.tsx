@@ -89,7 +89,7 @@ export function TaskCard({
             <span className="v2-writing-shine" aria-hidden="true" />
             <span className="v2-writing-tag" data-testid="writing-tag">
               <BotIcon size={12} />
-              <span>writing...</span>
+              <span>writing…</span>
             </span>
           </>
         )}

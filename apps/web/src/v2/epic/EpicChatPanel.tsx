@@ -1,10 +1,11 @@
 import { v2 } from '@agent-board/model';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type * as Y from 'yjs';
 import { Avatar } from './Avatar';
 import { formatTime } from './formatTime';
 import { BotIcon, SendIcon } from './icons';
 import { ProposalCard } from './ProposalCard';
+import { canActor } from './viewer';
 
 function formatToLabel(to: v2.Message['to'], by: string): string | null {
   if (to === 'thread') return null;
@@ -19,22 +20,45 @@ export function EpicChatPanel({
 }: {
   doc: Y.Doc;
   state: v2.EpicState;
-  actor: v2.Actor;
+  actor: v2.Actor | null;
 }) {
   const epicMessages = useMemo(() => state.messages.filter((m) => m.thread === 'epic'), [state.messages]);
   const sideByName = useMemo(() => new Map(state.people.map((p) => [p.name, p.side])), [state.people]);
-  const otherPeople = useMemo(() => state.people.filter((p) => p.name !== actor.person), [state.people, actor.person]);
+  const otherPeople = useMemo(
+    () => state.people.filter((p) => !actor || p.name !== actor.person),
+    [state.people, actor],
+  );
 
-  const askAgentPerm = useMemo(() => v2.can('ask-agent', actor, state), [actor, state]);
+  const commentPerm = useMemo(() => canActor('comment', actor, state), [actor, state]);
+  const askAgentPerm = useMemo(() => canActor('ask-agent', actor, state), [actor, state]);
 
   const [target, setTarget] = useState<string>(askAgentPerm.ok ? 'agent' : 'thread');
   const [text, setText] = useState('');
 
-  // Track whether an earlier proposal in the epic chat has already been used.
-  const firstUsedIdx = useMemo(() => epicMessages.findIndex((m) => m.proposal?.usedBy != null), [epicMessages]);
+  // Reset `target` when ask-agent permission changes (e.g. actor connects/loses agent or changes).
+  useEffect(() => {
+    setTarget((prev) => {
+      if (!askAgentPerm.ok && prev === 'agent') return 'thread';
+      return prev;
+    });
+  }, [askAgentPerm.ok]);
+
+  // Track the first used proposal and the newest proposal in epic chat.
+  const { firstUsedIdx, newestProposalIdx } = useMemo(() => {
+    let firstUsed = -1;
+    let newestProposal = -1;
+    for (let i = 0; i < epicMessages.length; i++) {
+      const p = epicMessages[i]!.proposal;
+      if (!p) continue;
+      newestProposal = i;
+      if (firstUsed < 0 && p.usedBy != null) firstUsed = i;
+    }
+    return { firstUsedIdx: firstUsed, newestProposalIdx: newestProposal };
+  }, [epicMessages]);
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!actor || !commentPerm.ok) return;
     const trimmed = text.trim();
     if (!trimmed) return;
     let to: v2.Message['to'] = 'thread';
@@ -67,6 +91,7 @@ export function EpicChatPanel({
           epicMessages.map((msg, idx) => {
             const side = sideByName.get(msg.by) ?? 'product';
             const toLabel = formatToLabel(msg.to, msg.by);
+            const isNewest = idx === newestProposalIdx;
             const isRevision = firstUsedIdx >= 0 && idx > firstUsedIdx;
             return (
               <article key={msg.id} className="v2-msg" data-testid={`epic-msg-${msg.id}`}>
@@ -84,7 +109,14 @@ export function EpicChatPanel({
                 </div>
                 <p className="v2-msg-text">{msg.text}</p>
                 {msg.proposal && (
-                  <ProposalCard doc={doc} state={state} message={msg} actor={actor} isRevision={isRevision} />
+                  <ProposalCard
+                    doc={doc}
+                    state={state}
+                    message={msg}
+                    actor={actor}
+                    isNewest={isNewest}
+                    isRevision={isRevision}
+                  />
                 )}
               </article>
             );
@@ -99,8 +131,9 @@ export function EpicChatPanel({
             id="v2-epic-chat-to"
             data-testid="epic-chat-to"
             value={target}
+            disabled={!commentPerm.ok}
             onChange={(e) => setTarget(e.target.value)}
-            title={!askAgentPerm.ok && target === 'agent' ? askAgentPerm.why : undefined}
+            title={!commentPerm.ok ? commentPerm.why : !askAgentPerm.ok && target === 'agent' ? askAgentPerm.why : undefined}
           >
             <option value="thread">Everyone</option>
             <option value="agent" disabled={!askAgentPerm.ok} title={askAgentPerm.ok ? undefined : askAgentPerm.why}>
@@ -119,14 +152,17 @@ export function EpicChatPanel({
             rows={2}
             data-testid="epic-chat-input"
             value={text}
+            disabled={!commentPerm.ok}
+            title={!commentPerm.ok ? commentPerm.why : undefined}
             onChange={(e) => setText(e.target.value)}
-            placeholder="Write a message..."
+            placeholder={commentPerm.ok ? 'Write a message…' : commentPerm.why}
           />
           <button
             type="submit"
             className="v2-btn v2-btn-primary"
             data-testid="epic-chat-send"
-            disabled={!text.trim()}
+            disabled={!commentPerm.ok || !text.trim()}
+            title={!commentPerm.ok ? commentPerm.why : undefined}
           >
             <SendIcon size={14} />
             <span>Send</span>

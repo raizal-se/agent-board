@@ -7,6 +7,7 @@ import type * as Y from 'yjs';
 import { EMBED_SCHEME, FONT_HELVETICA } from '../../canvas/elements';
 import { buildTaskMapScene } from './mapScene';
 import { TaskCard } from './TaskCard';
+import { canActor } from './viewer';
 
 interface TaskMapContextValue {
   state: v2.EpicState;
@@ -63,7 +64,7 @@ export function TaskMapCanvas({
 }: {
   doc: Y.Doc;
   state: v2.EpicState;
-  actor: v2.Actor;
+  actor: v2.Actor | null;
   onOpenTask: (taskId: string) => void;
 }) {
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
@@ -71,21 +72,31 @@ export function TaskMapCanvas({
   const lastCoordsRef = useRef<Map<string, { x: number; y: number }>>(new Map());
 
   const sceneElements = useMemo(() => buildTaskMapScene(state), [state]);
+  const sceneElementsRef = useRef(sceneElements);
+  sceneElementsRef.current = sceneElements;
+
+  const applyLatestScene = useCallback(
+    (targetApi: ExcalidrawImperativeAPI) => {
+      const latest = sceneElementsRef.current;
+      targetApi.updateScene({
+        elements: latest as unknown as ExcalidrawElement[],
+        captureUpdate: CaptureUpdateAction.NEVER,
+      });
+      const nextCoords = new Map<string, { x: number; y: number }>();
+      for (const el of latest) {
+        if (el.customData?.ab === 'v2-task') {
+          nextCoords.set(el.id, { x: Math.round(el.x), y: Math.round(el.y) });
+        }
+      }
+      lastCoordsRef.current = nextCoords;
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!api || draggingRef.current) return;
-    api.updateScene({
-      elements: sceneElements as unknown as ExcalidrawElement[],
-      captureUpdate: CaptureUpdateAction.NEVER,
-    });
-    const nextCoords = new Map<string, { x: number; y: number }>();
-    for (const el of sceneElements) {
-      if (el.customData?.ab === 'v2-task') {
-        nextCoords.set(el.id, { x: Math.round(el.x), y: Math.round(el.y) });
-      }
-    }
-    lastCoordsRef.current = nextCoords;
-  }, [api, sceneElements]);
+    applyLatestScene(api);
+  }, [api, sceneElements, applyLatestScene]);
 
   useEffect(() => {
     if (!api) return;
@@ -95,18 +106,22 @@ export function TaskMapCanvas({
     const commitMovedCards = () => {
       if (!draggingRef.current) return;
       draggingRef.current = false;
-      const els = api.getSceneElements();
-      for (const el of els) {
-        const data = el.customData as { ab?: string; taskId?: string } | undefined;
-        if (data?.ab !== 'v2-task' || !data.taskId) continue;
-        const rx = Math.round(el.x);
-        const ry = Math.round(el.y);
-        const prev = lastCoordsRef.current.get(data.taskId);
-        if (!prev || prev.x !== rx || prev.y !== ry) {
-          lastCoordsRef.current.set(data.taskId, { x: rx, y: ry });
-          v2.setTaskPlace(doc, data.taskId, rx, ry);
+      if (actor) {
+        const els = api.getSceneElements();
+        for (const el of els) {
+          const data = el.customData as { ab?: string; taskId?: string } | undefined;
+          if (data?.ab !== 'v2-task' || !data.taskId) continue;
+          const rx = Math.round(el.x);
+          const ry = Math.round(el.y);
+          const prev = lastCoordsRef.current.get(data.taskId);
+          if (!prev || prev.x !== rx || prev.y !== ry) {
+            lastCoordsRef.current.set(data.taskId, { x: rx, y: ry });
+            v2.setTaskPlace(doc, data.taskId, rx, ry);
+          }
         }
       }
+      // Re-apply latest scene after pointer-up so any remote updates arriving mid-drag are shown.
+      applyLatestScene(api);
     };
     const offUp = api.onPointerUp(commitMovedCards);
     window.addEventListener('pointercancel', commitMovedCards);
@@ -115,7 +130,7 @@ export function TaskMapCanvas({
       offUp();
       window.removeEventListener('pointercancel', commitMovedCards);
     };
-  }, [api, doc]);
+  }, [api, doc, actor, applyLatestScene]);
 
   const ctxValue = useMemo<TaskMapContextValue>(
     () => ({ state, onOpenTask }),
@@ -124,22 +139,34 @@ export function TaskMapCanvas({
 
   const taskById = useMemo(() => new Map(state.tasks.map((t) => [t.id, t])), [state.tasks]);
   const proposedLinks = useMemo(() => state.links.filter((l) => l.state === 'proposed'), [state.links]);
-  const confirmPerm = useMemo(() => v2.can('confirm-link', actor, state), [actor, state]);
+  const confirmPerm = useMemo(() => canActor('confirm-link', actor, state), [actor, state]);
+
+  const linkProblemFor = useCallback(
+    (link: v2.Link): string | null => {
+      const otherConfirmedState: v2.EpicState = {
+        ...state,
+        links: state.links.filter((l) => l.state === 'confirmed' && l.id !== link.id),
+      };
+      return v2.linkProblem(otherConfirmedState, link.from, link.to);
+    },
+    [state],
+  );
 
   const handleConfirmLink = useCallback(
-    (linkId: string) => {
-      if (!confirmPerm.ok) return;
-      v2.confirmLink(doc, linkId, { by: actor.person });
+    (link: v2.Link) => {
+      if (!actor || !confirmPerm.ok) return;
+      if (linkProblemFor(link)) return;
+      v2.confirmLink(doc, link.id, { by: actor.person });
     },
-    [confirmPerm.ok, doc, actor.person],
+    [actor, confirmPerm.ok, doc, linkProblemFor],
   );
 
   const handleRejectLink = useCallback(
     (linkId: string) => {
-      if (!confirmPerm.ok) return;
+      if (!actor || !confirmPerm.ok) return;
       v2.rejectLink(doc, linkId, { by: actor.person });
     },
-    [confirmPerm.ok, doc, actor.person],
+    [actor, confirmPerm.ok, doc],
   );
 
   return (
@@ -150,7 +177,10 @@ export function TaskMapCanvas({
             const fromTitle = taskById.get(link.from)?.title ?? link.from;
             const toTitle = taskById.get(link.to)?.title ?? link.to;
             const suggester = link.byAgent ? `${link.by}'s agent` : link.by;
-            const disabledReason = confirmPerm.ok ? undefined : confirmPerm.why;
+            const problem = linkProblemFor(link);
+            const confirmDisabled = !confirmPerm.ok || problem !== null;
+            const confirmReason = !confirmPerm.ok ? confirmPerm.why : (problem ?? undefined);
+            const rejectReason = confirmPerm.ok ? undefined : confirmPerm.why;
             return (
               <div key={link.id} className="v2-proposed-box" data-testid={`proposed-link-${link.id}`}>
                 <span>
@@ -159,9 +189,9 @@ export function TaskMapCanvas({
                 <button
                   type="button"
                   className="v2-btn v2-btn-sm v2-btn-primary"
-                  disabled={!confirmPerm.ok}
-                  title={disabledReason}
-                  onClick={() => handleConfirmLink(link.id)}
+                  disabled={confirmDisabled}
+                  title={confirmReason}
+                  onClick={() => handleConfirmLink(link)}
                 >
                   Confirm
                 </button>
@@ -169,7 +199,7 @@ export function TaskMapCanvas({
                   type="button"
                   className="v2-btn v2-btn-sm"
                   disabled={!confirmPerm.ok}
-                  title={disabledReason}
+                  title={rejectReason}
                   onClick={() => handleRejectLink(link.id)}
                 >
                   No

@@ -6,50 +6,68 @@ import { BotIcon, BriefIcon, CheckIcon, LinkIcon, QuestionIcon, TriangleIcon } f
 interface ActivityLine {
   id: string;
   text: string;
-  at: number;
+  at?: number;
   byAgent: boolean;
 }
 
-function buildLiveActivity(state: v2.EpicState): ActivityLine[] {
+function buildLiveActivity(state: v2.EpicState, me: v2.Viewer | null): ActivityLine[] {
   const taskById = new Map(state.tasks.map((t) => [t.id, t]));
   const compById = new Map(state.components.map((c) => [c.id, c]));
-  const lines: ActivityLine[] = [];
+  const leaseLines: ActivityLine[] = [];
 
   for (const lease of Object.values(state.leases)) {
     const comp = compById.get(lease.component);
     const task = comp ? taskById.get(comp.task) : undefined;
     const target = task?.title ?? comp?.title ?? 'a task';
-    lines.push({
+    leaseLines.push({
       id: `lease-${lease.component}`,
       text: `${lease.person}'s agent is changing ${target}`,
       at: lease.at,
       byAgent: true,
     });
   }
+  leaseLines.sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
 
-  for (const v of Object.values(state.versions)) {
-    const comp = compById.get(v.component);
-    const actor = v.byAgent ? `${v.by}'s agent` : v.by;
-    const action = v.undoOf ? 'undid a change on' : v.gone ? 'removed' : 'updated';
-    lines.push({
-      id: `ver-${v.id}`,
-      text: `${actor} ${action} ${comp?.title ?? 'a component'}`,
-      at: v.at,
-      byAgent: v.byAgent,
-    });
+  // Recent events: use v2.catchUp when viewer is known, otherwise valid approvals + versions.
+  const recent: ActivityLine[] = [];
+  if (me) {
+    const cu = v2.catchUp(state, me, 0);
+    for (const group of cu.changes) {
+      for (let i = group.lines.length - 1; i >= 0; i--) {
+        const line = group.lines[i]!;
+        recent.push({
+          id: `cu-${group.task}-${i}`,
+          text: line,
+          byAgent: line.includes("'s agent"),
+        });
+      }
+    }
+  } else {
+    for (const v of Object.values(state.versions)) {
+      const comp = compById.get(v.component);
+      const actor = v.byAgent ? `${v.by}'s agent` : v.by;
+      const action = v.undoOf ? 'undid a change on' : v.gone ? 'removed' : 'updated';
+      recent.push({
+        id: `ver-${v.id}`,
+        text: `${actor} ${action} ${comp?.title ?? 'a component'}`,
+        at: v.at,
+        byAgent: v.byAgent,
+      });
+    }
+    for (const a of state.approvals) {
+      if (!v2.approvalValid(state, a)) continue;
+      const task = taskById.get(a.task);
+      recent.push({
+        id: `app-${a.task}-${a.side}`,
+        text: `${a.person} approved ${task?.title ?? 'a task'}`,
+        at: a.at,
+        byAgent: false,
+      });
+    }
+    recent.sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
   }
 
-  for (const a of state.approvals) {
-    const task = taskById.get(a.task);
-    lines.push({
-      id: `app-${a.task}-${a.side}`,
-      text: `${a.person} approved ${task?.title ?? 'a task'}`,
-      at: a.at,
-      byAgent: false,
-    });
-  }
-
-  return lines.sort((a, b) => b.at - a.at).slice(0, 6);
+  return [...leaseLines, ...recent].slice(0, 6);
 }
 
 export function DashboardPanel({
@@ -59,7 +77,7 @@ export function DashboardPanel({
   onGoNeed,
 }: {
   state: v2.EpicState;
-  me: v2.Viewer;
+  me: v2.Viewer | null;
   onOpenBrief: () => void;
   onGoNeed: (need: v2.NeedItem) => void;
 }) {
@@ -84,8 +102,8 @@ export function DashboardPanel({
     return { total: state.tasks.length, approved, inReview, drafting, waiting, openQuestionCount, segments };
   }, [state]);
 
-  const needs = useMemo(() => v2.needsYou(state, me), [state, me]);
-  const activity = useMemo(() => buildLiveActivity(state), [state]);
+  const needs = useMemo(() => (me ? v2.needsYou(state, me) : []), [state, me]);
+  const activity = useMemo(() => buildLiveActivity(state, me), [state, me]);
 
   return (
     <aside className="v2-dashboard" aria-label="Epic dashboard" data-testid="epic-dashboard">
@@ -182,7 +200,7 @@ export function DashboardPanel({
               <li key={line.id} className="v2-activity-item">
                 {line.byAgent && <BotIcon size={13} />}
                 <span>{line.text}</span>
-                <time className="v2-activity-time">{formatTime(line.at)}</time>
+                {line.at !== undefined && <time className="v2-activity-time">{formatTime(line.at)}</time>}
               </li>
             ))}
           </ul>

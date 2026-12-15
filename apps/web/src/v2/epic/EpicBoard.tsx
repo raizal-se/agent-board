@@ -32,7 +32,8 @@ export function EpicBoard({
   const [briefOpen, setBriefOpen] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
 
-  const actor = useMemo<v2.Actor>(() => {
+  // Unknown viewer stays read-only (null) so writes are never attributed to someone else.
+  const actor = useMemo<v2.Actor | null>(() => {
     if (meOverride) return meOverride;
     if (view.me) {
       const personRecord = state.people.find((p) => p.name === view.me!.name);
@@ -42,11 +43,7 @@ export function EpicBoard({
         hasAgent: personRecord?.agent ?? view.me.side !== 'sales',
       };
     }
-    const first = state.people[0];
-    if (first) {
-      return { person: first.name, side: first.side, hasAgent: first.agent };
-    }
-    return { person: 'me', side: 'product', hasAgent: true };
+    return null;
   }, [meOverride, view.me, state.people]);
 
   const onlinePeople = useMemo<OnlinePerson[]>(() => {
@@ -62,12 +59,17 @@ export function EpicBoard({
       }
       return list;
     }
-    return state.people.map((p) => ({ name: p.name, side: p.side }));
-  }, [view.peer, state.people]);
+    return actor ? [{ name: actor.person, side: actor.side }] : [];
+  }, [view.peer, actor]);
+
+  const viewer = useMemo<v2.Viewer | null>(
+    () => (actor ? { person: actor.person, side: actor.side } : null),
+    [actor],
+  );
 
   const needs = useMemo(
-    () => v2.needsYou(state, { person: actor.person, side: actor.side }),
-    [state, actor.person, actor.side],
+    () => (viewer ? v2.needsYou(state, viewer) : []),
+    [state, viewer],
   );
 
   const handleOpenTask = useCallback(
@@ -94,6 +96,7 @@ export function EpicBoard({
       <TopBar
         epicTitle={state.epic?.title || 'agent-board'}
         status={status}
+        isPeer={view.mode === 'peer'}
         onlinePeople={onlinePeople}
         forYouCount={needs.length}
         onForYou={handleForYou}
@@ -104,7 +107,7 @@ export function EpicBoard({
       <div className="v2-epic-body">
         <DashboardPanel
           state={state}
-          me={{ person: actor.person, side: actor.side }}
+          me={viewer}
           onOpenBrief={() => setBriefOpen(true)}
           onGoNeed={handleGoNeed}
         />

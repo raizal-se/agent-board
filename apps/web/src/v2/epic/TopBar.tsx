@@ -10,6 +10,7 @@ export interface OnlinePerson {
 export function TopBar({
   epicTitle,
   status,
+  isPeer = false,
   onlinePeople,
   forYouCount,
   onForYou,
@@ -17,6 +18,7 @@ export function TopBar({
 }: {
   epicTitle: string;
   status: ConnectionStatus;
+  isPeer?: boolean;
   onlinePeople: readonly OnlinePerson[];
   forYouCount: number;
   onForYou: () => void;
@@ -28,8 +30,10 @@ export function TopBar({
       ? `Live · ${onlinePeople.length} here`
       : 'Live'
     : status === 'connecting'
-      ? 'Connecting...'
-      : 'Offline';
+      ? 'Connecting…'
+      : isPeer
+        ? 'Offline · on your own copy'
+        : 'Offline';
 
   return (
     <header className="v2-topbar" data-testid="epic-topbar">

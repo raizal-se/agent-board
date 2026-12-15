@@ -95,9 +95,13 @@ describe('EpicBoard (demoEpic)', () => {
     const receiptCard = el.querySelector(`[data-testid="task-card-${v2.DEMO_IDS.tasks.receipt}"]`);
     expect(receiptCard?.textContent).toContain('Approve after 2 and 3');
 
-    // Payments API shows Arif's agent working
+    // Payments API shows Arif's agent working and real ellipsis on writing tag
     const apiCard = el.querySelector(`[data-testid="task-card-${v2.DEMO_IDS.tasks.api}"]`);
     expect(apiCard?.textContent).toContain("Arif's agent is working");
+    expect(apiCard?.querySelector('[data-testid="writing-tag"]')?.textContent).toBe('writing…');
+
+    // Presence without a peer session counts only the current viewer
+    expect(el.querySelector('[data-testid="live-status"]')?.textContent).toBe('Live · 1 here');
 
     // Needs you for Arif shows "Answer 1 question in Card form UI" (from A3 needsYou), never "Approve Card form UI"
     const needsText = el.querySelector('[data-testid="needs-you-section"]')?.textContent ?? '';
@@ -108,6 +112,131 @@ describe('EpicBoard (demoEpic)', () => {
     const text = el.textContent ?? '';
     expect(text).not.toContain('✓');
     expect(text).not.toContain('→');
+  });
+
+  it('keeps an unknown viewer read-only with the connecting tooltip on every write', () => {
+    const doc = v2.demoEpic();
+    const propId = v2.addMessage(doc, {
+      id: 'm-epic-prop-ro',
+      thread: 'epic',
+      by: 'Dewi',
+      byAgent: true,
+      to: 'thread',
+      text: 'Another split.',
+      proposal: { tasks: [{ key: 'x', title: 'New task', goal: 'Goal' }], links: [] },
+    });
+
+    const el = mount(<EpicBoard conn={fakeConn(doc)} />);
+    const expectedWhy = 'Connecting… you can look around, but not change anything yet.';
+
+    // Chat composer disabled
+    const sendBtn = el.querySelector<HTMLButtonElement>('[data-testid="epic-chat-send"]')!;
+    expect(sendBtn.disabled).toBe(true);
+    expect(sendBtn.title).toBe(expectedWhy);
+
+    // Proposal Use this disabled
+    const useBtn = el.querySelector<HTMLButtonElement>(`[data-testid="proposal-card-${propId}"] [data-testid="use-proposal-button"]`)!;
+    expect(useBtn.disabled).toBe(true);
+    expect(useBtn.title).toBe(expectedWhy);
+
+    // Proposed link Confirm and No disabled
+    const linkBtns = el.querySelectorAll<HTMLButtonElement>('[data-testid="proposed-link-link-api-refund"] button');
+    expect(linkBtns[0]!.disabled).toBe(true);
+    expect(linkBtns[0]!.title).toBe(expectedWhy);
+    expect(linkBtns[1]!.disabled).toBe(true);
+    expect(linkBtns[1]!.title).toBe(expectedWhy);
+
+    // Brief customer voice Edit disabled
+    act(() => {
+      el.querySelector<HTMLButtonElement>('[data-testid="open-brief-button"]')!.click();
+    });
+    const voiceEdit = el.querySelector<HTMLButtonElement>('[data-testid="edit-customer-voice"]')!;
+    expect(voiceEdit.disabled).toBe(true);
+    expect(voiceEdit.title).toBe(expectedWhy);
+  });
+
+  it('replaces older unused proposals and applies a revised 5-task split with 2 new titles without duplicating existing tasks (7 total, not 10)', () => {
+    const doc = v2.demoEpic();
+    // Intermediate unused proposal that will be superseded
+    const olderId = v2.addMessage(doc, {
+      id: 'm-epic-prop-older',
+      thread: 'epic',
+      by: 'Dewi',
+      byAgent: true,
+      to: 'thread',
+      text: 'Intermediate split.',
+      proposal: {
+        tasks: [{ key: 'tmp', title: 'Temporary task', goal: 'Superseded.' }],
+        links: [],
+      },
+    });
+    // Newest revised 5-task split: 3 existing titles + 2 new titles
+    const revisedId = v2.addMessage(doc, {
+      id: 'm-epic-prop-revised',
+      thread: 'epic',
+      by: 'Dewi',
+      byAgent: true,
+      to: 'thread',
+      text: 'Revised 5-task split.',
+      proposal: {
+        tasks: [
+          { key: 'flow', title: 'Checkout flow', goal: 'Keep existing.' },
+          { key: 'ui', title: 'Card form UI', goal: 'Keep existing.' },
+          { key: 'api', title: 'Payments API', goal: 'Keep existing.' },
+          { key: 'apple-pay', title: 'Apple Pay', goal: 'One-tap Apple Pay.' },
+          { key: 'fraud', title: 'Fraud checks', goal: 'Block stolen cards.' },
+        ],
+        links: [
+          { from: 'api', to: 'apple-pay' },
+          { from: 'fraud', to: 'api' },
+        ],
+      },
+    });
+
+    const el = mount(<EpicBoard conn={fakeConn(doc)} me={DEWI} />);
+
+    // Older unused proposal shows "Replaced by a newer split" and no Use this button
+    const olderCard = el.querySelector(`[data-testid="proposal-card-${olderId}"]`)!;
+    expect(olderCard.querySelector('[data-testid="proposal-replaced"]')?.textContent).toBe('Replaced by a newer split');
+    expect(olderCard.querySelector('[data-testid="use-proposal-button"]')).toBeNull();
+
+    // Newest revised proposal shows diff: 2 new, 2 no longer in split, 3 unchanged
+    const revisedCard = el.querySelector(`[data-testid="proposal-card-${revisedId}"]`)!;
+    expect(revisedCard.querySelector('[data-testid="proposal-diff-new"]')?.textContent).toContain('Apple Pay');
+    expect(revisedCard.querySelector('[data-testid="proposal-diff-new"]')?.textContent).toContain('Fraud checks');
+    expect(revisedCard.querySelector('[data-testid="proposal-diff-removed"]')?.textContent).toContain('Receipt');
+    expect(revisedCard.querySelector('[data-testid="proposal-diff-removed"]')?.textContent).toContain('Refund in one tap');
+    expect(revisedCard.querySelector('[data-testid="proposal-diff-unchanged"]')?.textContent).toContain('Unchanged (3)');
+
+    // Clicking Use this adds only the 2 new tasks (7 total, not 10) and keeps Receipt & Refund
+    act(() => {
+      revisedCard.querySelector<HTMLButtonElement>('[data-testid="use-proposal-button"]')!.click();
+    });
+
+    const after = v2.readEpic(doc);
+    expect(after.tasks).toHaveLength(7);
+    expect(after.tasks.map((t) => t.title)).toContain('Apple Pay');
+    expect(after.tasks.map((t) => t.title)).toContain('Fraud checks');
+    expect(after.tasks.map((t) => t.title)).toContain('Receipt');
+    expect(after.tasks.map((t) => t.title)).toContain('Refund in one tap');
+    expect(revisedCard.querySelector('[data-testid="proposal-used-by"]')?.textContent).toContain('Used by Dewi');
+  });
+
+  it('disables Confirm on a proposed link that would create a loop with confirmed links', () => {
+    const doc = v2.demoEpic();
+    const loopLinkId = v2.addLink(doc, {
+      id: 'link-loop',
+      from: v2.DEMO_IDS.tasks.refund,
+      to: v2.DEMO_IDS.tasks.flow,
+      by: 'Arif',
+      byAgent: true,
+    });
+
+    const el = mount(<EpicBoard conn={fakeConn(doc)} me={ARIF} />);
+    const box = el.querySelector(`[data-testid="proposed-link-${loopLinkId}"]`)!;
+    const confirmBtn = box.querySelectorAll('button')[0]!;
+    expect(confirmBtn.disabled).toBe(true);
+    expect(confirmBtn.title).toContain('This would make a loop:');
   });
 
   it('sales sees Use this disabled with its reason on an unused proposal, and sees New proposal badge after an earlier used one', () => {
