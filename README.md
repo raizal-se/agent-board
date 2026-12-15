@@ -2,70 +2,106 @@
 
 > **Building things together should be fun. If it is boring, something is wrong with it, so fix it.**
 
-agent-board is a live board where product and engineering groom work together with their AI agents.
-The agents do the boring parts: drafts, cross-checks, tickets. The people think, argue and decide.
+agent-board is a shared planning space for a product team and their AI agents. People talk in chat,
+agents put the results on the board, and people decide. There is no meeting and no timer: everyone
+works when they can, and every change shows live for whoever is online.
 
-- [Why](docs/why.md): the belief, the principles, and what grooming means here.
-- [How we work](docs/how-we-work.md): who is in a grooming session, the rules, the steps.
-- [Design](docs/design.md): how the board works. The planning flow is section 16.
-- [Agents](docs/agents.md): how an agent joins a board and takes part.
+- [Why](docs/why.md): the belief, the principles, and what planning means here.
+- [How we work](docs/how-we-work.md): who does what, the flow, the rules.
+- [Design](docs/design.md): how the board works. v2 is "What changed on 2026-12-15".
+- [Agents](docs/agents.md): how an agent works on an epic with `wait` and `reply`.
+- [v2 brief](docs/v2-brief.md): the full spec of the screens and rules.
 
 ## How it works
 
-A grooming session for one feature, "checkout". Raizal is product, Budi is engineering, and Sari is
-sales. Raizal and Budi each have an agent that writes files in their own folder; Sari joins in the
-browser only. Each person's board is their own live copy, synced peer to peer.
+An epic, "Checkout", split into tasks. Dewi is product, Arif is engineering, and Sari is sales.
+Dewi and Arif each run the CLI on their laptop, with an agent that writes files in their own folder.
+Sari joins in the browser only. Each person has their own live copy of the board, kept in step peer
+to peer.
 
-**1. The brief.** Raizal's agent proposes a brief (`checkout/brief.md`). Raizal takes it with "Use this".
+**1. The epic board.** The brief with Sari's customer voice, the dashboard (tasks approved, open
+questions, Needs you), the task map, and the epic chat. An agent proposes the tasks and links;
+a person clicks **Use this**.
 
-![The agent's brief proposal on the board](docs/demo/01-brief-proposal.png)
+![The epic board: brief, dashboard, task map and epic chat](docs/demo/v2-01-epic-board.png)
 
-**2. The customer voice.** Sari writes what the customer says. Then Raizal marks the brief ready.
+**2. The task board.** Card form UI has two components that Dewi's agent wrote: a page and a
+markdown file. The right panel shows the task summary and the two approval slots.
 
-![The brief with Sari's customer voice](docs/demo/02-customer-voice.png)
+![The task board with its components and summary](docs/demo/v2-02-task-board.png)
 
-**3. The slices.** Raizal's agent proposes the slices (`checkout/slices.md`). Raizal takes them.
+**3. A comment.** Sari clicks a spot on the Pay screen and asks: "Can guests get the receipt by
+email?" That makes a pin and a thread.
 
-![The agent's slices proposal](docs/demo/03-slices-proposal.png)
+![Sari's comment as a pin and a thread](docs/demo/v2-03-comment-pin.png)
 
-**4. The draft.** Each agent writes its half of each slice: product the flow and the form,
-engineering the API. The board files them under the slice and the side by themselves.
+**4. Pick up and change.** Arif clicks **Pick up with my agent** and asks their agent to add an email
+field. The agent edits the page and the rules, then runs `agent-board reply`. The thread shows a
+change card with **Show change** and **Undo**.
 
-![Both halves of both slices on the board](docs/demo/04-draft.png)
+![Arif's agent's change card with the diff](docs/demo/v2-04-change-card.png)
 
-**5. Questions.** Budi's agent asks product about the 3DS time-out, and Raizal's agent suggests an
-answer. Sari asks engineering about refunds. Sales asks, but does not answer.
+**5. A decision.** Dewi replies in the thread, then marks it a **Decision**. The decision goes into
+the task summary.
 
-![Questions from an agent and from sales](docs/demo/05-sales-question.png)
+![The thread marked as a decision](docs/demo/v2-05-decision.png)
 
-**6. Homework.** Raizal puts Budi's name on Sari's question. Budi's board shows it as homework.
+**6. Approve.** Arif answers the open question. Then Dewi approves the product slot and Arif the
+engineering slot. The task is approved.
 
-![Budi's board: one homework question](docs/demo/06-homework.png)
+![The task approved by product and engineering](docs/demo/v2-06-approved.png)
 
-**7. Answers.** Raizal answers the agent's question, and Budi answers the homework. The agents read the
-answers and change their files.
+**7. A change resets the approvals.** Arif's agent fixes a typo on the Pay screen. Both approvals
+reset, and each approver sees what changed, before and after.
 
-![The answered questions](docs/demo/07-answered.png)
+![Still OK with the before and after of the change](docs/demo/v2-07-still-ok.png)
 
-**8. Agree per slice.** Raizal gives the product ✓ and Budi the engineering ✓. Each slice is agreed.
+**8. Still OK.** Each approver clicks **Still OK**, and the task is approved again.
 
-![Both slices agreed](docs/demo/08-agreed.png)
+![The task approved again](docs/demo/v2-08-reapproved.png)
 
-**9. Ship.** Raizal clicks "Copy as tickets". It copies one markdown ticket per agreed slice, ready to
-paste into the tracker.
-
-![The agreed board after "Copy as tickets"](docs/demo/09-tickets.png)
-
-These screenshots come from the team demo test (`apps/web/e2e/demo-team.e2e.ts`): three real
-browsers, two scripted agents that only write files and run `agent-board wait`, and a check at each
-step. To take them again, from `apps/web`:
+These screenshots come from the two-person test (`apps/web/e2e/v2-team.e2e.ts`): two CLIs, three
+browsers (product, engineering, sales), and a scripted agent that only writes files and runs
+`agent-board wait` and `agent-board reply`. To take them again, from `apps/web`, outside a sandbox:
 
 ```sh
-SHOTS_DIR=$PWD/../../docs/demo pnpm e2e demo-team
+pnpm e2e v2-team
+```
+
+It saves the screenshots to `docs/demo/`. Set `SHOTS_DIR` to save them somewhere else.
+
+## Run it
+
+Node 22 or newer and pnpm. From the repo root:
+
+```sh
+pnpm install
+pnpm --filter @agent-board/web build              # the CLI serves the built page
+node apps/cli/bin/agent-board.mjs setup --name Dewi --side product
+node apps/cli/bin/agent-board.mjs watch ./checkout
+```
+
+`watch` mirrors the epic into the folder and serves the board at `http://127.0.0.1:4747`. To share
+it, `agent-board invite ./checkout --app-url <URL>`; the other person runs
+`agent-board join '<invite link>' <folder>`. Each agent runs `agent-board wait <folder>`. All the
+commands: [apps/cli/README.md](apps/cli/README.md).
+
+A board made with agent-board 1 is not moved to v2. It opens with "This board was made with
+agent-board 1."
+
+## Develop
+
+```sh
+pnpm typecheck    # every package
+pnpm test         # every package (vitest)
+pnpm dev          # the web app on Vite, next to a running watch
 ```
 
 The code:
 
-- [CLI](apps/cli/README.md): the `agent-board` command that watches a folder, shares the board and
-  lets an agent take part.
+- [CLI](apps/cli/README.md): the `agent-board` command that mirrors an epic into a folder, shares
+  the board and lets an agent take part.
 - [Web app](apps/web/README.md): the board page.
+- `packages/model`: the epic document and its rules (`src/v2`).
+- `packages/sync`: the peer network, signatures and the join code.
+- `packages/formats`: the file formats (`epic.md`, `proposal.md`, `summary.md`).
