@@ -1,0 +1,310 @@
+import { v2 } from '@agent-board/model';
+import { CaptureUpdateAction, Excalidraw, MainMenu } from '@excalidraw/excalidraw';
+import type { ExcalidrawElement, ExcalidrawEmbeddableElement, NonDeleted } from '@excalidraw/excalidraw/element/types';
+import type { AppState, ExcalidrawImperativeAPI, ExcalidrawInitialDataState, NormalizedZoomValue } from '@excalidraw/excalidraw/types';
+import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type * as Y from 'yjs';
+import { HTML_SANDBOX } from '../../blocks/HtmlBlock';
+import { MarkdownBody } from '../../blocks/MarkdownBlock';
+import { selectedIds, undoActivation, type ActivationState } from '../../canvas/activation';
+import { EMBED_SCHEME, FONT_HELVETICA, type El } from '../../canvas/elements';
+import { contentBounds, fitTop } from '../../canvas/fit';
+import { useEpic } from '../state';
+import {
+  ComponentEmbed,
+  type ComponentClickContext,
+  type ComponentOverlayContext,
+} from './ComponentEmbed';
+import { CheckIcon, CloseIcon, ComponentTypeIcon, DotsIcon, MinusIcon, QuestionIcon } from './icons';
+import { MermaidDiagram } from './MermaidDiagram';
+import { buildTaskScene, COMPONENT_EMBED_KIND, liveComponentsOf, type LiveComponent } from './scene';
+import './task.css';
+
+export interface CanvasOverlayContext {
+  task: v2.Task;
+  state: v2.EpicState;
+}
+
+export interface TaskCanvasProps {
+  doc: Y.Doc;
+  taskId: string;
+  /**
+   * Optional resolved cover component id (e.g. from Track A's `coverOf`).
+   * Falls back to `task.cover` when omitted.
+   */
+  coverId?: string | null;
+  /** Track F hook: renders pins or annotations inside each component's content surface. */
+  renderComponentOverlay?: (ctx: ComponentOverlayContext) => ReactNode;
+  /** Track F hook: called with component-local (x, y) when a person clicks a component surface. */
+  onComponentClick?: (ctx: ComponentClickContext) => void;
+  /** Track F hook: renders a canvas-level overlay (for example, the open thread panel). */
+  renderOverlay?: (ctx: CanvasOverlayContext) => ReactNode;
+}
+
+interface TaskEmbedsValue {
+  items: ReadonlyMap<string, LiveComponent>;
+  leases: Readonly<Record<string, v2.Lease>>;
+  coverId: string | null;
+  onSetCover: (componentId: string) => void;
+  onOpen: (component: v2.Component) => void;
+  renderComponentOverlay?: (ctx: ComponentOverlayContext) => ReactNode;
+  onComponentClick?: (ctx: ComponentClickContext) => void;
+}
+
+const TaskEmbedsContext = createContext<TaskEmbedsValue | null>(null);
+
+const TaskEmbedNode = memo(function TaskEmbedNode({ id }: { id: string }) {
+  const ctx = useContext(TaskEmbedsContext);
+  const item = ctx?.items.get(id);
+  if (!ctx || !item) return null;
+  return (
+    <ComponentEmbed
+      component={item.component}
+      version={item.version}
+      isCover={ctx.coverId === item.component.id}
+      lease={ctx.leases[item.component.id] ?? null}
+      onSetCover={ctx.onSetCover}
+      onOpen={ctx.onOpen}
+      renderOverlay={ctx.renderComponentOverlay}
+      onSurfaceClick={ctx.onComponentClick}
+    />
+  );
+});
+
+const UI_OPTIONS = {
+  canvasActions: {
+    changeViewBackgroundColor: false,
+    clearCanvas: false,
+    export: false as const,
+    loadScene: false,
+    saveToActiveFile: false,
+    toggleTheme: null,
+    saveAsImage: false,
+  },
+  tools: { image: false },
+};
+
+const validateEmbeddable = (link: string) => link.startsWith(EMBED_SCHEME);
+
+const renderEmbeddable = (el: NonDeleted<ExcalidrawEmbeddableElement>) => {
+  const kind = (el.customData as { ab?: unknown } | undefined)?.ab;
+  return kind === COMPONENT_EMBED_KIND ? <TaskEmbedNode id={el.id} /> : null;
+};
+
+/** Full-size view when a person opens a component from the task canvas. */
+function ComponentFullView({
+  item,
+  onClose,
+  renderOverlay,
+  onSurfaceClick,
+}: {
+  item: LiveComponent;
+  onClose: () => void;
+  renderOverlay?: (ctx: ComponentOverlayContext) => ReactNode;
+  onSurfaceClick?: (ctx: ComponentClickContext) => void;
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const { component, version } = item;
+  return (
+    <div className="v2-modal-backdrop" role="dialog" aria-modal="true" aria-label={component.title} onClick={onClose}>
+      <div className="v2-modal" onClick={(e) => e.stopPropagation()}>
+        <header className="v2-modal-head">
+          <span className="v2-modal-title">
+            <ComponentTypeIcon type={component.type} size={16} />
+            <strong>{component.title}</strong>
+            <span className="v2-modal-file">{component.file}</span>
+          </span>
+          <button type="button" className="v2-btn-subtle" onClick={onClose} aria-label="Close">
+            <CloseIcon size={14} />
+            <span>Close</span>
+          </button>
+        </header>
+        <div
+          className="v2-modal-body"
+          onClick={(event) => {
+            if (!onSurfaceClick) return;
+            const rect = event.currentTarget.getBoundingClientRect();
+            onSurfaceClick({ component, x: Math.round(event.clientX - rect.left), y: Math.round(event.clientY - rect.top), event });
+          }}
+        >
+          {component.type === 'page' && (
+            <iframe className="v2-full-iframe" title={component.title} sandbox={HTML_SANDBOX} srcDoc={version.text} />
+          )}
+          {component.type === 'diagram' && <MermaidDiagram text={version.text} />}
+          {component.type === 'markdown' && <MarkdownBody text={version.text} />}
+          {renderOverlay && <div className="v2-component-overlay">{renderOverlay({ component, version })}</div>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Excalidraw canvas for a single v2 task board (E1).
+ * Components are rendered as live embeds; Track F mounts thread pins via `renderComponentOverlay`
+ * and `onComponentClick`, and the thread panel via `renderOverlay`.
+ */
+export function TaskCanvas({
+  doc,
+  taskId,
+  coverId,
+  renderComponentOverlay,
+  onComponentClick,
+  renderOverlay,
+}: TaskCanvasProps) {
+  const state = useEpic(doc);
+  const task = state.tasks.find((t) => t.id === taskId) ?? null;
+  const live = useMemo(() => liveComponentsOf(state, taskId), [state, taskId]);
+  const byId = useMemo(() => new Map(live.map((item) => [item.component.id, item])), [live]);
+
+  const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
+  const lastSelected = useRef<Record<string, true>>({});
+  const fittedTask = useRef<string | null>(null);
+
+  const resolvedCover = coverId !== undefined ? coverId : (task?.cover ?? null);
+
+  const onSetCover = useCallback(
+    (componentId: string) => {
+      v2.setCover(doc, taskId, componentId);
+    },
+    [doc, taskId],
+  );
+
+  const onOpen = useCallback((component: v2.Component) => {
+    setOpenId(component.id);
+  }, []);
+
+  const initialData = useMemo<ExcalidrawInitialDataState>(
+    () => ({
+      elements: buildTaskScene(live, new Map()) as unknown as ExcalidrawElement[],
+      appState: {
+        viewBackgroundColor: '#f7f6f3',
+        currentItemRoughness: 0,
+        currentItemFontFamily: FONT_HELVETICA,
+        currentItemStrokeColor: '#1f1f1c',
+        objectsSnapModeEnabled: false,
+      },
+    }),
+    // Initial scene is built once per task mount; subsequent updates go through `api.updateScene`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [taskId],
+  );
+
+  useEffect(() => {
+    apiRef.current = api;
+    if (!api) return;
+    const current = api.getSceneElements() as unknown as readonly El[];
+    const existing = new Map<string, Pick<El, 'x' | 'y' | 'width' | 'height'>>();
+    const freeDrawing: El[] = [];
+    for (const el of current) {
+      if (el.isDeleted) continue;
+      if ((el.customData as { ab?: unknown } | undefined)?.ab === COMPONENT_EMBED_KIND) {
+        existing.set(el.id, { x: el.x, y: el.y, width: el.width, height: el.height });
+      } else {
+        freeDrawing.push(el);
+      }
+    }
+    const next = [...buildTaskScene(live, existing), ...freeDrawing];
+    api.updateScene({
+      elements: next as unknown as ExcalidrawElement[],
+      captureUpdate: CaptureUpdateAction.NEVER,
+    });
+    if (fittedTask.current !== taskId && next.length > 0) {
+      fittedTask.current = taskId;
+      const bounds = contentBounds(next);
+      const app = api.getAppState();
+      if (bounds && app.width > 0 && app.height > 0) {
+        const fit = fitTop(bounds, { width: app.width, height: app.height, top: 24, pad: 24 });
+        api.updateScene({
+          appState: { scrollX: fit.scrollX, scrollY: fit.scrollY, zoom: { value: fit.zoom as NormalizedZoomValue } },
+          captureUpdate: CaptureUpdateAction.NEVER,
+        });
+      }
+    }
+  }, [api, live, taskId]);
+
+  const onChange = useCallback((_elements: readonly ExcalidrawElement[], appState: AppState) => {
+    const undo = undoActivation(appState as unknown as ActivationState, lastSelected.current);
+    if (undo && apiRef.current) {
+      apiRef.current.updateScene({ appState: undo, captureUpdate: CaptureUpdateAction.NEVER });
+      return;
+    }
+    lastSelected.current = selectedIds(appState as unknown as ActivationState);
+  }, []);
+
+  const contextValue = useMemo<TaskEmbedsValue>(
+    () => ({
+      items: byId,
+      leases: state.leases,
+      coverId: resolvedCover,
+      onSetCover,
+      onOpen,
+      renderComponentOverlay,
+      onComponentClick,
+    }),
+    [byId, state.leases, resolvedCover, onSetCover, onOpen, renderComponentOverlay, onComponentClick],
+  );
+
+  const openItem = openId ? (byId.get(openId) ?? null) : null;
+
+  return (
+    <TaskEmbedsContext.Provider value={contextValue}>
+      <section className="v2-task-canvas" data-testid="v2-task-canvas" data-task-id={taskId}>
+        <Excalidraw
+          key={taskId}
+          excalidrawAPI={setApi}
+          initialData={initialData}
+          onChange={onChange}
+          UIOptions={UI_OPTIONS}
+          validateEmbeddable={validateEmbeddable}
+          renderEmbeddable={renderEmbeddable}
+          onLinkOpen={(_el, e) => e.preventDefault()}
+          aiEnabled={false}
+        >
+          <MainMenu>
+            <MainMenu.DefaultItems.Help />
+          </MainMenu>
+        </Excalidraw>
+
+        <div className="v2-canvas-legend" data-testid="v2-canvas-legend" aria-label="Pin legend">
+          <span className="v2-legend-item v2-legend-question">
+            <QuestionIcon size={12} />
+            <span>Open question</span>
+          </span>
+          <span className="v2-legend-item v2-legend-working">
+            <DotsIcon size={12} />
+            <span>Agent working</span>
+          </span>
+          <span className="v2-legend-item v2-legend-decided">
+            <CheckIcon size={12} />
+            <span>Decided</span>
+          </span>
+          <span className="v2-legend-item v2-legend-resolved">
+            <MinusIcon size={12} />
+            <span>Resolved</span>
+          </span>
+        </div>
+
+        {task && renderOverlay && <div className="v2-canvas-overlay">{renderOverlay({ task, state })}</div>}
+
+        {openItem && (
+          <ComponentFullView
+            item={openItem}
+            onClose={() => setOpenId(null)}
+            renderOverlay={renderComponentOverlay}
+            onSurfaceClick={onComponentClick}
+          />
+        )}
+      </section>
+    </TaskEmbedsContext.Provider>
+  );
+}
