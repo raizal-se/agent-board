@@ -1,7 +1,8 @@
 import { v2 } from '@agent-board/model';
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useEpic } from '../state';
-import { BotIcon, CheckIcon, CloseIcon, CommentIcon, DotsIcon, formatTime, PersonAvatar, QuestionIcon } from './icons';
+import { ChangeCard } from './ChangeCard';
+import { AlertIcon, BotIcon, CheckIcon, CloseIcon, CommentIcon, DotsIcon, formatTime, PersonAvatar, QuestionIcon } from './icons';
 import type { ThreadPanelProps } from './types';
 import './thread.css';
 
@@ -79,13 +80,35 @@ export function ThreadPanel({ doc, threadId, viewer, onClose }: ThreadPanelProps
   const component = thread?.component ? state.components.find((c) => c.id === thread.component) : undefined;
   const messages = useMemo(() => state.messages.filter((m) => m.thread === threadId), [state.messages, threadId]);
   const peopleByName = useMemo(() => new Map(state.people.map((p) => [p.name, p])), [state.people]);
-  const componentsById = useMemo(() => new Map(state.components.map((c) => [c.id, c])), [state.components]);
 
   const [to, setTo] = useState<v2.Message['to']>('thread');
   const [text, setText] = useState('');
   const [editingDecision, setEditingDecision] = useState(false);
   const [decisionDraft, setDecisionDraft] = useState('');
+  const [attemptedClaim, setAttemptedClaim] = useState<v2.Claim | null>(null);
+  const [lostNotice, setLostNotice] = useState<string | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  // Reset local per-thread state when switching threads.
+  useEffect(() => {
+    setAttemptedClaim(null);
+    setLostNotice(null);
+    setEditingDecision(false);
+  }, [threadId]);
+
+  // Detect a lost claim when a concurrent claim from another person wins via `resolveClaim`.
+  useEffect(() => {
+    if (!attemptedClaim || !thread?.claim) return;
+    const current = thread.claim;
+    if (current.person === attemptedClaim.person && current.device === attemptedClaim.device && current.at === attemptedClaim.at) {
+      return;
+    }
+    const winner = v2.resolveClaim(attemptedClaim, current);
+    if (winner.person !== viewer.person || winner.device !== viewer.device) {
+      setLostNotice(v2.lostClaimMessage(winner));
+      setAttemptedClaim(null);
+    }
+  }, [attemptedClaim, thread?.claim, viewer.person, viewer.device]);
 
   // Mark thread seen when opened or updated while open.
   useEffect(() => {
@@ -121,6 +144,11 @@ export function ThreadPanel({ doc, threadId, viewer, onClose }: ThreadPanelProps
   const permCtx = { ...state, thread };
   const canChangeType = v2.can('change-thread-type', viewer, permCtx);
   const canAskAgent = v2.can('ask-agent', viewer, permCtx);
+  const canPickUp = v2.can('pick-up', viewer, permCtx);
+  const canRelease = v2.can('release', viewer, permCtx);
+  const canAnswerQuestion = v2.can('answer-question', viewer, permCtx);
+  const canSuggestAnswer = v2.can('suggest-answer', viewer, permCtx);
+  const canAcceptSuggestion = v2.can('accept-suggestion', viewer, permCtx);
 
   // If the viewer can no longer ask an agent (e.g. claim released or taken by another), fall back to thread.
   const effectiveTo: v2.Message['to'] = to === 'agent' && !canAskAgent.ok ? 'thread' : to;
@@ -136,6 +164,7 @@ export function ThreadPanel({ doc, threadId, viewer, onClose }: ThreadPanelProps
   const isWaitingOnLease = !!blockingLease && blockingLease.thread !== thread.id;
 
   const otherPeople = state.people.filter((p) => p.name !== viewer.person);
+  const showSuggestButton = thread.type === 'question' && !canAnswerQuestion.ok && canSuggestAnswer.ok;
 
   const handleTypeClick = (next: v2.ThreadType) => {
     if (!canChangeType.ok) return;
@@ -155,7 +184,26 @@ export function ThreadPanel({ doc, threadId, viewer, onClose }: ThreadPanelProps
     setEditingDecision(false);
   };
 
-  const handleSend = () => {
+  const handlePickUp = () => {
+    if (!canPickUp.ok) return;
+    const claim: v2.Claim = { person: viewer.person, device: viewer.device, at: Date.now() };
+    setLostNotice(null);
+    setAttemptedClaim(claim);
+    v2.setClaim(doc, thread.id, claim);
+  };
+
+  const handleRelease = () => {
+    if (!canRelease.ok) return;
+    setAttemptedClaim(null);
+    v2.setClaim(doc, thread.id, null);
+  };
+
+  const handleJustReply = () => {
+    setTo('thread');
+    inputRef.current?.focus();
+  };
+
+  const handleSend = (asSuggestion = false) => {
     const trimmed = text.trim();
     if (!trimmed) return;
     if (effectiveTo === 'agent' && !canAskAgent.ok) return;
@@ -164,10 +212,11 @@ export function ThreadPanel({ doc, threadId, viewer, onClose }: ThreadPanelProps
         thread: thread.id,
         by: viewer.person,
         byAgent: false,
-        to: effectiveTo,
+        to: asSuggestion ? 'thread' : effectiveTo,
         text: trimmed,
+        suggestion: asSuggestion,
       });
-      if (effectiveTo === 'agent') {
+      if (!asSuggestion && effectiveTo === 'agent') {
         v2.setThreadState(doc, thread.id, 'agent-working');
       }
     });
@@ -199,6 +248,72 @@ export function ThreadPanel({ doc, threadId, viewer, onClose }: ThreadPanelProps
           </button>
         )}
       </header>
+
+      {lostNotice && (
+        <div className="v2-lost-claim" role="status" data-testid="lost-claim-banner">
+          <AlertIcon size={14} />
+          <span>{lostNotice}</span>
+        </div>
+      )}
+
+      <div className="v2-claim-bar" data-testid="claim-bar">
+        {thread.state === 'resolved' ? (
+          <>
+            <span>Resolved</span>
+            <div className="v2-claim-actions">
+              <button
+                type="button"
+                className="v2-btn"
+                data-testid="thread-reopen"
+                onClick={() => v2.setThreadState(doc, thread.id, thread.claim ? 'claimed' : 'unclaimed')}
+              >
+                Reopen
+              </button>
+            </div>
+          </>
+        ) : thread.claim ? (
+          <>
+            <span>{thread.claim.person} has this</span>
+            <div className="v2-claim-actions">
+              <GuardedButton
+                allowed={canRelease.ok}
+                why={canRelease.ok ? undefined : canRelease.why}
+                className="v2-btn"
+                testId="claim-release"
+                onClick={handleRelease}
+              >
+                Release
+              </GuardedButton>
+              <button
+                type="button"
+                className="v2-btn"
+                data-testid="thread-resolve"
+                onClick={() => v2.setThreadState(doc, thread.id, 'resolved')}
+              >
+                Resolve
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <span>Nobody has it yet</span>
+            <div className="v2-claim-actions">
+              <GuardedButton
+                allowed={canPickUp.ok}
+                why={canPickUp.ok ? undefined : canPickUp.why}
+                className="v2-btn v2-btn-primary"
+                testId="claim-pickup"
+                onClick={handlePickUp}
+              >
+                Pick up with my agent
+              </GuardedButton>
+              <button type="button" className="v2-btn" data-testid="claim-just-reply" onClick={handleJustReply}>
+                Just reply
+              </button>
+            </div>
+          </>
+        )}
+      </div>
 
       <div className="v2-type-bar" data-testid="type-picker">
         <div className="v2-type-row">
@@ -307,11 +422,6 @@ export function ThreadPanel({ doc, threadId, viewer, onClose }: ThreadPanelProps
           const side: v2.PersonSide = person?.side ?? 'product';
           const toLabel = m.to === 'agent' ? 'to their agent' : typeof m.to === 'object' ? `@${m.to.person}` : null;
           const toAttr = m.to === 'agent' ? 'agent' : m.to === 'thread' ? 'thread' : `person:${m.to.person}`;
-          const changedComponents = (m.change ?? [])
-            .map((vid) => {
-              const v = state.versions[vid];
-              return v ? componentsById.get(v.component)?.title ?? v.component : vid;
-            });
 
           return (
             <li
@@ -338,15 +448,37 @@ export function ThreadPanel({ doc, threadId, viewer, onClose }: ThreadPanelProps
                 </time>
               </div>
               <p className="v2-msg-text">{m.text}</p>
-              {changedComponents.length > 0 && (
-                <div className="v2-change-card" data-testid="change-card">
-                  <ul className="v2-change-list">
-                    {changedComponents.map((title, idx) => (
-                      <li key={`${m.id}-c-${idx}`} className="v2-change-chip">
-                        {title}
-                      </li>
-                    ))}
-                  </ul>
+              {m.change && m.change.length > 0 && (
+                <ChangeCard doc={doc} state={state} threadId={thread.id} versionIds={m.change} viewer={viewer} />
+              )}
+              {m.suggestion && (
+                <div className="v2-suggestion-bar" data-testid="suggestion-bar">
+                  {m.suggestion.accepted ? (
+                    <span className="v2-suggestion-accepted">
+                      <CheckIcon size={13} />
+                      <span>
+                        Accepted by {m.suggestion.accepted.by} · {formatTime(m.suggestion.accepted.at)}
+                      </span>
+                    </span>
+                  ) : (
+                    <>
+                      <span>Suggested answer</span>
+                      <GuardedButton
+                        allowed={canAcceptSuggestion.ok}
+                        why={canAcceptSuggestion.ok ? undefined : canAcceptSuggestion.why}
+                        className="v2-btn v2-btn-primary"
+                        testId="suggestion-accept"
+                        onClick={() =>
+                          v2.acceptSuggestion(doc, m.id, {
+                            by: viewer.person,
+                            device: viewer.device,
+                          })
+                        }
+                      >
+                        Accept answer
+                      </GuardedButton>
+                    </>
+                  )}
                 </div>
               )}
             </li>
@@ -385,7 +517,7 @@ export function ThreadPanel({ doc, threadId, viewer, onClose }: ThreadPanelProps
         data-testid="composer-form"
         onSubmit={(e) => {
           e.preventDefault();
-          handleSend();
+          handleSend(false);
         }}
       >
         <div className="v2-to-row" role="group" aria-label="Send to">
@@ -441,11 +573,22 @@ export function ThreadPanel({ doc, threadId, viewer, onClose }: ThreadPanelProps
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
               e.preventDefault();
-              handleSend();
+              handleSend(false);
             }
           }}
         />
         <div className="v2-composer-actions">
+          {showSuggestButton && (
+            <button
+              type="button"
+              className="v2-btn"
+              data-testid="composer-suggest"
+              disabled={text.trim() === ''}
+              onClick={() => handleSend(true)}
+            >
+              Suggest answer
+            </button>
+          )}
           <button type="submit" className="v2-btn v2-btn-primary" data-testid="composer-send" disabled={text.trim() === ''}>
             Send
           </button>
