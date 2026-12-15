@@ -3,6 +3,7 @@ import '@fontsource-variable/inter';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { BoardConnection } from '../board/connection';
 import { useSession } from '../peer/useSession';
+import { agentsOnBoard } from '../peer/words';
 import { EpicBoard } from './epic';
 import { useEpic } from './state';
 import { TaskBoard } from './task';
@@ -79,6 +80,8 @@ export function EpicApp({
   const [openTaskId, setOpenTaskId] = useState<string | null>(() => readTaskFromUrl() ?? readTaskFromStorage(epicId));
   const [openThreadId, setOpenThreadId] = useState<string | null>(null);
   const [draftPin, setDraftPin] = useState<DraftPin | null>(null);
+  const [connectAgentOpen, setConnectAgentOpen] = useState(false);
+  const agents = useMemo(() => (conn.session ? agentsOnBoard(view) : []), [conn.session, view]);
 
   // One viewer across D, E, and F; null when identity is not yet known (read-only).
   const viewer = useMemo<ThreadViewer | null>(() => {
@@ -170,6 +173,8 @@ export function EpicApp({
         me={actor ?? null}
         onlinePeople={onlinePeople}
         session={conn.session}
+        connectAgentOpen={connectAgentOpen}
+        onConnectAgentOpenChange={setConnectAgentOpen}
         coverId={v2.coverOf(state, openTaskId)}
         focusedComponentId={focusedComponentId}
         onBackToEpic={() => navigateToTask(null)}
@@ -217,6 +222,8 @@ export function EpicApp({
                 doc={conn.doc}
                 threadId={openThreadId}
                 viewer={viewer}
+                agents={agents}
+                onConnectAgent={() => setConnectAgentOpen(true)}
                 onClose={() => setOpenThreadId(null)}
                 onOpenThread={(threadId) => {
                   setDraftPin(null);

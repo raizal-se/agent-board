@@ -6,3 +6,4 @@ export * from './needs-you';
 export * from './links';
 export * from './epic-layout';
 export * from './cover';
+export * from './agent-working';

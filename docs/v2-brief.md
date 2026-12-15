@@ -223,7 +223,8 @@ When someone clicks a spot on a component, a pin is created and a thread panel o
 - **Messages**, oldest at the top:
   - Person messages: avatar, name, side, time.
   - Agent messages: bot icon, "Arif's agent", time.
-  - System lines: "Arif picked this up · only his agent edits from this thread".
+  - System lines: "Arif picked this up · only their agent edits from this thread".
+  - **Agent working placeholder** (bottom of the thread, and in epic chat after a "to my agent" request): a live bot message row shown until the agent replies (or the thread is released/resolved). When the agent is listening, it reads "Sent to Arif's agent" with a calm pulsing dot; when working, animated dots with "Arif's agent is working…" (and a live file count such as "· changed 2 files" as edits land); after 10 minutes without a file change, a soft "still working…" with elapsed time; and if no agent is connected, a muted note explaining it will pick the request up when it runs `wait`, with a link to **Connect your agent**.
   - **Change card** inside an agent message: list of changed components + **Show change** + **Undo**.
   - **Decision box** (green): the decided text, who, when, "Added to the task summary".
 - **Composer:** **To** picker (The thread / my agent / @person) + text field + **Send**. "My agent" is only enabled for the person who claimed the thread. For others it stays visible, with the reason as a tooltip: "Arif has this thread. Reply here, and Arif asks their agent."
@@ -254,7 +255,7 @@ stateDiagram-v2
 |---|---|---|
 | Unclaimed | grey, question icon | "Nobody has it yet" · **Pick up with my agent** · **Just reply** |
 | Claimed | claimer colour | "Arif has this". Others can still reply. |
-| Waiting | dark, dots icon | "Nia's agent is changing this page now. Arif's request starts when hers is done." |
+| Waiting | dark, dots icon | "Nia's agent is changing this page now. Arif's request starts when theirs is done." |
 | Agent working | dark, dots icon | shine on the component, "writing…" |
 | Change ready | dark | change card with **Show change** / **Undo** |
 | Question | red, question icon | counts as an open question, blocks approval |

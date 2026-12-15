@@ -1,0 +1,133 @@
+/*
+ * In-chat "agent is working" placeholder row (shared by ThreadPanel and EpicChatPanel).
+ * CSS-only keyframes; respects prefers-reduced-motion.
+ */
+
+.v2-typing-row {
+  min-height: 38px;
+}
+
+.v2-typing-body {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-height: 19px;
+  color: var(--v2-muted, #5f5e58);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.v2-typing-text {
+  color: var(--v2-muted, #5f5e58);
+}
+
+.v2-typing-text.is-offline {
+  font-size: 12px;
+}
+
+.v2-typing-text code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--v2-soft, #f6f5f1);
+  color: var(--v2-ink, #1d1d1f);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+}
+
+/* Calm single pulsing dot for "sent" (agent listening, not yet picked up) */
+.v2-typing-pulse {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--v2-teal, #0f6e5a);
+  animation: v2-typing-sent-pulse 1.8s ease-in-out infinite;
+}
+
+/* Three small pulsing dots for "working" and "slow" */
+.v2-typing-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 12px;
+  flex: none;
+}
+
+.v2-typing-dot {
+  width: 4.5px;
+  height: 4.5px;
+  border-radius: 50%;
+  background: var(--v2-agent, #8f3a0a);
+  opacity: 0.3;
+  animation: v2-typing-dot-pulse 1.4s ease-in-out infinite;
+}
+
+.v2-typing-dot:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.v2-typing-dot:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+.v2-typing-dots.is-slow .v2-typing-dot {
+  background: var(--v2-faint, #8a8983);
+  animation-duration: 2.2s;
+}
+
+.v2-typing-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--v2-link, #2f54c8);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.v2-typing-link:hover {
+  color: var(--v2-link-hover, #1f3a99);
+}
+
+.v2-typing-link:focus-visible {
+  outline: 2px solid var(--v2-link, #2f54c8);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+@keyframes v2-typing-dot-pulse {
+  0%,
+  80%,
+  100% {
+    opacity: 0.3;
+    transform: scale(0.85);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes v2-typing-sent-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v2-typing-dot,
+  .v2-typing-pulse {
+    animation: none;
+    opacity: 0.7;
+    transform: none;
+  }
+}

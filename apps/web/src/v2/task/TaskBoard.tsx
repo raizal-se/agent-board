@@ -49,6 +49,8 @@ export interface TaskBoardProps {
   onlinePeople?: readonly string[];
   /** The board's session: the top bar shows Invite with its popover. Leave out to hide Invite. */
   session?: Session;
+  connectAgentOpen?: boolean;
+  onConnectAgentOpenChange?: (open: boolean) => void;
 }
 
 /**
@@ -71,6 +73,8 @@ export function TaskBoard({
   renderThreadsTab,
   onlinePeople,
   session,
+  connectAgentOpen,
+  onConnectAgentOpenChange,
 }: TaskBoardProps) {
   const state = useEpic(doc);
   const sessionView = useSession(session);
@@ -166,7 +170,13 @@ export function TaskBoard({
             {needs.length > 0 && <span className="v2-count-chip">{needs.length}</span>}
           </button>
         )}
-        <ConnectAgentMenu session={session} me={me} epicTitle={state.epic?.title || 'agent-board'} />
+        <ConnectAgentMenu
+          session={session}
+          me={me}
+          epicTitle={state.epic?.title || 'agent-board'}
+          open={connectAgentOpen}
+          onOpenChange={onConnectAgentOpenChange}
+        />
         {session && <InviteMenu session={session} className="v2-tb-btn" />}
       </header>
 

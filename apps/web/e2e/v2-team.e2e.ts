@@ -417,8 +417,12 @@ test('v2 team e2e: comment pin, claim, scripted agent edit + reply, decision, ap
   await arifPage.getByTestId('composer-input').fill('Add an email field for guests, under the card fields. Update the rules too.');
   await arifPage.getByTestId('composer-send').click();
 
+  // Agent-working placeholder appears right away and clears once the agent's reply lands.
+  await expect(arifPage.getByTestId('agent-typing')).toBeVisible({ timeout: 5_000 });
+
   // Scripted agent edits pay-screen.html + validation-rules.md and runs `agent-board reply`.
   await expect(arifPage.getByTestId('change-card')).toBeVisible({ timeout: 30_000 });
+  await expect(arifPage.getByTestId('agent-typing')).toHaveCount(0);
   await expect(arifPage.getByTestId('change-card')).toContainText('Pay screen');
   await expect(arifPage.getByTestId('change-card')).toContainText('Validation rules');
 
