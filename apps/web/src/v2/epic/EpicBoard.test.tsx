@@ -372,4 +372,69 @@ describe('EpicBoard (demoEpic)', () => {
     });
     expect(onOpenTask).toHaveBeenCalledWith(v2.DEMO_IDS.tasks.flow);
   });
+
+  it('zooms only the map: − / % / + control, Ctrl + wheel over the map, ⌘ = / - / 0, and a card still opens', () => {
+    const doc = v2.demoEpic();
+    const onOpenTask = vi.fn();
+    const el = mount(<EpicBoard conn={fakeConn(doc)} me={DEWI} onOpenTask={onOpenTask} />);
+    const view = el.querySelector<HTMLElement>('[data-testid="task-map-view"]')!;
+    const stage = view.querySelector<HTMLElement>('.ep-map-stage')!;
+    const zoom = () => Number(view.dataset.zoom);
+    const pct = () => el.querySelector('[data-testid="map-zoom-fit"]')!.textContent;
+
+    expect(zoom()).toBe(1);
+    expect(pct()).toBe('100%');
+
+    act(() => el.querySelector<HTMLButtonElement>('[data-testid="map-zoom-in"]')!.click());
+    expect(zoom()).toBeCloseTo(1.2);
+    expect(pct()).toBe('120%');
+    expect(stage.style.transform).toContain('scale(1.2)');
+
+    act(() => el.querySelector<HTMLButtonElement>('[data-testid="map-zoom-fit"]')!.click());
+    expect(zoom()).toBe(1);
+
+    // Ctrl + wheel over the map zooms the map and stops the browser from zooming the page.
+    const wheel = new WheelEvent('wheel', { deltaY: -50, ctrlKey: true, bubbles: true, cancelable: true });
+    act(() => {
+      view.dispatchEvent(wheel);
+    });
+    expect(wheel.defaultPrevented).toBe(true);
+    expect(zoom()).toBeGreaterThan(1);
+
+    // A plain wheel pans and leaves the zoom alone.
+    const before = zoom();
+    act(() => {
+      view.dispatchEvent(new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true }));
+    });
+    expect(zoom()).toBe(before);
+    expect(stage.style.transform).toMatch(/translate\([-\d.]+px, -?[\d.]+px\)/);
+
+    // Keys: ⌘ - zooms out, ⌘ 0 fits; typing in a text field is left alone.
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '0', metaKey: true, cancelable: true }));
+    });
+    expect(zoom()).toBe(1);
+    const minus = new KeyboardEvent('keydown', { key: '-', metaKey: true, cancelable: true });
+    act(() => {
+      window.dispatchEvent(minus);
+    });
+    expect(minus.defaultPrevented).toBe(true);
+    expect(zoom()).toBeCloseTo(1 / 1.2);
+
+    const field = el.querySelector<HTMLElement>('[data-testid="epic-chat"] input, input, textarea')!;
+    act(() => {
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: '=', metaKey: true, bubbles: true, cancelable: true }));
+    });
+    expect(zoom()).toBeCloseTo(1 / 1.2);
+
+    // The zoom never leaves 0.4..2.
+    for (let i = 0; i < 12; i++) act(() => el.querySelector<HTMLButtonElement>('[data-testid="map-zoom-out"]')!.click());
+    expect(zoom()).toBe(0.4);
+    expect(el.querySelector<HTMLButtonElement>('[data-testid="map-zoom-out"]')!.disabled).toBe(true);
+
+    act(() => {
+      el.querySelector<HTMLButtonElement>(`[data-testid="task-card-${v2.DEMO_IDS.tasks.ui}"]`)!.click();
+    });
+    expect(onOpenTask).toHaveBeenCalledWith(v2.DEMO_IDS.tasks.ui);
+  });
 });

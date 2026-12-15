@@ -398,9 +398,6 @@
   font-size: 12px;
 }
 
-.ep-map-reset {
-  margin-left: auto;
-}
 
 .ep-map-view {
   position: relative;
@@ -420,6 +417,62 @@
   left: 0;
   top: 0;
   transform-origin: 0 0;
+}
+
+/* Map zoom: − / percent (fit) / +, a pill in the map's bottom-right corner, above the legend. */
+.ep-zoom {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: #fff;
+  border: 1px solid #e6e5df;
+  border-radius: 999px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+  cursor: default;
+}
+
+.ep-zoom-btn,
+.ep-zoom-pct {
+  display: inline-grid;
+  place-items: center;
+  height: 26px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #1d1d1f;
+  font: 600 11.5px/1 var(--v2-font, inherit);
+  cursor: pointer;
+}
+
+.ep-zoom-btn {
+  width: 26px;
+}
+
+.ep-zoom-pct {
+  min-width: 48px;
+  padding: 0 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ep-zoom-btn:hover:not(:disabled),
+.ep-zoom-pct:hover {
+  background: #f3f2ee;
+}
+
+.ep-zoom-btn:focus-visible,
+.ep-zoom-pct:focus-visible {
+  outline: 2px solid #2f54c8;
+  outline-offset: 1px;
+}
+
+.ep-zoom-btn:disabled {
+  color: #b5b4ae;
+  cursor: not-allowed;
 }
 
 .ep-map-arrows {
