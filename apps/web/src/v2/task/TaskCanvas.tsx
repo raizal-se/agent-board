@@ -53,6 +53,34 @@ import './task.css';
 
 /** Below this zoom component cards are hard to read; then the view shows the pinned component alone. */
 export const READABLE_FOCUS_ZOOM = 0.65;
+/**
+ * Minimum zoom used for the task board's initial / Fit view when content is tall (e.g. a long
+ * markdown doc): we fit the width cleanly between the left and right panels and align to the top
+ * under the order strip rather than shrinking down to 40% just to squeeze a 2,400px doc vertically.
+ */
+export const READABLE_TASK_FIT_ZOOM = 0.75;
+
+/**
+ * Fits task board bounds into `space`, prioritizing full width and readable text:
+ * if height would force zoom below `READABLE_TASK_FIT_ZOOM`, keeps zoom at
+ * `min(widthZoom, READABLE_TASK_FIT_ZOOM)`, aligns top under the order strip, and lets tall
+ * cards extend below so the user can scroll or pan down.
+ */
+export function fitTaskChrome(bounds: Bounds, space: ViewSpace): Fit {
+  const w = Math.max(1, bounds.maxX - bounds.minX);
+  const h = Math.max(1, bounds.maxY - bounds.minY);
+  const availW = Math.max(1, space.width - 2 * space.pad);
+  const availH = Math.max(1, space.height - space.top - Math.max(space.pad, space.bottom ?? 0));
+  const widthZoom = Math.min(1, availW / w);
+  const heightZoom = Math.min(1, availH / h);
+  const desiredZoom = Math.min(widthZoom, Math.max(heightZoom, READABLE_TASK_FIT_ZOOM));
+  const rawFit: Fit = {
+    zoom: desiredZoom,
+    scrollX: (space.width / desiredZoom - w) / 2 - bounds.minX,
+    scrollY: space.top / desiredZoom - bounds.minY,
+  };
+  return clampFit(rawFit, bounds, space);
+}
 
 /**
  * The view that shows the pinned component next to the thread panel: every component when they
@@ -121,6 +149,7 @@ interface TaskEmbedsValue {
   leases: Readonly<Record<string, v2.Lease>>;
   componentLayout: Readonly<Record<string, v2.ComponentBox>>;
   elementWidths: ReadonlyMap<string, number>;
+  zoom: number;
   canResize: boolean;
   resizingId: string | null;
   coverId: string | null;
@@ -153,6 +182,7 @@ const TaskEmbedNode = memo(function TaskEmbedNode({ id }: { id: string }) {
       canResize={ctx.canResize}
       isResizing={ctx.resizingId === item.component.id}
       elementWidth={ctx.elementWidths.get(item.component.id)}
+      canvasZoom={ctx.zoom}
       onSetCover={ctx.onSetCover}
       onOpen={ctx.onOpen}
       onMeasureHeight={ctx.onMeasureHeight}
@@ -257,7 +287,7 @@ function chromeFit(api: ExcalidrawImperativeAPI, stage: HTMLElement | null, chro
   if (width <= 0 || height <= 0) return null;
   const left = chrome.left ?? 0;
   const space = { width: Math.max(1, width - left - chrome.right), height, top: chrome.top, pad: 24, bottom: chrome.bottom };
-  return insetFit(clampFit(fitTop(bounds, space), bounds, space), left);
+  return insetFit(fitTaskChrome(bounds, space), left);
 }
 
 function stageSize(api: ExcalidrawImperativeAPI, stage: HTMLElement | null): { width: number; height: number } {
@@ -959,6 +989,7 @@ export function TaskCanvas({
       leases: state.leases,
       componentLayout: state.componentLayout,
       elementWidths,
+      zoom,
       canResize: canLayout,
       resizingId,
       coverId: resolvedCover,
@@ -977,6 +1008,7 @@ export function TaskCanvas({
       state.leases,
       state.componentLayout,
       elementWidths,
+      zoom,
       canLayout,
       resizingId,
       resolvedCover,

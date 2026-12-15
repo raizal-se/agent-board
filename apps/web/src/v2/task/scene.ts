@@ -53,6 +53,17 @@ const DEFAULT_SIZE: Record<v2.ComponentType, { width: number; height: number }> 
   diagram: { width: 350 + PIN_ROOM, height: 260 + TITLE_ROW },
   markdown: { width: 300 + PIN_ROOM, height: 216 + TITLE_ROW },
 };
+/** Default content widths for markdown cards with substantial text or GFM tables. */
+export const MARKDOWN_LONG_CONTENT_W = 580;
+export const MARKDOWN_TABLE_CONTENT_W = 640;
+const GFM_TABLE_RE = /^\|.+\|\s*\n\|[\s:|-]+\|/m;
+
+/** Default element width (including PIN_ROOM) for a markdown component based on its content. */
+export function defaultMarkdownWidth(text: string): number {
+  if (GFM_TABLE_RE.test(text)) return MARKDOWN_TABLE_CONTENT_W + PIN_ROOM;
+  if (text.length >= 400 || text.split('\n').length >= 12) return MARKDOWN_LONG_CONTENT_W + PIN_ROOM;
+  return DEFAULT_SIZE.markdown.width;
+}
 
 const COL_GAP = 40 - PIN_ROOM;
 const ROW_GAP = 40;
@@ -119,8 +130,13 @@ export function buildTaskScene(
   let cursorY = ORIGIN_Y;
   let rowHeight = 0;
 
-  return items.map(({ component }, i) => {
-    const baseDef = i === 0 && leadIsPage ? FIRST_PAGE_SIZE : DEFAULT_SIZE[component.type];
+  return items.map(({ component, version }, i) => {
+    const baseDef =
+      i === 0 && leadIsPage
+        ? FIRST_PAGE_SIZE
+        : component.type === 'markdown'
+          ? { width: defaultMarkdownWidth(version.text), height: DEFAULT_SIZE.markdown.height }
+          : DEFAULT_SIZE[component.type];
     const active = activeBoxes?.get(component.id);
     const savedBox = saved?.[component.id];
     const measured = measuredHeights?.[component.id];
@@ -131,6 +147,25 @@ export function buildTaskScene(
       measured > 0
         ? clampElementHeight(measured)
         : baseDef.height;
+
+    // Always advance the default flow slot so saving one component's box never pulls
+    // later unsaved components on top of it.
+    let flowAtX: number;
+    let flowAtY: number;
+    if (i === 0 && leadIsPage) {
+      flowAtX = ORIGIN_X;
+      flowAtY = ORIGIN_Y;
+    } else {
+      if (cursorX > flowX && cursorX + baseDef.width > flowX + flowWidth) {
+        cursorX = flowX;
+        cursorY += rowHeight + ROW_GAP;
+        rowHeight = 0;
+      }
+      flowAtX = cursorX;
+      flowAtY = cursorY;
+      cursorX += baseDef.width + COL_GAP;
+      rowHeight = Math.max(rowHeight, autoHeight);
+    }
 
     let x: number;
     let y: number;
@@ -148,22 +183,10 @@ export function buildTaskScene(
       width = clampElementWidth(savedBox.w);
       height = savedBox.h !== undefined ? clampElementHeight(savedBox.h) : autoHeight;
     } else {
+      x = flowAtX;
+      y = flowAtY;
       width = baseDef.width;
       height = autoHeight;
-      if (i === 0 && leadIsPage) {
-        x = ORIGIN_X;
-        y = ORIGIN_Y;
-      } else {
-        if (cursorX > flowX && cursorX + width > flowX + flowWidth) {
-          cursorX = flowX;
-          cursorY += rowHeight + ROW_GAP;
-          rowHeight = 0;
-        }
-        x = cursorX;
-        y = cursorY;
-        cursorX += width + COL_GAP;
-        rowHeight = Math.max(rowHeight, height);
-      }
     }
 
     return base(component.id, 'embeddable', undefined, {

@@ -68,6 +68,8 @@ export interface ComponentEmbedProps {
   isResizing?: boolean;
   /** Current element width in scene pixels (re-triggers measurement when width changes). */
   elementWidth?: number;
+  /** Current canvas zoom (0.4..2), used to keep the resize handle a usable size on screen. */
+  canvasZoom?: number;
   /** Reports the measured natural element height (including TITLE_ROW) for auto-height components. */
   onMeasureHeight?: (componentId: string, elementHeight: number) => void;
   /** Starts a resize drag from the bottom-right handle. */
@@ -97,6 +99,7 @@ export const ComponentEmbed = memo(function ComponentEmbed({
   canResize = false,
   isResizing = false,
   elementWidth,
+  canvasZoom = 1,
   onMeasureHeight,
   onStartResize,
   onResetHeight,
@@ -186,8 +189,19 @@ export const ComponentEmbed = memo(function ComponentEmbed({
   };
 
   const handleContentWheel = (event: ReactWheelEvent<HTMLDivElement>) => {
-    if (component.type !== 'markdown' || !hasSavedHeight) return;
+    if (component.type !== 'markdown') return;
     if (event.ctrlKey || event.metaKey) return;
+    const tableWrap = (event.target as HTMLElement | null)?.closest?.('.md-table-wrap') as HTMLElement | null;
+    if (tableWrap && tableWrap.scrollWidth > tableWrap.clientWidth + 1) {
+      const dx = event.deltaX !== 0 ? event.deltaX : event.shiftKey ? event.deltaY : 0;
+      const goingRight = dx > 0 && tableWrap.scrollLeft + tableWrap.clientWidth < tableWrap.scrollWidth - 1;
+      const goingLeft = dx < 0 && tableWrap.scrollLeft > 1;
+      if (goingRight || goingLeft) {
+        event.stopPropagation();
+        return;
+      }
+    }
+    if (!hasSavedHeight) return;
     const el = event.currentTarget;
     if (el.scrollHeight <= el.clientHeight + 1) return;
     const goingDown = event.deltaY > 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 1;
@@ -196,6 +210,11 @@ export const ComponentEmbed = memo(function ComponentEmbed({
   };
 
   const canAutoFit = component.type === 'markdown' || component.type === 'diagram';
+  // Keep the resize handle at least ~20px on screen (and the grip ~12px) even at 40% zoom.
+  const handleScale = canvasZoom < 1 ? 1 / Math.max(0.4, canvasZoom) : 1;
+  const handleSize = Math.round(20 * handleScale);
+  const handleIconSize = Math.round(12 * handleScale);
+  const handlePad = Math.round(4 * handleScale);
 
   return (
     <article
@@ -300,13 +319,20 @@ export const ComponentEmbed = memo(function ComponentEmbed({
             data-testid="component-resize-handle"
             data-component-id={component.id}
             role="separator"
+            tabIndex={0}
             aria-label={`Resize ${component.title}`}
             title={canAutoFit ? 'Drag to resize · Double-click to fit' : 'Drag to resize'}
+            style={{ width: handleSize, height: handleSize, padding: handlePad }}
             onPointerDown={(e) => {
               if (e.button !== 0 && e.pointerType !== 'touch') return;
               e.stopPropagation();
+              e.nativeEvent.stopImmediatePropagation?.();
               e.preventDefault();
               onStartResize(component.id, e);
+            }}
+            onMouseDown={(e) => {
+              e.stopPropagation();
+              e.preventDefault();
             }}
             onClick={(e) => e.stopPropagation()}
             onDoubleClick={(e) => {
@@ -315,7 +341,7 @@ export const ComponentEmbed = memo(function ComponentEmbed({
               if (canAutoFit) onResetHeight?.(component.id);
             }}
           >
-            <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+            <svg width={handleIconSize} height={handleIconSize} viewBox="0 0 10 10" aria-hidden="true">
               <path d="M9 1L1 9M9 5L5 9" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
             </svg>
           </div>
