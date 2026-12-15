@@ -27,6 +27,7 @@ export interface Epic {
 
 export interface Task {
   id: string;
+  /** 1.. in the epic, by `at` then `id`. Derived by `readEpic`, never stored. */
   number: number;
   title: string;
   goal: string;
@@ -100,7 +101,7 @@ export interface Decision {
 export interface Thread {
   id: string;
   task: string;
-  /** Pin number, 1.. per task. */
+  /** Pin number, 1.. per task, by `at` then `id`. Derived by `readEpic`, never stored. */
   number: number;
   component: string | null;
   /** Spot on the component, in the component's own pixels, with a name ("Email field"). */
@@ -147,8 +148,10 @@ export interface Summary {
   open: string[];
   doneWhen: string[];
   size: 'S' | 'M' | 'L' | null;
-  /** 1 for the first summary, +1 on each change. */
+  /** 1 for the first summary, +1 on each change. Two saves at once can share a version: compare `hash`. */
   version: number;
+  /** `summaryHash(summary)`: the hash of its content (goal, decided, open, done when, size). */
+  hash: string;
   by: string;
   at: number;
 }
@@ -159,6 +162,8 @@ export interface Approval {
   person: string;
   at: number;
   summaryVersion: number;
+  /** `Summary.hash` of the summary approved. */
+  summaryHash: string;
   /** Component id -> version id, at the time of the approval. */
   heads: Record<string, string>;
   device?: string;
@@ -174,7 +179,7 @@ export interface Lease {
   sig?: string;
 }
 
-/** A plain snapshot of every v2 map (`readEpic`). Lists are sorted; keyed maps are records. */
+/** A plain, frozen snapshot of every v2 map (`readEpic`). Lists are sorted; keyed maps are records. */
 export interface EpicState {
   meta: { schema: number | null; id: string | null };
   epic: Epic | null;
@@ -200,6 +205,6 @@ export interface EpicState {
   seen: Record<string, Record<string, number>>;
   /** Task id -> place on the task map, once a person moved it. */
   layout: Record<string, { x: number; y: number }>;
-  /** The people on the board (members map), one per name. */
-  people: Person[];
+  /** The people on the board (members map), one per name. `agent`: one of their devices is a CLI. */
+  people: (Person & { agent: boolean })[];
 }

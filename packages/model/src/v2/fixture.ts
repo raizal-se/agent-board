@@ -206,7 +206,7 @@ function addCardFormUi(doc: Y.Doc) {
     task: T.ui,
     goal: 'The buyer pays by card on the cart screen, without a new page.',
     decided: ['No saved cards in this version'],
-    open: ['Does 3-D Secure open in a popup or a new page?'],
+    open: [],
     doneWhen: ['Pays on the cart screen', 'Declined card keeps the form', '3-D Secure returns to the page', 'Errors show under the field'],
     size: 'M',
     by: 'Dewi',
@@ -258,7 +258,7 @@ function addThreadOne(doc: Y.Doc) {
   approve(doc, { task: T.ui, side: 'product', person: 'Dewi', at: demoTime(10, 31), device: demoDevice('Dewi') });
 }
 
-/** Threads 2 to 4 of Card form UI: a question for Arif (it blocks approval), one resolved, one nobody has. */
+/** Threads 2 to 4 of Card form UI (numbered by time: 10:21, 10:29, 10:32): a question for Arif (it blocks approval), one resolved, one nobody has. */
 function addOtherUiThreads(doc: Y.Doc) {
   addThread(doc, {
     id: DEMO_IDS.thread2,
@@ -270,7 +270,7 @@ function addOtherUiThreads(doc: Y.Doc) {
     to: { person: 'Arif' },
     by: 'Dewi',
     text: 'Does 3-D Secure open in a popup or a new page?',
-    at: demoTime(10, 8),
+    at: demoTime(10, 21),
   });
   const t3 = addThread(doc, {
     id: 'th-ui-3',
@@ -280,7 +280,7 @@ function addOtherUiThreads(doc: Y.Doc) {
     anchor: { x: 260, y: 120, label: '3-D Secure' },
     by: 'Arif',
     text: 'Paying can also end in 3-D Secure. I added that state.',
-    at: demoTime(10, 5),
+    at: demoTime(10, 29),
   });
   setThreadState(doc, t3, 'resolved');
   addThread(doc, {

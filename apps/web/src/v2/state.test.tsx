@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { v2 } from '@agent-board/model';
-import { act } from 'react';
+import { act, useLayoutEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
@@ -55,6 +55,40 @@ describe('useEpic', () => {
     });
     expect(el.textContent).toBe('7: Looks good.');
     expect(renders).toBe(before + 1);
+  });
+
+  it('shows an update that arrives after the first render, before the hook subscribes', () => {
+    const [mine, theirs] = twoCopies();
+    let sent = false;
+    function Thread1() {
+      const s = useEpic(mine);
+      // Layout effects run before the passive effect in which the hook subscribes.
+      useLayoutEffect(() => {
+        if (sent) return;
+        sent = true;
+        v2.addMessage(theirs, { thread: v2.DEMO_IDS.thread1, by: 'Nia', byAgent: false, to: 'thread', text: 'Early.' });
+      }, []);
+      return <p>{s.messages.filter((m) => m.thread === v2.DEMO_IDS.thread1).length}</p>;
+    }
+    const el = mount(<Thread1 />);
+    expect(sent).toBe(true);
+    expect(el.textContent).toBe('7');
+  });
+
+  it('all users of one doc share one snapshot', () => {
+    const doc = v2.demoEpic();
+    const seen: v2.EpicState[] = [];
+    function Probe() {
+      seen.push(useEpic(doc));
+      return null;
+    }
+    mount(
+      <>
+        <Probe />
+        <Probe />
+      </>,
+    );
+    expect(seen[0]).toBe(seen[1]);
   });
 
   it('keeps the same snapshot while nothing changes', () => {

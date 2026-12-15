@@ -21,13 +21,14 @@ describe('demoEpic: the "Checkout" epic of the reference screens', () => {
   it('has Dewi (product), Arif (engineering), Sari (sales) and Nia (engineering)', () => {
     expect(s.people).toEqual(
       expect.arrayContaining([
-        { name: 'Dewi', side: 'product' },
-        { name: 'Arif', side: 'engineering' },
-        { name: 'Sari', side: 'sales' },
-        { name: 'Nia', side: 'engineering' },
+        expect.objectContaining({ name: 'Dewi', side: 'product' }),
+        expect.objectContaining({ name: 'Arif', side: 'engineering' }),
+        expect.objectContaining({ name: 'Sari', side: 'sales' }),
+        expect.objectContaining({ name: 'Nia', side: 'engineering' }),
       ]),
     );
     expect(s.people).toHaveLength(4);
+    expect(Object.fromEntries(s.people.map((p) => [p.name, p.agent]))).toEqual({ Dewi: true, Arif: true, Sari: false, Nia: true });
   });
 
   it('has 5 tasks, numbered 1..5, from the proposal Dewi used', () => {
@@ -71,7 +72,12 @@ describe('demoEpic: the "Checkout" epic of the reference screens', () => {
     ]);
     expect(s.summaries[t.id]).toMatchObject({ decided: expect.arrayContaining(['Guests give an email for the receipt']), size: 'M' });
     expect(s.approvals.filter((a) => a.task === t.id)).toMatchObject([{ side: 'product', person: 'Dewi' }]);
-    expect(s.threads.filter((th) => th.task === t.id).map((th) => th.number)).toEqual([1, 2, 3, 4]);
+    expect(s.threads.filter((th) => th.task === t.id).map((th) => [th.number, th.id])).toEqual([
+      [1, 'th-ui-1'],
+      [2, 'th-ui-2'],
+      [3, 'th-ui-3'],
+      [4, 'th-ui-4'],
+    ]);
   });
 
   it('Checkout flow is approved by Dewi and Arif against its current summary and heads', () => {
@@ -84,6 +90,7 @@ describe('demoEpic: the "Checkout" epic of the reference screens', () => {
     const heads = Object.fromEntries(s.components.filter((c) => c.task === t.id).map((c) => [c.id, c.head]));
     for (const a of approvals) {
       expect(a.summaryVersion).toBe(s.summaries[t.id]!.version);
+      expect(a.summaryHash).toBe(s.summaries[t.id]!.hash);
       expect(a.heads).toEqual(heads);
     }
   });
