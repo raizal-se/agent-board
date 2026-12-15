@@ -56,6 +56,12 @@ describe('E2 · SummaryPanel and approvals', () => {
     expect(engSlot.textContent).toContain('Next: answer 1 question');
     expect(approveBtn.title).toBe('Next: answer 1 question');
 
+    // Engineering is the one required approval; product is optional.
+    expect(engSlot.getAttribute('data-required')).toBe('true');
+    expect(productSlot.getAttribute('data-required')).toBe('false');
+    expect(el.querySelector('[data-testid="slot-need-engineering"]')?.textContent).toContain('required');
+    expect(el.querySelector('[data-testid="slot-need-product"]')?.textContent).toContain('optional');
+
     // Brief §9: no Unicode checkmarks or arrows.
     expect(el.textContent).not.toMatch(/[✓→]/);
   });

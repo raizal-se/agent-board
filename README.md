@@ -27,7 +27,8 @@ flow, and both must finish before Receipt.
 ![The epic board: brief, dashboard, task map and epic chat](docs/demo/v2-01-epic-board.png)
 
 **2. The task board.** Card form UI has two components that Dewi's agent wrote: a page and a
-markdown file. The right panel shows the task summary and the two approval slots.
+markdown file. The left panel shows the task summary and the approval slots: engineering
+(required) and product (optional).
 
 ![The task board with its components and summary](docs/demo/v2-02-task-board.png)
 
@@ -47,17 +48,19 @@ the task summary.
 
 ![The thread marked as a decision](docs/demo/v2-05-decision.png)
 
-**6. Approve.** Arif answers the open question. Then Dewi approves the product slot and Arif the
-engineering slot. The task is approved.
+**6. Approve.** Arif answers the open question. Dewi approves the optional product slot; the task
+stays in review until Arif approves the engineering slot, which is all a task needs. The task is
+approved.
 
-![The task approved by product and engineering](docs/demo/v2-06-approved.png)
+![The task approved by engineering, with the optional product approval](docs/demo/v2-06-approved.png)
 
 **7. A change resets the approvals.** Arif's agent fixes a typo on the Pay screen. Both approvals
 reset, and each approver sees what changed, before and after.
 
 ![Still OK with the before and after of the change](docs/demo/v2-07-still-ok.png)
 
-**8. Still OK.** Each approver clicks **Still OK**, and the task is approved again.
+**8. Still OK.** Each approver clicks **Still OK**. Arif's engineering Still OK is the one the task
+needs, and the task is approved again.
 
 ![The task approved again](docs/demo/v2-08-reapproved.png)
 

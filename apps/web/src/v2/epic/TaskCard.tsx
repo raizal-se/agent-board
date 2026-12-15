@@ -129,18 +129,19 @@ export function TaskCard({
   const status = statusInfo.status;
   const waitingOn = status === 'approved' ? [] : statusInfo.waitingOn;
   const isWaiting = waitingOn.length > 0;
-  const approvalCount = (prodApproval ? 1 : 0) + (engApproval ? 1 : 0);
+  // Only engineering's approval is required; product's is optional and shows only when given.
+  const approvalCount = engApproval ? 1 : 0;
 
   let statusLabel: string;
   if (isWaiting) {
     const only = waitingOn.length === 1 ? state.tasks.find((t) => t.number === waitingOn[0]) : undefined;
     statusLabel = only ? `Waiting on ${only.title}` : `Waiting on ${waitingOn.length} tasks`;
   } else if (status === 'approved') statusLabel = 'Approved';
-  else if (status === 'in-review') statusLabel = `In review · ${approvalCount} of 2`;
+  else if (status === 'in-review') statusLabel = `In review · ${approvalCount} of ${v2.REQUIRED_APPROVALS}`;
   else statusLabel = 'Drafting';
 
   const hasSummary = !!state.summaries[task.id];
-  const showSlots = hasSummary || approvalCount > 0;
+  const showSlots = hasSummary || approvalCount > 0 || !!prodApproval;
   const hasAnyActivity = workingPerson !== null || showSlots || taskThreads.length > 0;
 
   // Counts row: the first kind gets its noun ("1 page"), as in the design.
@@ -248,12 +249,11 @@ export function TaskCard({
         </span>
       ) : showSlots ? (
         <div className="ep-slots">
-          <ApprovalSlot side="product" approval={prodApproval} people={state.people} />
-          {prodApproval && !engApproval && <CheckIcon size={11} className="ep-slot-check" />}
           <ApprovalSlot side="engineering" approval={engApproval} people={state.people} />
-          {approvalCount < 2 && (
-            <span className="ep-mu ep-slot-note">
-              {approvalCount === 0 ? 'Needs 2 approvals' : prodApproval ? 'Engineering to approve' : 'Product to approve'}
+          {prodApproval && <ApprovalSlot side="product" approval={prodApproval} people={state.people} />}
+          {approvalCount < v2.REQUIRED_APPROVALS && (
+            <span className="ep-mu ep-slot-note" data-testid="task-approvals-needed">
+              {prodApproval ? 'Engineering to approve' : 'Needs 1 approval'}
             </span>
           )}
         </div>

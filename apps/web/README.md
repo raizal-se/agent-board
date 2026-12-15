@@ -37,7 +37,7 @@ In the order a person meets them (screenshots from `e2e/v2-team.e2e.ts`):
    ![Change card](../../docs/demo/v2-04-change-card.png)
 5. **Decision:** the thread marked as a decision, added to the task summary.
    ![Decision](../../docs/demo/v2-05-decision.png)
-6. **Approved:** one product and one engineering approval.
+6. **Approved:** one engineering approval (a product approval is optional; here Dewi gave one too).
    ![Approved](../../docs/demo/v2-06-approved.png)
 7. **Still OK:** after a change, each approver sees before and after.
    ![Still OK](../../docs/demo/v2-07-still-ok.png)

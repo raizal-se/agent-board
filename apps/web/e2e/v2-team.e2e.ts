@@ -18,7 +18,8 @@ import { HostCli, JoinCli, startApp, type Proc } from './peers';
  *   Arif picks it up with their agent and asks for an email field, the scripted agent edits
  *   the component files in Arif's folder and runs `agent-board reply`, change card + Show change
  *   diff, Dewi replies to the thread and marks it a Decision.
- * - Question answered and resolved -> 1 product + 1 engineering approve -> Approved.
+ * - Question answered and resolved -> product approves (optional, still in review) ->
+ *   1 engineering approves -> Approved.
  * - Typo fix by Arif's agent -> approvals reset -> Still OK shows before/after diff and
  *   re-approves in one click.
  * - Saves framed screenshots `docs/demo/v2-0N-*.png` (set `SHOTS_DIR` to override; defaults to
@@ -442,7 +443,7 @@ test('v2 team e2e: comment pin, claim, scripted agent edit + reply, decision, ap
   await shot(page, 'v2-05-decision', 'v2 · A decision');
   await page.getByTestId('thread-close').click();
 
-  // --- 5. Open question blocks approval; Arif answers and resolves it; 1 product + 1 engineering approve.
+  // --- 5. Open question blocks approval; Arif answers and resolves it; engineering approval is required, product optional.
   await expect(page.getByTestId('slot-reason-product')).toContainText('Next: answer 1 question');
 
   await arifPage.getByTestId('thread-close').click();
@@ -453,11 +454,17 @@ test('v2 team e2e: comment pin, claim, scripted agent edit + reply, decision, ap
   await arifPage.getByTestId('thread-resolve').click();
   await arifPage.getByTestId('thread-close').click();
 
-  // Dewi approves Product slot; Arif approves Engineering slot.
+  await expect(page.locator('[data-approval-slot="engineering"]')).toHaveAttribute('data-required', 'true');
+  await expect(page.getByTestId('slot-need-product')).toContainText('optional');
+
+  // Dewi approves the optional Product slot: it shows, but the task still waits for engineering.
   const prodApprove = page.locator('[data-approval-slot="product"] button[data-action="approve"]');
   await expect(prodApprove).toBeEnabled({ timeout: 25_000 });
   await prodApprove.click();
+  await expect(page.locator('[data-approval-slot="product"]')).toHaveAttribute('data-slot-state', 'approved');
+  await expect(page.getByTestId('task-status-chip')).toContainText('In review · 0 of 1');
 
+  // Arif approves the Engineering slot: that alone approves the task.
   const engApprove = arifPage.locator('[data-approval-slot="engineering"] button[data-action="approve"]');
   await expect(engApprove).toBeEnabled({ timeout: 25_000 });
   await engApprove.click();
@@ -480,8 +487,9 @@ test('v2 team e2e: comment pin, claim, scripted agent edit + reply, decision, ap
   await expect(page.getByTestId('still-ok-diff').first()).toContainText('Pay for your order');
   await shot(page, 'v2-07-still-ok', 'v2 · A change resets approvals: Still OK');
 
-  // One-click Still OK on both sides re-approves the task
+  // One-click Still OK: product's is optional, engineering's re-approves the task.
   await prodStillOk.click();
+  await expect(page.getByTestId('task-status-chip')).toContainText('In review · 0 of 1');
   const engStillOk = arifPage.locator('[data-approval-slot="engineering"] button[data-action="still-ok"]');
   await expect(engStillOk).toBeVisible({ timeout: 25_000 });
   await engStillOk.click();
