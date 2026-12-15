@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { demoEpic, DEMO_IDS, demoTime } from '../fixture';
 import { createEpicDoc, readEpic } from '../maps';
-import { addComponent, addLink, addTask, addThread, addVersion, approve, markSeen, setSummary } from '../writes';
+import { addComponent, addLink, addTask, addThread, addVersion, approve, markSeen, setClaim, setSummary, setThreadState, setThreadType } from '../writes';
+import { taskStatus } from './status';
 import { catchUp, needsYou, openQuestions } from './needs-you';
 
 const brief = { title: 'Checkout', problem: 'p', goal: 'g', limits: 'l', customerVoice: null };
@@ -120,6 +121,26 @@ describe('needsYou', () => {
     expect(catchUp(s, { person: 'Dewi', side: 'product' }, 0).changes).toEqual([]);
     expect(catchUp(s, { person: 'Nia', side: 'engineering' }, 0).changes).toEqual([]);
     expect(catchUp(s, { person: 'Arif', side: 'engineering' }, 0).changes).toEqual([]);
+  });
+
+  it('a task-level thread (no component) is a question like any other: asks, blocks approval, claims, resolves', () => {
+    const doc = createEpicDoc(brief);
+    const task = addTask(doc, { title: 'Receipt', goal: 'g', by: 'Dewi', at: 1 });
+    setSummary(doc, { task, goal: 'g', decided: [], open: [], doneWhen: [], size: 'S', by: 'Dewi', at: 2 });
+    const th = addThread(doc, { task, component: null, anchor: null, type: 'question', to: { side: 'engineering' }, by: 'Dewi', text: 'Email or SMS?', at: 3 });
+    let s = readEpic(doc);
+    expect(s.threads[0]).toMatchObject({ id: th, component: null, anchor: null, number: 1 });
+    expect(needsYou(s, { person: 'Arif', side: 'engineering' })[0]).toMatchObject({ kind: 'answer', task, thread: th });
+    expect(taskStatus(s, task).status).toBe('in-review');
+
+    setClaim(doc, th, { person: 'Arif', device: 'd-arif', at: 4 });
+    setThreadType(doc, th, 'decision', { text: 'Email only.', by: 'Arif', at: 5 });
+    setThreadState(doc, th, 'resolved');
+    s = readEpic(doc);
+    expect(s.threads[0]!.claim?.person).toBe('Arif');
+    expect(openQuestions(s, task)).toHaveLength(0);
+    approve(doc, { task, side: 'engineering', person: 'Arif', at: 6 });
+    expect(taskStatus(readEpic(doc), task).status).toBe('approved');
   });
 
   it('sales never gets approve or confirm-link items in Needs you', () => {
