@@ -141,6 +141,13 @@ async function boxInFrame(frame: Locator, inner: Locator) {
   return { x: f.x + r.x * f.k, y: f.y + r.y * f.k, width: r.width * f.k, height: r.height * f.k };
 }
 
+type Box = { x: number; y: number; width: number; height: number };
+function intersect(a: Box, b: Box): Box {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  return { x, y, width: Math.max(1, Math.min(a.x + a.width, b.x + b.width) - x), height: Math.max(1, Math.min(a.y + a.height, b.y + b.height) - y) };
+}
+
 /** `box` cut to the map view (and to at most 700 x 500). */
 async function viewClip(page: Page, box: { x: number; y: number; width: number; height: number }) {
   const v = (await page.getByTestId('task-map-view').boundingBox())!;
@@ -191,7 +198,7 @@ async function idealPageText(page: Page, html: string, zoom: number, clip: { wid
     await expect(label).toBeVisible();
     await settle(p);
     const b = await boxInFrame(p.locator('iframe'), label);
-    return p.screenshot({ clip: { x: b.x, y: b.y, width: Math.min(clip.width, 1440 - b.x), height: Math.min(clip.height, 900 - b.y) } });
+    return await p.screenshot({ clip: { x: b.x, y: b.y, width: Math.min(clip.width, 1440 - b.x), height: Math.min(clip.height, 900 - b.y) } });
   } finally {
     await p.close();
   }
@@ -328,7 +335,7 @@ test('v2 epic map: cards stay sharp from 50% to 400% (device pixel ratio 2)', as
         await settle(page);
         const stageStyle = await stage.evaluate((el) => ({ willChange: getComputedStyle(el).willChange, transform: (el as HTMLElement).style.transform, zoom: getComputedStyle(el).zoom }));
         // The arrow's box can be large: score a strip around its middle, inside the view.
-        const clip = r.key === 'page-text' ? await viewClip(page, await boxInFrame(pageIframe, pageLabel)) : await r.el.evaluate((el) => {
+        const clip = r.key === 'page-text' ? await viewClip(page, intersect(await boxInFrame(pageIframe, pageLabel), (await uiCard.locator('.ep-pv').boundingBox())!)) : await r.el.evaluate((el) => {
           const b = el.getBoundingClientRect();
           const v = document.querySelector('[data-testid="task-map-view"]')!.getBoundingClientRect();
           const x = Math.max(b.left, v.left);
