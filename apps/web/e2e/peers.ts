@@ -73,8 +73,10 @@ export class HostCli {
   constructor(
     private readonly relay: string,
     private readonly appUrl: string,
-    /** Raizal's side. */
+    /** The host's side. */
     private readonly side: 'product' | 'engineering' = 'engineering',
+    /** The host's name. */
+    private readonly name = 'Raizal',
   ) {}
 
   write(path: string, text: string) {
@@ -104,7 +106,7 @@ export class HostCli {
 
   async start() {
     this.port ||= await freePort();
-    const p = await run(['watch', this.folder, '--port', String(this.port), '--name', 'Raizal', '--side', this.side], this.env, /Board: (http:\/\/\S+)/);
+    const p = await run(['watch', this.folder, '--port', String(this.port), '--name', this.name, '--side', this.side], this.env, /Board: (http:\/\/\S+)/);
     this.url = p.match[1]!;
     this.proc = p;
   }

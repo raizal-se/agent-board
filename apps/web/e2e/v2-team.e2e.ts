@@ -11,10 +11,10 @@ import { HostCli, JoinCli, startApp, type Proc } from './peers';
 /**
  * Phase 2 · I1 two-person (+ sales viewer) end-to-end test for agent-board v2:
  *
- * - Raizal (product, host CLI) + Arif (engineering, joined CLI) + Sari (sales, browser peer).
- * - Brief §7 sequence: Sari comments on Pay screen (pin + thread), Arif picks it up with his
- *   agent, asks his agent to add an email field, scripted agent edits component files in Arif's
- *   folder and runs `agent-board reply`, change card + Show change diff, Raizal replies to the
+ * - Dewi (product, host CLI) + Arif (engineering, joined CLI) + Sari (sales, browser peer).
+ * - Brief §7 sequence: Sari comments on Pay screen (pin + thread), Arif picks it up with their
+ *   agent, asks their agent to add an email field, scripted agent edits component files in Arif's
+ *   folder and runs `agent-board reply`, change card + Show change diff, Dewi replies to the
  *   thread and marks it a Decision.
  * - Question answered -> 1 product + 1 engineering approve -> Approved.
  * - Typo fix by Arif's agent -> approvals reset -> Still OK shows before/after diff and
@@ -76,7 +76,7 @@ function seedV2Epic(folder: string): void {
       id: TASK_UI,
       title: 'Card form UI',
       goal: 'The buyer pays by card on the cart screen, without a new page.',
-      by: 'Raizal',
+      by: 'Dewi',
       at: t0,
     });
     v2.addComponent(doc, {
@@ -87,7 +87,7 @@ function seedV2Epic(folder: string): void {
       title: 'Pay screen',
       file: 'pay-screen.html',
       text: PAY_V1,
-      by: 'Raizal',
+      by: 'Dewi',
       byAgent: true,
       at: t0 + 1000,
     });
@@ -99,7 +99,7 @@ function seedV2Epic(folder: string): void {
       title: 'Validation rules',
       file: 'validation-rules.md',
       text: RULES_V1,
-      by: 'Raizal',
+      by: 'Dewi',
       byAgent: true,
       at: t0 + 2000,
     });
@@ -110,7 +110,7 @@ function seedV2Epic(folder: string): void {
       open: ['Does 3-D Secure open in a popup or a new page?'],
       doneWhen: ['Pays on the cart screen', 'Errors show under the field'],
       size: 'M',
-      by: 'Raizal',
+      by: 'Dewi',
       at: t0 + 3000,
     });
     v2.addThread(doc, {
@@ -121,7 +121,7 @@ function seedV2Epic(folder: string): void {
       anchor: { x: 0.72, y: 0.78, label: 'Pay button' },
       type: 'question',
       to: { person: 'Arif' },
-      by: 'Raizal',
+      by: 'Dewi',
       text: 'Does 3-D Secure open in a popup or a new page?',
       at: t0 + 4000,
     });
@@ -268,7 +268,7 @@ test('v2 team e2e: comment pin, claim, scripted agent edit + reply, decision, ap
 
   relay = await startLocalNostrRelay();
   app = await startApp();
-  host = new HostCli(relay.url, `${app.url}/`, 'product');
+  host = new HostCli(relay.url, `${app.url}/`, 'product', 'Dewi');
   mkdirSync(host.folder, { recursive: true });
   seedV2Epic(host.folder);
   host.invite();
@@ -276,13 +276,13 @@ test('v2 team e2e: comment pin, claim, scripted agent edit + reply, decision, ap
 
   arifCli = new JoinCli(relay.url, 'Arif', 'engineering');
   await arifCli.join(host.inviteFor('Arif', 'engineering'));
-  await expect.poll(() => host.out(), { timeout: 25_000 }).toContain('Arif joined with an invite from Raizal.');
+  await expect.poll(() => host.out(), { timeout: 25_000 }).toContain('Arif joined with an invite from Dewi.');
 
   const setRelays = (url: string) => {
     if (window === window.top) localStorage.setItem('agent-board:relays', url);
   };
   await page.context().addInitScript(setRelays, relay.url);
-  page.on('pageerror', (e) => pageErrors.push(`Raizal: ${e.message}`));
+  page.on('pageerror', (e) => pageErrors.push(`Dewi: ${e.message}`));
 
   const openBrowser = async (name: string): Promise<Page> => {
     const ctx = await browser.newContext({ viewport: SIZE });
@@ -296,7 +296,7 @@ test('v2 team e2e: comment pin, claim, scripted agent edit + reply, decision, ap
   const arifPage = await openBrowser('Arif');
   const sariPage = await openBrowser('Sari');
 
-  // Product (Raizal) and Engineering (Arif) open their CLI-served boards; Sales (Sari) opens her invite link.
+  // Product (Dewi) and Engineering (Arif) open their CLI-served boards; Sales (Sari) opens her invite link.
   await page.goto(host.url);
   await expect(page.getByTestId('epic')).toBeVisible({ timeout: 25_000 });
   await expect(page.getByTestId('epic-title')).toHaveText('Checkout');
@@ -340,7 +340,7 @@ test('v2 team e2e: comment pin, claim, scripted agent edit + reply, decision, ap
   await expect(sariPage.getByTestId('thread-panel')).toBeVisible({ timeout: 15_000 });
   await shot(sariPage, 'v2-03-comment-pin');
 
-  // --- 3. Arif picks up the new thread (#2, since #1 is the open question) and asks his agent.
+  // --- 3. Arif picks up the new thread (#2, since #1 is the open question) and asks their agent.
   const arifNewPin = arifPage.locator('[data-testid="thread-pin"]').filter({ hasText: '2' });
   await expect(arifNewPin).toBeVisible({ timeout: 25_000 });
   await arifNewPin.click();
@@ -363,7 +363,7 @@ test('v2 team e2e: comment pin, claim, scripted agent edit + reply, decision, ap
   await expect(arifPage.getByTestId('change-diff')).toContainText('Email for your receipt');
   await shot(arifPage, 'v2-04-change-card');
 
-  // --- 4. Raizal (product) replies to the thread (not to an agent) and marks it a Decision.
+  // --- 4. Dewi (product) replies to the thread (not to an agent) and marks it a Decision.
   const raizalPin2 = page.locator('[data-testid="thread-pin"]').filter({ hasText: '2' });
   await expect(raizalPin2).toBeVisible({ timeout: 25_000 });
   await raizalPin2.click();
@@ -390,7 +390,7 @@ test('v2 team e2e: comment pin, claim, scripted agent edit + reply, decision, ap
   await arifPage.getByTestId('thread-resolve').click();
   await arifPage.getByTestId('thread-close').click();
 
-  // Raizal approves Product slot; Arif approves Engineering slot.
+  // Dewi approves Product slot; Arif approves Engineering slot.
   const prodApprove = page.locator('[data-approval-slot="product"] button[data-action="approve"]');
   await expect(prodApprove).toBeEnabled({ timeout: 25_000 });
   await prodApprove.click();
