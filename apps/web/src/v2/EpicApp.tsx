@@ -99,6 +99,16 @@ export function EpicApp({
     [viewer],
   );
 
+  // Who is here, for the task board's "Live · … here" pill: me first, then the rest online.
+  const onlinePeople = useMemo<string[]>(() => {
+    if (view.peer) {
+      const names = [view.peer.me.name];
+      for (const o of view.peer.online) if (!names.includes(o.name)) names.push(o.name);
+      return names;
+    }
+    return actor ? [actor.person] : [];
+  }, [view.peer, actor]);
+
   // Sync from storage if epicId arrives asynchronously after first render.
   useEffect(() => {
     if (openTaskId || !epicId) return;
@@ -157,6 +167,7 @@ export function EpicApp({
         doc={conn.doc}
         taskId={openTaskId}
         me={actor ?? null}
+        onlinePeople={onlinePeople}
         coverId={v2.coverOf(state, openTaskId)}
         focusedComponentId={focusedComponentId}
         onBackToEpic={() => navigateToTask(null)}
