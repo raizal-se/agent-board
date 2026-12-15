@@ -29,7 +29,7 @@ import {
  *   Dewi approved, 1 open question for Arif), 3 Payments API (drafting, Arif's agent working,
  *   1 open question), 4 Receipt (waits on 2 and 3, 1 open question), 5 Refund in one tap (waits on
  *   4, one markdown draft, nobody working on it).
- * - Links 1>2, 2>4, 3>4, 4>5 confirmed; 3>5 suggested by Arif's agent.
+ * - Links 1>2, 1>3, 2>4, 3>4, 4>5 confirmed (the map branches at 1 and joins at 4); 3>5 suggested by Arif's agent.
  * - Thread 1 on the Pay screen follows brief section 7: Sari asks, Arif picks it up, his agent
  *   changes Pay screen and Validation rules, Dewi replies to the thread, Arif passes it on to his
  *   agent, his agent updates Pay screen, Dewi marks it a decision.
@@ -201,7 +201,7 @@ function addEpicChat(doc: Y.Doc, t: DemoTime) {
     by: 'Dewi',
     byAgent: true,
     to: 'thread',
-    text: 'I suggest 5 tasks and 4 links.',
+    text: 'I suggest 5 tasks and 5 links.',
     at: t(9, 31),
     proposal: {
       tasks: [
@@ -213,6 +213,7 @@ function addEpicChat(doc: Y.Doc, t: DemoTime) {
       ],
       links: [
         { from: 'flow', to: 'ui' },
+        { from: 'flow', to: 'api' },
         { from: 'ui', to: 'receipt' },
         { from: 'api', to: 'receipt' },
         { from: 'receipt', to: 'refund' },
@@ -220,7 +221,7 @@ function addEpicChat(doc: Y.Doc, t: DemoTime) {
     },
   });
   useProposal(doc, proposal, { by: 'Dewi', at: t(9, 35), idOf: (kind, key) => (kind === 'task' ? `task-${key}` : `link-${key.replace('->', '-')}`) });
-  for (const id of ['link-flow-ui', 'link-ui-receipt', 'link-api-receipt', 'link-receipt-refund']) confirmLink(doc, id, { by: 'Arif' });
+  for (const id of ['link-flow-ui', 'link-flow-api', 'link-ui-receipt', 'link-api-receipt', 'link-receipt-refund']) confirmLink(doc, id, { by: 'Arif' });
 
   addMessage(doc, { id: 'm-epic-3', thread: 'epic', by: 'Arif', byAgent: false, to: 'agent', text: 'Refund needs the payments API. Add that link.', at: t(10, 37) });
   addLink(doc, { id: 'link-api-refund', from: T.api, to: T.refund, by: 'Arif', byAgent: true, at: t(10, 38) });

@@ -44,11 +44,11 @@ describe('demoEpic: the "Checkout" epic of the reference screens', () => {
     expect(proposal.proposal!.usedBy).toBe('Dewi');
   });
 
-  it('has 4 confirmed links and 1 link suggested by Arif\'s agent (Payments API before Refund)', () => {
+  it('has 5 confirmed links and 1 link suggested by Arif\'s agent (Payments API before Refund)', () => {
     const n = (id: string) => s.tasks.find((t) => t.id === id)!.number;
     const pairs = (state: string) => s.links.filter((l) => l.state === state).map((l) => [n(l.from), n(l.to)]);
-    expect(pairs('confirmed')).toEqual(expect.arrayContaining([[1, 2], [2, 4], [3, 4], [4, 5]]));
-    expect(pairs('confirmed')).toHaveLength(4);
+    expect(pairs('confirmed')).toEqual(expect.arrayContaining([[1, 2], [1, 3], [2, 4], [3, 4], [4, 5]]));
+    expect(pairs('confirmed')).toHaveLength(5);
     expect(pairs('proposed')).toEqual([[3, 5]]);
     expect(s.links.find((l) => l.state === 'proposed')).toMatchObject({ by: 'Arif', byAgent: true, confirmedBy: null });
   });

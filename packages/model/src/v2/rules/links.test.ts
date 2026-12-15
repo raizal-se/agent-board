@@ -25,9 +25,13 @@ describe('linkProblem', () => {
 
   it('refuses a multi-hop loop and a self-link', () => {
     const s = readEpic(demoEpic());
-    // Fixture has 1->2, 2->4, 4->5 confirmed; adding 5->1 makes a loop 1 -> 2 -> 4 -> 5 -> 1
+    // Fixture has 1->3 confirmed and 3->5 suggested; adding 5->1 makes a loop 1 -> 3 -> 5 -> 1
     expect(linkProblem(s, DEMO_IDS.tasks.refund, DEMO_IDS.tasks.flow)).toBe(
-      'This would make a loop: 1 then 2 then 4 then 5 then 1.',
+      'This would make a loop: 1 then 3 then 5 then 1.',
+    );
+    // Without the shortcut, the loop goes the long way: 2 -> 4 -> 5 -> 2
+    expect(linkProblem(s, DEMO_IDS.tasks.refund, DEMO_IDS.tasks.ui)).toBe(
+      'This would make a loop: 2 then 4 then 5 then 2.',
     );
     expect(linkProblem(s, DEMO_IDS.tasks.ui, DEMO_IDS.tasks.ui)).toBe(
       'This would make a loop: 2 then 2.',
@@ -37,6 +41,6 @@ describe('linkProblem', () => {
   it('refuses a duplicate link and allows a valid non-loop link', () => {
     const s = readEpic(demoEpic());
     expect(linkProblem(s, DEMO_IDS.tasks.flow, DEMO_IDS.tasks.ui)).toBe('That link is already on the map.');
-    expect(linkProblem(s, DEMO_IDS.tasks.flow, DEMO_IDS.tasks.api)).toBeNull();
+    expect(linkProblem(s, DEMO_IDS.tasks.ui, DEMO_IDS.tasks.api)).toBeNull();
   });
 });
