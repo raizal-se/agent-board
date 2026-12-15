@@ -58,7 +58,8 @@ wins. The older sections stay as the record of v1.
   claimer, a split request from the epic chat, an undo, a put-back). The new `agent-board reply`
   posts the agent's answer with a change card and moves the thread to change-ready. board.json is
   not written for v2 epics. See [agents.md](agents.md).
-- **v1 boards are not migrated.** A v1 board opens with "This board was made with agent-board 1."
+- **v1 boards are not migrated.** An existing v1 board keeps opening as the old file board.
+  `agent-board watch` on a new folder creates a v2 epic named after the folder.
 - **Not in v2 yet:** pushing approved tasks to Linear (one issue per task, links as "blocks"), and
   a phone layout.
 

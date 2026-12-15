@@ -81,13 +81,13 @@ node apps/cli/bin/agent-board.mjs setup --name Dewi --side product
 node apps/cli/bin/agent-board.mjs watch ./checkout
 ```
 
-`watch` mirrors the epic into the folder and serves the board at `http://127.0.0.1:4747`. To share
-it, `agent-board invite ./checkout --app-url <URL>`; the other person runs
+`watch` on a new folder starts a v2 epic named after the folder. It mirrors the epic into the
+folder and serves the board at `http://127.0.0.1:4747`. To share it, run
+`agent-board invite ./checkout --app-url <URL>`; the other person runs
 `agent-board join '<invite link>' <folder>`. Each agent runs `agent-board wait <folder>`. All the
 commands: [apps/cli/README.md](apps/cli/README.md).
 
-A board made with agent-board 1 is not moved to v2. It opens with "This board was made with
-agent-board 1."
+A board made with agent-board 1 is not moved to v2. It keeps opening as the old file board.
 
 ## Develop
 

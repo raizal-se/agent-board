@@ -81,5 +81,5 @@ The epic is done when every task is approved.
 
 ## Old boards
 
-A board made with agent-board 1 is not moved to v2. It opens with "This board was made with
-agent-board 1."
+A board made with agent-board 1 is not moved to v2. It keeps opening as the old file board. A new
+folder always starts a v2 epic.

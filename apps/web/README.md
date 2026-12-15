@@ -15,7 +15,7 @@ The page runs in one of two ways:
   asking to join.
 
 A document with `meta.schema = 2` opens as a v2 epic. A board made with agent-board 1 is not moved
-to v2; it opens with "This board was made with agent-board 1."
+to v2: it keeps opening as the old file board.
 
 How the board works: [docs/design.md](../../docs/design.md), "What changed on 2026-12-15", and the
 spec in [docs/v2-brief.md](../../docs/v2-brief.md).
@@ -74,7 +74,7 @@ too.
 | Folder | Part |
 | --- | --- |
 | `src/main.tsx` | Start-up: served by the CLI, an invite link, or no board. |
-| `src/App.tsx` | Opens a v2 epic, or the message for a v1 board. |
+| `src/App.tsx` | Opens a v2 epic, or the old file board for a v1 board. |
 | `src/v2/state.ts` | `useEpic(doc)`: the epic as a plain snapshot, read again after each change. |
 | `src/v2/EpicApp.tsx` | The v2 app: switches between the epic board and a task board. |
 | `src/v2/epic/` | Epic board: top bar, brief, dashboard, Needs you, task map, order strip, epic chat, proposal card. |
