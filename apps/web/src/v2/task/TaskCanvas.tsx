@@ -54,7 +54,14 @@ export interface TaskCanvasProps {
   renderOverlay?: (ctx: CanvasOverlayContext) => ReactNode;
   /** Component id to keep visible next to the open thread panel (e.g. the pinned component). */
   focusedComponentId?: string | null;
+  /**
+   * Room taken by floating chrome over the canvas (TaskBoard's order strip, summary panel and
+   * legend), kept clear when fitting the components. Ignored while the thread panel is open.
+   */
+  chrome?: { top: number; right: number; bottom: number };
 }
+
+const NO_CHROME = { top: 24, right: 0, bottom: 72 };
 
 interface TaskEmbedsValue {
   items: ReadonlyMap<string, LiveComponent>;
@@ -176,6 +183,7 @@ export function TaskCanvas({
   onComponentClick,
   renderOverlay,
   focusedComponentId,
+  chrome = NO_CHROME,
 }: TaskCanvasProps) {
   const state = useEpic(doc);
   const task = state.tasks.find((t) => t.id === taskId) ?? null;
@@ -210,7 +218,8 @@ export function TaskCanvas({
     () => ({
       elements: buildTaskScene(live, new Map()) as unknown as ExcalidrawElement[],
       appState: {
-        viewBackgroundColor: '#f7f6f3',
+        // Transparent: the board's CSS dot grid shows through, as in the design.
+        viewBackgroundColor: 'transparent',
         currentItemRoughness: 0,
         currentItemFontFamily: FONT_HELVETICA,
         currentItemStrokeColor: '#1f1f1c',
@@ -246,14 +255,20 @@ export function TaskCanvas({
       const bounds = contentBounds(next);
       const app = api.getAppState();
       if (bounds && app.width > 0 && app.height > 0) {
-        const fit = fitTop(bounds, { width: app.width, height: app.height, top: 24, pad: 24 });
+        const fit = fitTop(bounds, {
+          width: Math.max(1, app.width - chrome.right),
+          height: app.height,
+          top: chrome.top,
+          pad: 24,
+          bottom: chrome.bottom,
+        });
         api.updateScene({
           appState: { scrollX: fit.scrollX, scrollY: fit.scrollY, zoom: { value: fit.zoom as NormalizedZoomValue } },
           captureUpdate: CaptureUpdateAction.NEVER,
         });
       }
     }
-  }, [api, live, taskId]);
+  }, [api, live, taskId, chrome]);
 
   // When the thread panel opens, closes or moves to another component, the canvas stage changes
   // width. Excalidraw re-measures its container, then the view moves only if the pinned component
@@ -316,12 +331,6 @@ export function TaskCanvas({
         data-task-id={taskId}
         data-panel-open={hasOverlay ? 'yes' : 'no'}
       >
-        {overlayNode && (
-          <div className="v2-canvas-panel-slot" data-testid="v2-canvas-panel-slot">
-            {overlayNode}
-          </div>
-        )}
-
         <div className="v2-task-canvas-stage" ref={stageRef}>
           <Excalidraw
             key={taskId}
@@ -341,23 +350,37 @@ export function TaskCanvas({
 
           <div className="v2-canvas-legend" data-testid="v2-canvas-legend" aria-label="Pin legend">
             <span className="v2-legend-item v2-legend-question">
-              <QuestionIcon size={12} />
+              <span className="v2-legend-pin">
+                <QuestionIcon size={9} />
+              </span>
               <span>Open question</span>
             </span>
             <span className="v2-legend-item v2-legend-working">
-              <DotsIcon size={12} />
+              <span className="v2-legend-pin">
+                <DotsIcon size={9} />
+              </span>
               <span>Agent working</span>
             </span>
             <span className="v2-legend-item v2-legend-decided">
-              <CheckIcon size={12} />
+              <span className="v2-legend-pin">
+                <CheckIcon size={9} />
+              </span>
               <span>Decided</span>
             </span>
             <span className="v2-legend-item v2-legend-resolved">
-              <MinusIcon size={12} />
+              <span className="v2-legend-pin">
+                <MinusIcon size={9} />
+              </span>
               <span>Resolved</span>
             </span>
           </div>
         </div>
+
+        {overlayNode && (
+          <div className="v2-canvas-panel-slot" data-testid="v2-canvas-panel-slot">
+            {overlayNode}
+          </div>
+        )}
 
         {openItem && (
           <ComponentFullView

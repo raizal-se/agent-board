@@ -1,8 +1,8 @@
 import type { v2 } from '@agent-board/model';
 import { memo, type MouseEvent, type ReactNode } from 'react';
-import { HtmlThumb } from '../../blocks/HtmlBlock';
+import { HTML_SANDBOX } from '../../blocks/HtmlBlock';
 import { MarkdownBody } from '../../blocks/MarkdownBlock';
-import { BotIcon, ComponentTypeIcon, CoverIcon, DotsIcon } from './icons';
+import { ComponentTypeIcon, CoverIcon, DotsIcon } from './icons';
 import { MermaidDiagram } from './MermaidDiagram';
 import { actorName, authorLabelOf, changeChipText } from './scene';
 
@@ -83,28 +83,25 @@ export const ComponentEmbed = memo(function ComponentEmbed({
       data-working={working ? 'yes' : 'no'}
     >
       <header className="v2-component-head">
-        <span className="v2-component-title-wrap">
-          <span className="v2-component-icon">
-            <ComponentTypeIcon type={component.type} size={14} />
-          </span>
-          <span className="v2-component-title" title={component.file}>
-            {component.title}
-          </span>
+        <span className="v2-component-icon" aria-hidden="true">
+          <ComponentTypeIcon type={component.type} size={12} />
+        </span>
+        <span className="v2-component-title" title={component.file}>
+          {component.title}
         </span>
         <span className="v2-component-meta">
-          {component.byAgent && <BotIcon size={12} className="v2-bot-icon" />}
-          <span className="v2-component-author">{attribution}</span>
+          · {component.type} · <span className="v2-component-author">{attribution}</span>
         </span>
         <span className="v2-component-actions">
           {working && (
             <span className="v2-writing-chip" title={`${actorName(lease.person, true)} is writing`}>
-              <DotsIcon size={12} />
+              <DotsIcon size={11} />
               <span>writing</span>
             </span>
           )}
           <button
             type="button"
-            className={`v2-btn-subtle${isCover ? ' v2-btn-cover-active' : ''}`}
+            className={`v2-btn-subtle v2-hover-action${isCover ? ' v2-btn-cover-active' : ''}`}
             data-action="set-cover"
             aria-pressed={isCover}
             onClick={(e) => {
@@ -113,12 +110,12 @@ export const ComponentEmbed = memo(function ComponentEmbed({
             }}
             title={isManualCover ? 'Reset to automatic cover' : isCover ? 'Automatic cover (click to pin)' : 'Set as task cover'}
           >
-            <CoverIcon size={12} filled={isCover} />
+            <CoverIcon size={11} filled={isCover} />
             <span>{isCover ? 'Cover' : 'Set as cover'}</span>
           </button>
           <button
             type="button"
-            className="v2-btn-subtle"
+            className="v2-btn-subtle v2-hover-action"
             data-action="open"
             onClick={(e) => {
               e.stopPropagation();
@@ -143,7 +140,7 @@ export const ComponentEmbed = memo(function ComponentEmbed({
           </div>
         )}
         <div className="v2-component-content">
-          {component.type === 'page' && <HtmlThumb text={version.text} title={component.title} />}
+          {component.type === 'page' && <PageFrame text={version.text} title={component.title} />}
           {component.type === 'diagram' && <MermaidDiagram text={version.text} />}
           {component.type === 'markdown' && <MarkdownBody text={version.text} />}
         </div>
@@ -152,3 +149,15 @@ export const ComponentEmbed = memo(function ComponentEmbed({
     </article>
   );
 });
+
+/**
+ * A page at its real size inside the component box (the design shows pages 1:1, not scaled).
+ * Sandboxed like every agent-written page; pointer events go to the surface (for pins).
+ */
+function PageFrame({ text, title }: { text: string; title: string }) {
+  return (
+    <div className="html-thumb v2-page-frame" data-testid="html-thumb">
+      <iframe title={title} sandbox={HTML_SANDBOX} srcDoc={text} tabIndex={-1} />
+    </div>
+  );
+}
