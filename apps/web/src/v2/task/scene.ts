@@ -17,6 +17,36 @@ export interface LiveComponent {
 export const TITLE_ROW = 26;
 /** Room on the right of each box for its thread pins, which stick out of the box's edge. */
 export const PIN_ROOM = 14;
+/** Minimum and maximum content surface dimensions when resizing or auto-sizing a component. */
+export const MIN_CONTENT_W = 160;
+export const MIN_CONTENT_H = 120;
+export const MAX_CONTENT_W = 1400;
+export const MAX_CONTENT_H = 4000;
+export const MIN_ELEMENT_W = MIN_CONTENT_W + PIN_ROOM;
+export const MIN_ELEMENT_H = MIN_CONTENT_H + TITLE_ROW;
+export const MAX_ELEMENT_W = MAX_CONTENT_W + PIN_ROOM;
+export const MAX_ELEMENT_H = MAX_CONTENT_H + TITLE_ROW;
+
+export function clampElementWidth(width: number): number {
+  return Math.round(Math.min(MAX_ELEMENT_W, Math.max(MIN_ELEMENT_W, width)));
+}
+
+export function clampElementHeight(height: number): number {
+  return Math.round(Math.min(MAX_ELEMENT_H, Math.max(MIN_ELEMENT_H, height)));
+}
+
+export function clampElementSize(width: number, height: number): { width: number; height: number } {
+  return { width: clampElementWidth(width), height: clampElementHeight(height) };
+}
+
+export interface BuildTaskSceneOptions {
+  /** Saved boxes from `state.componentLayout` (shared across everyone). */
+  saved?: Readonly<Record<string, v2.ComponentBox>>;
+  /** Measured natural element heights (including TITLE_ROW) for auto-height components. */
+  measuredHeights?: Readonly<Record<string, number>>;
+  /** Live boxes of components currently being dragged or resized locally. */
+  activeBoxes?: ReadonlyMap<string, Pick<El, 'x' | 'y' | 'width' | 'height'>>;
+}
 const FIRST_PAGE_SIZE = { width: 330 + PIN_ROOM, height: 520 + TITLE_ROW };
 const DEFAULT_SIZE: Record<v2.ComponentType, { width: number; height: number }> = {
   page: { width: 240 + PIN_ROOM, height: 260 + TITLE_ROW },
@@ -73,12 +103,14 @@ export function changeChipText(version: v2.Version): string | null {
 
 /**
  * Builds Excalidraw embeddable elements for a task's live components.
- * Any component already positioned on the canvas keeps its current box (`x, y, width, height`).
+ * Uses active local drag/resize boxes first, then saved `componentLayout` boxes, then the default
+ * flow layout (which uses measured auto-heights so tall markdown/diagram cards never overlap the next row).
  */
 export function buildTaskScene(
   items: readonly LiveComponent[],
-  existing: ReadonlyMap<string, Pick<El, 'x' | 'y' | 'width' | 'height'>>,
+  options: BuildTaskSceneOptions = {},
 ): El[] {
+  const { saved, measuredHeights, activeBoxes } = options;
   // The first page (if it is first) stands tall on the left; the rest flow in rows to its right.
   const leadIsPage = items[0]?.component.type === 'page';
   const flowX = leadIsPage ? ORIGIN_X + FIRST_PAGE_SIZE.width + COL_GAP : ORIGIN_X;
@@ -88,34 +120,80 @@ export function buildTaskScene(
   let rowHeight = 0;
 
   return items.map(({ component }, i) => {
-    const kept = existing.get(component.id);
-    let def = DEFAULT_SIZE[component.type];
-    let at = { x: 0, y: 0 };
-    if (i === 0 && leadIsPage) {
-      def = FIRST_PAGE_SIZE;
-      at = { x: ORIGIN_X, y: ORIGIN_Y };
+    const baseDef = i === 0 && leadIsPage ? FIRST_PAGE_SIZE : DEFAULT_SIZE[component.type];
+    const active = activeBoxes?.get(component.id);
+    const savedBox = saved?.[component.id];
+    const measured = measuredHeights?.[component.id];
+    const autoHeight =
+      (component.type === 'markdown' || component.type === 'diagram') &&
+      typeof measured === 'number' &&
+      Number.isFinite(measured) &&
+      measured > 0
+        ? clampElementHeight(measured)
+        : baseDef.height;
+
+    let x: number;
+    let y: number;
+    let width: number;
+    let height: number;
+
+    if (active) {
+      x = active.x;
+      y = active.y;
+      width = active.width;
+      height = active.height;
+    } else if (savedBox) {
+      x = savedBox.x;
+      y = savedBox.y;
+      width = clampElementWidth(savedBox.w);
+      height = savedBox.h !== undefined ? clampElementHeight(savedBox.h) : autoHeight;
     } else {
-      if (cursorX > flowX && cursorX + def.width > flowX + flowWidth) {
-        cursorX = flowX;
-        cursorY += rowHeight + ROW_GAP;
-        rowHeight = 0;
-      }
-      at = { x: cursorX, y: cursorY };
-      if (!kept) {
-        cursorX += def.width + COL_GAP;
-        rowHeight = Math.max(rowHeight, def.height);
+      width = baseDef.width;
+      height = autoHeight;
+      if (i === 0 && leadIsPage) {
+        x = ORIGIN_X;
+        y = ORIGIN_Y;
+      } else {
+        if (cursorX > flowX && cursorX + width > flowX + flowWidth) {
+          cursorX = flowX;
+          cursorY += rowHeight + ROW_GAP;
+          rowHeight = 0;
+        }
+        x = cursorX;
+        y = cursorY;
+        cursorX += width + COL_GAP;
+        rowHeight = Math.max(rowHeight, height);
       }
     }
 
     return base(component.id, 'embeddable', undefined, {
-      x: kept ? kept.x : at.x,
-      y: kept ? kept.y : at.y,
-      width: kept ? kept.width : def.width,
-      height: kept ? kept.height : def.height,
+      x,
+      y,
+      width,
+      height,
       strokeColor: 'transparent',
       backgroundColor: 'transparent',
       link: embedLink(component.id),
       customData: { ab: COMPONENT_EMBED_KIND, componentId: component.id },
     });
   });
+}
+
+/** True when two element lists have the same ids and geometry within 0.5 px. */
+export function sameSceneGeometry(a: readonly El[], b: readonly El[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const left = a[i]!;
+    const right = b[i]!;
+    if (left.id !== right.id) return false;
+    if (
+      Math.abs(left.x - right.x) >= 0.5 ||
+      Math.abs(left.y - right.y) >= 0.5 ||
+      Math.abs(left.width - right.width) >= 0.5 ||
+      Math.abs(left.height - right.height) >= 0.5
+    ) {
+      return false;
+    }
+  }
+  return true;
 }
