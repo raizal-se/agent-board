@@ -928,4 +928,50 @@ describe('Resizable components, shared componentLayout, and auto-height', () => 
     expect(pin().style.left).toBe(expectedLeft);
     expect(pin().style.top).toBe(expectedTop);
   });
+
+  it('restores planned elements and refits if Excalidraw initialData resets them before user interaction', () => {
+    const doc = v2.demoEpic();
+    const taskId = v2.DEMO_IDS.tasks.ui;
+    const origScrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+      configurable: true,
+      get(this: HTMLElement) {
+        if (this.classList.contains('markdown-body')) return 600;
+        return 0;
+      },
+    });
+
+    try {
+      mockExcalidraw.appState.width = 1440;
+      mockExcalidraw.appState.height = 848;
+      mount(<TaskCanvas doc={doc} taskId={taskId} me={viewer} chrome={BOARD_CHROME} />);
+
+      const fittedZoom = mockExcalidraw.appState.zoom.value;
+      expect(fittedZoom).toBeLessThan(1);
+      expect(fittedZoom).toBeGreaterThanOrEqual(0.4);
+      const expectedRulesH = 600 + 32 + TITLE_ROW;
+      expect(mockExcalidraw.elements.find((e) => e.id === v2.DEMO_IDS.validationRules)?.height).toBe(expectedRulesH);
+
+      // Simulate Excalidraw's async initialData resolving after mount and resetting both
+      // element heights (back to defaults) and viewport (back to 0, 0, 100%).
+      const resetElements = mockExcalidraw.elements.map((e) =>
+        e.id === v2.DEMO_IDS.validationRules ? { ...e, height: 242 } : e,
+      );
+      mockExcalidraw.elements = resetElements;
+      mockExcalidraw.appState.scrollX = 0;
+      mockExcalidraw.appState.scrollY = 0;
+      mockExcalidraw.appState.zoom = { value: 1 };
+
+      act(() => {
+        mockExcalidraw.onChange?.(resetElements, mockExcalidraw.appState as unknown as Record<string, unknown>);
+      });
+
+      // TaskCanvas restores the measured height and re-applies the chrome-aware fit.
+      expect(mockExcalidraw.elements.find((e) => e.id === v2.DEMO_IDS.validationRules)?.height).toBe(expectedRulesH);
+      expect(mockExcalidraw.appState.zoom.value).toBeCloseTo(fittedZoom, 3);
+    } finally {
+      if (origScrollHeight) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', origScrollHeight);
+      else delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight;
+    }
+  });
 });
