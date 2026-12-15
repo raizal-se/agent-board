@@ -439,3 +439,14 @@ export function setCustomerVoice(doc: Y.Doc, voice: Epic['customerVoice']): void
 export function setTaskPlace(doc: Y.Doc, task: string, x: number, y: number): void {
   layoutMap(doc).set(task, { x: Math.round(x), y: Math.round(y) });
 }
+
+/** Moves several task cards on the map in one Yjs transaction. A `null` entry clears a task's saved place. */
+export function setTaskPlaces(doc: Y.Doc, places: Record<string, { x: number; y: number } | null>): void {
+  const layout = layoutMap(doc);
+  doc.transact(() => {
+    for (const [task, place] of Object.entries(places)) {
+      if (place === null) layout.delete(task);
+      else layout.set(task, { x: Math.round(place.x), y: Math.round(place.y) });
+    }
+  });
+}
