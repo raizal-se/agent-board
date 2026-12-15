@@ -22,7 +22,8 @@ export type Action =
   | 'resolve'
   | 'reopen'
   | 'undo'
-  | 'set-question-for';
+  | 'set-question-for'
+  | 'layout-component';
 
 export interface Actor {
   person: string;
@@ -53,6 +54,7 @@ export function can(action: Action, actor: Actor, ctx: PermissionContext): Permi
   switch (action) {
     case 'comment':
     case 'suggest-answer':
+    case 'layout-component':
       return OK;
 
     case 'pick-up': {
