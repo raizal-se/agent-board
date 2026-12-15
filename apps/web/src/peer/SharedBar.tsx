@@ -1,4 +1,4 @@
-import { agentPrompt, agentStateText, halfOf, PERSON_SIDES, SALES_NO_AGENT, SIDE_LABEL, type PersonSide } from '@agent-board/model';
+import { agentStateText, halfOf, v2, PERSON_SIDES, SALES_NO_AGENT, SIDE_LABEL, type PersonSide } from '@agent-board/model';
 import type { PeerState } from '@agent-board/sync/peer';
 import { useEffect, useRef, useState } from 'react';
 import type { Session, SessionView } from './session';
@@ -221,7 +221,7 @@ function OpenInvites({ peer, session }: { peer: PeerState; session: Session }) {
 export function ConnectAgentDialog({ view, onClose }: { view: SessionView; onClose: () => void }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const me = view.me ?? { name: 'me', side: 'product' as const };
-  const prompt = agentPrompt({ name: me.name, side: halfOf(me.side) ?? 'product', boardName: view.boardName || 'agent-board', invite: view.link });
+  const prompt = v2.agentPromptV2({ name: me.name, side: halfOf(me.side) ?? 'product', epicTitle: view.boardName || 'agent-board', invite: view.link });
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal connect-agent" data-testid="connect-agent" role="dialog" aria-label="Connect your agent" onClick={(e) => e.stopPropagation()}>

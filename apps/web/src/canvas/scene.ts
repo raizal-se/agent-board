@@ -1,17 +1,6 @@
 import type { CanvasShape, Layout } from '@agent-board/model';
-import {
-  barId,
-  briefId,
-  columnId,
-  halfLabelId,
-  headId,
-  proposalId,
-  questionsId,
-  stickySize,
-  type BoardState,
-  type Views,
-} from '../board/derive';
-import type { Box as PlaceBox } from '../board/flowLayout';
+import { columnId, halfLabelId, stickySize, type BoardState, type Views } from '../board/derive';
+import type { Box as PlaceBox } from '../board/frameLayout';
 import { placeBoard, type HeightOf, type PlacedFrame } from '../board/place';
 import {
   arrowEl,
@@ -37,9 +26,8 @@ import {
  * the user (an element being dragged, resized or typed in stays as the user has it).
  */
 
-/** Column tints: soft, so cards read on top of them. Unsorted is grey. */
-export const COLUMN_TINT = 'rgba(37, 99, 235, 0.06)';
-export const UNSORTED_TINT = 'rgba(111, 110, 105, 0.08)';
+/** The column tint: soft, so cards read on top of it. */
+export const COLUMN_TINT = 'rgba(111, 110, 105, 0.08)';
 /** Half labels. */
 export const HALF_INK = { product: '#1E40AF', engineering: '#9A3412' } as const;
 export const STICKY_BG = '#fff3a8';
@@ -60,10 +48,10 @@ function boundTextId(local: ReadonlyMap<string, El>, containerId: string): strin
 }
 
 /**
- * The doc as canvas elements, in z-order: per frame its column tints, half labels, the parts (bar,
- * brief, proposal, column heads, questions), the cards and the notes, then the frame itself
- * (Excalidraw keeps a frame just above its children); then notes outside frames; then arrows and
- * their labels. The board places everything in a frame (see flowLayout.ts): `heightOf` gives the
+ * The doc as canvas elements, in z-order: per frame its column tints, half labels, the cards and
+ * the notes, then the frame itself (Excalidraw keeps a frame just above its children); then notes
+ * outside frames; then arrows and their labels. The board places everything in a frame (see
+ * frameLayout.ts): `heightOf` gives the
  * heights this page measured. `embedded`: embeds Excalidraw has already accepted. They drop their
  * link: Excalidraw checks an embed's link once per element id and keeps the answer, and it draws a
  * link icon on every element that has a link.
@@ -152,24 +140,13 @@ export function docElements(
     const fv = pf.view;
     const fid = fv.frame.id;
     const abs = (b: PlaceBox) => ({ x: pf.x + b.x, y: pf.y + b.y, width: b.w, height: b.h });
-    /** An embed the board places and people cannot move. */
-    const part = (id: string, kind: Kind, b: PlaceBox, extra: Record<string, unknown> = {}, locked = true): El =>
-      base(id, 'embeddable', kind, {
-        ...abs(b),
-        strokeColor: 'transparent',
-        backgroundColor: 'transparent',
-        link: embedded.has(id) ? null : embedLink(id),
-        locked,
-        frameId: fid,
-        customData: { ab: kind, id, frame: fid, ...extra },
-      });
 
     for (const [i, c] of pf.place.columns.entries()) {
       const col = fv.columns[i]!;
       out.push(
         base(columnId(fid, c.id), 'rectangle', 'column', {
           ...abs(c.box),
-          backgroundColor: col.slice ? COLUMN_TINT : UNSORTED_TINT,
+          backgroundColor: COLUMN_TINT,
           strokeColor: 'transparent',
           strokeWidth: 0,
           roundness: { type: 3 },
@@ -195,15 +172,6 @@ export function docElements(
           }),
         );
       }
-    }
-    out.push(part(barId(fid), 'bar', pf.place.bar, { phase: fv.summary.phase }));
-    out.push(part(briefId(fid), 'brief', pf.place.brief, { ready: !!fv.flow.brief?.ready }));
-    if (pf.place.proposal) out.push(part(proposalId(fid), 'slice-proposal', pf.place.proposal));
-    for (const [i, c] of pf.place.columns.entries()) {
-      const col = fv.columns[i]!;
-      // A slice head can be dragged sideways to reorder the slices; Unsorted stays last.
-      out.push(part(headId(fid, c.id), 'slice-head', c.head, { column: c.id, status: col.slice?.status ?? 'unsorted', index: i }, !col.slice));
-      if (c.questions) out.push(part(questionsId(fid, c.id), 'questions', c.questions, { column: c.id }));
     }
     for (const [i, c] of pf.place.columns.entries()) {
       const col = fv.columns[i]!;

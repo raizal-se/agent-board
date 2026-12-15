@@ -1,3 +1,3 @@
 export * from './links';
-export * from './flow';
+export * from './slug';
 export * as v2 from './v2';

@@ -4,6 +4,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { seedV1Board } from './cli';
 
 const BIN = fileURLToPath(new URL('../../cli/bin/agent-board.mjs', import.meta.url));
 
@@ -61,7 +62,10 @@ export async function startApp(): Promise<Proc & { url: string }> {
   return { ...p, url: p.match[1]! };
 }
 
-/** The host: a CLI on its folder, shared with `invite`, then `watch`. Its device key lives in `home`. */
+/**
+ * The host: a CLI on its folder, shared with `invite`, then `watch`. Its device key lives in `home`.
+ * Its folder holds a v1 board unless a test saved another board there first (v2-team seeds an epic).
+ */
 export class HostCli {
   readonly folder = join(tempDir('ab-peers-'), 'payments');
   readonly home = tempDir('ab-home-');
@@ -90,6 +94,7 @@ export class HostCli {
   }
 
   invite(): string {
+    seedV1Board(this.folder);
     const out = execFileSync(process.execPath, [BIN, 'invite', this.folder, '--app-url', this.appUrl], { env: { ...process.env, ...this.env }, encoding: 'utf8' });
     this.link = out.split('\n')[0]!.trim();
     return this.link;
@@ -105,6 +110,7 @@ export class HostCli {
   }
 
   async start() {
+    seedV1Board(this.folder);
     this.port ||= await freePort();
     const p = await run(['watch', this.folder, '--port', String(this.port), '--name', this.name, '--side', this.side], this.env, /Board: (http:\/\/\S+)/);
     this.url = p.match[1]!;

@@ -1,46 +1,13 @@
-import {
-  addHumanEdge,
-  addSlice,
-  addSticky,
-  acceptSuggestion,
-  agreeSlice,
-  answerQuestion,
-  askQuestion,
-  deleteHumanEdge,
-  deleteSlice,
-  dismissSliceProposal,
-  followUpQuestion,
-  halfOf,
-  homeworkCandidates,
-  questionById,
-  setCustomerVoice,
-  setHomework,
-  mergeSlices,
-  renameSlice,
-  reorderSlices,
-  setBrief,
-  setBriefReady,
-  setEdgeLabel,
-  setSliceGoal,
-  useBriefProposal,
-  useSliceProposal,
-  type AgentState,
-  type FileItem,
-  type Person,
-  type Side,
-} from '@agent-board/model';
+import { addHumanEdge, addSticky, deleteHumanEdge, setEdgeLabel, type AgentState, type FileItem, type Person } from '@agent-board/model';
 import type { ConnectionStatus } from '@agent-board/sync';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { CompareView } from './blocks/CompareView';
-import { AskDialog, ChooseDialog, ConfirmDialog, FieldsDialog, type Choice } from './blocks/Dialogs';
 import { FullView } from './blocks/FullView';
 import { HiddenList } from './blocks/HiddenList';
 import { TextDialog } from './blocks/TextDialog';
 import { ThreadPanel } from './blocks/ThreadPanel';
 import { BoardActionsContext, type BoardActions } from './board/actions';
 import type { BoardConnection } from './board/connection';
-import { deleteSliceText, nameOf, stickySize, views } from './board/derive';
-import { moveTo } from './board/flowLayout';
+import { nameOf, stickySize, views } from './board/derive';
 import { Heights } from './board/heights';
 import { noteSpot, placeBoard } from './board/place';
 import { useBoardState } from './board/useBoard';
@@ -49,7 +16,6 @@ import { EpicApp } from './v2/EpicApp';
 import { useNarrow } from './canvas/bars';
 import { BoardCanvas, type CursorOf, type Selection, type Viewport } from './canvas/BoardCanvas';
 import { ViewsContext } from './canvas/embeds';
-import { PhoneStrip } from './PhoneStrip';
 import { cursorOf } from './peer/session';
 import { SharedBar } from './peer/SharedBar';
 import { useSession } from './peer/useSession';
@@ -78,35 +44,9 @@ function useStatus(conn: BoardConnection): ConnectionStatus {
 
 type Ask =
   | { kind: 'link'; from: string; to: string }
-  | { kind: 'label'; edge: string; initial: string }
-  | { kind: 'brief'; frame: string }
-  /** Add a slice (no `slice`), or edit one. */
-  | { kind: 'slice'; frame: string; slice?: string }
-  | { kind: 'merge'; frame: string; slice: string }
-  | { kind: 'delete-slice'; frame: string; slice: string }
-  | { kind: 'ask'; frame: string; slice: string }
-  | { kind: 'follow-up'; question: string }
-  | { kind: 'voice'; frame: string }
-  | { kind: 'homework'; question: string };
+  | { kind: 'label'; edge: string; initial: string };
 
 const NONE: Selection = { items: [], link: null };
-
-/** Copies text; falls back to a hidden text area where the clipboard API is not allowed. */
-async function copyText(text: string): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return;
-  } catch {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand('copy');
-    ta.remove();
-  }
-}
 
 /** The board: a v2 epic when `meta.schema` is 2, else a v1 board. */
 export function App({ conn }: { conn: BoardConnection }) {
@@ -124,7 +64,6 @@ function BoardApp({ conn }: { conn: BoardConnection }) {
   const placed = useMemo(() => placeBoard(v, state.layout, (id) => heights.get(id)), [v, state.layout, heights, heightsVersion]); // eslint-disable-line react-hooks/exhaustive-deps
   const [openId, setOpenId] = useState<string | null>(null);
   const [threadOn, setThreadOn] = useState<string | null>(null);
-  const [compareOn, setCompareOn] = useState<{ frame: string; slice: string } | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [sel, setSel] = useState<Selection>(NONE);
@@ -167,13 +106,9 @@ function BoardApp({ conn }: { conn: BoardConnection }) {
   }, [agentKey]);
 
   const mode = v.mode;
-  // The latest data for the actions, without a new context value on each doc change.
-  const latest = useMemo(() => ({ v }), []); // eslint-disable-line react-hooks/exhaustive-deps
-  latest.v = v;
 
-  const actions = useMemo<BoardActions>(() => {
-    const flowOf = (frame: string) => latest.v.frames.find((f) => f.frame.id === frame);
-    return {
+  const actions = useMemo<BoardActions>(
+    () => ({
       doc,
       me,
       mode,
@@ -182,38 +117,9 @@ function BoardApp({ conn }: { conn: BoardConnection }) {
       openThread: (target) => setThreadOn(target),
       selectEdge: (id) => viewport?.select([id]),
       fitHeight: (id, h) => heights.set(id, h),
-      editBrief: (frame) => setAsk({ kind: 'brief', frame }),
-      setBriefReady: (frame, ready) => void setBriefReady(doc, frame, ready, { by: me }),
-      useBrief: (frame) => void useBriefProposal(doc, frame, { by: me }),
-      useSlices: (frame) => void useSliceProposal(doc, frame, { by: me }),
-      dismissSlices: (frame) => void dismissSliceProposal(doc, frame, { by: me }),
-      addSlice: (frame) => setAsk({ kind: 'slice', frame }),
-      editSlice: (frame, slice) => setAsk({ kind: 'slice', frame, slice }),
-      moveSlice: (frame, slice, by) => {
-        const ids = flowOf(frame)?.flow.slices.map((s) => s.slice.id) ?? [];
-        const i = ids.indexOf(slice);
-        if (i < 0) return;
-        reorderSlices(doc, frame, moveTo(ids, slice, i + by), { by: me });
-      },
-      mergeSlice: (frame, slice) => setAsk({ kind: 'merge', frame, slice }),
-      deleteSlice: (frame, slice) => setAsk({ kind: 'delete-slice', frame, slice }),
-      // A solo board has one person: either button agrees, for that side. On a peer board each
-      // person agrees for their own side. Sales gives no ✓ (the model says no).
-      agree: (frame, slice, side: Side) => void agreeSlice(doc, frame, slice, { by: { name: me.name, side: mode === 'solo' && me.side !== 'sales' ? side : me.side } }),
-      compare: (frame, slice) => setCompareOn({ frame, slice }),
-      ask: (frame, slice) => setAsk({ kind: 'ask', frame, slice }),
-      answer: (question, text) => void answerQuestion(doc, question, { by: me, text, mode }),
-      acceptSuggestion: (question, item) => void acceptSuggestion(doc, question, { by: me, item, mode }),
-      followUp: (question) => setAsk({ kind: 'follow-up', question }),
-      copyTickets: (frame) => {
-        const text = flowOf(frame)?.tickets ?? '';
-        (window as unknown as { __copied?: string }).__copied = text;
-        void copyText(text).then(() => setToast('Tickets copied'));
-      },
-      editVoice: (frame) => setAsk({ kind: 'voice', frame }),
-      homework: (question) => setAsk({ kind: 'homework', question }),
-    };
-  }, [doc, me, mode, viewport, agentOf, heights, latest]);
+    }),
+    [doc, me, mode, viewport, agentOf, heights],
+  );
 
   /** A new note in the middle of the view, on the free canvas (a frame lays out its own inside). */
   const addNoteInView = useCallback(() => {
@@ -234,13 +140,7 @@ function BoardApp({ conn }: { conn: BoardConnection }) {
     return m;
   }, [state]);
 
-  const myHalf = halfOf(me.side);
-  // "You have N homework questions": the open questions with this person's name on, on all frames.
-  const myHomework = v.frames.reduce((n, f) => n + (f.summary.homework.find((h) => h.name === me.name)?.count ?? 0), 0);
-
   const openItem = openId ? state.items.find((i) => i.id === openId) : undefined;
-  const sliceFacts = (frame: string, slice: string) => v.frames.find((f) => f.frame.id === frame)?.flow.slices.find((s) => s.slice.id === slice);
-  const compareFacts = compareOn ? sliceFacts(compareOn.frame, compareOn.slice) : undefined;
   /** A name for anything that can be picked or commented on. */
   const nameFor = (id: string): string => {
     const i = byId.get(id);
@@ -249,7 +149,6 @@ function BoardApp({ conn }: { conn: BoardConnection }) {
   const selectedEdge = sel.link && v.edges.some((e) => e.id === sel.link) ? state.humanEdges.find((e) => e.id === sel.link) : undefined;
   const close = useCallback(() => setOpenId(null), []);
   const closeThread = useCallback(() => setThreadOn(null), []);
-  const closeCompare = useCallback(() => setCompareOn(null), []);
   const closeAsk = () => setAsk(null);
 
   // What the selection bar offers.
@@ -337,161 +236,6 @@ function BoardApp({ conn }: { conn: BoardConnection }) {
             }}
           />
         );
-      case 'brief': {
-        const b = v.frames.find((f) => f.frame.id === ask.frame)?.flow.brief;
-        return (
-          <FieldsDialog
-            title="Brief"
-            testId="brief-dialog"
-            submit="Save"
-            fields={[
-              { name: 'problem', label: 'Problem *', multiline: true, required: true },
-              { name: 'goal', label: 'Goal *', multiline: true, required: true },
-              { name: 'limits', label: 'Limits', multiline: true },
-              { name: 'title', label: 'Title' },
-            ]}
-            initial={{ problem: b?.problem ?? '', goal: b?.goal ?? '', limits: b?.limits ?? '', title: b?.title ?? '' }}
-            onCancel={closeAsk}
-            onSubmit={(f) => {
-              setBrief(doc, ask.frame, { problem: f.problem!.trim(), goal: f.goal!.trim(), limits: (f.limits ?? '').trim(), title: (f.title ?? '').trim() }, { by: me });
-              setAsk(null);
-            }}
-          />
-        );
-      }
-      case 'slice': {
-        const s = ask.slice ? sliceFacts(ask.frame, ask.slice)?.slice : undefined;
-        return (
-          <FieldsDialog
-            title={s ? `Slice ${s.title}` : 'New slice'}
-            testId="slice-dialog"
-            submit={s ? 'Save' : 'Add'}
-            fields={[
-              { name: 'title', label: 'Title *', required: true },
-              { name: 'goal', label: 'Goal', multiline: true },
-            ]}
-            initial={{ title: s?.title ?? '', goal: s?.goal ?? '' }}
-            onCancel={closeAsk}
-            onSubmit={(f) => {
-              const title = f.title!.trim();
-              const goal = (f.goal ?? '').trim();
-              if (s) {
-                doc.transact(() => {
-                  if (title !== s.title) renameSlice(doc, ask.frame, s.id, title, { by: me });
-                  if (goal !== s.goal) setSliceGoal(doc, ask.frame, s.id, goal, { by: me });
-                });
-              } else {
-                addSlice(doc, ask.frame, { title, goal, by: me });
-              }
-              setAsk(null);
-            }}
-          />
-        );
-      }
-      case 'merge': {
-        const fv = v.frames.find((f) => f.frame.id === ask.frame);
-        const from = sliceFacts(ask.frame, ask.slice);
-        if (!fv || !from) return null;
-        const choices: Choice[] = fv.flow.slices.filter((s) => s.slice.id !== ask.slice).map((s) => ({ id: s.slice.id, label: s.slice.title, note: s.slice.goal || undefined }));
-        return (
-          <ChooseDialog
-            title={`Merge slice '${from.slice.title}' into`}
-            label="Its cards and questions move to this slice"
-            choices={choices}
-            empty="No other slice to merge into."
-            onCancel={closeAsk}
-            onPick={(into) => {
-              mergeSlices(doc, ask.frame, ask.slice, into, { by: me });
-              setAsk(null);
-            }}
-          />
-        );
-      }
-      case 'delete-slice': {
-        const s = sliceFacts(ask.frame, ask.slice);
-        if (!s) return null;
-        return (
-          <ConfirmDialog
-            title="Delete slice"
-            text={deleteSliceText(s.slice.title, s.product.length + s.engineering.length)}
-            confirm="Delete"
-            onCancel={closeAsk}
-            onConfirm={() => {
-              deleteSlice(doc, ask.frame, ask.slice, { by: me });
-              setAsk(null);
-            }}
-          />
-        );
-      }
-      case 'ask': {
-        const s = sliceFacts(ask.frame, ask.slice);
-        return (
-          <AskDialog
-            title={`Ask a question in '${s?.slice.title ?? ask.slice}'`}
-            initialTo={me.side === 'product' ? 'engineering' : 'product'}
-            onCancel={closeAsk}
-            onSubmit={(q) => {
-              askQuestion(doc, { frame: ask.frame, slice: ask.slice, to: q.to, ask: q.ask, by: me });
-              setAsk(null);
-            }}
-          />
-        );
-      }
-      case 'voice': {
-        const b = v.frames.find((f) => f.frame.id === ask.frame)?.flow.brief;
-        return (
-          <TextDialog
-            title="Customer voice"
-            label="What the customer says (empty to remove)"
-            initial={b?.voice?.text ?? ''}
-            submit="Save"
-            multiline
-            testId="voice-dialog"
-            onCancel={closeAsk}
-            onSubmit={(text) => {
-              if (setCustomerVoice(doc, ask.frame, text, { by: me, mode })) setAsk(null);
-            }}
-          />
-        );
-      }
-      case 'homework': {
-        const q = questionById(doc, ask.question);
-        if (!q) return null;
-        const set = q.homework?.name;
-        const choices: Choice[] = [
-          ...homeworkCandidates(doc, q)
-            .filter((p) => p.name !== set)
-            .map((p) => ({ id: p.name, label: p.name, note: p.name === me.name ? 'you' : undefined })),
-          ...(set ? [{ id: '', label: `Remove ${set}`, note: 'No name on it' }] : []),
-        ];
-        return (
-          <ChooseDialog
-            title="Homework"
-            label={`Who finds the answer? A person on the ${q.to} side.`}
-            choices={choices}
-            empty={`No other person on the ${q.to} side is on the board.`}
-            onCancel={closeAsk}
-            onPick={(name) => {
-              setHomework(doc, q.id, name || null, { by: me });
-              setAsk(null);
-            }}
-          />
-        );
-      }
-      case 'follow-up':
-        return (
-          <TextDialog
-            title="Follow-up"
-            label="What is still not clear"
-            submit="Send"
-            multiline
-            required
-            onCancel={closeAsk}
-            onSubmit={(text) => {
-              if (followUpQuestion(doc, ask.question, { by: me, text, mode })) setAsk(null);
-            }}
-          />
-        );
     }
   })();
 
@@ -513,13 +257,7 @@ function BoardApp({ conn }: { conn: BoardConnection }) {
                 Fit all
               </button>
               {session && <SharedBar view={view} session={session} />}
-              {myHomework > 0 && (
-                <span className="my-homework" data-testid="my-homework" data-count={myHomework}>
-                  You have {myHomework} homework {myHomework === 1 ? 'question' : 'questions'}
-                </span>
-              )}
             </div>
-            {narrow && placed.length > 0 && <PhoneStrip frames={placed} viewport={viewport} />}
             {!narrow && selectionBar}
           </div>
           <div className="board-overlay board-overlay-bottom">
@@ -546,9 +284,6 @@ function BoardApp({ conn }: { conn: BoardConnection }) {
             thread={state.threads.get(threadOn)}
             onClose={closeThread}
           />
-        )}
-        {compareOn && compareFacts && (
-          <CompareView facts={compareFacts} onAgain={compareFacts.cannotAgree || !myHalf ? null : () => actions.agree(compareOn.frame, compareOn.slice, myHalf)} onClose={closeCompare} />
         )}
         {dialog}
       </ViewsContext.Provider>

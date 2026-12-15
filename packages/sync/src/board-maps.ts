@@ -46,7 +46,7 @@ export interface SignedFile {
   text: string;
   hash: string;
   area?: 'product' | 'engineering' | null;
-  /** What the planning flow read from the file (model `FileFlow`). Signed as JSON. */
+  /** What the v1 planning flow read from the file. Cards signed then still carry it; signed as JSON. */
   flow?: unknown;
   owner: string;
   gone: boolean;

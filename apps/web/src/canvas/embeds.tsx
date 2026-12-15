@@ -1,5 +1,4 @@
 import { createContext, memo, useContext } from 'react';
-import { FlowPart } from '../blocks/FlowParts';
 import { HtmlBlock } from '../blocks/HtmlBlock';
 import { MarkdownBlock } from '../blocks/MarkdownBlock';
 import type { Views } from '../board/derive';
@@ -14,8 +13,6 @@ export const ViewsContext = createContext<Views | null>(null);
 export const BlockEmbed = memo(function BlockEmbed({ id }: { id: string }) {
   const v = useContext(ViewsContext);
   const block = v?.blocks.get(id);
-  if (block) return block.item.type === 'html' ? <HtmlBlock data={block} /> : <MarkdownBlock data={block} />;
-  const part = v?.parts.get(id);
-  if (part) return <FlowPart id={id} part={part} />;
-  return null;
+  if (!block) return null;
+  return block.item.type === 'html' ? <HtmlBlock data={block} /> : <MarkdownBlock data={block} />;
 });

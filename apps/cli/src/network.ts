@@ -1,8 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import { boardIdOf, fileItems, settleSliceAgreements, v2 as modelV2, type FileItem } from '@agent-board/model';
-import { RemoteOrigin } from '@agent-board/sync';
+import { boardIdOf, fileItems, v2 as modelV2, type FileItem } from '@agent-board/model';
 import {
   BoardPeer,
   checkItem,
@@ -228,11 +227,6 @@ export async function startNetwork(o: NetworkOptions): Promise<BoardNetwork> {
   };
   const offList = peer.list.onChange(sealIfMember);
   sealIfMember();
-  // Two people who each accepted on their own device: the slice is agreed once a ✓ of each side is here.
-  const onUpdate = (_u: Uint8Array, origin: unknown) => {
-    if (origin instanceof RemoteOrigin) settleSliceAgreements(o.doc, Date.now());
-  };
-  o.doc.on('update', onUpdate);
   let lastStep = '';
   const toldJoins = new Set<string>();
   const offPeer = peer.onChange(() => {
@@ -259,7 +253,6 @@ export async function startNetwork(o: NetworkOptions): Promise<BoardNetwork> {
     stop: async () => {
       offList();
       offPeer();
-      o.doc.off('update', onUpdate);
       await peer.stop();
       peer.destroy();
     },

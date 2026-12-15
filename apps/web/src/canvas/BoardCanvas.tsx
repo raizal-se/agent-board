@@ -112,7 +112,7 @@ function showReadable(api: ExcalidrawImperativeAPI, b: Bounds): void {
   showView(api, firstView(b, space, readableZoom(space, narrow)));
 }
 
-/** The first view: the session bar, the brief and the columns of the first feature frame. "Fit all" shows the rest. */
+/** The first view: the columns of the first feature frame. "Fit all" shows the rest. */
 function openView(api: ExcalidrawImperativeAPI): void {
   const b = firstBoardBounds(api.getSceneElements() as unknown as El[]);
   if (b) showReadable(api, b);

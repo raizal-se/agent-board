@@ -1,5 +1,5 @@
-import { createBoardDoc, settleSliceAgreements, type PersonSide } from '@agent-board/model';
-import { RemoteOrigin, type ConnectionStatus } from '@agent-board/sync';
+import { createBoardDoc, type PersonSide } from '@agent-board/model';
+import type { ConnectionStatus } from '@agent-board/sync';
 import type { Invite } from '@agent-board/sync/peer';
 import * as Y from 'yjs';
 import type { BoardConnection } from '../board/connection';
@@ -89,10 +89,8 @@ export async function connectPeer(o: { invite: Invite; appUrl: string; me: Me; r
     timer = undefined;
     if (!rejected) void idbSet(key, Y.encodeStateAsUpdate(doc));
   };
-  const onUpdate = (_u: Uint8Array, origin: unknown) => {
+  const onUpdate = () => {
     timer ??= setTimeout(save, 300);
-    // Two people who each accepted on their own device: the slice is agreed once a ✓ of each side is here.
-    if (origin instanceof RemoteOrigin) settleSliceAgreements(doc, Date.now());
   };
   doc.on('update', onUpdate);
   const flush = () => {

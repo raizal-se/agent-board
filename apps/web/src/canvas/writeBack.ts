@@ -4,13 +4,11 @@ import {
   deleteHumanEdge,
   deleteSticky,
   edgesMap,
-  frameSlices,
   isHumanEdge,
   isSticky,
   itemsMap,
   layoutMap,
   moveSticky,
-  reorderSlices,
   setEdgeLabel,
   setStickyText,
   STICKY_H,
@@ -20,7 +18,6 @@ import {
   type Person,
 } from '@agent-board/model';
 import type * as Y from 'yjs';
-import { columnAt, dropOrder, moveTo } from '../board/flowLayout';
 import { kindOf, type El } from './elements';
 
 /** The origin of every doc change the canvas makes. */
@@ -43,7 +40,7 @@ function placed(old: Layout | undefined, x: number, y: number, w: number, h: num
 }
 
 const sameLayout = (a: Layout | undefined, b: Layout) =>
-  !!a && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h && a.tilt === b.tilt && a.order === b.order;
+  !!a && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h && a.tilt === b.tilt;
 
 /** An element as plain JSON for the doc. */
 function plain(el: El): CanvasShape {
@@ -55,8 +52,7 @@ function plain(el: El): CanvasShape {
  * from `seen` are looked at, and each write compares first, so the doc's own updates coming back
  * through the canvas write nothing (no echo). Things the canvas may not change (file blocks being
  * deleted, links from files, the board's own parts) are left alone: the next merge puts them back.
- * The board places the cards: a card dropped in its column takes a new place in its half (by the
- * height of the drop), and a column head dragged sideways moves its slice.
+ * The board places the cards: a dragged card goes back to its place.
  * Returns how many elements changed the doc.
  */
 export function writeScene(doc: Y.Doc, elements: readonly El[], seen: Map<string, number>, me: Person): number {
@@ -90,37 +86,6 @@ export function writeScene(doc: Y.Doc, elements: readonly El[], seen: Map<string
       const kind = kindOf(el);
       const container = typeof el.containerId === 'string' ? el.containerId : null;
       switch (kind) {
-        case 'file': {
-          // A copy of a card (Ctrl+D, paste) is not a card: the next merge takes it off.
-          if (el.isDeleted || !onBoard(el.id) || el.customData?.id !== el.id) break;
-          const cd = el.customData ?? {};
-          // The cards of its half, by the height of their middle: this one where it was dropped.
-          const half = elements.filter((e) => {
-            const d = e.customData ?? {};
-            return !e.isDeleted && kindOf(e) === 'file' && d.id === e.id && onBoard(e.id) && d.frame === cd.frame && d.column === cd.column && d.side === cd.side;
-          });
-          const now = dropOrder(half.map((e) => ({ id: e.id, centerY: e.y + e.height / 2 })));
-          now.forEach((id, order) => {
-            const old = layout.get(id);
-            if (old?.order === order) return;
-            setLayout(id, { ...(old ?? { x: 0, y: 0 }), order });
-          });
-          break;
-        }
-        case 'slice-head': {
-          if (el.isDeleted) break;
-          const frame = String(el.customData?.frame ?? '');
-          const frameEl = byId.get(frame);
-          const ids = frameSlices(doc, frame).map((x) => x.id);
-          const id = String(el.customData?.column ?? '');
-          if (!frameEl || !ids.includes(id)) break;
-          const to = columnAt(el.x + el.width / 2 - frameEl.x, ids.length);
-          const next = moveTo(ids, id, to);
-          if (next.join() === ids.join()) break;
-          reorderSlices(doc, frame, next, { by: me });
-          writes++;
-          break;
-        }
         case 'sticky': {
           const s = items.get(el.id);
           if (!isSticky(s)) break;
@@ -156,14 +121,11 @@ export function writeScene(doc: Y.Doc, elements: readonly El[], seen: Map<string
           break;
         }
         case 'frame':
+        case 'file':
         case 'file-edge':
         case 'file-edge-label':
         case 'column':
         case 'half-label':
-        case 'bar':
-        case 'brief':
-        case 'slice-proposal':
-        case 'questions':
           break;
         default: {
           // Text the user typed into a note or onto a drawn link.

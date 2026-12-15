@@ -64,7 +64,7 @@ export async function scene(page: Page): Promise<SceneEl[]> {
 export const ofKind = (els: SceneEl[], kind: string) => els.filter((e) => e.ab?.ab === kind);
 /** The frame with this name. */
 export const frameEl = (els: SceneEl[], name: string) => els.find((e) => e.type === 'frame' && e.name === name);
-/** The column of a slice (or `~unsorted`) in a frame, by the frame's name. */
+/** A column of a frame (a v1 frame has one: `~files`), by the frame's name. */
 export const columnEl = (els: SceneEl[], frame: string, column: string) => {
   const f = frameEl(els, frame);
   return els.find((e) => e.ab?.ab === 'column' && e.ab.column === column && !!f && e.frameId === f.id);
@@ -82,7 +82,8 @@ export function placeOfPath(els: SceneEl[], path: string): { column: string; sid
   if (!centreIn(el, col)) return null;
   return { column, side: el.ab?.side as string };
 }
-export const UNSORTED = '~unsorted';
+/** The one card column of a v1 frame. */
+export const FILES_COLUMN = '~files';
 /** The first feature board: the leftmost frame (then the topmost). */
 export function firstFrame(els: SceneEl[]): SceneEl | undefined {
   return els.filter((e) => e.type === 'frame').sort((a, b) => a.x - b.x || a.y - b.y || a.id.localeCompare(b.id))[0];
@@ -171,12 +172,6 @@ export async function selectPaths(page: Page, ...paths: string[]): Promise<void>
 }
 
 export const block = (page: Page, path: string) => page.locator(`[data-testid="block"][data-path="${path}"]`);
-/** The head of a slice column (or of Unsorted, with `~unsorted`). */
-export const sliceHead = (page: Page, slice: string) => page.locator(`[data-testid="slice-head"][data-slice="${slice}"]`);
-/** The questions part of a slice column. */
-export const questionsOf = (page: Page, slice: string) => page.locator(`[data-testid="questions"][data-slice="${slice}"]`);
-/** A question, by its text. */
-export const question = (page: Page, ask: string) => page.getByTestId('question').filter({ has: page.getByTestId('question-ask').getByText(ask, { exact: true }) });
 
 /**
  * Open the board and wait until the doc is on the canvas: `first` has its element in the scene,
@@ -198,16 +193,12 @@ export async function openBoard(page: Page, cli: RunningCli, first: string, { fi
   }
   await expect
     .poll(async () => {
-      // brief.md and slices.md are proposals, not cards.
-      const files = (exported(cli)?.items ?? []).filter((i) => i.kind === 'file' && !i.gone && !PROPOSAL.test(i.path ?? '')).map((i) => i.path!);
+      const files = (exported(cli)?.items ?? []).filter((i) => i.kind === 'file' && !i.gone).map((i) => i.path!);
       const els = await scene(page);
       return files.filter((p) => !byPath(els, p));
     }, { message: 'every exported file has its block on the canvas' })
     .toEqual([]);
 }
-
-/** A proposal file: the page shows it in the brief or as a proposal part, not as a card. */
-const PROPOSAL = /(?:^|\/)(?:brief|slices)\.md$/i;
 
 export interface Exported {
   agreement_mode: string;
@@ -219,28 +210,10 @@ export interface Exported {
     frame: string | null;
     content: string;
     author?: string;
-    slice: string | null;
     side: string | null;
   }[];
   comments: { target: string; resolved: boolean; comments: { author: string; text: string; verdict: string | null; entry: string }[] }[];
   edges: { source: string; label: string }[];
-  brief: Record<string, { problem: string; goal: string; limits: string; ready: { by: string } | null; source_item: string | null }>;
-  slices: {
-    id: string;
-    frame: string;
-    title: string;
-    goal: string;
-    order: number;
-    status: string;
-    product: { id: string; path: string }[];
-    engineering: { id: string; path: string }[];
-    open_questions: number;
-    accepts: { name: string; side: string }[];
-    agreement: { current: boolean; accepts: { name: string; side: string }[] } | null;
-  }[];
-  unsorted: Record<string, { product: { path: string }[]; engineering: { path: string }[]; questions: string[] }>;
-  questions: { id: string; slice: string | null; to: string; ask: string; state: string; answer: { text: string; by: string; suggested_by: unknown } | null }[];
-  milestone: { slice: string; title: string }[];
 }
 
 /** The JSON export the CLI writes for agents. */
@@ -302,31 +275,6 @@ export async function showIds(page: Page, ids: string[], factor = 0.9): Promise<
     },
     { ids, factor },
   );
-}
-
-/** Show the column of a slice (or Unsorted) of a frame, by the frame's name, and the session bar and brief over it. */
-export async function showColumn(page: Page, frame: string, column: string, withTop = false): Promise<void> {
-  let ids: string[] = [];
-  await expect
-    .poll(async () => {
-      const els = await scene(page);
-      const f = frameEl(els, frame);
-      const col = columnEl(els, frame, column);
-      ids = f && col ? [col.id, ...(withTop ? [`${f.id}~bar`, `${f.id}~brief`] : [])] : [];
-      return ids.length > 0;
-    }, { timeout: 30_000, message: `the ${column} column of ${frame}` })
-    .toBe(true);
-  await showIds(page, ids);
-}
-
-/** Show the session bar and the brief of a frame. */
-export async function showTop(page: Page, frame: string): Promise<void> {
-  // A page that joined a moment ago may not have the frame yet: wait for it.
-  let id = '';
-  await expect
-    .poll(async () => (id = frameEl(await scene(page), frame)?.id ?? ''), { timeout: 30_000, message: `the frame ${frame}` })
-    .not.toBe('');
-  await showIds(page, [`${id}~bar`, `${id}~brief`]);
 }
 
 /** The screenshots for the report: apps/web/test-results/screens/. */

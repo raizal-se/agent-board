@@ -42,7 +42,7 @@ describe('exportBoard', () => {
     expect(out.frames).toEqual([{ id: 'frame:checkout', name: 'checkout' }]);
 
     expect(out.items.find((i) => i.id === api.id)).toEqual(
-      expect.objectContaining({ kind: 'file', path: 'checkout/api.md', side: 'engineering', slice: null, author: "Arif's agent", author_kind: 'agent', owner: 'Arif', content: 'v1' }),
+      expect.objectContaining({ kind: 'file', path: 'checkout/api.md', side: 'engineering', author: "Arif's agent", author_kind: 'agent', owner: 'Arif', content: 'v1' }),
     );
     expect(out.items.find((i) => i.id === flow.id)).toMatchObject({ side: 'product' });
     expect(out.items.find((i) => i.id === sticky)).toMatchObject({ kind: 'sticky', author: 'Dewi', author_kind: 'human', content: 'idempotency?', side: null, frame: null });

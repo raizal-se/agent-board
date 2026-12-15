@@ -1,12 +1,28 @@
 import { test } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { loadavg, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createBoardDoc, ensureBoardId } from '@agent-board/model';
+import * as Y from 'yjs';
 
 const BIN = fileURLToPath(new URL('../../cli/bin/agent-board.mjs', import.meta.url));
+
+/**
+ * An existing v1 board in this folder, for the tests of the v1 file board: `watch` and `invite`
+ * make a new folder a v2 epic. A folder that already has a saved board keeps it.
+ */
+export function seedV1Board(folder: string): void {
+  const file = join(folder, '.agent-board', 'board.ydoc');
+  if (existsSync(file)) return;
+  const doc = createBoardDoc();
+  ensureBoardId(doc);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, Y.encodeStateAsUpdate(doc));
+  doc.destroy();
+}
 
 export interface RunningCli {
   url: string;
@@ -64,6 +80,7 @@ export async function startCli(files: Record<string, string>, folder?: string): 
     writeFileSync(abs, text);
   };
   mkdirSync(root, { recursive: true });
+  seedV1Board(root);
   for (const [p, t] of Object.entries(files)) write(p, t);
 
   const port = await freePort();

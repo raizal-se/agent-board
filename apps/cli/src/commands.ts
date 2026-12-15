@@ -1,10 +1,10 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { boardIdOf, ensureBoardId, SALES_NO_AGENT } from '@agent-board/model';
 import { appUrlOf, decodeTicket, normalizeName, parseInvite, type DeviceKey } from '@agent-board/sync/peer';
 import { CONFIG_FILE, resolveIdentity, type Identity } from './config';
 import { linkOf, loadNetwork, loadOrCreateDevice, newShare, saveNetwork, type NetworkConfig } from './network';
-import { DOC_FILE, loadDoc, saveDoc, STATE_DIR } from './store';
+import { DOC_FILE, loadDoc, saveDoc, startEpicIfNew, STATE_DIR } from './store';
 
 /** `agent-board setup`: save the name and side, and make this device's key. */
 export function setupIdentity(flags: { name?: string; side?: string }, configFile = CONFIG_FILE, device?: () => DeviceKey): Identity {
@@ -45,6 +45,8 @@ export function inviteFolder(folder: string, opts: { appUrl?: string; device?: (
   let boardId = folderBoardId(folder);
   if (!boardId) {
     const doc = loadDoc(file);
+    // A new folder gets a v2 epic, as `watch` makes it.
+    startEpicIfNew(doc, basename(resolve(folder)));
     boardId = ensureBoardId(doc);
     saveDoc(doc, file);
     doc.destroy();

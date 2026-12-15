@@ -1,11 +1,11 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { createBoardDoc, ensureBoardId } from '@agent-board/model';
+import { createBoardDoc, ensureBoardId, v2 } from '@agent-board/model';
 import { devicePk, newDeviceKey, parseInvite } from '@agent-board/sync/peer';
 import { describe, expect, it } from 'vitest';
 import { folderBoardId, inviteFolder, joinFolder, setupIdentity } from './commands';
 import { loadNetwork } from './network';
-import { DOC_FILE, saveDoc, STATE_DIR } from './store';
+import { DOC_FILE, loadDoc, saveDoc, STATE_DIR } from './store';
 import { tempDir } from './test-helpers';
 
 const device = newDeviceKey();
@@ -57,6 +57,17 @@ describe('invite', () => {
     const id = ensureBoardId(doc);
     saveDoc(doc, join(folder, STATE_DIR, DOC_FILE));
     expect(inviteFolder(folder, { appUrl: 'http://127.0.0.1:4748', device: dev }).cfg.boardId).toBe(id);
+    expect(v2.schemaOf(loadDoc(join(folder, STATE_DIR, DOC_FILE)))).toBeNull();
+  });
+
+  it('makes a new folder a v2 epic named after the folder, with the epic id as the board id', () => {
+    const folder = join(tempDir('ab-f-'), 'checkout');
+    mkdirSync(folder);
+    const { cfg } = inviteFolder(folder, { appUrl: 'http://127.0.0.1:4748', device: dev });
+    const doc = loadDoc(join(folder, STATE_DIR, DOC_FILE));
+    expect(v2.schemaOf(doc)).toBe(v2.V2_SCHEMA);
+    expect(v2.readEpic(doc).epic?.title).toBe('checkout');
+    expect(cfg.boardId).toBe(v2.readEpic(doc).epic?.id);
   });
 });
 

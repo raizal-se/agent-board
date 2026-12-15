@@ -22,7 +22,7 @@ import {
 } from './network';
 import { startServer, type BoardServer } from './server';
 import { applyOutbox } from './tickets';
-import { autoExport, autoSave, DOC_FILE, writeExport, EXPORT_FILE, loadDoc, STATE_DIR, type AutoSave } from './store';
+import { autoExport, autoSave, DOC_FILE, writeExport, EXPORT_FILE, loadDoc, startEpicIfNew, STATE_DIR, type AutoSave } from './store';
 import { fileExists, watchFolder } from './watcher';
 import { startTrace } from './trace';
 import { watchV2Folder } from './v2';
@@ -93,6 +93,8 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
     saver.close();
     throw new Error(`This folder holds another board (${boardIdOf(doc)}), not the shared board ${cfg.boardId}.`);
   }
+  // A new folder gets a v2 epic. A joined CLI takes the board from the others instead.
+  if (!joined && startEpicIfNew(doc, basename(folder))) log(`New epic: ${basename(folder)}`);
   doc.transact(() => {
     const meta = boardMap<string>(doc, 'meta');
     if (joined) {
