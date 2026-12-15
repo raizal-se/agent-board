@@ -1,0 +1,168 @@
+// @vitest-environment jsdom
+import { v2 } from '@agent-board/model';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, describe, expect, it } from 'vitest';
+import * as Y from 'yjs';
+import { SummaryPanel } from './SummaryPanel';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const DEWI: v2.Actor = { person: 'Dewi', side: 'product', hasAgent: true };
+const ARIF: v2.Actor = { person: 'Arif', side: 'engineering', hasAgent: true };
+const SARI: v2.Actor = { person: 'Sari', side: 'sales', hasAgent: false };
+
+let cleanup: (() => void) | null = null;
+afterEach(() => {
+  cleanup?.();
+  cleanup = null;
+});
+
+function mount(node: React.ReactNode): HTMLElement {
+  const el = document.createElement('div');
+  document.body.appendChild(el);
+  const root = createRoot(el);
+  act(() => root.render(node));
+  cleanup = () => {
+    act(() => root.unmount());
+    el.remove();
+  };
+  return el;
+}
+
+describe('E2 · SummaryPanel and approvals', () => {
+  it('renders summary sections and disables Approve with "Next: answer 1 question" on Card form UI', () => {
+    const doc = v2.demoEpic();
+    const el = mount(<SummaryPanel doc={doc} taskId={v2.DEMO_IDS.tasks.ui} me={ARIF} />);
+
+    // Summary sections (brief §6).
+    expect(el.textContent).toContain('The buyer pays by card on the cart screen, without a new page.');
+    expect(el.textContent).toContain('Guests give an email for the receipt');
+    expect(el.textContent).toContain('Does 3-D Secure open in a popup or a new page?');
+    expect(el.textContent).toContain('Pays on the cart screen');
+    expect(el.textContent).toContain('M');
+
+    // Two approval slots: Product and Engineering.
+    const productSlot = el.querySelector('[data-approval-slot="product"]')!;
+    const engSlot = el.querySelector('[data-approval-slot="engineering"]')!;
+    expect(productSlot.textContent).toContain('Product');
+    expect(productSlot.textContent).toContain('Dewi');
+    expect(productSlot.getAttribute('data-slot-state')).toBe('approved');
+
+    expect(engSlot.textContent).toContain('Engineering');
+    const approveBtn = engSlot.querySelector('button[data-action="approve"]') as HTMLButtonElement;
+    expect(approveBtn).not.toBeNull();
+    expect(approveBtn.disabled).toBe(true);
+    expect(engSlot.textContent).toContain('Next: answer 1 question');
+    expect(approveBtn.title).toBe('Next: answer 1 question');
+
+    // Brief §9: no Unicode checkmarks or arrows.
+    expect(el.textContent).not.toMatch(/[✓→]/);
+  });
+
+  it('shows exact permission reasons from can() for sales and wrong-side approvers', () => {
+    const doc = v2.demoEpic();
+    const salesEl = mount(<SummaryPanel doc={doc} taskId={v2.DEMO_IDS.tasks.ui} me={SARI} />);
+
+    const engApprove = salesEl.querySelector('[data-approval-slot="engineering"] button[data-action="approve"]') as HTMLButtonElement;
+    expect(engApprove.disabled).toBe(true);
+    expect(engApprove.title).toBe('Only product or engineering can approve. You joined as sales.');
+
+    const editBtn = salesEl.querySelector('button[data-action="edit-summary"]') as HTMLButtonElement;
+    expect(editBtn.disabled).toBe(true);
+    expect(editBtn.title).toBe('Only product or engineering can edit the summary. You joined as sales.');
+
+    cleanup?.();
+    cleanup = null;
+
+    const prodEl = mount(<SummaryPanel doc={doc} taskId={v2.DEMO_IDS.tasks.ui} me={DEWI} />);
+    const engSlotBtn = prodEl.querySelector('[data-approval-slot="engineering"] button[data-action="approve"]') as HTMLButtonElement;
+    expect(engSlotBtn.disabled).toBe(true);
+    expect(engSlotBtn.title).toBe('Only engineering can fill the engineering approval slot. You joined as product.');
+  });
+
+  it('disables Approve with "Approve after 2 and 3" when confirmed blockers are not approved', () => {
+    const doc = v2.demoEpic();
+    // Resolve Receipt's open question and give it a summary so blockers are the only thing left.
+    v2.setThreadState(doc, 'th-receipt-1', 'resolved');
+    v2.setSummary(doc, {
+      task: v2.DEMO_IDS.tasks.receipt,
+      goal: 'Every buyer gets a receipt.',
+      decided: [],
+      open: [],
+      doneWhen: ['Receipt sent'],
+      size: 'S',
+      by: 'Dewi',
+    });
+
+    const el = mount(<SummaryPanel doc={doc} taskId={v2.DEMO_IDS.tasks.receipt} me={DEWI} />);
+    const prodApprove = el.querySelector('[data-approval-slot="product"] button[data-action="approve"]') as HTMLButtonElement;
+    expect(prodApprove.disabled).toBe(true);
+    expect(prodApprove.title).toBe('Approve after 2 and 3');
+    expect(el.textContent).toContain('Approve after 2 and 3');
+  });
+
+  it('shows before/after diff after an edit resets approval and Still OK re-approves with new heads (Review Focus 4)', () => {
+    // Simulate two offline copies merging a typo fix after both approvals on Checkout flow.
+    const doc = v2.demoEpic();
+    const offline = new Y.Doc();
+    Y.applyUpdate(offline, Y.encodeStateAsUpdate(doc));
+
+    const newVersionId = v2.addVersion(offline, {
+      component: 'c-flow-notes',
+      text: '# Flow notes\n\n- One screen: the cart.\n- No saved cards in v1.\n',
+      by: 'Arif',
+      byAgent: true,
+    })!;
+    Y.applyUpdate(doc, Y.encodeStateAsUpdate(offline));
+
+    const el = mount(<SummaryPanel doc={doc} taskId={v2.DEMO_IDS.tasks.flow} me={DEWI} />);
+
+    // Both approvals were invalidated by the merged edit; Dewi sees the before/after diff and Still OK.
+    const prodSlot = el.querySelector('[data-approval-slot="product"]')!;
+    expect(prodSlot.getAttribute('data-slot-state')).toBe('stale');
+
+    const diff = prodSlot.querySelector('[data-testid="still-ok-diff"]')!;
+    expect(diff).not.toBeNull();
+    expect(diff.textContent).toContain('Flow notes');
+    expect(diff.textContent).toContain('No saved cards in this version.');
+    expect(diff.textContent).toContain('No saved cards in v1.');
+
+    const stillOkBtn = prodSlot.querySelector('button[data-action="still-ok"]') as HTMLButtonElement;
+    expect(stillOkBtn).not.toBeNull();
+    expect(stillOkBtn.disabled).toBe(false);
+
+    // One-click Still OK re-approves and stores the new heads.
+    act(() => stillOkBtn.click());
+
+    const after = v2.readEpic(doc);
+    const prodApproval = after.approvals.find((a) => a.task === v2.DEMO_IDS.tasks.flow && a.side === 'product')!;
+    expect(prodApproval.heads['c-flow-notes']).toBe(newVersionId);
+    expect(v2.approvalValid(after, prodApproval)).toBe(true);
+    expect(prodSlot.getAttribute('data-slot-state')).toBe('approved');
+  });
+
+  it('lets product or engineering edit the summary by hand', () => {
+    const doc = v2.demoEpic();
+    const el = mount(<SummaryPanel doc={doc} taskId={v2.DEMO_IDS.tasks.ui} me={DEWI} />);
+
+    const editBtn = el.querySelector('button[data-action="edit-summary"]') as HTMLButtonElement;
+    act(() => editBtn.click());
+
+    const goalInput = el.querySelector('textarea[name="goal"]') as HTMLTextAreaElement;
+    expect(goalInput).not.toBeNull();
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+    act(() => {
+      setter.call(goalInput, 'Updated card payment goal.');
+      goalInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+
+    const form = el.querySelector('form[data-testid="summary-edit-form"]') as HTMLFormElement;
+    act(() => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+
+    const after = v2.readEpic(doc);
+    expect(after.summaries[v2.DEMO_IDS.tasks.ui]?.goal).toBe('Updated card payment goal.');
+  });
+});

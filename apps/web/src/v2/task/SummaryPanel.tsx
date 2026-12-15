@@ -1,0 +1,338 @@
+import { v2 } from '@agent-board/model';
+import { useState, type FormEvent } from 'react';
+import type * as Y from 'yjs';
+import { useEpic } from '../state';
+import { CheckIcon, QuestionIcon, SideAvatar, TriangleIcon } from './icons';
+import { liveComponentsOf } from './scene';
+import './task.css';
+
+export interface SummaryPanelProps {
+  doc: Y.Doc;
+  taskId: string;
+  /** The person viewing the board, used with `v2.can` for permissions and approvals. */
+  me: v2.Actor;
+  /** Called when a person clicks a decision or open question to jump to its thread. */
+  onOpenThread?: (threadId: string) => void;
+}
+
+const SIDES: readonly v2.Side[] = ['product', 'engineering'];
+
+const SIDE_LABEL: Record<v2.Side, string> = {
+  product: 'Product',
+  engineering: 'Engineering',
+};
+
+function formatClock(at: number): string {
+  return new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+function addresseeLabel(to: v2.Addressee | null): string {
+  if (!to) return 'anyone';
+  if ('person' in to) return to.person;
+  return to.side;
+}
+
+function linesToList(text: string): string[] {
+  return text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
+
+/**
+ * Summary tab and approval area for a v2 task board (E2, brief §6 & §8):
+ * - Goal / Decided / Open (blocking) / Done when / Size
+ * - Edit summary by hand (checked with `v2.can('edit-summary', ...)`)
+ * - Two approval slots ("Product" and "Engineering") with reasons from `v2.can` & `v2.canApproveTask`
+ * - Before/after diff from `v2.stillOkDiff` and one-click **Still OK** after an approval reset
+ */
+export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProps) {
+  const state = useEpic(doc);
+  const summary = state.summaries[taskId] ?? null;
+  const status = v2.taskStatus(state, taskId);
+  const readyCheck = v2.canApproveTask(state, taskId);
+  const staleList = v2.staleApprovals(state, taskId);
+  const editCheck = v2.can('edit-summary', me, state);
+
+  const liveCount = liveComponentsOf(state, taskId).length;
+  const taskThreads = state.threads.filter((t) => t.task === taskId);
+  const decisions = taskThreads.filter((t) => t.type === 'decision' && t.decision);
+  const openQuestions = taskThreads.filter((t) => t.type === 'question' && t.state !== 'resolved');
+
+  const [editing, setEditing] = useState(false);
+  const [goalDraft, setGoalDraft] = useState('');
+  const [decidedDraft, setDecidedDraft] = useState('');
+  const [openDraft, setOpenDraft] = useState('');
+  const [doneWhenDraft, setDoneWhenDraft] = useState('');
+  const [sizeDraft, setSizeDraft] = useState<'' | 'S' | 'M' | 'L'>('');
+
+  const startEdit = () => {
+    if (!editCheck.ok) return;
+    setGoalDraft(summary?.goal ?? '');
+    setDecidedDraft((summary?.decided ?? []).join('\n'));
+    setOpenDraft((summary?.open ?? []).join('\n'));
+    setDoneWhenDraft((summary?.doneWhen ?? []).join('\n'));
+    setSizeDraft(summary?.size ?? '');
+    setEditing(true);
+  };
+
+  const saveEdit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!editCheck.ok) return;
+    v2.setSummary(doc, {
+      task: taskId,
+      goal: goalDraft.trim(),
+      decided: linesToList(decidedDraft),
+      open: linesToList(openDraft),
+      doneWhen: linesToList(doneWhenDraft),
+      size: sizeDraft || null,
+      by: me.person,
+    });
+    setEditing(false);
+  };
+
+  const componentTitle = (id: string) => state.components.find((c) => c.id === id)?.title ?? id;
+
+  return (
+    <aside className="v2-summary-panel" data-testid="v2-summary-panel" data-task-id={taskId}>
+      <div className="v2-summary-scroll">
+        <div className="v2-summary-header">
+          <div>
+            <h2 className="v2-summary-heading">Summary</h2>
+            {summary && (
+              <p className="v2-summary-byline">
+                Summary by {summary.by} · from {liveCount} {liveCount === 1 ? 'component' : 'components'} and{' '}
+                {decisions.length} {decisions.length === 1 ? 'decision' : 'decisions'}
+              </p>
+            )}
+          </div>
+          {!editing && (
+            <button
+              type="button"
+              className="v2-btn-subtle"
+              data-action="edit-summary"
+              disabled={!editCheck.ok}
+              title={editCheck.ok ? 'Edit the task summary' : editCheck.why}
+              onClick={startEdit}
+            >
+              {summary ? 'Edit summary' : 'Write summary'}
+            </button>
+          )}
+        </div>
+
+        {editing ? (
+          <form className="v2-summary-form" data-testid="summary-edit-form" onSubmit={saveEdit}>
+            <label className="v2-field">
+              <span>Goal</span>
+              <textarea name="goal" rows={2} value={goalDraft} onChange={(e) => setGoalDraft(e.target.value)} />
+            </label>
+            <label className="v2-field">
+              <span>Decided (one per line)</span>
+              <textarea name="decided" rows={3} value={decidedDraft} onChange={(e) => setDecidedDraft(e.target.value)} />
+            </label>
+            <label className="v2-field">
+              <span>Open (one per line)</span>
+              <textarea name="open" rows={2} value={openDraft} onChange={(e) => setOpenDraft(e.target.value)} />
+            </label>
+            <label className="v2-field">
+              <span>Done when (one per line)</span>
+              <textarea name="doneWhen" rows={3} value={doneWhenDraft} onChange={(e) => setDoneWhenDraft(e.target.value)} />
+            </label>
+            <label className="v2-field">
+              <span>Size</span>
+              <select name="size" value={sizeDraft} onChange={(e) => setSizeDraft(e.target.value as '' | 'S' | 'M' | 'L')}>
+                <option value="">Not sized</option>
+                <option value="S">S</option>
+                <option value="M">M</option>
+                <option value="L">L</option>
+              </select>
+            </label>
+            <div className="v2-form-actions">
+              <button type="submit" className="v2-btn-primary">
+                Save summary
+              </button>
+              <button type="button" className="v2-btn-subtle" onClick={() => setEditing(false)}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        ) : summary ? (
+          <div className="v2-summary-sections">
+            <section className="v2-summary-section">
+              <h3>Goal</h3>
+              <p>{summary.goal || 'No goal written yet.'}</p>
+            </section>
+
+            <section className="v2-summary-section">
+              <h3>Decided</h3>
+              {summary.decided.length === 0 && decisions.length === 0 ? (
+                <p className="v2-muted">No decisions yet.</p>
+              ) : (
+                <ul className="v2-summary-list">
+                  {summary.decided.map((item, i) => (
+                    <li key={`d-${i}`}>{item}</li>
+                  ))}
+                  {decisions.map((th) => (
+                    <li key={th.id} className="v2-decision-link-item">
+                      <span>
+                        {th.decision!.text} <span className="v2-muted">({th.decision!.by})</span>
+                      </span>
+                      {onOpenThread && (
+                        <button type="button" className="v2-link-btn" onClick={() => onOpenThread(th.id)}>
+                          Thread {th.number}
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            {(openQuestions.length > 0 || summary.open.length > 0) && (
+              <section className="v2-summary-section v2-open-box" data-testid="summary-open-box">
+                <h3 className="v2-open-heading">
+                  <QuestionIcon size={14} />
+                  <span>Open · blocks approval</span>
+                </h3>
+                <ul className="v2-summary-list">
+                  {openQuestions.map((th) => {
+                    const first = state.messages.find((m) => m.thread === th.id);
+                    const label = first?.text ?? th.anchor?.label ?? `Question ${th.number}`;
+                    return (
+                      <li key={th.id} className="v2-open-item">
+                        <span>
+                          {label} <span className="v2-open-for">For {addresseeLabel(th.to)}</span>
+                        </span>
+                        {onOpenThread && (
+                          <button type="button" className="v2-link-btn" onClick={() => onOpenThread(th.id)}>
+                            Open
+                          </button>
+                        )}
+                      </li>
+                    );
+                  })}
+                  {summary.open
+                    .filter((text) => !openQuestions.some((th) => state.messages.find((m) => m.thread === th.id)?.text === text))
+                    .map((text, i) => (
+                      <li key={`o-${i}`}>{text}</li>
+                    ))}
+                </ul>
+              </section>
+            )}
+
+            <section className="v2-summary-section">
+              <h3>Done when</h3>
+              {summary.doneWhen.length === 0 ? (
+                <p className="v2-muted">No criteria listed yet.</p>
+              ) : (
+                <ul className="v2-summary-list">
+                  {summary.doneWhen.map((item, i) => (
+                    <li key={`w-${i}`}>{item}</li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section className="v2-summary-section v2-size-row">
+              <h3>Size</h3>
+              <span className="v2-size-pill">{summary.size ?? 'Not sized'}</span>
+            </section>
+          </div>
+        ) : (
+          <div className="v2-summary-empty">
+            <p>No summary yet. Ask an agent to draft one, or write it here.</p>
+          </div>
+        )}
+      </div>
+
+      <section className="v2-approve-area" data-testid="v2-approve-area">
+        <div className="v2-approve-head">
+          <h3>Approve · 1 product + 1 engineering</h3>
+          <span className={`v2-status-text v2-status-${status.status}`}>{status.next}</span>
+        </div>
+
+        <div className="v2-approval-slots">
+          {SIDES.map((side) => {
+            const valid = status.approvals[side];
+            const stale = !valid ? staleList.find((a) => a.side === side) ?? null : null;
+            const perm = v2.can('approve', me, { ...state, side });
+            const canClick = perm.ok && readyCheck.ok;
+            const disabledReason = !perm.ok ? perm.why : !readyCheck.ok ? readyCheck.why : null;
+            const slotState = valid ? 'approved' : stale ? 'stale' : 'waiting';
+            const diffs = stale ? v2.stillOkDiff(state, stale) : [];
+            const summaryChanged = stale !== null && summary !== null && stale.summaryHash !== summary.hash;
+
+            return (
+              <div
+                key={side}
+                className={`v2-approval-slot v2-slot-${slotState}`}
+                data-approval-slot={side}
+                data-slot-state={slotState}
+              >
+                <div className="v2-slot-header">
+                  <span className="v2-slot-side">{SIDE_LABEL[side]}</span>
+                  {valid ? (
+                    <span className="v2-approved-chip">
+                      <CheckIcon size={13} />
+                      <SideAvatar name={valid.person} side={side} size={18} />
+                      <span>
+                        {valid.person} · {formatClock(valid.at)}
+                      </span>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className={stale ? 'v2-btn-still-ok' : 'v2-btn-approve'}
+                      data-action={stale ? 'still-ok' : 'approve'}
+                      disabled={!canClick}
+                      title={disabledReason ?? (stale ? 'Approve again with these changes' : `Approve for ${SIDE_LABEL[side].toLowerCase()}`)}
+                      onClick={() => {
+                        if (!canClick) return;
+                        v2.approve(doc, { task: taskId, side, person: me.person });
+                      }}
+                    >
+                      {stale ? 'Still OK' : 'Approve'}
+                    </button>
+                  )}
+                </div>
+
+                {!valid && disabledReason && (
+                  <p className="v2-slot-reason" data-testid={`slot-reason-${side}`}>
+                    {disabledReason}
+                  </p>
+                )}
+
+                {stale && (
+                  <div className="v2-stale-box">
+                    <div className="v2-stale-banner">
+                      <TriangleIcon size={13} />
+                      <span>Changed since {stale.person} approved</span>
+                    </div>
+                    {summaryChanged && <p className="v2-stale-note">The summary changed.</p>}
+                    {diffs.map((d) => (
+                      <div key={d.component} className="v2-still-ok-diff" data-testid="still-ok-diff" data-component-id={d.component}>
+                        <div className="v2-diff-title">{componentTitle(d.component)}</div>
+                        <div className="v2-diff-grid">
+                          <div className="v2-diff-pane v2-diff-before">
+                            <span className="v2-diff-label">Before</span>
+                            <pre>{d.before || '(empty)'}</pre>
+                          </div>
+                          <div className="v2-diff-pane v2-diff-after">
+                            <span className="v2-diff-label">After</span>
+                            <pre>{d.after || '(removed)'}</pre>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        <p className="v2-approve-note">If the summary or a component changes, approvals reset.</p>
+      </section>
+    </aside>
+  );
+}
