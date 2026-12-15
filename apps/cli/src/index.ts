@@ -253,6 +253,7 @@ function replyCommand(args: string[]) {
   const closedPart =
     closed > 0 ? ` · closed ${closed} open ${closed === 1 ? 'request' : 'requests'}` : '';
   out(`${base}${closedPart}.`);
+  for (const note of res.notes) out(`Note: ${note}`);
 }
 
 function setupCommand(args: string[]) {

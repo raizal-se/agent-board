@@ -29,6 +29,7 @@ const DEMO_PROPOSAL = {
 };
 
 const DEMO_SUMMARY = {
+  short: 'Card payment on the cart screen, with an email receipt for guests.',
   goal: 'The buyer pays by card on the cart screen, without a new page.',
   decided: ['Guests give an email for the receipt', 'No saved cards in this version'],
   open: ['Does 3-D Secure open in a popup or a new page?'],
@@ -157,6 +158,7 @@ describe('v2 parsers', () => {
       const md = formatSummary(DEMO_SUMMARY, 'Card form UI');
       const parsed = parseSummary(md);
       expect(parsed.problems).toEqual([]);
+      expect(parsed.short).toBe(DEMO_SUMMARY.short);
       expect(parsed.goal).toBe(DEMO_SUMMARY.goal);
       expect(parsed.decided).toEqual(DEMO_SUMMARY.decided);
       expect(parsed.open).toEqual(DEMO_SUMMARY.open);
@@ -167,6 +169,7 @@ describe('v2 parsers', () => {
 
     it('preserves multi-line items, literal "none" items, and heading-like lines', () => {
       const tricky = {
+        short: 'Pay fast in C#.',
         goal: 'Pay fast\n## Size\nnot the size heading',
         decided: ['none', 'Line 1\nLine 2\n## Open'],
         open: ['None'],
@@ -186,6 +189,7 @@ describe('v2 parsers', () => {
 
     it('handles empty lists and empty size cleanly', () => {
       const md = formatSummary({
+        short: 'The whole pay flow.',
         goal: 'Cart, pay, 3-D Secure and paid.',
         decided: ['The buyer never leaves the cart screen'],
         open: [],
@@ -199,17 +203,30 @@ describe('v2 parsers', () => {
       expect(formatSummary(parsed)).toBe(md);
     });
 
+    it('reads the short summary first, as one line, and reports an empty one', () => {
+      const md = formatSummary({ short: 'Card form\nfor guests.', goal: 'g', decided: [], open: [], doneWhen: [], size: null });
+      expect(md.startsWith('## Short summary\nCard form\nfor guests.\n\n## Goal\n')).toBe(true);
+      expect(parseSummary(md).short).toBe('Card form for guests.');
+      expect(parseSummary('## Short\nOne line.\n').short).toBe('One line.');
+      const empty = parseSummary(formatSummary({ goal: 'g', decided: [], open: [], doneWhen: [], size: null }));
+      expect(empty.present.short).toBe(true);
+      expect(empty.short).toBe('');
+      expect(empty.problems).toEqual(['"## Short summary" is empty: write one sentence for the task card on the epic map.']);
+    });
+
     it('reports missing headings and invalid size in plain words', () => {
       const parsed = parseSummary('## Goal\nShip it.\n\n## Size\nXL\n');
       expect(parsed.goal).toBe('Ship it.');
       expect(parsed.size).toBeNull();
       expect(parsed.present).toEqual({
+        short: false,
         goal: true,
         decided: false,
         open: false,
         doneWhen: false,
         size: true,
       });
+      expect(parsed.problems).toContain('Missing "## Short summary" heading: write one sentence for the task card on the epic map.');
       expect(parsed.problems).toContain('Missing "## Decided" heading.');
       expect(parsed.problems).toContain('Missing "## Open" heading.');
       expect(parsed.problems).toContain('Missing "## Done when" heading.');

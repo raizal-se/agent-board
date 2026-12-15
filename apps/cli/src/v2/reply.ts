@@ -1,11 +1,13 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { v2 as formatsV2 } from '@agent-board/formats';
 import { v2 as modelV2 } from '@agent-board/model';
 import { autoSignV2, type DeviceKey } from '@agent-board/sync/peer';
 import type * as Y from 'yjs';
 import { loadDevice, loadNetwork } from '../network';
 import { DOC_FILE, loadDoc, saveDoc, STATE_DIR } from '../store';
 import { applyReplyIntent, enqueueInboxIntent, isBoardRunning, type ReplyIntent } from './inbox';
+import { taskDirName } from './mirror';
 
 export interface ReplyInput {
   /** Thread id, thread number (e.g. "1"), or "epic" for epic chat. */
@@ -32,6 +34,32 @@ export interface ReplyResult {
   closedRequests: number;
   /** How the reply was persisted: queued as a JSON intent to a running board, or saved directly to board.ydoc. */
   delivery?: 'inbox' | 'direct';
+  /** Reminders for the agent (for example a task summary without a short summary). The reply is posted anyway. */
+  notes: string[];
+}
+
+/**
+ * Reminds the agent to write the short summary the epic map shows on the task card (brief
+ * section 5): when the thread's task has a summary (on the board, or in `summary.md` in `folder`)
+ * without one. `summary.md` on disk wins, since the board may not have read the latest save yet.
+ */
+export function shortSummaryNotes(state: modelV2.EpicState, threadId: string, folder?: string): string[] {
+  const thread = state.threads.find((t) => t.id === threadId);
+  const task = thread ? state.tasks.find((t) => t.id === thread.task) : undefined;
+  if (!task) return [];
+  const dir = taskDirName(task);
+  let short: string | null = null;
+  const file = folder ? join(folder, dir, 'summary.md') : null;
+  if (file && existsSync(file)) {
+    const parsed = formatsV2.parseSummary(readFileSync(file, 'utf8'));
+    short = parsed.present.short ? parsed.short : (state.summaries[task.id]?.short ?? '');
+  } else if (state.summaries[task.id]) {
+    short = state.summaries[task.id]!.short ?? '';
+  }
+  if (short === null || short.trim()) return [];
+  return [
+    `${dir}/summary.md has no short summary. Write one sentence (up to ${modelV2.SHORT_SUMMARY_MAX} characters) under "## Short summary": the epic map shows it on the task card.`,
+  ];
 }
 
 function resolveThread(state: modelV2.EpicState, ref: string, by: string, taskRef?: string): modelV2.Thread {
@@ -141,7 +169,7 @@ export function replyInDoc(doc: Y.Doc, input: ReplyInput): ReplyResult {
   const intent = buildReplyIntent(state, input);
   const closedRequests = modelV2.agentQueue(state, input.by).filter((q) => q.thread === intent.thread).length;
   const messageId = applyReplyIntent(doc, intent);
-  return { messageId, threadId: intent.thread, change: intent.change, closedRequests };
+  return { messageId, threadId: intent.thread, change: intent.change, closedRequests, notes: shortSummaryNotes(state, intent.thread) };
 }
 
 /**
@@ -169,6 +197,7 @@ export function replyToFolder(
     const state = modelV2.readEpic(doc);
     const intent = buildReplyIntent(state, input);
     const closedRequests = modelV2.agentQueue(state, input.by).filter((q) => q.thread === intent.thread).length;
+    const notes = shortSummaryNotes(state, intent.thread, folder);
     if (isBoardRunning(folder)) {
       enqueueInboxIntent(folder, intent);
       return {
@@ -177,6 +206,7 @@ export function replyToFolder(
         change: intent.change,
         closedRequests,
         delivery: 'inbox',
+        notes,
       };
     }
 
@@ -192,6 +222,7 @@ export function replyToFolder(
         change: intent.change,
         closedRequests,
         delivery: 'direct',
+        notes,
       };
     } finally {
       stopSign?.();

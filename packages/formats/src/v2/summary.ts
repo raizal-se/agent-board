@@ -3,12 +3,15 @@ import { stripFrontMatter } from '../links';
 export type ParsedSummarySize = 'S' | 'M' | 'L' | null;
 
 export interface ParsedSummary {
+  /** One line for the task card on the epic map (`## Short summary`). */
+  short: string;
   goal: string;
   decided: string[];
   open: string[];
   doneWhen: string[];
   size: ParsedSummarySize;
   present: {
+    short: boolean;
     goal: boolean;
     decided: boolean;
     open: boolean;
@@ -81,7 +84,7 @@ function formatList(items: readonly string[]): string[] {
 }
 
 /**
- * Parses `summary.md`: headings `## Goal`, `## Decided`, `## Open`, `## Done when`, `## Size`.
+ * Parses `summary.md`: headings `## Short summary` (one sentence, joined to one line), `## Goal`, `## Decided`, `## Open`, `## Done when`, `## Size`.
  * Missing headings or invalid size are reported in `problems`.
  */
 export function parseSummary(text: string): ParsedSummary {
@@ -91,25 +94,30 @@ export function parseSummary(text: string): ParsedSummary {
 
   for (const s of h2Sections(body)) {
     const key = s.heading.toLowerCase();
-    if (key === 'goal') found.set('goal', s.lines);
+    if (key === 'short summary' || key === 'short') found.set('short', s.lines);
+    else if (key === 'goal') found.set('goal', s.lines);
     else if (key === 'decided') found.set('decided', s.lines);
     else if (key === 'open' || key === 'open questions') found.set('open', s.lines);
     else if (key === 'done when') found.set('doneWhen', s.lines);
     else if (key === 'size') found.set('size', s.lines);
   }
 
+  const hasShort = found.has('short');
   const hasGoal = found.has('goal');
   const hasDecided = found.has('decided');
   const hasOpen = found.has('open');
   const hasDoneWhen = found.has('doneWhen');
   const hasSize = found.has('size');
 
+  if (!hasShort) problems.push('Missing "## Short summary" heading: write one sentence for the task card on the epic map.');
   if (!hasGoal) problems.push('Missing "## Goal" heading.');
   if (!hasDecided) problems.push('Missing "## Decided" heading.');
   if (!hasOpen) problems.push('Missing "## Open" heading.');
   if (!hasDoneWhen) problems.push('Missing "## Done when" heading.');
   if (!hasSize) problems.push('Missing "## Size" heading.');
 
+  const short = unescapeBody(found.get('short') ?? []).replace(/\s+/g, ' ').trim();
+  if (hasShort && !short) problems.push('"## Short summary" is empty: write one sentence for the task card on the epic map.');
   const goal = unescapeBody(found.get('goal') ?? []);
   const decided = parseList(found.get('decided') ?? []);
   const open = parseList(found.get('open') ?? []);
@@ -127,12 +135,14 @@ export function parseSummary(text: string): ParsedSummary {
   }
 
   return {
+    short,
     goal,
     decided,
     open,
     doneWhen,
     size,
     present: {
+      short: hasShort,
       goal: hasGoal,
       decided: hasDecided,
       open: hasOpen,
@@ -146,6 +156,7 @@ export function parseSummary(text: string): ParsedSummary {
 /** Formats a task summary as `summary.md`, round-tripping stably with `parseSummary`. */
 export function formatSummary(
   summary: {
+    short?: string;
     goal: string;
     decided: readonly string[];
     open: readonly string[];
@@ -158,6 +169,7 @@ export function formatSummary(
   if (title) {
     lines.push(`# ${title.replace(/\r?\n/g, ' ').trim()}`, '');
   }
+  lines.push('## Short summary', escapeBody(summary.short ?? ''), '');
   lines.push('## Goal', escapeBody(summary.goal), '');
   lines.push('## Decided', ...formatList(summary.decided), '');
   lines.push('## Open', ...formatList(summary.open), '');

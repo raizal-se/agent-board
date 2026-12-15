@@ -103,6 +103,7 @@ export function watchV2Folder(
       const res = tracker.save(path, text);
       if (res.result !== 'ignored' && !res.unchanged) {
         log(`${res.result} ${path}`);
+        for (const problem of res.problems ?? []) log(`  ${path}: ${problem}`);
       }
     });
   };

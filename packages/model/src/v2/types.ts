@@ -35,6 +35,12 @@ export interface Task {
   at: number;
   /** Component id a person chose; null = automatic. */
   cover: string | null;
+  /**
+   * Line colour on the task map (`#rrggbb` from `TASK_COLORS`): every arrow leaving this task uses
+   * it. Picked at random the first time the map needs it, then saved so every copy shows the same
+   * colour. Absent until then; `taskColorOf` falls back to a colour derived from the id.
+   */
+  color?: string;
 }
 
 export interface Link {
@@ -145,6 +151,11 @@ export interface Proposal {
 
 export interface Summary {
   task: string;
+  /**
+   * One sentence for the task card on the epic map (at most `SHORT_SUMMARY_MAX` characters, on one
+   * line). Absent or '' in summaries written before it existed, or when nobody wrote one yet.
+   */
+  short?: string;
   goal: string;
   decided: string[];
   open: string[];
@@ -152,7 +163,7 @@ export interface Summary {
   size: 'S' | 'M' | 'L' | null;
   /** 1 for the first summary, +1 on each change. Two saves at once can share a version: compare `hash`. */
   version: number;
-  /** `summaryHash(summary)`: the hash of its content (goal, decided, open, done when, size). */
+  /** `summaryHash(summary)`: the hash of its content (short summary, goal, decided, open, done when, size). */
   hash: string;
   by: string;
   at: number;

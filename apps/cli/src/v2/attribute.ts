@@ -363,6 +363,7 @@ export function onFileSaved(
     const parsed = formatsV2.parseSummary(text);
     const existing = state.summaries[task.id];
     const nextSummary = {
+      short: parsed.present.short ? parsed.short : (existing?.short ?? ''),
       goal: parsed.present.goal ? parsed.goal : (existing?.goal ?? ''),
       decided: parsed.present.decided ? parsed.decided : [...(existing?.decided ?? [])],
       open: parsed.present.open ? parsed.open : [...(existing?.open ?? [])],

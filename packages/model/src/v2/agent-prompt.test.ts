@@ -26,6 +26,10 @@ describe('v2 agent prompt', () => {
     expect(prompt).toContain('epic.md');
     expect(prompt).toContain('proposal.md');
     expect(prompt).toContain('summary.md');
+    // Agents always write the short summary the epic map shows on the task card.
+    expect(prompt).toContain('`## Short summary`, `## Goal`');
+    expect(prompt).toMatch(/start it with `## Short summary`: one plain sentence \(at most 140 characters\)/);
+    expect(prompt).toContain('Never leave it empty.');
     // Plain words, no ✓ or →
     expect(prompt).not.toContain('✓');
     expect(prompt).not.toContain('→');
