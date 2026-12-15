@@ -4,7 +4,10 @@ import {
   arrangeTaskMap,
   buildMapArrows,
   layoutTaskMap,
+  makeRoomForResizedCard,
   MAP_COL_GAP,
+  MAP_COL_SPACE,
+  MAP_ROW_SPACE,
   mapExtent,
   placeSuggestions,
   polylineIntersectsRect,
@@ -444,5 +447,73 @@ describe('resizable task cards in layout, arrows, and extent', () => {
       h: TASK_CARD_H,
     };
     expect(polylineIntersectsRect(skipArrow.points, middleRect, 0)).toBe(false);
+  });
+
+  describe('makeRoomForResizedCard', () => {
+    it('pushes overlapping right-hand cards by the overlap plus the normal column gap and chains further cards', () => {
+      const places: Record<string, Point> = {
+        a: { x: 24, y: 24 },
+        b: { x: 334, y: 24 },
+        c: { x: 644, y: 24 },
+        otherRow: { x: 334, y: 400 },
+      };
+      const widths = { a: 200, b: 200, c: 200, otherRow: 200 };
+      const heights = { a: 264, b: 264, c: 264, otherRow: 264 };
+
+      const moved = makeRoomForResizedCard({
+        resizedId: 'a',
+        oldWidth: 200,
+        newWidth: 480,
+        places,
+        widths,
+        heights,
+      });
+
+      // b overlapped a (504 > 334), so b moves to 24 + 480 + 110 = 614.
+      expect(moved['b']).toEqual({ x: 24 + 480 + MAP_COL_SPACE, y: 24 });
+      // b at 614..814 now overlapped c at 644..844, so c chains to 614 + 200 + 110 = 924.
+      expect(moved['c']).toEqual({ x: 614 + 200 + MAP_COL_SPACE, y: 24 });
+      // otherRow did not overlap vertically, so it does not move.
+      expect(moved['otherRow']).toBeUndefined();
+      expect(moved['a']).toBeUndefined();
+    });
+
+    it('pushes a same-column card below down when the widened card grows taller into it', () => {
+      const places: Record<string, Point> = {
+        top: { x: 24, y: 24 },
+        below: { x: 24, y: 324 },
+        right: { x: 334, y: 24 },
+      };
+      const widths = { top: 200, below: 200, right: 200 };
+      const heights = { top: 420, below: 264, right: 264 };
+
+      const moved = makeRoomForResizedCard({
+        resizedId: 'top',
+        oldWidth: 200,
+        newWidth: 480,
+        oldHeight: 264,
+        places,
+        widths,
+        heights,
+      });
+
+      expect(moved['below']).toEqual({ x: 24, y: 24 + 420 + MAP_ROW_SPACE });
+      expect(moved['right']).toEqual({ x: 24 + 480 + MAP_COL_SPACE, y: 24 });
+    });
+
+    it('moves nothing when a card shrinks or stays the same width', () => {
+      const places: Record<string, Point> = {
+        a: { x: 24, y: 24 },
+        b: { x: 334, y: 24 },
+      };
+      const widths = { a: 360, b: 200 };
+
+      expect(
+        makeRoomForResizedCard({ resizedId: 'a', oldWidth: 360, newWidth: 200, places, widths }),
+      ).toEqual({});
+      expect(
+        makeRoomForResizedCard({ resizedId: 'a', oldWidth: 360, newWidth: 360, places, widths }),
+      ).toEqual({});
+    });
   });
 });

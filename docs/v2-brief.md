@@ -144,7 +144,7 @@ Each card shows, from top to bottom:
 
 Click a card to open its task board.
 
-**Resizing cards:** any member may resize a live card by dragging the handle in its bottom-right corner (shown on hover, focus, or on touch when the card is selected) or by using the arrow keys while the handle is focused. Width runs from 160 to 480 px (default 200 px); height follows the content and the preview scales to keep its aspect ratio. Double-clicking the handle or choosing **Reset size** in the card's **More** menu returns the card to the default width. Sizes are saved on the board for everyone and kept by **Arrange**. Deprecated cards cannot be resized.
+**Resizing cards:** any member may resize a live card by dragging the handle in its bottom-right corner (shown on hover, focus, or on touch when the card is selected) or by using the arrow keys while the handle is focused. Width runs from 160 to 480 px (default 200 px); height follows the content and the preview scales to keep its aspect ratio. While dragging, the card draws above its neighbours; on release, any cards it now overlaps move aside (pushing further cards along so nothing overlaps) in one update, with a short "Resized · Undo" toast that puts back both the width and the moved places. Shrinking a card moves nothing. Double-clicking the handle or choosing **Reset size** in the card's **More** menu returns the card to the default width. Sizes are saved on the board for everyone and kept by **Arrange**. Deprecated cards cannot be resized.
 
 Each card has a small **More** menu (three-dot icon) in its corner with **Reset size** (shown only when the card has a saved size) and **Deprecate task…** (disabled with the reason for people who may not, e.g. sales).
 

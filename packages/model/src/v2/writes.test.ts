@@ -28,6 +28,7 @@ import {
   setTaskPlace,
   setTaskPlaces,
   setTaskSize,
+  setTaskSizeAndPlaces,
   summaryHash,
   TASK_CARD_MAX_W,
   TASK_CARD_MIN_W,
@@ -441,6 +442,20 @@ describe('snapshots and the caller\'s values are never shared with the document'
     // Clearing removes the saved width.
     expect(transactions(doc, () => setTaskSize(doc, task, null))).toBe(1);
     expect(readEpic(doc).taskSizes).toEqual({});
+  });
+
+  it('setTaskSizeAndPlaces updates width and moved places in one Yjs transaction, and restores on undo', () => {
+    const doc = createEpicDoc(brief);
+    const t1 = addTask(doc, { title: 'One', goal: 'g', by: 'Product lead', at: 1 });
+    const t2 = addTask(doc, { title: 'Two', goal: 'g', by: 'Product lead', at: 2 });
+
+    expect(transactions(doc, () => setTaskSizeAndPlaces(doc, t1, 400, { [t2]: { x: 534, y: 24 } }))).toBe(1);
+    expect(readEpic(doc).taskSizes).toEqual({ [t1]: 400 });
+    expect(readEpic(doc).layout).toEqual({ [t2]: { x: 534, y: 24 } });
+
+    expect(transactions(doc, () => setTaskSizeAndPlaces(doc, t1, null, { [t2]: null }))).toBe(1);
+    expect(readEpic(doc).taskSizes).toEqual({});
+    expect(readEpic(doc).layout).toEqual({});
   });
 
   it('older docs without a taskSizes map load unchanged with empty taskSizes', () => {

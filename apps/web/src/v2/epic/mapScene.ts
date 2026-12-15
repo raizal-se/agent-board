@@ -1,6 +1,7 @@
 import { v2 } from '@agent-board/model';
 import {
   arrangeTaskMap,
+  makeRoomForResizedCard,
   MAP_COL_GAP,
   MAP_COL_SPACE,
   MAP_ORIGIN_X,
@@ -9,6 +10,7 @@ import {
   MAP_SUGG_COL_SPACE,
   taskCardWidth,
   type EdgeWaypoint,
+  type MakeRoomOptions,
   type MapLayoutResult,
   type Point,
 } from './mapLayout';
@@ -16,6 +18,7 @@ import { TASK_CARD_H, TASK_CARD_W } from './TaskCard';
 
 export {
   arrangeTaskMap,
+  makeRoomForResizedCard,
   MAP_COL_GAP,
   MAP_COL_SPACE,
   MAP_ORIGIN_X,
@@ -24,7 +27,7 @@ export {
   MAP_SUGG_COL_SPACE,
   taskCardWidth,
 };
-export type { EdgeWaypoint, MapLayoutResult, Point };
+export type { EdgeWaypoint, MakeRoomOptions, MapLayoutResult, Point };
 
 /** Width and estimated height of an inline suggested-link Confirm / No box (sized for 3-line titles). */
 export const SUGGESTION_W = 176;

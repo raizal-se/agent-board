@@ -658,6 +658,22 @@ export function setTaskSize(doc: Y.Doc, task: string, width: number | null): voi
   });
 }
 
+/**
+ * Saves a task card's width and any moved card places in one Yjs transaction.
+ * `width: null` clears the saved width; a `null` place entry clears that task's saved place.
+ */
+export function setTaskSizeAndPlaces(
+  doc: Y.Doc,
+  task: string,
+  width: number | null,
+  places: Record<string, { x: number; y: number } | null>,
+): void {
+  doc.transact(() => {
+    setTaskSize(doc, task, width);
+    if (Object.keys(places).length > 0) setTaskPlaces(doc, places);
+  });
+}
+
 /** Moves or resizes a component on its task board in one Yjs transaction. Rounds values; `null` clears the saved box. */
 export function setComponentBox(doc: Y.Doc, id: string, box: ComponentBox | null): void {
   const layout = componentLayoutMap(doc);

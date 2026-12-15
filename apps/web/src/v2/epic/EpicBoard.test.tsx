@@ -849,4 +849,73 @@ describe('EpicBoard (demoEpic)', () => {
     const roEl = mount(<EpicBoard conn={fakeConn(doc)} />);
     expect(roEl.querySelector(`[data-testid="task-resize-handle-${ui}"]`)).toBeNull();
   });
+
+  it('pushes overlapping neighbours right in one transaction on resize and restores both width and places on Undo', () => {
+    const pointer = (type: string, init: MouseEventInit & { pointerId?: number; pointerType?: string }) => {
+      const ev = new MouseEvent(type, { bubbles: true, cancelable: true, ...init });
+      Object.defineProperty(ev, 'pointerId', { value: init.pointerId ?? 1 });
+      Object.defineProperty(ev, 'pointerType', { value: init.pointerType ?? 'mouse' });
+      return ev;
+    };
+
+    const doc = v2.demoEpic();
+    const { flow, ui, api } = v2.DEMO_IDS.tasks;
+    // Place flow and ui close enough that widening flow to 480 overlaps ui.
+    v2.setTaskPlaces(doc, {
+      [flow]: { x: 24, y: 24 },
+      [ui]: { x: 334, y: 24 },
+      [api]: { x: 644, y: 24 },
+    });
+    const el = mount(<EpicBoard conn={fakeConn(doc)} me={ARIF} />);
+    const handle = el.querySelector(`[data-testid="task-resize-handle-${flow}"]`) as HTMLElement;
+    const flowSlot = el.querySelector(`[data-map-task="${flow}"]`) as HTMLElement;
+
+    let txCount = 0;
+    const onTx = () => txCount++;
+    doc.on('afterTransaction', onTx);
+
+    act(() => {
+      handle.dispatchEvent(pointer('pointerdown', { pointerId: 11, button: 0, clientX: 200, clientY: 200 }));
+    });
+    // While dragging, the slot gets is-resizing (drawn above neighbours).
+    expect(flowSlot.classList.contains('is-resizing')).toBe(true);
+
+    act(() => {
+      window.dispatchEvent(pointer('pointermove', { pointerId: 11, clientX: 480, clientY: 200 }));
+    });
+    expect(txCount).toBe(0);
+
+    act(() => {
+      window.dispatchEvent(pointer('pointerup', { pointerId: 11, clientX: 480, clientY: 200 }));
+    });
+    doc.off('afterTransaction', onTx);
+
+    // Width + both pushed places (ui and chained api) saved in ONE Yjs transaction.
+    expect(txCount).toBe(1);
+    const after = v2.readEpic(doc);
+    expect(after.taskSizes[flow]).toBe(480);
+    expect(after.layout[ui]).toEqual({ x: 24 + 480 + 110, y: 24 });
+    expect(after.layout[api]).toEqual({ x: 614 + 200 + 110, y: 24 });
+
+    // "Resized · Undo" toast appears and puts back both width and places in one transaction.
+    const toast = el.querySelector('[data-testid="map-resize-toast"]');
+    expect(toast?.textContent).toContain('Resized');
+    const undoBtn = el.querySelector('[data-testid="map-resize-undo"]') as HTMLButtonElement;
+    expect(undoBtn).not.toBeNull();
+
+    let undoTx = 0;
+    const onUndoTx = () => undoTx++;
+    doc.on('afterTransaction', onUndoTx);
+    act(() => {
+      undoBtn.click();
+    });
+    doc.off('afterTransaction', onUndoTx);
+
+    expect(undoTx).toBe(1);
+    const undone = v2.readEpic(doc);
+    expect(undone.taskSizes[flow]).toBeUndefined();
+    expect(undone.layout[ui]).toEqual({ x: 334, y: 24 });
+    expect(undone.layout[api]).toEqual({ x: 644, y: 24 });
+    expect(el.querySelector('[data-testid="map-resize-toast"]')).toBeNull();
+  });
 });
