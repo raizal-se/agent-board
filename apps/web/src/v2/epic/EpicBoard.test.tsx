@@ -61,6 +61,13 @@ describe('EpicBoard (demoEpic)', () => {
     expect(arrows).toHaveLength(5);
     expect(el.querySelectorAll('path[data-state="proposed"][stroke-dasharray]')).toHaveLength(1);
 
+    // A page cover renders at its task-board box size (420 x 360) and scales to the preview width.
+    const thumb = el.querySelector(`[data-testid="task-card-${v2.DEMO_IDS.tasks.ui}"] [data-testid="page-thumb"]`);
+    expect(thumb?.getAttribute('data-scale')).toBe((180 / 420).toFixed(3));
+    const frame = thumb?.querySelector('iframe') as HTMLIFrameElement | null;
+    expect(frame?.style.width).toBe('420px');
+    expect(frame?.style.height).toBe('360px');
+
     // Never guess pronouns.
     const chat = el.querySelector('[data-testid="epic-chat-messages"]')?.textContent ?? '';
     expect(chat).not.toMatch(/\b(her|his) agent\b/);

@@ -11,17 +11,20 @@ export const TASK_CARD_W = 200;
 /** Height used for arrows before a card has been measured. */
 export const TASK_CARD_H = 232;
 
-/** The preview box inside a card (card width minus padding, design `.pv` height). */
+/** The preview box width inside a card (card width minus padding). */
 const PREVIEW_W = TASK_CARD_W - 20;
-const PREVIEW_H = 100;
-/** A page cover renders at desktop width, then scales down so the whole screen shows. */
-const PAGE_W = 1280;
-const PAGE_H = 800;
-const PAGE_SCALE = Math.min(PREVIEW_W / PAGE_W, PREVIEW_H / PAGE_H);
+/**
+ * A page cover renders at the size its box has on the task board, then scales to the preview's
+ * width, top-aligned, so the preview shows what people see there. Box sizes are not stored in the
+ * model: the task board gives every page its default 420 x 360 box (`DEFAULT_SIZE` in
+ * task/scene.ts), so the same size is used here.
+ */
+export const PAGE_BOX = { width: 420, height: 360 };
+const PAGE_SCALE = PREVIEW_W / PAGE_BOX.width;
 
 const PageThumb = memo(function PageThumb({ title, html }: { title: string; html: string }) {
   return (
-    <div className="ep-thumb-page" style={{ width: PAGE_W * PAGE_SCALE, height: PAGE_H * PAGE_SCALE }}>
+    <div className="ep-thumb-page" data-testid="page-thumb" data-scale={PAGE_SCALE.toFixed(3)}>
       <iframe
         title={title}
         sandbox={HTML_SANDBOX}
@@ -29,7 +32,7 @@ const PageThumb = memo(function PageThumb({ title, html }: { title: string; html
         tabIndex={-1}
         aria-hidden="true"
         loading="lazy"
-        style={{ width: PAGE_W, height: PAGE_H, transform: `scale(${PAGE_SCALE})` }}
+        style={{ width: PAGE_BOX.width, height: PAGE_BOX.height, transform: `scale(${PAGE_SCALE})` }}
       />
     </div>
   );

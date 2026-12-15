@@ -470,12 +470,13 @@
   background: repeating-linear-gradient(45deg, #f3f2ee 0 6px, #efeee9 6px 12px);
 }
 
+/* The page fills the preview: scaled to its width, top-aligned, the bottom cut off. */
 .ep-thumb-page {
-  position: relative;
+  position: absolute;
+  inset: 0;
   overflow: hidden;
-  border-radius: 4px;
+  border-radius: 8px;
   background: #fff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
   pointer-events: none;
 }
 
