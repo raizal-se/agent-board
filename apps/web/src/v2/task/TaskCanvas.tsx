@@ -8,7 +8,7 @@ import { HTML_SANDBOX } from '../../blocks/HtmlBlock';
 import { MarkdownBody } from '../../blocks/MarkdownBlock';
 import { selectedIds, undoActivation, type ActivationState } from '../../canvas/activation';
 import { EMBED_SCHEME, FONT_HELVETICA, type El } from '../../canvas/elements';
-import { contentBounds, fitTop } from '../../canvas/fit';
+import { contentBounds, fitTop, inView, type Bounds, type Fit, type ViewSpace } from '../../canvas/fit';
 import { useEpic } from '../state';
 import {
   clickFraction,
@@ -20,6 +20,18 @@ import { CheckIcon, CloseIcon, ComponentTypeIcon, DotsIcon, MinusIcon, QuestionI
 import { MermaidDiagram } from './MermaidDiagram';
 import { buildTaskScene, COMPONENT_EMBED_KIND, liveComponentsOf, type LiveComponent } from './scene';
 import './task.css';
+
+/** Below this zoom component cards are hard to read; then the view shows the pinned component alone. */
+export const READABLE_FOCUS_ZOOM = 0.65;
+
+/**
+ * The view that shows the pinned component next to the thread panel: every component when they
+ * all fit at a readable zoom, else the pinned component alone.
+ */
+export function focusFit(all: Bounds | null, focus: Bounds, space: ViewSpace): Fit {
+  const allFit = all ? fitTop(all, space) : null;
+  return allFit && allFit.zoom >= READABLE_FOCUS_ZOOM ? allFit : fitTop(focus, space);
+}
 
 export interface CanvasOverlayContext {
   task: v2.Task;
@@ -38,8 +50,10 @@ export interface TaskCanvasProps {
   renderComponentOverlay?: (ctx: ComponentOverlayContext) => ReactNode;
   /** Track F hook: called with 0..1 content-box fractions (fx, fy) when a person clicks a component surface. */
   onComponentClick?: (ctx: ComponentClickContext) => void;
-  /** Track F hook: renders a canvas-level overlay (for example, the open thread panel). */
+  /** Track F hook: renders a canvas-level panel (for example, the open thread panel) docked beside the canvas. */
   renderOverlay?: (ctx: CanvasOverlayContext) => ReactNode;
+  /** Component id to keep visible next to the open thread panel (e.g. the pinned component). */
+  focusedComponentId?: string | null;
 }
 
 interface TaskEmbedsValue {
@@ -161,6 +175,7 @@ export function TaskCanvas({
   renderComponentOverlay,
   onComponentClick,
   renderOverlay,
+  focusedComponentId,
 }: TaskCanvasProps) {
   const state = useEpic(doc);
   const task = state.tasks.find((t) => t.id === taskId) ?? null;
@@ -170,8 +185,12 @@ export function TaskCanvas({
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const lastSelected = useRef<Record<string, true>>({});
   const fittedTask = useRef<string | null>(null);
+
+  const overlayNode = task && renderOverlay ? renderOverlay({ task, state }) : null;
+  const hasOverlay = overlayNode !== null;
 
   const resolvedCover = coverId !== undefined ? coverId : v2.coverOf(state, taskId);
   const manualCoverId = task?.cover ?? null;
@@ -236,6 +255,34 @@ export function TaskCanvas({
     }
   }, [api, live, taskId]);
 
+  // When the thread panel opens, closes or moves to another component, the canvas stage changes
+  // width. Excalidraw re-measures its container, then the view moves only if the pinned component
+  // is not already whole on screen: all components when they stay readable, else that component.
+  useEffect(() => {
+    if (!api) return;
+    const frame = requestAnimationFrame(() => {
+      api.refresh();
+      const els = (api.getSceneElements() as unknown as readonly El[]).filter((e) => !e.isDeleted);
+      if (els.length === 0) return;
+      const app = api.getAppState();
+      const stageRect = stageRef.current?.getBoundingClientRect();
+      const width = stageRect && stageRect.width > 0 ? stageRect.width : app.width;
+      const height = stageRect && stageRect.height > 0 ? stageRect.height : app.height;
+      if (width <= 0 || height <= 0) return;
+      const focusEl = focusedComponentId ? els.find((e) => e.id === focusedComponentId) : undefined;
+      const focusBounds = focusEl ? contentBounds([focusEl]) : null;
+      if (!focusBounds) return;
+      const view = { scrollX: app.scrollX, scrollY: app.scrollY, zoom: app.zoom.value, width, height, top: 0 };
+      if (inView(focusBounds, view)) return;
+      const fit = focusFit(contentBounds(els), focusBounds, { width, height, top: 24, pad: 24 });
+      api.updateScene({
+        appState: { scrollX: fit.scrollX, scrollY: fit.scrollY, zoom: { value: fit.zoom as NormalizedZoomValue } },
+        captureUpdate: CaptureUpdateAction.NEVER,
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [api, hasOverlay, focusedComponentId, taskId]);
+
   const onChange = useCallback((_elements: readonly ExcalidrawElement[], appState: AppState) => {
     const undo = undoActivation(appState as unknown as ActivationState, lastSelected.current);
     if (undo && apiRef.current) {
@@ -263,43 +310,54 @@ export function TaskCanvas({
 
   return (
     <TaskEmbedsContext.Provider value={contextValue}>
-      <section className="v2-task-canvas" data-testid="v2-task-canvas" data-task-id={taskId}>
-        <Excalidraw
-          key={taskId}
-          excalidrawAPI={setApi}
-          initialData={initialData}
-          onChange={onChange}
-          UIOptions={UI_OPTIONS}
-          validateEmbeddable={validateEmbeddable}
-          renderEmbeddable={renderEmbeddable}
-          onLinkOpen={(_el, e) => e.preventDefault()}
-          aiEnabled={false}
-        >
-          <MainMenu>
-            <MainMenu.DefaultItems.Help />
-          </MainMenu>
-        </Excalidraw>
+      <section
+        className={`v2-task-canvas${hasOverlay ? ' v2-task-canvas-with-panel' : ''}`}
+        data-testid="v2-task-canvas"
+        data-task-id={taskId}
+        data-panel-open={hasOverlay ? 'yes' : 'no'}
+      >
+        {overlayNode && (
+          <div className="v2-canvas-panel-slot" data-testid="v2-canvas-panel-slot">
+            {overlayNode}
+          </div>
+        )}
 
-        <div className="v2-canvas-legend" data-testid="v2-canvas-legend" aria-label="Pin legend">
-          <span className="v2-legend-item v2-legend-question">
-            <QuestionIcon size={12} />
-            <span>Open question</span>
-          </span>
-          <span className="v2-legend-item v2-legend-working">
-            <DotsIcon size={12} />
-            <span>Agent working</span>
-          </span>
-          <span className="v2-legend-item v2-legend-decided">
-            <CheckIcon size={12} />
-            <span>Decided</span>
-          </span>
-          <span className="v2-legend-item v2-legend-resolved">
-            <MinusIcon size={12} />
-            <span>Resolved</span>
-          </span>
+        <div className="v2-task-canvas-stage" ref={stageRef}>
+          <Excalidraw
+            key={taskId}
+            excalidrawAPI={setApi}
+            initialData={initialData}
+            onChange={onChange}
+            UIOptions={UI_OPTIONS}
+            validateEmbeddable={validateEmbeddable}
+            renderEmbeddable={renderEmbeddable}
+            onLinkOpen={(_el, e) => e.preventDefault()}
+            aiEnabled={false}
+          >
+            <MainMenu>
+              <MainMenu.DefaultItems.Help />
+            </MainMenu>
+          </Excalidraw>
+
+          <div className="v2-canvas-legend" data-testid="v2-canvas-legend" aria-label="Pin legend">
+            <span className="v2-legend-item v2-legend-question">
+              <QuestionIcon size={12} />
+              <span>Open question</span>
+            </span>
+            <span className="v2-legend-item v2-legend-working">
+              <DotsIcon size={12} />
+              <span>Agent working</span>
+            </span>
+            <span className="v2-legend-item v2-legend-decided">
+              <CheckIcon size={12} />
+              <span>Decided</span>
+            </span>
+            <span className="v2-legend-item v2-legend-resolved">
+              <MinusIcon size={12} />
+              <span>Resolved</span>
+            </span>
+          </div>
         </div>
-
-        {task && renderOverlay && <div className="v2-canvas-overlay">{renderOverlay({ task, state })}</div>}
 
         {openItem && (
           <ComponentFullView

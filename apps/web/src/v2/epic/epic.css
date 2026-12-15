@@ -473,10 +473,14 @@
   height: 100%;
 }
 
-/* Only task cards and links live on the epic map; hide Excalidraw's freehand drawing tools. */
+/* Only task cards and links live on the epic map; hide Excalidraw's drawing tools, hints and its bottom footer (zoom, undo, help pills); wheel and pinch still zoom. */
 .v2-map-canvas .App-toolbar-container,
 .v2-map-canvas .App-toolbar,
-.v2-map-canvas .App-menu_top__left {
+.v2-map-canvas .App-menu_top__left,
+.v2-map-canvas .HintViewer,
+.v2-map-canvas .layer-ui__wrapper__footer,
+.v2-map-canvas .disable-zen-mode,
+.v2-map-canvas .App-bottom-bar {
   display: none !important;
 }
 

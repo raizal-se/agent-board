@@ -8,7 +8,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadMermaid } from '../../blocks/markdown';
 import { ComponentEmbed } from './ComponentEmbed';
 import { buildTaskScene, changeChipText, liveComponentsOf } from './scene';
-import { TaskCanvas } from './TaskCanvas';
+import { fitTop } from '../../canvas/fit';
+import { focusFit, READABLE_FOCUS_ZOOM, TaskCanvas } from './TaskCanvas';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -237,12 +238,50 @@ describe('E1 · TaskCanvas and ComponentEmbed on demoEpic()', () => {
     expect(clicks[1]).toEqual({ componentId: v2.DEMO_IDS.payScreen, fx: 0, fy: 1 });
   });
 
-  it('re-enables pointer-events on embed buttons and click surface in task.css (Excalidraw 0.18 sets none)', () => {
-    // jsdom does not evaluate CSS pointer-events, so assert the rule exists in task.css.
-    const css = readFileSync(resolve(process.cwd(), 'src/v2/task/task.css'), 'utf8');
-    expect(css).toContain('.excalidraw__embeddable-container .v2-component-actions button');
-    expect(css).toContain('.excalidraw__embeddable-container .v2-component-surface');
-    expect(css).toMatch(/\.excalidraw__embeddable-container[\s\S]*pointer-events:\s*auto/);
+  it('re-enables pointer-events on embed buttons and click surface and hides Excalidraw chrome in task.css and epic.css', () => {
+    // jsdom does not evaluate CSS rules, so assert the selectors exist in the stylesheets.
+    const taskCss = readFileSync(resolve(process.cwd(), 'src/v2/task/task.css'), 'utf8');
+    expect(taskCss).toContain('.excalidraw__embeddable-container .v2-component-actions button');
+    expect(taskCss).toContain('.excalidraw__embeddable-container .v2-component-surface');
+    expect(taskCss).toMatch(/\.excalidraw__embeddable-container[\s\S]*pointer-events:\s*auto/);
+    expect(taskCss).toContain('.v2-task-canvas .App-toolbar-container');
+    expect(taskCss).toContain('.v2-task-canvas .HintViewer');
+    expect(taskCss).toContain('.v2-task-canvas .layer-ui__wrapper__footer,');
+
+    const epicCss = readFileSync(resolve(process.cwd(), 'src/v2/epic/epic.css'), 'utf8');
+    expect(epicCss).toContain('.v2-map-canvas .layer-ui__wrapper__footer,');
+    expect(epicCss).toContain('.v2-map-canvas .HintViewer');
+  });
+
+  it('docks the open thread panel beside the inset canvas stage instead of covering it', () => {
+    const doc = v2.demoEpic();
+    const el = mount(
+      <TaskCanvas
+        doc={doc}
+        taskId={v2.DEMO_IDS.tasks.ui}
+        focusedComponentId={v2.DEMO_IDS.payScreen}
+        renderOverlay={() => <div data-testid="docked-thread-panel">Thread panel</div>}
+      />,
+    );
+    const root = el.querySelector('[data-testid="v2-task-canvas"]')!;
+    expect(root.getAttribute('data-panel-open')).toBe('yes');
+    const panelSlot = root.querySelector('[data-testid="v2-canvas-panel-slot"]')!;
+    const stage = root.querySelector('.v2-task-canvas-stage')!;
+    expect(panelSlot.contains(root.querySelector('[data-testid="docked-thread-panel"]'))).toBe(true);
+    // Panel slot and canvas stage are siblings (inset layout), not nested on top of each other.
+    expect(stage.contains(panelSlot)).toBe(false);
+    expect(stage.querySelector('[data-testid="v2-canvas-legend"]')).not.toBeNull();
+  });
+
+  it('focusFit shows every component when they stay readable, else only the pinned one', () => {
+    const space = { width: 800, height: 600, top: 24, pad: 24 };
+    const focus = { minX: 0, minY: 0, maxX: 400, maxY: 300 };
+    const smallBoard = { minX: 0, minY: 0, maxX: 700, maxY: 400 };
+    expect(focusFit(smallBoard, focus, space)).toEqual(fitTop(smallBoard, space));
+    const wideBoard = { minX: 0, minY: 0, maxX: 4000, maxY: 400 };
+    const fit = focusFit(wideBoard, focus, space);
+    expect(fit).toEqual(fitTop(focus, space));
+    expect(fit.zoom).toBeGreaterThanOrEqual(READABLE_FOCUS_ZOOM);
   });
 
   it('opens a component in full-size view and closes it', () => {

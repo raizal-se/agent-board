@@ -79,6 +79,10 @@ describe('E2 · SummaryPanel and approvals', () => {
     const engSlotBtn = prodEl.querySelector('[data-approval-slot="engineering"] button[data-action="approve"]') as HTMLButtonElement;
     expect(engSlotBtn.disabled).toBe(true);
     expect(engSlotBtn.title).toBe('Only engineering can fill the engineering approval slot. You joined as product.');
+    const tipWrap = engSlotBtn.closest('.v2-disabled-tip') as HTMLElement;
+    expect(tipWrap).not.toBeNull();
+    expect(tipWrap.tabIndex).toBe(0);
+    expect(tipWrap.getAttribute('data-tooltip')).toBe('Only engineering can fill the engineering approval slot. You joined as product.');
   });
 
   it('disables Approve with "Approve after 2 and 3" when confirmed blockers are not approved', () => {
