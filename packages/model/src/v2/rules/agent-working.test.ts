@@ -9,7 +9,7 @@ import {
   setClaim,
   setThreadState,
 } from '../writes';
-import { DEFAULT_AGENT_SLOW_MS, epicChatAgentWork, threadAgentWork } from './agent-working';
+import { agentQueue, DEFAULT_AGENT_SLOW_MS, epicChatAgentWork, threadAgentWork } from './agent-working';
 
 function makeDoc() {
   const doc = createEpicDoc({ title: 'Checkout', problem: '', goal: '', limits: '', customerVoice: null }, { id: 'e1' });
@@ -265,5 +265,118 @@ describe('epicChatAgentWork', () => {
         now: 10_000 + DEFAULT_AGENT_SLOW_MS,
       }),
     ).toMatchObject({ person: 'Dewi', state: 'slow', elapsedMs: DEFAULT_AGENT_SLOW_MS });
+  });
+});
+
+describe('agentQueue', () => {
+  it('returns open requests oldest first across claimed threads and epic chat with 1-based positions', () => {
+    const { doc, taskId, c2, threadId } = makeDoc();
+    const thread2 = addThread(doc, {
+      task: taskId,
+      component: c2,
+      anchor: { x: 0.2, y: 0.3, label: 'Rules' },
+      by: 'Arif',
+      text: 'Initial note',
+      at: 2_500,
+    });
+    setClaim(doc, threadId, { person: 'Arif', device: 'd1', at: 3_000 });
+    setClaim(doc, thread2, { person: 'Arif', device: 'd1', at: 3_100 });
+
+    // Non-agent messages to thread/person or from non-claimer do not enter the queue.
+    addMessage(doc, { thread: threadId, by: 'Arif', byAgent: false, to: 'thread', text: 'Just talking', at: 3_500 });
+    addMessage(doc, { thread: threadId, by: 'Dewi', byAgent: false, to: 'agent', text: 'Not claimer', at: 3_600 });
+
+    const m1 = addMessage(doc, { thread: threadId, by: 'Arif', byAgent: false, to: 'agent', text: 'First task ask', at: 4_000 });
+    const m2 = addMessage(doc, { thread: 'epic', by: 'Arif', byAgent: false, to: 'agent', text: 'Split the brief', at: 5_000 });
+    const m3 = addMessage(doc, { thread: thread2, by: 'Arif', byAgent: false, to: 'agent', text: 'Second task ask', at: 6_000 });
+    // Dewi's epic chat request does not appear in Arif's queue.
+    const d1 = addMessage(doc, { thread: 'epic', by: 'Dewi', byAgent: false, to: 'agent', text: 'Dewi split', at: 5_500 });
+
+    expect(agentQueue(readEpic(doc), 'Arif')).toEqual([
+      {
+        id: `message-for-agent:${m1}`,
+        kind: 'message-for-agent',
+        messageId: m1,
+        thread: threadId,
+        task: taskId,
+        owner: 'Arif',
+        text: 'First task ask',
+        at: 4_000,
+        position: 1,
+      },
+      {
+        id: `split-request:${m2}`,
+        kind: 'split-request',
+        messageId: m2,
+        thread: 'epic',
+        task: null,
+        owner: 'Arif',
+        text: 'Split the brief',
+        at: 5_000,
+        position: 2,
+      },
+      {
+        id: `message-for-agent:${m3}`,
+        kind: 'message-for-agent',
+        messageId: m3,
+        thread: thread2,
+        task: taskId,
+        owner: 'Arif',
+        text: 'Second task ask',
+        at: 6_000,
+        position: 3,
+      },
+    ]);
+
+    expect(agentQueue(readEpic(doc), 'Dewi')).toEqual([
+      {
+        id: `split-request:${d1}`,
+        kind: 'split-request',
+        messageId: d1,
+        thread: 'epic',
+        task: null,
+        owner: 'Dewi',
+        text: 'Dewi split',
+        at: 5_500,
+        position: 1,
+      },
+    ]);
+  });
+
+  it('closes open requests in a thread when the owner agent replies, and drops released or resolved threads', () => {
+    const { doc, threadId } = makeDoc();
+    setClaim(doc, threadId, { person: 'Arif', device: 'd1', at: 3_000 });
+
+    const r1 = addMessage(doc, { thread: threadId, by: 'Arif', byAgent: false, to: 'agent', text: 'Ask 1', at: 4_000 });
+    const r2 = addMessage(doc, { thread: threadId, by: 'Arif', byAgent: false, to: 'agent', text: 'Ask 2', at: 5_000 });
+    const e1 = addMessage(doc, { thread: 'epic', by: 'Arif', byAgent: false, to: 'agent', text: 'Epic ask', at: 5_500 });
+
+    expect(agentQueue(readEpic(doc), 'Arif').map((q) => q.messageId)).toEqual([r1, r2, e1]);
+
+    // Another person's agent message in epic chat does not close Arif's epic request.
+    addMessage(doc, { thread: 'epic', by: 'Dewi', byAgent: true, to: 'thread', text: 'Dewi agent note', at: 5_600 });
+    expect(agentQueue(readEpic(doc), 'Arif').map((q) => q.messageId)).toEqual([r1, r2, e1]);
+
+    // One agent reply in threadId closes both r1 and r2; epic request remains at position 1.
+    addMessage(doc, { thread: threadId, by: 'Arif', byAgent: true, to: 'thread', text: 'Done both', at: 6_000 });
+    expect(agentQueue(readEpic(doc), 'Arif')).toMatchObject([{ messageId: e1, position: 1 }]);
+
+    // Agent reply in epic chat closes e1.
+    addMessage(doc, { thread: 'epic', by: 'Arif', byAgent: true, to: 'thread', text: 'Proposed split', at: 6_500 });
+    expect(agentQueue(readEpic(doc), 'Arif')).toEqual([]);
+
+    // A follow-up request after the reply re-opens the queue.
+    const r3 = addMessage(doc, { thread: threadId, by: 'Arif', byAgent: false, to: 'agent', text: 'Ask 3', at: 7_000 });
+    expect(agentQueue(readEpic(doc), 'Arif')).toMatchObject([{ messageId: r3, position: 1 }]);
+
+    // Releasing the claim drops it from the queue.
+    setClaim(doc, threadId, null);
+    expect(agentQueue(readEpic(doc), 'Arif')).toEqual([]);
+
+    // Re-claiming brings it back; resolving drops it.
+    setClaim(doc, threadId, { person: 'Arif', device: 'd1', at: 7_500 });
+    expect(agentQueue(readEpic(doc), 'Arif')).toMatchObject([{ messageId: r3, position: 1 }]);
+    setThreadState(doc, threadId, 'resolved');
+    expect(agentQueue(readEpic(doc), 'Arif')).toEqual([]);
   });
 });

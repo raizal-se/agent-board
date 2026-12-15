@@ -15,7 +15,12 @@ describe('v2 agent prompt', () => {
     expect(prompt).toContain('Checkout');
     expect(prompt).toContain("join 'https://example.com/#invite' ./checkout");
     expect(prompt).toContain('wait ./checkout');
+    expect(prompt).toContain('queue ./checkout');
     expect(prompt).toContain('reply ./checkout --thread');
+    expect(prompt).toContain('sub-agent');
+    expect(prompt).toContain('same component');
+    expect(prompt).toContain('worktree');
+    expect(prompt).toContain('one by one');
     expect(prompt).toContain('epic.md');
     expect(prompt).toContain('proposal.md');
     expect(prompt).toContain('summary.md');
@@ -81,6 +86,7 @@ describe('v2 agent prompt', () => {
     });
 
     expect(withCustom).toContain(`${customCli} wait /Users/dewi/checkout`);
+    expect(withCustom).toContain(`${customCli} queue /Users/dewi/checkout`);
     expect(withCustom).toContain(`${customCli} reply /Users/dewi/checkout --thread`);
     expect(withCustom).not.toContain(AGENT_BOARD_CLI);
 
@@ -93,6 +99,7 @@ describe('v2 agent prompt', () => {
     });
 
     expect(withDefault).toContain(`${AGENT_BOARD_CLI} wait /Users/dewi/checkout`);
+    expect(withDefault).toContain(`${AGENT_BOARD_CLI} queue /Users/dewi/checkout`);
     expect(withDefault).toContain(`${AGENT_BOARD_CLI} reply /Users/dewi/checkout --thread`);
   });
 });
