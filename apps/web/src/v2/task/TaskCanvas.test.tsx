@@ -45,6 +45,7 @@ const mockExcalidraw = {
     selectedElementIds: {},
     selectionElement: null,
   } as MockAppState,
+  updateSceneCalls: 0,
   pointerDownListeners: new Set<MockPointerDownCb>(),
   onScrollChange: null as ((scrollX: number, scrollY: number, zoom: { value: number }) => void) | null,
   reset() {
@@ -57,6 +58,7 @@ const mockExcalidraw = {
       selectedElementIds: {},
       selectionElement: null,
     };
+    this.updateSceneCalls = 0;
     this.pointerDownListeners.clear();
     this.onScrollChange = null;
   },
@@ -91,7 +93,18 @@ vi.mock('@excalidraw/excalidraw', () => ({
         getSceneElementsIncludingDeleted: () => elements,
         getAppState: () => mockExcalidraw.appState,
         updateScene: ({ appState }: { appState?: Partial<MockAppState> }) => {
-          if (appState) Object.assign(mockExcalidraw.appState, appState);
+          mockExcalidraw.updateSceneCalls += 1;
+          if (!appState) return;
+          const prevScrollX = mockExcalidraw.appState.scrollX;
+          const prevScrollY = mockExcalidraw.appState.scrollY;
+          const prevZoom = mockExcalidraw.appState.zoom.value;
+          Object.assign(mockExcalidraw.appState, appState);
+          const nextScrollX = mockExcalidraw.appState.scrollX;
+          const nextScrollY = mockExcalidraw.appState.scrollY;
+          const nextZoom = mockExcalidraw.appState.zoom;
+          if (prevScrollX !== nextScrollX || prevScrollY !== nextScrollY || prevZoom !== nextZoom.value) {
+            mockExcalidraw.onScrollChange?.(nextScrollX, nextScrollY, nextZoom);
+          }
         },
         refresh: () => {},
         setCursor: () => {},
@@ -548,5 +561,58 @@ describe('E1 · TaskCanvas and ComponentEmbed on demoEpic()', () => {
       window.dispatchEvent(pointerEvent('pointerup', { pointerId: 11, pointerType: 'touch' }));
     });
     expect(mockExcalidraw.appState.scrollX).toBe(afterPanX);
+  });
+
+  it('settles after initial fit (including clamped 40% fit) and stops calling updateScene', () => {
+    const rafQueue: FrameRequestCallback[] = [];
+    const origRaf = globalThis.requestAnimationFrame;
+    const origCancel = globalThis.cancelAnimationFrame;
+    let rafId = 0;
+    const cancelled = new Set<number>();
+    globalThis.requestAnimationFrame = (cb) => {
+      const id = ++rafId;
+      rafQueue.push((ts) => {
+        if (!cancelled.has(id)) cb(ts);
+      });
+      return id;
+    };
+    globalThis.cancelAnimationFrame = (id) => {
+      cancelled.add(id);
+    };
+
+    try {
+      // Narrow width forces fitTop below 0.4, so chromeFit clamps zoom to 0.4.
+      mockExcalidraw.appState.width = 1050;
+      mockExcalidraw.appState.height = 848;
+      const doc = v2.demoEpic();
+      mount(<TaskCanvas doc={doc} taskId={v2.DEMO_IDS.tasks.ui} chrome={BOARD_CHROME} />);
+
+      // Flush queued frames; fit retry should converge in a handful of frames (held === 3) and stop.
+      let flushed = 0;
+      while (rafQueue.length > 0 && flushed < 20) {
+        const batch = rafQueue.splice(0);
+        act(() => {
+          for (const fn of batch) fn(flushed * 16);
+        });
+        flushed += 1;
+      }
+
+      expect(rafQueue).toHaveLength(0);
+      expect(flushed).toBeLessThan(10);
+      expect(mockExcalidraw.appState.zoom.value).toBe(0.4);
+      const settledCalls = mockExcalidraw.updateSceneCalls;
+      expect(settledCalls).toBeLessThanOrEqual(4);
+
+      // Firing an out-of-range zoom triggers exactly one corrective updateScene and does not loop.
+      act(() => {
+        mockExcalidraw.appState.zoom = { value: 0.2 };
+        mockExcalidraw.onScrollChange?.(mockExcalidraw.appState.scrollX, mockExcalidraw.appState.scrollY, { value: 0.2 });
+      });
+      expect(mockExcalidraw.appState.zoom.value).toBe(0.4);
+      expect(mockExcalidraw.updateSceneCalls).toBe(settledCalls + 1);
+    } finally {
+      globalThis.requestAnimationFrame = origRaf;
+      globalThis.cancelAnimationFrame = origCancel;
+    }
   });
 });

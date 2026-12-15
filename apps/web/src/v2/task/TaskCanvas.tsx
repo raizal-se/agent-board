@@ -142,6 +142,8 @@ const UI_OPTIONS = {
 
 const validateEmbeddable = (link: string) => link.startsWith(EMBED_SCHEME);
 
+const preventLinkOpen = (_el: unknown, e: { preventDefault(): void }) => e.preventDefault();
+
 const renderEmbeddable = (el: NonDeleted<ExcalidrawEmbeddableElement>) => {
   const kind = (el.customData as { ab?: unknown } | undefined)?.ab;
   return kind === COMPONENT_EMBED_KIND ? <TaskEmbedNode id={el.id} /> : null;
@@ -251,7 +253,7 @@ function showsFit(api: ExcalidrawImperativeAPI, fit: Fit): boolean {
 /** Fits the view now; null when the stage has no size yet. */
 function fitToChrome(api: ExcalidrawImperativeAPI, stage: HTMLElement | null, chrome: Chrome): Fit | null {
   const fit = chromeFit(api, stage, chrome);
-  if (fit) applyFit(api, fit);
+  if (fit && !showsFit(api, fit)) applyFit(api, fit);
   return fit;
 }
 
@@ -278,6 +280,9 @@ export function TaskCanvas({
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
+  const syncZoom = useCallback((next: number) => {
+    setZoom((prev) => (Math.abs(prev - next) < 1e-6 ? prev : next));
+  }, []);
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const lastSelected = useRef<Record<string, true>>({});
@@ -348,13 +353,16 @@ export function TaskCanvas({
     let held = 0;
     const tryFit = () => {
       const fit = chromeFit(api, stageRef.current, chrome);
-      if (fit && showsFit(api, fit)) held += 1;
-      else {
+      if (fit && showsFit(api, fit)) {
+        held += 1;
+        lastValidView.current = fit;
+        syncZoom(fit.zoom);
+      } else {
         held = 0;
         if (fit) {
           applyFit(api, fit);
           lastValidView.current = fit;
-          setZoom(fit.zoom);
+          syncZoom(fit.zoom);
         }
       }
       if (held >= 3) fittedTask.current = taskId;
@@ -362,7 +370,7 @@ export function TaskCanvas({
     };
     tryFit();
     return () => cancelAnimationFrame(frame);
-  }, [api, live, taskId, chrome]);
+  }, [api, live, taskId, chrome, syncZoom]);
 
   // When the thread panel opens, closes or moves to another component, the canvas stage changes
   // width. Excalidraw re-measures its container, then the view moves only if the pinned component
@@ -392,7 +400,7 @@ export function TaskCanvas({
             const fit = fitToChrome(api, stageRef.current, chrome);
             if (fit) {
               lastValidView.current = fit;
-              setZoom(fit.zoom);
+              syncZoom(fit.zoom);
             }
           }
         }
@@ -405,10 +413,10 @@ export function TaskCanvas({
       const fit = insetFit(focusFit(contentBounds(els), focusBounds, { width: Math.max(1, width - left), height, top: 24, pad: 24 }), left);
       applyFit(api, fit);
       lastValidView.current = fit;
-      setZoom(fit.zoom);
+      syncZoom(fit.zoom);
     });
     return () => cancelAnimationFrame(frame);
-  }, [api, hasOverlay, focusedComponentId, taskId, chrome]);
+  }, [api, hasOverlay, focusedComponentId, taskId, chrome, syncZoom]);
 
   // Empty-space drag pans the view (like the epic map), leaving component clicks/drags,
   // Shift+drag marquee selection, and two-finger touch pinch zoom intact.
@@ -483,37 +491,40 @@ export function TaskCanvas({
     };
   }, [api]);
 
-  const zoomTo = useCallback((nextZoom: number) => {
-    const currentApi = apiRef.current;
-    if (!currentApi) return;
-    const app = currentApi.getAppState();
-    const { width, height } = stageSize(currentApi, stageRef.current);
-    const next = zoomCanvasAt(
-      { scrollX: app.scrollX, scrollY: app.scrollY, zoom: app.zoom.value },
-      nextZoom,
-      { x: width / 2, y: height / 2 },
-    );
-    lastValidView.current = next;
-    setZoom(next.zoom);
-    currentApi.updateScene({
-      appState: {
-        scrollX: next.scrollX,
-        scrollY: next.scrollY,
-        zoom: { value: next.zoom as NormalizedZoomValue },
-      },
-      captureUpdate: CaptureUpdateAction.NEVER,
-    });
-  }, []);
+  const zoomTo = useCallback(
+    (nextZoom: number) => {
+      const currentApi = apiRef.current;
+      if (!currentApi) return;
+      const app = currentApi.getAppState();
+      const { width, height } = stageSize(currentApi, stageRef.current);
+      const next = zoomCanvasAt(
+        { scrollX: app.scrollX, scrollY: app.scrollY, zoom: app.zoom.value },
+        nextZoom,
+        { x: width / 2, y: height / 2 },
+      );
+      lastValidView.current = next;
+      syncZoom(next.zoom);
+      currentApi.updateScene({
+        appState: {
+          scrollX: next.scrollX,
+          scrollY: next.scrollY,
+          zoom: { value: next.zoom as NormalizedZoomValue },
+        },
+        captureUpdate: CaptureUpdateAction.NEVER,
+      });
+    },
+    [syncZoom],
+  );
 
   const zoomIn = useCallback(() => {
-    const current = apiRef.current?.getAppState().zoom.value ?? zoom;
+    const current = apiRef.current?.getAppState().zoom.value ?? lastValidView.current?.zoom ?? 1;
     zoomTo(current * MAP_ZOOM_STEP);
-  }, [zoom, zoomTo]);
+  }, [zoomTo]);
 
   const zoomOut = useCallback(() => {
-    const current = apiRef.current?.getAppState().zoom.value ?? zoom;
+    const current = apiRef.current?.getAppState().zoom.value ?? lastValidView.current?.zoom ?? 1;
     zoomTo(current / MAP_ZOOM_STEP);
-  }, [zoom, zoomTo]);
+  }, [zoomTo]);
 
   const zoomFit = useCallback(() => {
     const currentApi = apiRef.current;
@@ -522,8 +533,8 @@ export function TaskCanvas({
     const fit = fitToChrome(currentApi, stageRef.current, effectiveChrome);
     if (!fit) return;
     lastValidView.current = fit;
-    setZoom(fit.zoom);
-  }, [chrome, hasOverlay]);
+    syncZoom(fit.zoom);
+  }, [chrome, hasOverlay, syncZoom]);
 
   // ⌘/Ctrl + = / - / 0 zoom and fit the task canvas (matching the epic map), in capture phase
   // so Excalidraw's own shortcuts (100% reset on ⌘0, 10% steps) do not also fire.
@@ -541,32 +552,35 @@ export function TaskCanvas({
     return () => window.removeEventListener('keydown', onKey, { capture: true });
   }, [zoomIn, zoomOut, zoomFit]);
 
-  const onScrollChange = useCallback((scrollX: number, scrollY: number, nextZoom: Zoom) => {
-    const currentApi = apiRef.current;
-    const current: CanvasView = { scrollX, scrollY, zoom: nextZoom.value };
-    const center = currentApi
-      ? (() => {
-          const { width, height } = stageSize(currentApi, stageRef.current);
-          return { x: width / 2, y: height / 2 };
-        })()
-      : { x: 0, y: 0 };
-    const corrected = clampCanvasView(current, lastValidView.current, center);
-    if (corrected && currentApi) {
-      lastValidView.current = corrected;
-      setZoom(corrected.zoom);
-      currentApi.updateScene({
-        appState: {
-          scrollX: corrected.scrollX,
-          scrollY: corrected.scrollY,
-          zoom: { value: corrected.zoom as NormalizedZoomValue },
-        },
-        captureUpdate: CaptureUpdateAction.NEVER,
-      });
-      return;
-    }
-    lastValidView.current = current;
-    setZoom(nextZoom.value);
-  }, []);
+  const onScrollChange = useCallback(
+    (scrollX: number, scrollY: number, nextZoom: Zoom) => {
+      const currentApi = apiRef.current;
+      const current: CanvasView = { scrollX, scrollY, zoom: nextZoom.value };
+      const center = currentApi
+        ? (() => {
+            const { width, height } = stageSize(currentApi, stageRef.current);
+            return { x: width / 2, y: height / 2 };
+          })()
+        : { x: 0, y: 0 };
+      const corrected = clampCanvasView(current, lastValidView.current, center);
+      if (corrected && currentApi) {
+        lastValidView.current = corrected;
+        syncZoom(corrected.zoom);
+        currentApi.updateScene({
+          appState: {
+            scrollX: corrected.scrollX,
+            scrollY: corrected.scrollY,
+            zoom: { value: corrected.zoom as NormalizedZoomValue },
+          },
+          captureUpdate: CaptureUpdateAction.NEVER,
+        });
+        return;
+      }
+      lastValidView.current = current;
+      syncZoom(nextZoom.value);
+    },
+    [syncZoom],
+  );
 
   const onChange = useCallback((_elements: readonly ExcalidrawElement[], appState: AppState) => {
     const undo = undoActivation(appState as unknown as ActivationState, lastSelected.current);
@@ -611,7 +625,7 @@ export function TaskCanvas({
             UIOptions={UI_OPTIONS}
             validateEmbeddable={validateEmbeddable}
             renderEmbeddable={renderEmbeddable}
-            onLinkOpen={(_el, e) => e.preventDefault()}
+            onLinkOpen={preventLinkOpen}
             aiEnabled={false}
           >
             <MainMenu>
