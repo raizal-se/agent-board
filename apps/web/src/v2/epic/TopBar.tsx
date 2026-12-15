@@ -2,7 +2,10 @@ import type { v2 } from '@agent-board/model';
 import type { ConnectionStatus } from '@agent-board/sync';
 import { useEffect, useRef, useState } from 'react';
 import type { Session } from '../../peer/session';
+import { useSession } from '../../peer/useSession';
+import { agentsOnBoard } from '../../peer/words';
 import { Avatar } from './Avatar';
+import { AgentStatusBadge, ConnectAgentMenu } from './ConnectAgentMenu';
 import { LogoMark } from './icons';
 import { InviteMenu } from './InviteMenu';
 
@@ -19,6 +22,7 @@ export function TopBar({
   forYouCount,
   onForYou,
   session,
+  me,
 }: {
   epicTitle: string;
   status: ConnectionStatus;
@@ -28,7 +32,15 @@ export function TopBar({
   onForYou: () => void;
   /** The board's session: Invite opens the invite popover. Without it, Invite explains the CLI. */
   session?: Session;
+  /** Current viewer fallback when session has not announced `me`. */
+  me?: { person: string; side: v2.PersonSide } | null;
 }) {
+  const sessionView = useSession(session);
+  const agents = session ? agentsOnBoard(sessionView) : [];
+  const agentByName = new Map(agents.map((a) => [a.name, a]));
+  const onlineNames = new Set(onlinePeople.map((p) => p.name));
+  const extraAgents = agents.filter((a) => !onlineNames.has(a.name));
+
   const isOnline = status === 'online';
   const liveText = isOnline
     ? onlinePeople.length > 0
@@ -86,10 +98,25 @@ export function TopBar({
       </span>
 
       <div className="ep-people" aria-label="People online">
-        {onlinePeople.map((p) => (
-          <Avatar key={p.name} name={p.name} side={p.side} size={28} ring />
+        {onlinePeople.map((p) => {
+          const agent = agentByName.get(p.name);
+          if (!agent) return <Avatar key={p.name} name={p.name} side={p.side} size={28} ring />;
+          return (
+            <span key={p.name} className="ep-person-agent">
+              <Avatar name={p.name} side={p.side} size={28} ring />
+              <AgentStatusBadge agent={agent} />
+            </span>
+          );
+        })}
+        {extraAgents.map((a) => (
+          <span key={a.name} className="ep-person-agent">
+            <Avatar name={a.name} side={a.side} size={28} ring />
+            <AgentStatusBadge agent={a} />
+          </span>
         ))}
       </div>
+
+      <ConnectAgentMenu session={session} me={me} epicTitle={epicTitle} />
 
       {session ? (
         <InviteMenu session={session} />
