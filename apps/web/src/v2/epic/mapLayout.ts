@@ -1,0 +1,462 @@
+import type { v2 } from '@agent-board/model';
+import { TASK_CARD_H, TASK_CARD_W } from './TaskCard';
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export interface EdgeWaypoint {
+  col: number;
+  colX: number;
+  y: number;
+}
+
+export interface MapLayoutResult {
+  /** Arranged top-left coordinate for every task in the epic. */
+  places: Record<string, Point>;
+  /** Ordered row-gap waypoints for each link that spans more than one column. */
+  waypoints: Record<string, EdgeWaypoint[]>;
+  /** Links broken for layout only so a suggested-link cycle never loops or crashes. */
+  reversedLinks: Set<string>;
+  /** Real task ids per column (left to right), excluding isolated tasks. */
+  columns: string[][];
+  /** Total edge crossings between adjacent columns in the layered graph. */
+  crossings: number;
+}
+
+export const MAP_ORIGIN_X = 24;
+export const MAP_ORIGIN_Y = 24;
+/** Horizontal gap between adjacent columns of cards. */
+export const MAP_COL_SPACE = 110;
+/** Column pitch (card width + horizontal gap). */
+export const MAP_COL_GAP = TASK_CARD_W + MAP_COL_SPACE;
+/** Minimum vertical gap between rows of cards. */
+export const MAP_ROW_SPACE = 36;
+/** Vertical lane height reserved per multi-column edge routed through a row gap. */
+const DUMMY_LANE_H = 22;
+/** Top and bottom clearance inside a row gap carrying multi-column edges. */
+const DUMMY_PAD = 14;
+/** Number of left-to-right / right-to-left barycenter sweeps. */
+const BARYCENTER_SWEEPS = 8;
+
+interface LayeredNode {
+  id: string;
+  dummy: boolean;
+  col: number;
+  sortKey: number;
+}
+
+function canReach(adj: Map<string, Set<string>>, start: string, target: string): boolean {
+  if (start === target) return true;
+  const visited = new Set<string>([start]);
+  const queue = [start];
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
+    const nexts = adj.get(cur);
+    if (!nexts) continue;
+    for (const n of nexts) {
+      if (n === target) return true;
+      if (!visited.has(n)) {
+        visited.add(n);
+        queue.push(n);
+      }
+    }
+  }
+  return false;
+}
+
+/** Counts crossings between two adjacent columns using inversion count on target positions. */
+export function countLayerCrossings(
+  leftOrder: string[],
+  rightOrder: string[],
+  edgesFromLeft: Map<string, string[]>,
+): number {
+  const rightPos = new Map<string, number>();
+  rightOrder.forEach((id, idx) => rightPos.set(id, idx));
+
+  const targetIndices: number[] = [];
+  for (const u of leftOrder) {
+    const outs = edgesFromLeft.get(u);
+    if (!outs || outs.length === 0) continue;
+    const positions = outs
+      .map((v) => rightPos.get(v))
+      .filter((p): p is number => p !== undefined)
+      .sort((a, b) => a - b);
+    for (const p of positions) targetIndices.push(p);
+  }
+
+  let crossings = 0;
+  for (let i = 0; i < targetIndices.length; i++) {
+    for (let j = i + 1; j < targetIndices.length; j++) {
+      if (targetIndices[i]! > targetIndices[j]!) crossings++;
+    }
+  }
+  return crossings;
+}
+
+function totalCrossings(columns: string[][], edgesFromLeft: Map<string, string[]>): number {
+  let sum = 0;
+  for (let c = 0; c < columns.length - 1; c++) {
+    sum += countLayerCrossings(columns[c]!, columns[c + 1]!, edgesFromLeft);
+  }
+  return sum;
+}
+
+/**
+ * Sugiyama-style layered layout for the epic task map:
+ * 1. Breaks any cycle in suggested links for layout only (confirmed links always win).
+ * 2. Keeps isolated (unlinked) tasks in separate row(s) below the linked chains.
+ * 3. Assigns columns with longest-path layering, then pulls nodes right only when it shortens edges.
+ * 4. Inserts dummy nodes for multi-column edges so they route through gaps between rows.
+ * 5. Minimizes crossings with barycenter sweeps (left→right and right→left) + adjacent swaps.
+ * 6. Places cards on an aligned grid using real measured heights.
+ */
+export function arrangeTaskMap(
+  state: v2.EpicState,
+  heights: Record<string, number> = {},
+): MapLayoutResult {
+  const tasks = [...state.tasks].sort((a, b) => a.number - b.number || a.id.localeCompare(b.id));
+  const taskById = new Map(tasks.map((t) => [t.id, t]));
+  const heightOf = (id: string) => heights[id] ?? TASK_CARD_H;
+
+  // 1. Filter valid links and break cycles (confirmed links first so they are never broken by proposed ones).
+  const validLinks = state.links
+    .filter((l) => l.from !== l.to && taskById.has(l.from) && taskById.has(l.to))
+    .sort((a, b) => {
+      const aConf = a.state === 'confirmed' ? 0 : 1;
+      const bConf = b.state === 'confirmed' ? 0 : 1;
+      return aConf - bConf || a.at - b.at || a.id.localeCompare(b.id);
+    });
+
+  const dagAdj = new Map<string, Set<string>>();
+  const dagPred = new Map<string, Set<string>>();
+  const reversedLinks = new Set<string>();
+  const linkedIds = new Set<string>();
+
+  for (const l of validLinks) {
+    linkedIds.add(l.from);
+    linkedIds.add(l.to);
+    if (dagAdj.get(l.from)?.has(l.to)) continue;
+    if (canReach(dagAdj, l.to, l.from)) {
+      reversedLinks.add(l.id);
+      continue;
+    }
+    if (!dagAdj.has(l.from)) dagAdj.set(l.from, new Set());
+    dagAdj.get(l.from)!.add(l.to);
+    if (!dagPred.has(l.to)) dagPred.set(l.to, new Set());
+    dagPred.get(l.to)!.add(l.from);
+  }
+
+  const linkedTasks = tasks.filter((t) => linkedIds.has(t.id));
+  const isolatedTasks = tasks.filter((t) => !linkedIds.has(t.id));
+
+  const places: Record<string, Point> = {};
+  const waypoints: Record<string, EdgeWaypoint[]> = {};
+  let realColumns: string[][] = [];
+  let crossings = 0;
+  let linkedBottomY = MAP_ORIGIN_Y;
+
+  if (linkedTasks.length > 0) {
+    // 2. Longest-path layering via Kahn topological order.
+    const inDeg = new Map<string, number>();
+    for (const t of linkedTasks) inDeg.set(t.id, dagPred.get(t.id)?.size ?? 0);
+
+    const ready = linkedTasks.filter((t) => (inDeg.get(t.id) ?? 0) === 0).map((t) => t.id);
+    const topo: string[] = [];
+    while (ready.length > 0) {
+      const u = ready.shift()!;
+      topo.push(u);
+      for (const v of dagAdj.get(u) ?? []) {
+        const nextDeg = (inDeg.get(v) ?? 1) - 1;
+        inDeg.set(v, nextDeg);
+        if (nextDeg === 0) ready.push(v);
+      }
+    }
+    // Safety net (DAG guarantees topo.length === linkedTasks.length).
+    for (const t of linkedTasks) {
+      if (!topo.includes(t.id)) topo.push(t.id);
+    }
+
+    const layer = new Map<string, number>();
+    for (const u of topo) {
+      let col = 0;
+      for (const p of dagPred.get(u) ?? []) {
+        col = Math.max(col, (layer.get(p) ?? 0) + 1);
+      }
+      layer.set(u, col);
+    }
+
+    // Pull nodes right in reverse topological order only when it strictly shortens total edge span
+    // without breaking left-to-right order (e.g. source tasks feeding a far-right column).
+    for (let i = topo.length - 1; i >= 0; i--) {
+      const u = topo[i]!;
+      const succs = [...(dagAdj.get(u) ?? [])];
+      if (succs.length === 0) continue;
+      const preds = dagPred.get(u)?.size ?? 0;
+      if (preds >= succs.length) continue;
+      const latest = Math.min(...succs.map((s) => layer.get(s)!)) - 1;
+      if (latest > layer.get(u)!) {
+        layer.set(u, latest);
+      }
+    }
+
+    // Compact occupied layer numbers to 0..numCols-1.
+    const usedLayers = [...new Set(layer.values())].sort((a, b) => a - b);
+    const layerRank = new Map(usedLayers.map((l, idx) => [l, idx]));
+    for (const [id, l] of layer) layer.set(id, layerRank.get(l)!);
+    const numCols = usedLayers.length;
+
+    // 3. Build layered graph with dummy nodes for multi-column edges.
+    const nodes = new Map<string, LayeredNode>();
+    for (const t of linkedTasks) {
+      nodes.set(t.id, { id: t.id, dummy: false, col: layer.get(t.id)!, sortKey: t.number });
+    }
+
+    const layeredOut = new Map<string, string[]>();
+    const layeredIn = new Map<string, string[]>();
+    const addLayeredEdge = (u: string, v: string) => {
+      let outs = layeredOut.get(u);
+      if (!outs) {
+        outs = [];
+        layeredOut.set(u, outs);
+      }
+      outs.push(v);
+      let ins = layeredIn.get(v);
+      if (!ins) {
+        ins = [];
+        layeredIn.set(v, ins);
+      }
+      ins.push(u);
+    };
+
+    const edgeDummyIds = new Map<string, string[]>();
+    for (const u of topo) {
+      const succs = [...(dagAdj.get(u) ?? [])].sort(
+        (a, b) => taskById.get(a)!.number - taskById.get(b)!.number,
+      );
+      const uCol = layer.get(u)!;
+      for (const v of succs) {
+        const vCol = layer.get(v)!;
+        if (vCol - uCol <= 1) {
+          addLayeredEdge(u, v);
+          continue;
+        }
+        const dummies: string[] = [];
+        let prev = u;
+        for (let c = uCol + 1; c < vCol; c++) {
+          const dId = `dummy:${u}->${v}:${c}`;
+          nodes.set(dId, {
+            id: dId,
+            dummy: true,
+            col: c,
+            sortKey: taskById.get(u)!.number + taskById.get(v)!.number * 0.001,
+          });
+          addLayeredEdge(prev, dId);
+          dummies.push(dId);
+          prev = dId;
+        }
+        addLayeredEdge(prev, v);
+        edgeDummyIds.set(`${u}->${v}`, dummies);
+      }
+    }
+
+    // 4. Crossing minimization: initial order by task number, then barycenter sweeps + transpose.
+    let order: string[][] = Array.from({ length: numCols }, () => []);
+    for (const node of nodes.values()) order[node.col]!.push(node.id);
+    for (const col of order) {
+      col.sort((a, b) => {
+        const na = nodes.get(a)!;
+        const nb = nodes.get(b)!;
+        if (na.dummy !== nb.dummy) return na.dummy ? 1 : -1;
+        return na.sortKey - nb.sortKey || a.localeCompare(b);
+      });
+    }
+
+    let bestOrder = order.map((col) => [...col]);
+    let bestCrossings = totalCrossings(order, layeredOut);
+
+    const reorderByNeighbors = (colIdx: number, neighborIdx: number, neighborMap: Map<string, string[]>) => {
+      const neighborPos = new Map<string, number>();
+      order[neighborIdx]!.forEach((id, idx) => neighborPos.set(id, idx));
+
+      const current = order[colIdx]!;
+      const scored = current.map((id, idx) => {
+        const ns = (neighborMap.get(id) ?? [])
+          .map((n) => neighborPos.get(n))
+          .filter((p): p is number => p !== undefined);
+        const bary = ns.length > 0 ? ns.reduce((a, b) => a + b, 0) / ns.length : idx;
+        return { id, bary, idx, key: nodes.get(id)!.sortKey };
+      });
+      scored.sort((a, b) => a.bary - b.bary || a.key - b.key || a.idx - b.idx);
+      order[colIdx] = scored.map((s) => s.id);
+    };
+
+    const transposePass = () => {
+      let improved = true;
+      let guard = 0;
+      while (improved && guard < 4) {
+        improved = false;
+        guard++;
+        for (let c = 0; c < numCols; c++) {
+          const col = order[c]!;
+          for (let i = 0; i < col.length - 1; i++) {
+            const before =
+              (c > 0 ? countLayerCrossings(order[c - 1]!, col, layeredOut) : 0) +
+              (c < numCols - 1 ? countLayerCrossings(col, order[c + 1]!, layeredOut) : 0);
+            [col[i], col[i + 1]] = [col[i + 1]!, col[i]!];
+            const after =
+              (c > 0 ? countLayerCrossings(order[c - 1]!, col, layeredOut) : 0) +
+              (c < numCols - 1 ? countLayerCrossings(col, order[c + 1]!, layeredOut) : 0);
+            if (after < before) {
+              improved = true;
+            } else {
+              [col[i], col[i + 1]] = [col[i + 1]!, col[i]!];
+            }
+          }
+        }
+      }
+    };
+
+    for (let sweep = 0; sweep < BARYCENTER_SWEEPS; sweep++) {
+      if (sweep % 2 === 0) {
+        for (let c = 1; c < numCols; c++) reorderByNeighbors(c, c - 1, layeredIn);
+      } else {
+        for (let c = numCols - 2; c >= 0; c--) reorderByNeighbors(c, c + 1, layeredOut);
+      }
+      transposePass();
+      const cCount = totalCrossings(order, layeredOut);
+      if (cCount < bestCrossings) {
+        bestCrossings = cCount;
+        bestOrder = order.map((col) => [...col]);
+        if (bestCrossings === 0) break;
+      }
+    }
+
+    order = bestOrder;
+    crossings = bestCrossings;
+
+    // 5. Grid coordinate assignment: top-aligned rows using real card heights, dummy nodes in row gaps.
+    realColumns = order.map((col) => col.filter((id) => !nodes.get(id)!.dummy));
+    const maxRows = Math.max(0, ...realColumns.map((col) => col.length));
+
+    // Bucket dummy nodes in each column into gap slots: 0 = above row 0, r+1 = below row r.
+    const dummySlots: string[][][] = Array.from({ length: numCols }, () =>
+      Array.from({ length: maxRows + 1 }, () => []),
+    );
+    for (let c = 0; c < numCols; c++) {
+      let seenReal = 0;
+      for (const id of order[c]!) {
+        if (nodes.get(id)!.dummy) {
+          dummySlots[c]![seenReal]!.push(id);
+        } else {
+          seenReal++;
+        }
+      }
+    }
+
+    const rowHeights: number[] = Array.from({ length: maxRows }, (_, r) => {
+      let h = TASK_CARD_H;
+      for (let c = 0; c < numCols; c++) {
+        const id = realColumns[c]![r];
+        if (id) h = Math.max(h, heightOf(id));
+      }
+      return h;
+    });
+
+    const maxDummiesInSlot: number[] = Array.from({ length: maxRows + 1 }, (_, slot) =>
+      Math.max(0, ...dummySlots.map((cols) => cols[slot]!.length)),
+    );
+
+    const dummyY = new Map<string, number>();
+    const rowTops: number[] = [];
+    let cursorY = MAP_ORIGIN_Y;
+
+    // Slot 0: dummies above row 0.
+    if (maxDummiesInSlot[0]! > 0) {
+      const slotH = maxDummiesInSlot[0]! * DUMMY_LANE_H + DUMMY_PAD;
+      for (let c = 0; c < numCols; c++) {
+        const list = dummySlots[c]![0]!;
+        list.forEach((dId, idx) => {
+          dummyY.set(dId, Math.round(cursorY + DUMMY_PAD / 2 + (idx + 0.5) * DUMMY_LANE_H));
+        });
+      }
+      cursorY += slotH;
+    }
+
+    for (let r = 0; r < maxRows; r++) {
+      rowTops.push(Math.round(cursorY));
+      cursorY += rowHeights[r]!;
+      const slot = r + 1;
+      const dCount = maxDummiesInSlot[slot]!;
+      const hasMoreRows = r < maxRows - 1;
+      if (hasMoreRows || dCount > 0) {
+        const gapH = dCount > 0 ? Math.max(MAP_ROW_SPACE, dCount * DUMMY_LANE_H + 2 * DUMMY_PAD) : MAP_ROW_SPACE;
+        for (let c = 0; c < numCols; c++) {
+          const list = dummySlots[c]![slot]!;
+          if (list.length === 0) continue;
+          const blockH = list.length * DUMMY_LANE_H;
+          const startY = cursorY + (gapH - blockH) / 2;
+          list.forEach((dId, idx) => {
+            dummyY.set(dId, Math.round(startY + (idx + 0.5) * DUMMY_LANE_H));
+          });
+        }
+        cursorY += gapH;
+      }
+    }
+
+    linkedBottomY = cursorY;
+
+    for (let c = 0; c < numCols; c++) {
+      const colX = MAP_ORIGIN_X + c * MAP_COL_GAP;
+      realColumns[c]!.forEach((id, r) => {
+        places[id] = { x: colX, y: rowTops[r]! };
+      });
+    }
+
+    // Map each multi-column link to its ordered dummy waypoints.
+    for (const l of validLinks) {
+      if (reversedLinks.has(l.id)) continue;
+      const dIds = edgeDummyIds.get(`${l.from}->${l.to}`);
+      if (!dIds || dIds.length === 0) continue;
+      waypoints[l.id] = dIds.map((dId) => {
+        const col = nodes.get(dId)!.col;
+        return {
+          col,
+          colX: MAP_ORIGIN_X + col * MAP_COL_GAP,
+          y: dummyY.get(dId)!,
+        };
+      });
+    }
+  }
+
+  // 6. Place isolated (unlinked) tasks in separate row(s), aligned to the same column grid.
+  if (isolatedTasks.length > 0) {
+    const gridCols =
+      linkedTasks.length > 0
+        ? Math.max(3, realColumns.length)
+        : Math.min(isolatedTasks.length, Math.max(1, Math.min(4, Math.ceil(Math.sqrt(isolatedTasks.length)))));
+
+    let rowY = linkedTasks.length > 0 ? linkedBottomY + MAP_ROW_SPACE + 16 : MAP_ORIGIN_Y;
+    for (let start = 0; start < isolatedTasks.length; start += gridCols) {
+      const slice = isolatedTasks.slice(start, start + gridCols);
+      let rowH = TASK_CARD_H;
+      slice.forEach((t, col) => {
+        places[t.id] = {
+          x: MAP_ORIGIN_X + col * MAP_COL_GAP,
+          y: Math.round(rowY),
+        };
+        rowH = Math.max(rowH, heightOf(t.id));
+      });
+      rowY += rowH + MAP_ROW_SPACE;
+    }
+  }
+
+  return {
+    places,
+    waypoints,
+    reversedLinks,
+    columns: realColumns,
+    crossings,
+  };
+}

@@ -22,6 +22,7 @@ import {
   setCustomerVoice,
   setLease,
   setSummary,
+  setTaskPlaces,
   summaryHash,
   setThreadState,
   setThreadTo,
@@ -395,5 +396,20 @@ describe('snapshots and the caller\'s values are never shared with the document'
     expect(() => ((Object.values(s.versions)[0] as { text: string }).text = 'x')).toThrow();
     expect(() => ((s.messages[0] as { text: string }).text = 'x')).toThrow();
     expect(JSON.stringify(readEpic(doc))).toBe(before);
+  });
+
+  it('setTaskPlaces updates and clears multiple places in one Yjs transaction', () => {
+    const doc = createEpicDoc(brief);
+    const t1 = addTask(doc, { title: 'One', goal: 'g', by: 'Dewi', at: 1 });
+    const t2 = addTask(doc, { title: 'Two', goal: 'g', by: 'Dewi', at: 2 });
+
+    expect(transactions(doc, () => setTaskPlaces(doc, { [t1]: { x: 10.4, y: 20.6 }, [t2]: { x: 300, y: 40 } }))).toBe(1);
+    expect(readEpic(doc).layout).toEqual({
+      [t1]: { x: 10, y: 21 },
+      [t2]: { x: 300, y: 40 },
+    });
+
+    expect(transactions(doc, () => setTaskPlaces(doc, { [t1]: { x: 50, y: 60 }, [t2]: null }))).toBe(1);
+    expect(readEpic(doc).layout).toEqual({ [t1]: { x: 50, y: 60 } });
   });
 });
