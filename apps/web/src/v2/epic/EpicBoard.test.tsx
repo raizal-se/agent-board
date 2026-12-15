@@ -504,34 +504,31 @@ describe('EpicBoard (demoEpic)', () => {
 
   it('shows a ? dot on crowded suggested links and opens its Confirm / No box on click', () => {
     const doc = v2.createEpicDoc({
-      title: 'GSS file delivery',
+      title: 'Crowded map',
       problem: 'Deliver files.',
       goal: 'Deliver files.',
       limits: 'None.',
       customerVoice: null,
     });
-    const ids: string[] = [];
-    for (let i = 1; i <= 11; i++) {
-      ids.push(v2.addTask(doc, { id: `t${i}`, title: `Task ${i}`, goal: `Goal ${i}`, by: 'Dewi', at: i }));
-    }
-    const pairs: [number, number][] = [
-      [1, 7], [1, 8], [2, 7], [6, 7],
-      [7, 9], [7, 10], [8, 9],
-      [3, 11], [4, 11], [5, 11], [9, 11], [10, 11],
-    ];
-    pairs.forEach(([a, b], idx) => {
-      v2.addLink(doc, { id: `s${idx + 1}`, from: ids[a - 1]!, to: ids[b - 1]!, by: 'Dewi', byAgent: true, at: idx + 1 });
+    const t1 = v2.addTask(doc, { id: 't1', title: 'Task 1', goal: 'Goal 1', by: 'Dewi', at: 1 });
+    const t2 = v2.addTask(doc, { id: 't2', title: 'Task 2', goal: 'Goal 2', by: 'Dewi', at: 2 });
+    const t3 = v2.addTask(doc, { id: 't3', title: 'Task 3', goal: 'Goal 3', by: 'Dewi', at: 3 });
+    const t4 = v2.addTask(doc, { id: 't4', title: 'Task 4', goal: 'Goal 4', by: 'Dewi', at: 4 });
+    // Pack four cards tightly around a short suggested link so no full box can fit without overlapping.
+    v2.setTaskPlaces(doc, {
+      [t1]: { x: 20, y: 20 },
+      [t2]: { x: 260, y: 20 },
+      [t3]: { x: 140, y: 260 },
+      [t4]: { x: 140, y: 10 },
     });
+    const linkId = v2.addLink(doc, { id: 's-tight', from: t1, to: t2, by: 'Dewi', byAgent: true, at: 1 });
 
     const el = mount(<EpicBoard conn={fakeConn(doc)} me={ARIF} />);
-    const dots = el.querySelectorAll<HTMLButtonElement>('[data-testid^="proposed-link-dot-"]');
-    expect(dots.length).toBeGreaterThan(0);
-
-    const firstDot = dots[0]!;
-    const linkId = firstDot.dataset.testid!.replace('proposed-link-dot-', '');
+    const dot = el.querySelector<HTMLButtonElement>(`[data-testid="proposed-link-dot-${linkId}"]`);
+    expect(dot).not.toBeNull();
     expect(el.querySelector(`[data-testid="proposed-link-${linkId}"]`)).toBeNull();
 
-    act(() => firstDot.click());
+    act(() => dot!.click());
     const popover = el.querySelector(`[data-testid="proposed-link-${linkId}"]`);
     expect(popover).not.toBeNull();
     expect(popover?.textContent).toContain('Confirm');

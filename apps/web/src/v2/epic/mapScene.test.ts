@@ -7,6 +7,8 @@ import {
   MAP_COL_GAP,
   mapExtent,
   placeSuggestions,
+  polylineIntersectsRect,
+  type MapArrow,
   type MapSuggestion,
   type Point,
 } from './mapScene';
@@ -68,6 +70,7 @@ function expectNoCardOverlaps(places: Record<string, Point>, heights: Record<str
 function expectNoSuggestionOverlaps(
   places: Record<string, Point>,
   suggestions: MapSuggestion[],
+  arrows: MapArrow[],
   heights: Record<string, number> = {},
 ) {
   const cardRects: { id: string; rect: Rect }[] = Object.entries(places).map(([id, p]) => ({
@@ -79,6 +82,13 @@ function expectNoSuggestionOverlaps(
     const r: Rect = { x: box.x, y: box.y, w: box.width, h: box.height };
     for (const c of cardRects) {
       expect(overlaps(r, c.rect), `suggestion ${box.link.id} overlaps card ${c.id}`).toBe(false);
+    }
+    for (const a of arrows) {
+      if (a.id === box.link.id) continue;
+      expect(
+        polylineIntersectsRect(a.points, r, 0),
+        `suggestion ${box.link.id} covers arrow ${a.id}`,
+      ).toBe(false);
     }
   }
   for (let i = 0; i < boxes.length; i++) {
@@ -104,12 +114,10 @@ describe('task map layout (Sugiyama)', () => {
       expect(places[l.to]!.x).toBeGreaterThan(places[l.from]!.x);
     }
     expect(places[ui]!.x).toBe(places[api]!.x);
-    expect(places[receipt]!.x - places[ui]!.x).toBe(MAP_COL_GAP);
-    expect(places[refund]!.x - places[receipt]!.x).toBe(MAP_COL_GAP);
-    // Top-aligned rows: row 0 cards share the same y across columns.
-    expect(places[flow]!.y).toBe(places[ui]!.y);
-    expect(places[flow]!.y).toBe(places[receipt]!.y);
-    expect(places[flow]!.y).toBe(places[refund]!.y);
+    expect(places[receipt]!.x - places[ui]!.x).toBe(arranged.colGap);
+    expect(places[refund]!.x - places[receipt]!.x).toBe(arranged.colGap);
+    // Receipt sits at the median y of its two predecessors (ui and api).
+    expect(places[receipt]!.y).toBe(Math.round((places[ui]!.y + places[api]!.y) / 2));
     expectNoCardOverlaps(places);
   });
 
@@ -129,7 +137,7 @@ describe('task map layout (Sugiyama)', () => {
     expect(places[v2.DEMO_IDS.tasks.ui]).toEqual({ x: 520, y: 180 });
   });
 
-  it('lays out the 11-task GSS epic left-to-right with 0 crossings and no overlaps', () => {
+  it('lays out the 11-task GSS epic left-to-right with 0 crossings, median fan-in, distinct gutter lanes, at most 2 dots, and no overlaps', () => {
     const gssLinks: { from: number; to: number; state?: v2.Link['state'] }[] = [
       { from: 1, to: 7 },
       { from: 1, to: 8 },
@@ -144,7 +152,7 @@ describe('task map layout (Sugiyama)', () => {
       { from: 9, to: 11 },
       { from: 10, to: 11 },
     ];
-    const { state } = makeEpic(11, gssLinks);
+    const { state, ids } = makeEpic(11, gssLinks);
     const arranged = arrangeTaskMap(state);
     const arrows = buildMapArrows(state, arranged.places, {}, arranged);
     const suggestions = placeSuggestions(state, arranged.places, {}, arrows);
@@ -153,11 +161,39 @@ describe('task map layout (Sugiyama)', () => {
     for (const l of state.links) {
       expect(arranged.places[l.to]!.x).toBeGreaterThan(arranged.places[l.from]!.x);
     }
-    // Zero crossings on the 11-task GSS graph (down from many in the scattered layout).
+    // Zero crossings on the 11-task GSS graph.
     expect(arranged.crossings).toBe(0);
     expectNoCardOverlaps(arranged.places);
-    expectNoSuggestionOverlaps(arranged.places, suggestions);
+    expectNoSuggestionOverlaps(arranged.places, suggestions, arrows);
     expect(suggestions).toHaveLength(12);
+
+    // Target: at most 2 "?" dots on the 11-task GSS graph with all 12 links suggested.
+    const dotCount = suggestions.filter((s) => s.mode === 'dot').length;
+    expect(dotCount).toBeLessThanOrEqual(2);
+
+    // Task 11 sits at the median y of its 5 predecessors (not pinned to the top).
+    const t11Id = ids[10]!;
+    const predYs = [3, 4, 5, 9, 10].map((n) => arranged.places[ids[n - 1]!]!.y).sort((a, b) => a - b);
+    expect(arranged.places[t11Id]!.y).toBe(predYs[2]);
+
+    // Entry ports on task 11 are sorted top-to-bottom by source y and evenly spread.
+    const inLinks11 = state.links
+      .filter((l) => l.to === t11Id)
+      .sort((a, b) => arranged.places[a.from]!.y - arranged.places[b.from]!.y);
+    const entryYs = inLinks11.map((l) => {
+      const a = arrows.find((ar) => ar.id === l.id)!;
+      return a.points[a.points.length - 1]!.y;
+    });
+    for (let i = 1; i < entryYs.length; i++) {
+      expect(entryYs[i]!).toBeGreaterThan(entryYs[i - 1]!);
+    }
+
+    // Non-horizontal edges into task 11 each have their own distinct vertical gutter track.
+    const trackXs = inLinks11
+      .map((l) => arrows.find((ar) => ar.id === l.id)!)
+      .filter((a) => Math.abs(a.points[0]!.y - a.points[a.points.length - 1]!.y) > 2)
+      .map((a) => a.firstHoriz!.x2);
+    expect(new Set(trackXs).size).toBe(trackXs.length);
   });
 
   it('routes multi-column edges through gaps between rows via dummy waypoints', () => {
@@ -221,7 +257,7 @@ describe('task map layout (Sugiyama)', () => {
         expect(arranged.places[l.to]!.x).toBeGreaterThan(arranged.places[l.from]!.x);
       }
       expectNoCardOverlaps(arranged.places);
-      expectNoSuggestionOverlaps(arranged.places, suggestions);
+      expectNoSuggestionOverlaps(arranged.places, suggestions, arrows);
     });
 
     it('handles a long chain left-to-right in a single row', () => {
@@ -280,7 +316,7 @@ describe('task map layout (Sugiyama)', () => {
       expect(arranged.reversedLinks.size).toBe(1);
       expect(arrows).toHaveLength(3);
       expectNoCardOverlaps(arranged.places);
-      expectNoSuggestionOverlaps(arranged.places, suggestions);
+      expectNoSuggestionOverlaps(arranged.places, suggestions, arrows);
     });
   });
 });
@@ -332,7 +368,7 @@ describe('suggested links', () => {
     expect(suggestions).toHaveLength(1);
     const s = suggestions[0]!;
     expect(s.mode).toBe('box');
-    expectNoSuggestionOverlaps(arranged.places, suggestions);
+    expectNoSuggestionOverlaps(arranged.places, suggestions, arrows);
 
     const extent = mapExtent(arranged.places, suggestions, {}, arrows);
     expect(extent.width).toBeGreaterThanOrEqual(s.x + s.width);
