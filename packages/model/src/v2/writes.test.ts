@@ -15,6 +15,8 @@ import {
   clearLease,
   confirmLink,
   markSeen,
+  rejectLink,
+  renameComponent,
   setClaim,
   setCover,
   setCustomerVoice,
@@ -144,6 +146,31 @@ describe('the other writes', () => {
     expect(readEpic(doc).links[0]).toMatchObject({ state: 'proposed', confirmedBy: null });
     confirmLink(doc, l, { by: 'Dewi' });
     expect(readEpic(doc).links[0]).toMatchObject({ state: 'confirmed', confirmedBy: 'Dewi' });
+  });
+
+  it('links: No removes a proposed link; a confirmed link stays', () => {
+    const { doc, task } = epicWithTask();
+    const other = addTask(doc, { title: 'Receipt', goal: '', by: 'Dewi' });
+    const proposed = addLink(doc, { from: task, to: other, by: 'Arif', byAgent: true });
+    const confirmed = addLink(doc, { from: other, to: task, by: 'Dewi', byAgent: false, state: 'confirmed' });
+    expect(rejectLink(doc, proposed, { by: 'Dewi' })).toBe(true);
+    expect(rejectLink(doc, confirmed, { by: 'Dewi' })).toBe(false);
+    expect(rejectLink(doc, 'nope', { by: 'Dewi' })).toBe(false);
+    expect(readEpic(doc).links.map((l) => l.id)).toEqual([confirmed]);
+  });
+
+  it('components: a rename changes the file (and the title if given); head and versions stay', () => {
+    const { doc, task } = epicWithTask();
+    const c = addComponent(doc, { task, type: 'page', title: 'Pay screen', file: 'pay.html', text: 'x', by: 'Dewi', byAgent: true });
+    const before = readEpic(doc);
+    expect(renameComponent(doc, c, { file: 'pay-screen.html', by: 'Arif' })).toBe(true);
+    let s = readEpic(doc);
+    expect(s.components[0]).toEqual({ ...before.components[0], file: 'pay-screen.html' });
+    expect(s.versions).toEqual(before.versions);
+    renameComponent(doc, c, { file: 'checkout.html', title: 'Checkout screen', by: 'Arif' });
+    s = readEpic(doc);
+    expect(s.components[0]).toMatchObject({ file: 'checkout.html', title: 'Checkout screen', head: before.components[0]!.head });
+    expect(renameComponent(doc, 'nope', { file: 'a.html', by: 'Arif' })).toBe(false);
   });
 
   it('threads: numbered per task, type with a decision, state, claim', () => {

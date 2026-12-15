@@ -84,6 +84,15 @@ export function confirmLink(doc: Y.Doc, id: string, o: { by: string }): boolean 
   return true;
 }
 
+/** No: removes a proposed link. A confirmed link stays (false). `by` and `at` name the action; the link keeps no record of it. */
+export function rejectLink(doc: Y.Doc, id: string, o: { by: string; at?: number }): boolean {
+  void o;
+  const links = linksMap(doc);
+  if (links.get(id)?.state !== 'proposed') return false;
+  links.delete(id);
+  return true;
+}
+
 // --- components and versions ---
 
 function versionRecord(
@@ -156,6 +165,15 @@ export function addVersion(
     components.set(c.id, { ...c, head: v.id });
   });
   return v.id;
+}
+
+/** A renamed (or moved) file: same component, new `file`, and a new title if given. Head and versions stay. */
+export function renameComponent(doc: Y.Doc, id: string, o: { file: string; title?: string; by: string; at?: number }): boolean {
+  const components = componentsMap(doc);
+  const c = components.get(id);
+  if (!c) return false;
+  components.set(id, { ...c, file: o.file, title: o.title ?? c.title });
+  return true;
 }
 
 // --- threads and messages ---
