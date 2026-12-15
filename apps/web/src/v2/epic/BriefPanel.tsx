@@ -1,7 +1,7 @@
 import { v2 } from '@agent-board/model';
 import { useState } from 'react';
 import type * as Y from 'yjs';
-import { Avatar, SIDE_COLORS } from './Avatar';
+import { Avatar } from './Avatar';
 import { formatTime } from './formatTime';
 import { CloseIcon } from './icons';
 import { canActor } from './viewer';
@@ -34,40 +34,43 @@ export function BriefPanel({
   };
 
   return (
-    <div className="v2-drawer-backdrop" data-testid="brief-drawer" onClick={onClose}>
+    <div className="ep-drawer-backdrop" data-testid="brief-drawer" onClick={onClose}>
       <div
-        className="v2-brief-drawer"
+        className="ep-panel ep-drawer"
         role="dialog"
         aria-label="Epic brief"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="v2-brief-drawer-head">
-          <h2>{epic?.title || 'Epic brief'}</h2>
+        <div className="ep-drawer-head">
+          <div className="ep-drawer-title">
+            <span className="ep-k">Epic · brief</span>
+            <h2>{epic?.title || 'Epic brief'}</h2>
+          </div>
           <button type="button" className="v2-btn v2-btn-sm" onClick={onClose} aria-label="Close brief">
             <CloseIcon size={14} />
             <span>Close</span>
           </button>
         </div>
 
-        <div className="v2-brief-drawer-body">
-          <section className="v2-brief-field">
-            <h3>Problem</h3>
+        <div className="ep-drawer-body">
+          <section className="ep-drawer-field">
+            <h3 className="ep-k">Problem</h3>
             <p data-testid="brief-problem">{epic?.problem || 'No problem statement yet.'}</p>
           </section>
 
-          <section className="v2-brief-field">
-            <h3>Goal</h3>
+          <section className="ep-drawer-field">
+            <h3 className="ep-k">Goal</h3>
             <p data-testid="brief-goal">{epic?.goal || 'No goal yet.'}</p>
           </section>
 
-          <section className="v2-brief-field">
-            <h3>Limits</h3>
+          <section className="ep-drawer-field">
+            <h3 className="ep-k">Limits</h3>
             <p data-testid="brief-limits">{epic?.limits || 'No limits listed.'}</p>
           </section>
 
-          <section className="v2-customer-voice" data-testid="customer-voice-section">
-            <div className="v2-customer-voice-head">
-              <h3 style={{ margin: 0, fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.04em', color: SIDE_COLORS.sales }}>
+          <section className="ep-voice" data-testid="customer-voice-section">
+            <div className="ep-row-between">
+              <h3 className="ep-k ep-voice-title">
                 Customer voice
               </h3>
               {!editing && (
@@ -94,7 +97,7 @@ export function BriefPanel({
             )}
 
             {editing ? (
-              <form onSubmit={handleSave} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <form onSubmit={handleSave} className="ep-voice-form">
                 <textarea
                   rows={4}
                   data-testid="customer-voice-input"
@@ -102,7 +105,7 @@ export function BriefPanel({
                   onChange={(e) => setDraft(e.target.value)}
                   placeholder="What are customers asking for?"
                 />
-                <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                <div className="ep-voice-actions">
                   <button type="button" className="v2-btn v2-btn-sm" onClick={() => setEditing(false)}>
                     Cancel
                   </button>
@@ -113,10 +116,10 @@ export function BriefPanel({
               </form>
             ) : voice ? (
               <>
-                <p style={{ margin: 0, fontSize: 13.5 }} data-testid="customer-voice-text">
+                <p className="ep-voice-text" data-testid="customer-voice-text">
                   {voice.text}
                 </p>
-                <div className="v2-customer-voice-meta">
+                <div className="ep-voice-meta">
                   <Avatar name={voice.by} side={authorSide} size={18} />
                   <span>{voice.by}</span>
                   <span>·</span>
@@ -124,7 +127,7 @@ export function BriefPanel({
                 </div>
               </>
             ) : (
-              <p className="v2-muted">No customer voice added yet.</p>
+              <p className="ep-empty">No customer voice added yet.</p>
             )}
           </section>
         </div>

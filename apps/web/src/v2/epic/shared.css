@@ -1,0 +1,207 @@
+/* Older v2 rules that the task board and thread panel still use (class names shared with them).
+ * The epic board itself uses the scoped `ep-` classes in epic.css. */
+
+.v2-order-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 16px;
+  background: #fbfaf6;
+  border-bottom: 1px solid #e2e0d8;
+  overflow-x: auto;
+  flex: none;
+}
+
+.v2-order-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #57564f;
+  margin-right: 4px;
+  white-space: nowrap;
+}
+
+.v2-order-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 2px 9px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: #1f1f1c;
+  background: #ffffff;
+  border: 1px solid #d6d4cb;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.v2-order-chip:hover {
+  border-color: #2f54c8;
+  color: #2f54c8;
+}
+
+.v2-order-chip.is-approved {
+  background: #ecfdf3;
+  border-color: #86efac;
+  color: #17803d;
+}
+
+.v2-order-arrow {
+  color: #6f6e69;
+  flex: none;
+}
+
+.v2-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.v2-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #334155;
+}
+
+.v2-status-chip.is-approved {
+  background: #ecfdf3;
+  color: #17803d;
+}
+
+.v2-status-chip.is-in-review {
+  background: #eef2ff;
+  color: #2f54c8;
+}
+
+.v2-status-chip.is-drafting {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.v2-approval-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px dashed #a8a69e;
+  color: #57564f;
+}
+
+.v2-approval-slot.is-filled {
+  border-style: solid;
+  border-color: #86efac;
+  background: #ecfdf3;
+  color: #17803d;
+}
+
+.v2-msg {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.v2-msg-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.v2-msg-author {
+  font-weight: 700;
+  color: #1f1f1c;
+}
+
+.v2-msg-to {
+  font-size: 11px;
+  color: #57564f;
+}
+
+.v2-msg-time {
+  margin-left: auto;
+  font-size: 11px;
+  color: #6f6e69;
+}
+
+.v2-msg-text {
+  margin: 0;
+  padding-left: 28px;
+  font-size: 13px;
+  color: #1f1f1c;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.v2-agent-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: #efede6;
+  color: #1f1f1c;
+  flex: none;
+}
+
+.v2-disabled-reason {
+  font-size: 11.5px;
+  color: #57564f;
+}
+
+.v2-composer {
+  padding: 10px 14px 12px;
+  border-top: 1px solid #e2e0d8;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: #fbfaf6;
+}
+
+.v2-composer-to {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #57564f;
+}
+
+.v2-composer-to select {
+  font: inherit;
+  font-size: 12px;
+  padding: 3px 8px;
+  border: 1px solid #d6d4cb;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #1f1f1c;
+}
+
+.v2-composer-row {
+  display: flex;
+  gap: 6px;
+  align-items: flex-end;
+}
+
+.v2-composer-row textarea {
+  flex: 1;
+  font: inherit;
+  font-size: 13px;
+  padding: 7px 9px;
+  border: 1px solid #d6d4cb;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #1f1f1c;
+  resize: none;
+  min-height: 36px;
+}

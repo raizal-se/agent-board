@@ -102,38 +102,41 @@ export function ProposalCard({
     }
   };
 
+  const linkCount = proposal.links.length;
+
   return (
-    <div className="v2-proposal-card" data-testid={`proposal-card-${message.id}`}>
-      <div className="v2-proposal-head">
-        <span>
-          Proposed split ({proposal.tasks.length} {proposal.tasks.length === 1 ? 'task' : 'tasks'})
+    <div className={`ep-proposal${proposal.usedBy ? ' is-used' : ''}`} data-testid={`proposal-card-${message.id}`}>
+      <div className="ep-proposal-head">
+        <span className="ep-mu">
+          {proposal.tasks.length} {proposal.tasks.length === 1 ? 'task' : 'tasks'}
+          {linkCount > 0 ? `, ${linkCount} ${linkCount === 1 ? 'link' : 'links'}` : ''}
         </span>
         {showDiff && (
-          <span className="v2-proposal-badge" data-testid="new-proposal-badge">
+          <span className="ep-chip ep-chip-new" data-testid="new-proposal-badge">
             New proposal · Review changes
           </span>
         )}
       </div>
 
       {diff ? (
-        <div className="v2-proposal-diff" data-testid="proposal-diff">
+        <div className="ep-proposal-diff" data-testid="proposal-diff">
           {diff.added.length > 0 && (
-            <div className="v2-proposal-diff-group" data-testid="proposal-diff-new">
-              <div className="v2-proposal-diff-label">New tasks ({diff.added.length})</div>
-              <ul className="v2-proposal-tasks">
+            <div data-testid="proposal-diff-new">
+              <span className="ep-k">New tasks ({diff.added.length})</span>
+              <ul className="ep-proposal-tasks">
                 {diff.added.map((t) => (
                   <li key={t.key}>
-                    <strong>{t.title}</strong>
-                    {t.goal ? ` — ${t.goal}` : ''}
+                    <b>{t.title}</b>
+                    {t.goal ? <span className="ep-mu"> · {t.goal}</span> : null}
                   </li>
                 ))}
               </ul>
             </div>
           )}
           {diff.notInSplit.length > 0 && (
-            <div className="v2-proposal-diff-group" data-testid="proposal-diff-removed">
-              <div className="v2-proposal-diff-label">No longer in this split (kept on board)</div>
-              <ul className="v2-proposal-tasks">
+            <div data-testid="proposal-diff-removed">
+              <span className="ep-k">No longer in this split (kept on board)</span>
+              <ul className="ep-proposal-tasks">
                 {diff.notInSplit.map((t) => (
                   <li key={t.id}>
                     {t.number} · {t.title}
@@ -143,9 +146,9 @@ export function ProposalCard({
             </div>
           )}
           {diff.unchanged.length > 0 && (
-            <div className="v2-proposal-diff-group" data-testid="proposal-diff-unchanged">
-              <div className="v2-proposal-diff-label">Unchanged ({diff.unchanged.length})</div>
-              <ul className="v2-proposal-tasks">
+            <div data-testid="proposal-diff-unchanged">
+              <span className="ep-k">Unchanged ({diff.unchanged.length})</span>
+              <ul className="ep-proposal-tasks">
                 {diff.unchanged.map((t) => (
                   <li key={t.key}>{t.title}</li>
                 ))}
@@ -154,32 +157,24 @@ export function ProposalCard({
           )}
         </div>
       ) : (
-        <ol className="v2-proposal-tasks">
-          {proposal.tasks.map((t) => (
-            <li key={t.key}>
-              <strong>{t.title}</strong>
-              {t.goal ? ` — ${t.goal}` : ''}
-            </li>
-          ))}
-        </ol>
+        <p className="ep-proposal-list">{proposal.tasks.map((t) => t.title).join(' · ')}</p>
       )}
 
-      {proposal.links.length > 0 && (
-        <div className="v2-proposal-links" aria-label="Suggested links">
+      {linkCount > 0 && !proposal.usedBy && (
+        <div className="ep-proposal-links" aria-label="Suggested links">
           {proposal.links.map((l) => (
-            <span key={`${l.from}-${l.to}`} className="v2-proposal-link-pill">
-              <span>{titleByKey.get(l.from) ?? l.from}</span>
-              <ArrowRightIcon size={12} />
-              <span>{titleByKey.get(l.to) ?? l.to}</span>
+            <span key={`${l.from}-${l.to}`} className="ep-proposal-link">
+              {titleByKey.get(l.from) ?? l.from} <ArrowRightIcon size={11} className="ep-inline-icon" />
+              <span className="v2-sr-only">before</span> {titleByKey.get(l.to) ?? l.to}
             </span>
           ))}
         </div>
       )}
 
-      <div className="v2-proposal-actions">
+      <div className="ep-proposal-actions">
         {proposal.usedBy ? (
-          <span className="v2-proposal-used" data-testid="proposal-used-by">
-            <CheckIcon size={13} />
+          <span className="ep-chip ep-chip-used" data-testid="proposal-used-by">
+            <CheckIcon size={11} />
             <span>Used by {proposal.usedBy}</span>
           </span>
         ) : !isNewest ? (

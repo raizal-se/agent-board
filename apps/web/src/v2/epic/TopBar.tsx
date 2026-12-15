@@ -1,6 +1,8 @@
 import type { v2 } from '@agent-board/model';
 import type { ConnectionStatus } from '@agent-board/sync';
+import { useEffect, useRef, useState } from 'react';
 import { Avatar } from './Avatar';
+import { LogoMark } from './icons';
 
 export interface OnlinePerson {
   name: string;
@@ -22,6 +24,7 @@ export function TopBar({
   onlinePeople: readonly OnlinePerson[];
   forYouCount: number;
   onForYou: () => void;
+  /** Opens the host's invite flow. Without it, Invite explains how to invite from the CLI. */
   onInvite?: () => void;
 }) {
   const isOnline = status === 'online';
@@ -35,41 +38,76 @@ export function TopBar({
         ? 'Offline · on your own copy'
         : 'Offline';
 
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const inviteRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!inviteOpen) return;
+    const close = (e: PointerEvent) => {
+      if (!inviteRef.current?.contains(e.target as Node)) setInviteOpen(false);
+    };
+    window.addEventListener('pointerdown', close);
+    return () => window.removeEventListener('pointerdown', close);
+  }, [inviteOpen]);
+
   return (
-    <header className="v2-topbar" data-testid="epic-topbar">
-      <div className="v2-topbar-left">
-        <span className="v2-logo">agent-board</span>
-        <span className="v2-epic-tag">Epic</span>
-        <h1 className="v2-epic-title" data-testid="epic-title">
-          {epicTitle || 'Untitled epic'}
-        </h1>
+    <header className="ep-bar" data-testid="epic-topbar">
+      <div className="ep-brand">
+        <span className="ep-logo" aria-hidden="true">
+          <LogoMark size={14} />
+        </span>
+        <b className="ep-brand-name">agent-board</b>
+      </div>
+      <span className="ep-crumb-sep" aria-hidden="true">
+        /
+      </span>
+      <span className="ep-chip ep-chip-ink">Epic</span>
+      <h1 className="ep-epic-title" data-testid="epic-title">
+        {epicTitle || 'Untitled epic'}
+      </h1>
+
+      <div className="ep-spacer" />
+
+      <button type="button" className="v2-btn" data-testid="for-you-button" onClick={onForYou}>
+        <span>For you</span>
+        {forYouCount > 0 && (
+          <span className="v2-count-badge" data-testid="for-you-count">
+            {forYouCount}
+          </span>
+        )}
+      </button>
+
+      <span className={`ep-chip ep-live${isOnline ? '' : ' is-offline'}`} data-testid="live-status" data-status={status}>
+        <svg width="8" height="8" aria-hidden="true">
+          <circle cx="4" cy="4" r="4" fill={isOnline ? '#17803d' : status === 'connecting' ? '#8a8983' : '#a11d34'} />
+        </svg>
+        <span>{liveText}</span>
+      </span>
+
+      <div className="ep-people" aria-label="People online">
+        {onlinePeople.map((p) => (
+          <Avatar key={p.name} name={p.name} side={p.side} size={28} ring />
+        ))}
       </div>
 
-      <div className="v2-topbar-right">
-        <button type="button" className="v2-btn" data-testid="for-you-button" onClick={onForYou}>
-          <span>For you</span>
-          {forYouCount > 0 && (
-            <span className="v2-count-badge" data-testid="for-you-count">
-              {forYouCount}
-            </span>
-          )}
+      <div className="ep-invite" ref={inviteRef}>
+        <button
+          type="button"
+          className="v2-btn"
+          data-testid="invite-button"
+          aria-expanded={onInvite ? undefined : inviteOpen}
+          onClick={() => (onInvite ? onInvite() : setInviteOpen((o) => !o))}
+        >
+          Invite
         </button>
-
-        <span className="v2-live-pill" data-testid="live-status" data-status={status}>
-          <span className={`v2-live-dot${isOnline ? '' : ' is-offline'}`} aria-hidden="true" />
-          <span>{liveText}</span>
-        </span>
-
-        <div className="v2-avatars-row" aria-label="People online">
-          {onlinePeople.map((p) => (
-            <Avatar key={p.name} name={p.name} side={p.side} size={24} />
-          ))}
-        </div>
-
-        {onInvite && (
-          <button type="button" className="v2-btn v2-btn-primary" data-testid="invite-button" onClick={onInvite}>
-            Invite
-          </button>
+        {inviteOpen && !onInvite && (
+          <div className="ep-invite-pop" role="dialog" aria-label="Invite" data-testid="invite-help">
+            <b>Invite a person</b>
+            <span>
+              On a laptop that watches this board, run{' '}
+              <code>agent-board invite &lt;folder&gt; --for &lt;name&gt; --side &lt;side&gt;</code>. Send the link to that
+              person only.
+            </span>
+          </div>
         )}
       </div>
     </header>
