@@ -112,7 +112,7 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
 
   let net: BoardNetwork | undefined;
   let starting: Promise<void> | undefined;
-  const isV2 = modelV2.schemaOf(doc) === modelV2.V2_SCHEMA;
+  let isV2 = modelV2.schemaOf(doc) === modelV2.V2_SCHEMA;
   const sealer = () => (net && device ? writerSeal(doc, device) : undefined);
   const writer = new BoardWriter(doc, {
     owner: name,
@@ -124,17 +124,31 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
   });
   const online = () => (net ? [name, ...net.state().online.map((o) => o.name)] : undefined);
   const exportFile = join(folder, STATE_DIR, EXPORT_FILE);
-  const exporter = isV2 ? undefined : autoExport(doc, exportFile, 300, online);
-  const v2Watcher = isV2
-    ? watchV2Folder(
-        doc,
-        folder,
-        { person: name, side, device: device ? devicePk(device) : undefined },
-        { poll: opts.poll, renameWindowMs: opts.renameWindowMs, log },
-      )
-    : undefined;
-  const watcher = isV2 ? undefined : watchFolder(writer, folder, { poll: opts.poll, log });
-  const stopTrace = isV2 ? () => {} : startTrace(doc, log);
+  const startV2 = () =>
+    watchV2Folder(
+      doc,
+      folder,
+      { person: name, side, device: device ? devicePk(device) : undefined },
+      { poll: opts.poll, renameWindowMs: opts.renameWindowMs, log },
+    );
+  let exporter = isV2 ? undefined : autoExport(doc, exportFile, 300, online);
+  let v2Watcher = isV2 ? startV2() : undefined;
+  let watcher = isV2 ? undefined : watchFolder(writer, folder, { poll: opts.poll, log });
+  let stopTrace = isV2 ? () => {} : startTrace(doc, log);
+  const onDocForV2 = () => {
+    if (isV2 || modelV2.schemaOf(doc) !== modelV2.V2_SCHEMA) return;
+    isV2 = true;
+    doc.off('update', onDocForV2);
+    stopTrace();
+    stopTrace = () => {};
+    exporter?.close();
+    exporter = undefined;
+    const oldWatcher = watcher;
+    watcher = undefined;
+    void oldWatcher?.close();
+    v2Watcher = startV2();
+  };
+  if (!isV2) doc.on('update', onDocForV2);
 
   const listeners = new Set<() => void>();
   const changed = () => listeners.forEach((l) => l());
@@ -229,6 +243,7 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
       },
     });
   } catch (err) {
+    doc.off('update', onDocForV2);
     clearInterval(agentCheck);
     stopTrace();
     await v2Watcher?.close();
@@ -313,6 +328,7 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
     agent: () => agent,
     share,
     stop: async () => {
+      doc.off('update', onDocForV2);
       clearInterval(shareCheck);
       clearInterval(agentCheck);
       stopTrace();

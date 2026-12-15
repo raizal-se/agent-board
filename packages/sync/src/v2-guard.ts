@@ -3,6 +3,11 @@ import * as Y from 'yjs';
 import { boardIdOf } from './board-maps';
 import { devicePk, sha256Hex, signFor, verifyFor, type DeviceKey } from './device';
 import type { MemberList } from './members';
+import { RemoteOrigin } from './yjs-sync';
+
+/** True for local Yjs transactions and updates from trusted local browser tabs (CLI WebSocket hub). */
+const isLocalWrite = (tr: Y.Transaction): boolean =>
+  tr.local || (tr.origin instanceof RemoteOrigin && tr.origin.trustedLocal);
 
 /**
  * v2 guard (docs/plan/v2.md task B1): signs and checks incoming v2 records (`Version`, `Claim`,
@@ -345,7 +350,7 @@ export function autoSignV2(doc: Y.Doc, identity: V2Identity): () => void {
   const matchesAuthor = (name: string) => !identity.name || identity.name === name;
 
   const onVersions = (ev: Y.YMapEvent<v2.Version>, tr: Y.Transaction) => {
-    if (!tr.local || tr.origin === V2_SIGN || tr.origin === V2_GUARD) return;
+    if (!isLocalWrite(tr) || tr.origin === V2_SIGN || tr.origin === V2_GUARD) return;
     if (!boardIdOf(doc)) return;
     const fixes: (() => void)[] = [];
     for (const id of ev.keysChanged) {
@@ -369,7 +374,7 @@ export function autoSignV2(doc: Y.Doc, identity: V2Identity): () => void {
     }
     if (!touched.size) return;
 
-    if (!tr.local || tr.origin === V2_SIGN || tr.origin === V2_GUARD) {
+    if (!isLocalWrite(tr) || tr.origin === V2_SIGN || tr.origin === V2_GUARD) {
       for (const id of touched) {
         const th = threads.get(id);
         knownClaims.set(id, th instanceof Y.Map ? ((th.get('claim') as v2.Claim | null | undefined) ?? null) : null);
@@ -399,7 +404,7 @@ export function autoSignV2(doc: Y.Doc, identity: V2Identity): () => void {
   };
 
   const onApprovals = (ev: Y.YMapEvent<v2.Approval>, tr: Y.Transaction) => {
-    if (!tr.local || tr.origin === V2_SIGN || tr.origin === V2_GUARD) {
+    if (!isLocalWrite(tr) || tr.origin === V2_SIGN || tr.origin === V2_GUARD) {
       for (const k of ev.keysChanged) {
         const a = approvals.get(k);
         if (a) knownApprovals.set(k, a);
@@ -429,7 +434,7 @@ export function autoSignV2(doc: Y.Doc, identity: V2Identity): () => void {
   };
 
   const onLeases = (ev: Y.YMapEvent<v2.Lease>, tr: Y.Transaction) => {
-    if (!tr.local || tr.origin === V2_SIGN || tr.origin === V2_GUARD) {
+    if (!isLocalWrite(tr) || tr.origin === V2_SIGN || tr.origin === V2_GUARD) {
       for (const k of ev.keysChanged) {
         const l = leases.get(k);
         if (l) knownLeases.set(k, l);
@@ -459,7 +464,7 @@ export function autoSignV2(doc: Y.Doc, identity: V2Identity): () => void {
   };
 
   const onMessages = (ev: Y.YMapEvent<v2.Message>, tr: Y.Transaction) => {
-    if (!tr.local || tr.origin === V2_SIGN || tr.origin === V2_GUARD) return;
+    if (!isLocalWrite(tr) || tr.origin === V2_SIGN || tr.origin === V2_GUARD) return;
     if (!boardIdOf(doc)) return;
     const fixes: (() => void)[] = [];
     for (const id of ev.keysChanged) {
@@ -895,7 +900,7 @@ export function guardV2(doc: Y.Doc, list: MemberList, opts: GuardV2Options = {})
 
   const onVersions = (ev: Y.YMapEvent<v2.Version>, tr: Y.Transaction) => {
     if (tr.origin === V2_GUARD) return;
-    if (tr.local) {
+    if (isLocalWrite(tr)) {
       for (const id of ev.keysChanged) {
         const ver = versions.get(id);
         if (ver) goodVersions.set(id, ver);
@@ -917,7 +922,7 @@ export function guardV2(doc: Y.Doc, list: MemberList, opts: GuardV2Options = {})
       }
     }
     if (!touched.size) return;
-    if (tr.local) {
+    if (isLocalWrite(tr)) {
       for (const id of touched) {
         const c = components.get(id);
         const head = c instanceof Y.Map ? c.get('head') : undefined;
@@ -943,7 +948,7 @@ export function guardV2(doc: Y.Doc, list: MemberList, opts: GuardV2Options = {})
         if (ev.keysChanged.has('state')) touchedStates.add(ev.path[0]);
       }
     }
-    if (tr.local) {
+    if (isLocalWrite(tr)) {
       for (const id of new Set([...touchedClaims, ...touchedStates])) {
         const th = threads.get(id);
         if (th instanceof Y.Map) {
@@ -970,7 +975,7 @@ export function guardV2(doc: Y.Doc, list: MemberList, opts: GuardV2Options = {})
   };
 
   const onAfterTransaction = (tr: Y.Transaction) => {
-    if (tr.local || tr.origin === V2_GUARD) return;
+    if (isLocalWrite(tr) || tr.origin === V2_GUARD) return;
     // Only walk threads touched in tr.changed (catches concurrent claims shadowed by Yjs clientID).
     const already = handledClaimsInTr.get(tr);
     const shadowed: string[] = [];
@@ -986,7 +991,7 @@ export function guardV2(doc: Y.Doc, list: MemberList, opts: GuardV2Options = {})
 
   const onApprovals = (ev: Y.YMapEvent<v2.Approval>, tr: Y.Transaction) => {
     if (tr.origin === V2_GUARD) return;
-    if (tr.local) {
+    if (isLocalWrite(tr)) {
       for (const k of ev.keysChanged) {
         const a = approvals.get(k);
         if (a) goodApprovals.set(k, a);
@@ -999,7 +1004,7 @@ export function guardV2(doc: Y.Doc, list: MemberList, opts: GuardV2Options = {})
 
   const onLeases = (ev: Y.YMapEvent<v2.Lease>, tr: Y.Transaction) => {
     if (tr.origin === V2_GUARD) return;
-    if (tr.local) {
+    if (isLocalWrite(tr)) {
       for (const k of ev.keysChanged) {
         const l = leases.get(k);
         if (l) goodLeases.set(k, l);
@@ -1012,7 +1017,7 @@ export function guardV2(doc: Y.Doc, list: MemberList, opts: GuardV2Options = {})
 
   const onMessages = (ev: Y.YMapEvent<v2.Message>, tr: Y.Transaction) => {
     if (tr.origin === V2_GUARD) return;
-    if (tr.local) {
+    if (isLocalWrite(tr)) {
       for (const k of ev.keysChanged) {
         const m = messages.get(k);
         goodAccepted.set(k, m?.suggestion?.accepted ?? null);

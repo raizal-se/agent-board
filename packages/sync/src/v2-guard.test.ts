@@ -4,6 +4,7 @@ import * as Y from 'yjs';
 import { devicePk, newDeviceKey, type DeviceKey } from './device';
 import { approve as approveMember, makeRoot, MemberList, revoke as revokeMember, rootOf } from './members';
 import { autoSignV2, checkV2, guardV2, signV2, signV2Removal, V2_GUARD, V2_SIGN } from './v2-guard';
+import { RemoteOrigin } from './yjs-sync';
 
 function setupBoard() {
   const doc = v2.createEpicDoc(
@@ -621,5 +622,37 @@ describe('guardV2', () => {
     stopC();
     listB.destroy();
     listC.destroy();
+  });
+
+  it('signs trustedLocal updates (CLI WebSocket hub tab) via autoSignV2 without local guardV2 reverting them', () => {
+    const { doc: peerA, list: listA, arif, threadId } = setupBoard();
+    const peerB = cloneDoc(peerA);
+    const listB = new MemberList(peerB, () => rootOf(peerB));
+    const tabDoc = cloneDoc(peerA);
+
+    const stopSignA = autoSignV2(peerA, { device: arif, name: 'Arif' });
+    const stopGuardA = guardV2(peerA, listA);
+    const stopGuardB = guardV2(peerB, listB);
+
+    // Local browser tab writes an unsigned claim and syncs it to peerA with trustedLocal = true
+    v2.setClaim(tabDoc, threadId, { person: 'Arif', device: 'hub-Arif', at: 500 });
+    const tabUpdate = Y.encodeStateAsUpdate(tabDoc, Y.encodeStateVector(peerA));
+    Y.applyUpdate(peerA, tabUpdate, new RemoteOrigin('tab-1', true));
+
+    // peerA signed it (did not revert it)
+    const claimA = v2.readEpic(peerA).threads.find((t) => t.id === threadId)!.claim;
+    expect(claimA?.person).toBe('Arif');
+    expect(claimA?.sig).toBeTruthy();
+
+    // peerB accepts the signed claim
+    syncOneWay(peerA, peerB);
+    const claimB = v2.readEpic(peerB).threads.find((t) => t.id === threadId)!.claim;
+    expect(claimB?.person).toBe('Arif');
+    expect(claimB?.sig).toBe(claimA?.sig);
+
+    stopSignA();
+    stopGuardA();
+    stopGuardB();
+    listB.destroy();
   });
 });

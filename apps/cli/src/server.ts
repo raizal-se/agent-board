@@ -90,7 +90,7 @@ export async function startServer(opts: BoardServerOptions): Promise<BoardServer
   const log = opts.log ?? (() => {});
   const webRoot = resolve(opts.webDir);
   const hub = new WebSocketHubTransport();
-  const sync = new YjsSync(opts.doc, hub, { forward: true });
+  const sync = new YjsSync(opts.doc, hub, { forward: true, trustedLocal: true });
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 * 1024 });
   let port = opts.port;
 
