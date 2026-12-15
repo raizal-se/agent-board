@@ -275,6 +275,39 @@ export function setClaim(doc: Y.Doc, id: string, claim: Claim | null): boolean {
   return true;
 }
 
+/**
+ * Release every thread currently claimed by `person` (case-insensitive) and clear any component
+ * leases they hold, in one Yjs transaction. Appends a system line to each released thread so its
+ * work is not left stuck. Returns the ids of the released threads.
+ */
+export function releaseClaimsOf(
+  doc: Y.Doc,
+  person: string,
+  o: { by?: string; at?: number; text?: string } = {},
+): string[] {
+  const target = person.toLocaleLowerCase();
+  const threads = threadsMap(doc);
+  const leases = leasesMap(doc);
+  const at = o.at ?? Date.now();
+  const by = o.by ?? person;
+  const text = o.text ?? `${person} was removed from the board; the thread is free`;
+  const released: string[] = [];
+  doc.transact(() => {
+    for (const [id, raw] of threads.entries()) {
+      if (!(raw instanceof Y.Map)) continue;
+      const claim = raw.get('claim') as Claim | null | undefined;
+      if (!claim || claim.person.toLocaleLowerCase() !== target) continue;
+      setClaim(doc, id, null);
+      addMessage(doc, { thread: id, by, byAgent: false, to: 'thread', text, system: true, at });
+      released.push(id);
+    }
+    for (const [compId, lease] of [...leases.entries()]) {
+      if (lease && lease.person.toLocaleLowerCase() === target) clearLease(doc, compId);
+    }
+  });
+  return released;
+}
+
 /** A chat message in a thread or the epic chat ('epic'). `suggestion: true` = a suggested answer. */
 export function addMessage(
   doc: Y.Doc,
@@ -287,12 +320,13 @@ export function addMessage(
     change?: string[] | null;
     suggestion?: boolean;
     proposal?: Omit<Proposal, 'usedBy'> | null;
+    system?: boolean;
     at?: number;
     id?: string;
   },
 ): string {
   const id = o.id ?? newId('m');
-  messagesMap(doc).set(id, {
+  const msg: Message = {
     id,
     thread: o.thread,
     by: o.by,
@@ -303,7 +337,9 @@ export function addMessage(
     change: o.change ? [...o.change] : null,
     suggestion: o.suggestion ? { accepted: null } : null,
     proposal: o.proposal ? { tasks: copy(o.proposal.tasks), links: copy(o.proposal.links), usedBy: null } : null,
-  } satisfies Message);
+    ...(o.system ? { system: true } : {}),
+  };
+  messagesMap(doc).set(id, msg);
   return id;
 }
 

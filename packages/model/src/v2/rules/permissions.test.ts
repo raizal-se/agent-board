@@ -163,4 +163,19 @@ describe('can: resolve, reopen, undo, set-question-for', () => {
     expect(can('layout-component', noAgentProduct, s)).toEqual({ ok: true });
     expect(can('layout-component', agent, s)).toEqual({ ok: false, why: 'Only people can do this.' });
   });
+
+  it('allows any person (including sales) to remove a person, and refuses agents', () => {
+    expect(can('remove-person', dewi, s)).toEqual({ ok: true });
+    expect(can('remove-person', arif, s)).toEqual({ ok: true });
+    expect(can('remove-person', sari, s)).toEqual({ ok: true });
+    expect(can('remove-person', agent, s)).toEqual({ ok: false, why: 'Only people can do this.' });
+  });
+
+  it('allows any person to release a thread when its claimer is removed, but still refuses agents', () => {
+    expect(can('release', dewi, { ...s, thread: thread1, claimerRemoved: true })).toEqual({ ok: true });
+    expect(can('release', sari, { ...s, thread: thread1, claimerRemoved: true })).toEqual({ ok: true });
+    expect(can('release', agent, { ...s, thread: thread1, claimerRemoved: true })).toEqual({ ok: false, why: 'Only people can do this.' });
+    // Still requires an existing claim.
+    expect(can('release', dewi, { ...s, thread: thread2, claimerRemoved: true })).toEqual({ ok: false, why: 'Nobody has this thread.' });
+  });
 });

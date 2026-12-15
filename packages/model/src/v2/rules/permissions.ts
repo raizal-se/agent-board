@@ -23,7 +23,8 @@ export type Action =
   | 'reopen'
   | 'undo'
   | 'set-question-for'
-  | 'layout-component';
+  | 'layout-component'
+  | 'remove-person';
 
 export interface Actor {
   person: string;
@@ -37,6 +38,8 @@ export type PermissionContext = EpicState & {
   thread?: Thread;
   /** Approval slot being checked (product or engineering). */
   side?: Side;
+  /** True when the thread's claimer is being removed from the board. */
+  claimerRemoved?: boolean;
 };
 
 export type PermissionResult = { ok: true } | { ok: false; why: string };
@@ -55,6 +58,7 @@ export function can(action: Action, actor: Actor, ctx: PermissionContext): Permi
     case 'comment':
     case 'suggest-answer':
     case 'layout-component':
+    case 'remove-person':
       return OK;
 
     case 'pick-up': {
@@ -69,7 +73,7 @@ export function can(action: Action, actor: Actor, ctx: PermissionContext): Permi
 
     case 'release': {
       if (!ctx.thread?.claim) return no('Nobody has this thread.');
-      if (ctx.thread.claim.person !== actor.person) {
+      if (ctx.thread.claim.person !== actor.person && !ctx.claimerRemoved) {
         return no(`Only ${ctx.thread.claim.person} can release this thread.`);
       }
       return OK;

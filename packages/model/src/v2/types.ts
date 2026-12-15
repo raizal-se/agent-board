@@ -131,6 +131,8 @@ export interface Message {
   /** Set when the message is a suggested answer (sales or an agent). */
   suggestion: { accepted: { by: string; at: number; device?: string; sig?: string } | null } | null;
   proposal: Proposal | null;
+  /** True for system lines written by the board (e.g. a claim released when someone is removed). */
+  system?: boolean;
 }
 
 export interface Proposal {
