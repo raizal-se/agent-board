@@ -29,8 +29,8 @@ export function TaskThreadComposer({
   const [text, setText] = useState('');
 
   // No thread yet: My agent needs an agent and the right to pick up the new thread.
-  const canAskAgent = v2.can('ask-agent', viewer, state);
-  const canPickUp = v2.can('pick-up', viewer, state);
+  const canAskAgent = v2.can('ask-agent', viewer, { ...state, task: taskId });
+  const canPickUp = v2.can('pick-up', viewer, { ...state, task: taskId });
   const agentOk = canAskAgent.ok && canPickUp.ok;
   const agentWhy = !canAskAgent.ok ? canAskAgent.why : !canPickUp.ok ? canPickUp.why : undefined;
   const effectiveTo: v2.Message['to'] = to === 'agent' && !agentOk ? 'thread' : to;
@@ -53,6 +53,18 @@ export function TaskThreadComposer({
     writeSavedTo(state.meta.id ?? state.epic?.id ?? null, createdId, viewer.person, encodeTo(effectiveTo));
     onCreated(createdId);
   };
+
+  // A deprecated task is read-only: no new threads.
+  const canComment = v2.can('comment', viewer, { ...state, task: taskId });
+  if (!canComment.ok) {
+    return (
+      <div className="v2-task-composer" data-testid="task-thread-composer">
+        <p className="v2-th-composer v2-th-mu" data-testid="task-composer-read-only">
+          {canComment.why}
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="v2-task-composer" data-testid="task-thread-composer">

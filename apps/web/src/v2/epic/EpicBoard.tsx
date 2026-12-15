@@ -79,6 +79,9 @@ export function EpicBoard({
     [actor],
   );
 
+  // Deprecated tasks are hidden from counts and progress (docs/v2-brief.md "Deprecated tasks").
+  const active = useMemo(() => v2.activeEpic(state), [state]);
+
   const needs = useMemo(
     () => (viewer ? v2.needsYou(state, viewer) : []),
     [state, viewer],
@@ -132,13 +135,13 @@ export function EpicBoard({
         me={actor}
         connectAgentOpen={connectAgentOpen}
         onConnectAgentOpenChange={setConnectAgentOpen}
-        state={state}
+        state={active}
         onOpenAgentRequest={handleOpenAgentRequest}
       />
 
       <div className="ep-body">
         <DashboardPanel
-          state={state}
+          state={active}
           me={viewer}
           onOpenBrief={() => setBriefOpen(true)}
           onGoNeed={handleGoNeed}

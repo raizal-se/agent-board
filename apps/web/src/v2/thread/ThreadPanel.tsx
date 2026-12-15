@@ -154,6 +154,8 @@ export function ThreadPanel({ doc, threadId, viewer, onClose, agents, agentTaken
   const canAnswerQuestion = v2.can('answer-question', viewer, permCtx);
   const canSuggestAnswer = v2.can('suggest-answer', viewer, permCtx);
   const canAcceptSuggestion = v2.can('accept-suggestion', viewer, permCtx);
+  // A deprecated task is read-only: the thread stays readable, the composer is replaced by a note.
+  const canComment = v2.can('comment', viewer, permCtx);
 
   // If the viewer can no longer ask an agent (e.g. claim released or taken by another), fall back to thread.
   const effectiveTo: v2.Message['to'] = to === 'agent' && !canAskAgent.ok ? 'thread' : to;
@@ -582,6 +584,11 @@ export function ThreadPanel({ doc, threadId, viewer, onClose, agents, agentTaken
         )}
       </div>
 
+      {!canComment.ok ? (
+        <p className="v2-th-composer v2-th-mu" data-testid="composer-read-only">
+          {canComment.why}
+        </p>
+      ) : (
       <form
         className="v2-th-composer"
         data-testid="composer-form"
@@ -666,6 +673,7 @@ export function ThreadPanel({ doc, threadId, viewer, onClose, agents, agentTaken
           </button>
         </div>
       </form>
+      )}
     </aside>
   );
 }

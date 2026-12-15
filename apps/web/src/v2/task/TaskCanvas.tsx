@@ -355,7 +355,7 @@ export function TaskCanvas({
   const task = state.tasks.find((t) => t.id === taskId) ?? null;
   const live = useMemo(() => liveComponentsOf(state, taskId), [state, taskId]);
   const byId = useMemo(() => new Map(live.map((item) => [item.component.id, item])), [live]);
-  const canLayout = useMemo(() => canActor('layout-component', me, state).ok, [me, state]);
+  const canLayout = useMemo(() => canActor('layout-component', me, { ...state, task: taskId }).ok, [me, state, taskId]);
 
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);

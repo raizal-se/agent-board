@@ -28,6 +28,7 @@ import { ZoomPill } from '../ZoomPill';
 import { OrderStrip } from './OrderStrip';
 import { TASK_CARD_W, TaskCard } from './TaskCard';
 import { canActor, READ_ONLY_WHY } from './viewer';
+import { DeprecatedCardNote, DeprecateTaskDialog, TaskCardMenu } from './DeprecateTask';
 
 /** A press that moves less than this is a click (opens the task), not a drag. */
 const DRAG_SLOP = 4;
@@ -118,7 +119,7 @@ function useViewSize() {
 
 export function TaskMapCanvas({
   doc,
-  state,
+  state: fullState,
   actor,
   onOpenTask,
 }: {
@@ -127,6 +128,16 @@ export function TaskMapCanvas({
   actor: v2.Actor | null;
   onOpenTask: (taskId: string) => void;
 }) {
+  // Deprecated tasks: hidden by default, greyed with "Show deprecated" (docs/v2-brief.md "Deprecated tasks").
+  const [showDeprecated, setShowDeprecated] = useState(false);
+  const [deprecating, setDeprecating] = useState<string | null>(null);
+  const activeState = useMemo(() => v2.activeEpic(fullState), [fullState]);
+  const deprecatedIds = useMemo(() => v2.deprecatedTaskIds(fullState), [fullState]);
+  const deprecatedLinkIds = useMemo(
+    () => new Set(fullState.links.filter((l) => v2.linkTouchesDeprecated(fullState, l, deprecatedIds)).map((l) => l.id)),
+    [fullState, deprecatedIds],
+  );
+  const state = showDeprecated ? fullState : activeState;
   const { heights, measure } = useCardHeights();
   const arranged = useMemo(() => arrangeTaskMap(state, heights), [state, heights]);
   const basePlaces = useMemo(() => layoutTaskMap(state, heights, arranged), [state, heights, arranged]);
@@ -235,6 +246,12 @@ export function TaskMapCanvas({
   const touchesRef = useRef(new Map<number, Point>());
   const pinchRef = useRef<PinchStart | null>(null);
   const suppressClick = useRef(false);
+
+  const deprecatingTask = deprecating ? (fullState.tasks.find((t) => t.id === deprecating && !t.deprecated) ?? null) : null;
+  const deprecatePermWhy = (taskId: string): string | undefined => {
+    const r = canActor('deprecate-task', actor, { ...fullState, task: taskId });
+    return r.ok ? undefined : r.why;
+  };
 
   const taskById = useMemo(() => new Map(state.tasks.map((t) => [t.id, t])), [state.tasks]);
   const confirmPerm = useMemo(() => canActor('confirm-link', actor, state), [actor, state]);
@@ -439,6 +456,12 @@ export function TaskMapCanvas({
       <div className="ep-map-head">
         <b className="ep-map-title">Task map</b>
         <span className="ep-mu">Arrows mean &quot;must be done before&quot;. Click a task to open its board.</span>
+        {deprecatedIds.size > 0 && (
+          <label className="dp-toggle" data-testid="show-deprecated">
+            <input type="checkbox" checked={showDeprecated} onChange={(e) => setShowDeprecated(e.target.checked)} />
+            Show deprecated ({deprecatedIds.size})
+          </label>
+        )}
       </div>
 
       <div
@@ -466,7 +489,9 @@ export function TaskMapCanvas({
               </marker>
             </defs>
             {arrows.map((a) =>
-              a.state === 'proposed' ? (
+              deprecatedLinkIds.has(a.id) ? (
+                <path key={a.id} d={a.d} data-link={a.id} data-state={a.state} data-deprecated="true" stroke="#c4c3bd" strokeWidth={1.4} strokeDasharray="3 4" fill="none" markerEnd="url(#ep-ahg)" />
+              ) : a.state === 'proposed' ? (
                 <path
                   key={a.id}
                   d={a.d}
@@ -501,7 +526,8 @@ export function TaskMapCanvas({
                 key={task.id}
                 ref={measure(task.id)}
                 data-map-task={task.id}
-                className="ep-node-slot"
+                data-deprecated={task.deprecated ? 'true' : undefined}
+                className={task.deprecated ? 'ep-node-slot is-deprecated' : 'ep-node-slot'}
                 style={{ left: p.x, top: p.y, width: TASK_CARD_W }}
               >
                 <TaskCard
@@ -511,12 +537,18 @@ export function TaskMapCanvas({
                   onPointerDown={startCardDrag(task.id)}
                   dragging={dragPlace?.id === task.id}
                 />
+                {task.deprecated ? (
+                  <DeprecatedCardNote doc={doc} state={fullState} task={task} actor={actor} onOpenTask={onOpenTask} />
+                ) : (
+                  <TaskCardMenu task={task} onDeprecate={() => setDeprecating(task.id)} disabledWhy={deprecatePermWhy(task.id)} />
+                )}
               </div>
             );
           })}
 
           {suggestions.map((s) => {
             const { link, mode, x, y, width, height } = s;
+            if (deprecatedIds.has(link.from) || deprecatedIds.has(link.to)) return null;
             const fromTitle = taskById.get(link.from)?.title ?? link.from;
             const toTitle = taskById.get(link.to)?.title ?? link.to;
             const suggester = link.byAgent ? `${link.by}'s agent` : link.by;
@@ -654,7 +686,7 @@ export function TaskMapCanvas({
       </div>
 
       <div className="ep-legend" data-testid="map-legend" aria-label="Map legend">
-        <OrderStrip state={state} onOpenTask={onOpenTask} />
+        <OrderStrip state={activeState} onOpenTask={onOpenTask} />
         <span className="ep-legend-item">
           <svg width="28" height="8" aria-hidden="true">
             <path d="M0 4h26" stroke="#1d1d1f" strokeWidth="1.6" />
@@ -668,6 +700,9 @@ export function TaskMapCanvas({
           Suggested, not confirmed
         </span>
       </div>
+      {deprecatingTask && (
+        <DeprecateTaskDialog doc={doc} state={fullState} task={deprecatingTask} actor={actor} onClose={() => setDeprecating(null)} />
+      )}
     </section>
   );
 }
