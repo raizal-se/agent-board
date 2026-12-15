@@ -1,5 +1,5 @@
 import { v2 } from '@agent-board/model';
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { formatTime } from './formatTime';
 import { BotIcon, BriefIcon, CheckIcon, LinkIcon, QuestionIcon, TriangleIcon } from './icons';
 
@@ -75,11 +75,13 @@ export function DashboardPanel({
   me,
   onOpenBrief,
   onGoNeed,
+  renderNeedItem,
 }: {
   state: v2.EpicState;
   me: v2.Viewer | null;
   onOpenBrief: () => void;
   onGoNeed: (need: v2.NeedItem) => void;
+  renderNeedItem?: (need: v2.NeedItem) => ReactNode;
 }) {
   const stats = useMemo(() => {
     let approved = 0;
@@ -160,6 +162,15 @@ export function DashboardPanel({
         ) : (
           <ul className="v2-needs-list">
             {needs.map((item, idx) => {
+              const key = `${item.kind}-${item.task ?? ''}-${item.thread ?? ''}-${item.link ?? ''}-${item.version ?? idx}`;
+              const custom = renderNeedItem?.(item);
+              if (custom) {
+                return (
+                  <li key={key} data-testid="need-item">
+                    {custom}
+                  </li>
+                );
+              }
               const cls =
                 item.kind === 'answer'
                   ? 'is-question'
@@ -168,7 +179,6 @@ export function DashboardPanel({
                     : item.kind === 'approve'
                       ? 'is-approve'
                       : '';
-              const key = `${item.kind}-${item.task ?? ''}-${item.thread ?? ''}-${item.link ?? ''}-${item.version ?? idx}`;
               return (
                 <li key={key} className={`v2-need-item ${cls}`} data-testid="need-item">
                   <span className="v2-need-text">

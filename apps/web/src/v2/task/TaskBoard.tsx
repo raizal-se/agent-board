@@ -15,7 +15,7 @@ import './task.css';
 export interface TaskBoardProps {
   doc: Y.Doc;
   taskId: string;
-  me: v2.Actor;
+  me: v2.Actor | null;
   /** Resolved cover component id (e.g. from Track A's `coverOf`). */
   coverId?: string | null;
   onBackToEpic?: () => void;

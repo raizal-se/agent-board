@@ -1,0 +1,264 @@
+import { v2 } from '@agent-board/model';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { BoardConnection } from '../board/connection';
+import { useSession } from '../peer/useSession';
+import { EpicBoard } from './epic';
+import { useEpic } from './state';
+import { TaskBoard } from './task';
+import {
+  DraftThreadPanel,
+  NeedThreadNotice,
+  PinLayer,
+  pinKindOf,
+  ThreadPanel,
+  type DraftPin,
+  type Viewer as ThreadViewer,
+} from './thread';
+
+const STORAGE_PREFIX = 'agent-board:v2:task:';
+
+function readTaskFromUrl(): string | null {
+  try {
+    return new URLSearchParams(window.location.search).get('task');
+  } catch {
+    return null;
+  }
+}
+
+function readTaskFromStorage(epicId: string | null): string | null {
+  if (!epicId) return null;
+  try {
+    return window.sessionStorage.getItem(`${STORAGE_PREFIX}${epicId}`);
+  } catch {
+    return null;
+  }
+}
+
+function persistTaskLocation(epicId: string | null, taskId: string | null): void {
+  try {
+    const url = new URL(window.location.href);
+    if (taskId) url.searchParams.set('task', taskId);
+    else url.searchParams.delete('task');
+    window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+  } catch {
+    // Ignore history errors in restricted environments.
+  }
+  if (!epicId) return;
+  try {
+    if (taskId) window.sessionStorage.setItem(`${STORAGE_PREFIX}${epicId}`, taskId);
+    else window.sessionStorage.removeItem(`${STORAGE_PREFIX}${epicId}`);
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+/**
+ * Host component for agent-board v2: connects Track D (EpicBoard), Track E (TaskBoard),
+ * and Track F (PinLayer, DraftThreadPanel, ThreadPanel, NeedThreadNotice) under one viewer.
+ */
+export function EpicApp({
+  conn,
+  me: meOverride,
+}: {
+  conn: BoardConnection;
+  /** Optional explicit viewer for tests; in production comes from `conn.session`. */
+  me?: ThreadViewer;
+}) {
+  const state = useEpic(conn.doc);
+  const view = useSession(conn.session);
+  const epicId = state.meta.id;
+
+  const [openTaskId, setOpenTaskId] = useState<string | null>(() => readTaskFromUrl() ?? readTaskFromStorage(epicId));
+  const [openThreadId, setOpenThreadId] = useState<string | null>(null);
+  const [draftPin, setDraftPin] = useState<DraftPin | null>(null);
+
+  // One viewer across D, E, and F; null when identity is not yet known (read-only).
+  const viewer = useMemo<ThreadViewer | null>(() => {
+    if (meOverride) return meOverride;
+    if (view.me) {
+      const personRecord = state.people.find((p) => p.name === view.me!.name);
+      return {
+        person: view.me.name,
+        side: view.me.side,
+        hasAgent: personRecord?.agent ?? view.me.side !== 'sales',
+        device: view.peer?.me.pk ?? `hub-${view.me.name}`,
+      };
+    }
+    return null;
+  }, [meOverride, view.me, view.peer?.me.pk, state.people]);
+
+  const actor = useMemo<v2.Actor | undefined>(
+    () => (viewer ? { person: viewer.person, side: viewer.side, hasAgent: viewer.hasAgent } : undefined),
+    [viewer],
+  );
+
+  // Sync from storage if epicId arrives asynchronously after first render.
+  useEffect(() => {
+    if (openTaskId || !epicId) return;
+    const saved = readTaskFromStorage(epicId);
+    if (saved && state.tasks.some((t) => t.id === saved)) {
+      setOpenTaskId(saved);
+    }
+  }, [epicId, openTaskId, state.tasks]);
+
+  const navigateToTask = useCallback(
+    (taskId: string | null, threadId: string | null = null) => {
+      setOpenTaskId(taskId);
+      setOpenThreadId(threadId);
+      setDraftPin(null);
+      persistTaskLocation(epicId, taskId);
+    },
+    [epicId],
+  );
+
+  const handleGoNeed = useCallback(
+    (need: v2.NeedItem) => {
+      if (need.task) {
+        navigateToTask(need.task, need.thread ?? null);
+      }
+    },
+    [navigateToTask],
+  );
+
+  const renderNeedItem = useCallback(
+    (need: v2.NeedItem) => {
+      if (!viewer) return null;
+      if ((need.kind === 'changed-by' && need.version) || (need.kind === 'answer' && need.thread)) {
+        return (
+          <NeedThreadNotice
+            doc={conn.doc}
+            item={need}
+            viewer={viewer}
+            onOpenThread={(threadId) => {
+              const targetTask = need.task ?? state.threads.find((t) => t.id === threadId)?.task ?? null;
+              if (targetTask) navigateToTask(targetTask, threadId);
+            }}
+          />
+        );
+      }
+      return null;
+    },
+    [viewer, conn.doc, state.threads, navigateToTask],
+  );
+
+  if (openTaskId && state.tasks.some((t) => t.id === openTaskId)) {
+    return (
+      <TaskBoard
+        doc={conn.doc}
+        taskId={openTaskId}
+        me={actor ?? null}
+        coverId={v2.coverOf(state, openTaskId)}
+        onBackToEpic={() => navigateToTask(null)}
+        onSelectTask={(id) => navigateToTask(id)}
+        onOpenThread={(threadId) => {
+          setDraftPin(null);
+          setOpenThreadId(threadId);
+        }}
+        renderComponentOverlay={({ component }) => (
+          <PinLayer
+            doc={conn.doc}
+            taskId={openTaskId}
+            componentId={component.id}
+            selectedThreadId={openThreadId}
+            draftPin={draftPin?.componentId === component.id ? draftPin : null}
+            onSelect={(threadId) => {
+              setDraftPin(null);
+              setOpenThreadId(threadId);
+            }}
+          />
+        )}
+        onComponentClick={({ component, fx, fy }) => {
+          if (!viewer) return;
+          setOpenThreadId(null);
+          setDraftPin({ taskId: openTaskId, componentId: component.id, x: fx, y: fy });
+        }}
+        renderOverlay={() => {
+          if (draftPin && viewer) {
+            return (
+              <DraftThreadPanel
+                doc={conn.doc}
+                draft={draftPin}
+                viewer={viewer}
+                onCreated={(threadId) => {
+                  setDraftPin(null);
+                  setOpenThreadId(threadId);
+                }}
+                onDiscard={() => setDraftPin(null)}
+              />
+            );
+          }
+          if (openThreadId && viewer) {
+            return (
+              <ThreadPanel
+                doc={conn.doc}
+                threadId={openThreadId}
+                viewer={viewer}
+                onClose={() => setOpenThreadId(null)}
+                onOpenThread={(threadId) => {
+                  setDraftPin(null);
+                  setOpenThreadId(threadId);
+                }}
+              />
+            );
+          }
+          return null;
+        }}
+        renderThreadsTab={({ task, state: taskState }) => {
+          const threads = taskState.threads.filter((t) => t.task === task.id);
+          const openThreads = threads.filter((t) => t.state !== 'resolved');
+          const resolvedThreads = threads.filter((t) => t.state === 'resolved');
+          const renderRow = (th: v2.Thread) => {
+            const first = taskState.messages.find((m) => m.thread === th.id);
+            const kind = pinKindOf(th, taskState);
+            const openThis = () => {
+              setDraftPin(null);
+              setOpenThreadId(th.id);
+            };
+            return (
+              <li key={th.id} className="v2-thread-row">
+                <button
+                  type="button"
+                  className="v2-thread-row-btn"
+                  data-testid={`threads-tab-row-${th.id}`}
+                  data-kind={kind}
+                  aria-current={openThreadId === th.id ? 'true' : undefined}
+                  onClick={openThis}
+                >
+                  <span className="v2-thread-num">{th.number}</span>
+                  <span>{th.anchor?.label || first?.text || `Thread ${th.number}`}</span>
+                </button>
+              </li>
+            );
+          };
+          return (
+            <div className="v2-threads-fallback" data-testid="v2-threads-list">
+              {threads.length === 0 ? (
+                <p className="v2-muted">No threads yet. Click any component to start one.</p>
+              ) : (
+                <>
+                  {openThreads.length > 0 && <ul className="v2-summary-list">{openThreads.map(renderRow)}</ul>}
+                  {resolvedThreads.length > 0 && (
+                    <details className="v2-resolved-threads">
+                      <summary>Resolved ({resolvedThreads.length})</summary>
+                      <ul className="v2-summary-list">{resolvedThreads.map(renderRow)}</ul>
+                    </details>
+                  )}
+                </>
+              )}
+            </div>
+          );
+        }}
+      />
+    );
+  }
+
+  return (
+    <EpicBoard
+      conn={conn}
+      me={actor}
+      onOpenTask={(taskId) => navigateToTask(taskId)}
+      onGoNeed={handleGoNeed}
+      renderNeedItem={renderNeedItem}
+    />
+  );
+}

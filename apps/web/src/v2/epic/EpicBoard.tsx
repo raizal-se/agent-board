@@ -1,6 +1,6 @@
 import { v2 } from '@agent-board/model';
 import type { ConnectionStatus } from '@agent-board/sync';
-import { useCallback, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { BoardConnection } from '../../board/connection';
 import { useSession } from '../../peer/useSession';
 import { useEpic } from '../state';
@@ -20,10 +20,14 @@ export function EpicBoard({
   conn,
   me: meOverride,
   onOpenTask,
+  onGoNeed: onGoNeedProp,
+  renderNeedItem,
 }: {
   conn: BoardConnection;
   me?: v2.Actor;
   onOpenTask?: (taskId: string) => void;
+  onGoNeed?: (need: v2.NeedItem) => void;
+  renderNeedItem?: (need: v2.NeedItem) => ReactNode;
 }) {
   const state = useEpic(conn.doc);
   const status = useStatus(conn);
@@ -82,9 +86,13 @@ export function EpicBoard({
 
   const handleGoNeed = useCallback(
     (need: v2.NeedItem) => {
+      if (onGoNeedProp) {
+        onGoNeedProp(need);
+        return;
+      }
       if (need.task) handleOpenTask(need.task);
     },
-    [handleOpenTask],
+    [onGoNeedProp, handleOpenTask],
   );
 
   const handleForYou = useCallback(() => {
@@ -110,6 +118,7 @@ export function EpicBoard({
           me={viewer}
           onOpenBrief={() => setBriefOpen(true)}
           onGoNeed={handleGoNeed}
+          renderNeedItem={renderNeedItem}
         />
 
         <TaskMapCanvas
