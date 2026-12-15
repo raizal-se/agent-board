@@ -69,16 +69,33 @@ export function clampCanvasView(
   prev: CanvasView | null,
   fallbackAt: { x: number; y: number },
 ): CanvasView | null {
+  if (!Number.isFinite(current.zoom) || current.zoom <= 0) {
+    return {
+      scrollX: prev && Number.isFinite(prev.scrollX) ? prev.scrollX : 0,
+      scrollY: prev && Number.isFinite(prev.scrollY) ? prev.scrollY : 0,
+      zoom: 1,
+    };
+  }
+  if (current.zoom >= MAP_MIN_ZOOM - 1e-6 && current.zoom <= MAP_MAX_ZOOM + 1e-6) {
+    return null;
+  }
   const clamped = clampZoom(current.zoom);
-  if (Math.abs(clamped - current.zoom) < 1e-6) return null;
-  if (prev && Math.abs(current.zoom - prev.zoom) > 1e-9) {
+  if (
+    prev &&
+    Number.isFinite(prev.zoom) &&
+    prev.zoom >= MAP_MIN_ZOOM - 1e-6 &&
+    prev.zoom <= MAP_MAX_ZOOM + 1e-6 &&
+    Math.abs(current.zoom - prev.zoom) > 1e-9
+  ) {
     const denom = 1 / current.zoom - 1 / prev.zoom;
     const t = (1 / clamped - 1 / prev.zoom) / denom;
-    return {
-      scrollX: prev.scrollX + t * (current.scrollX - prev.scrollX),
-      scrollY: prev.scrollY + t * (current.scrollY - prev.scrollY),
-      zoom: clamped,
-    };
+    if (Number.isFinite(t) && t >= 0 && t <= 1) {
+      return {
+        scrollX: prev.scrollX + t * (current.scrollX - prev.scrollX),
+        scrollY: prev.scrollY + t * (current.scrollY - prev.scrollY),
+        zoom: clamped,
+      };
+    }
   }
   return zoomCanvasAt(current, clamped, fallbackAt);
 }

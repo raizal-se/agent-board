@@ -89,6 +89,23 @@ describe('canvasZoom helpers', () => {
     const low = { scrollX: 0, scrollY: 0, zoom: 0.2 };
     const raised = clampCanvasView(low, null, { x: 400, y: 300 })!;
     expect(raised.zoom).toBe(MAP_MIN_ZOOM);
+
+    // Idempotency: clamping an already-clamped view returns null (no update).
+    expect(clampCanvasView(clamped, clamped, { x: 600, y: 400 })).toBeNull();
+    expect(clampCanvasView(pinned, pinned, { x: 600, y: 400 })).toBeNull();
+    expect(clampCanvasView(raised, raised, { x: 400, y: 300 })).toBeNull();
+    expect(clampCanvasView({ scrollX: 12, scrollY: -8, zoom: MAP_MIN_ZOOM }, null, { x: 0, y: 0 })).toBeNull();
+    expect(clampCanvasView({ scrollX: 12, scrollY: -8, zoom: MAP_MAX_ZOOM }, null, { x: 0, y: 0 })).toBeNull();
+
+    // Non-finite or non-positive zoom recovers safely without producing NaN and settles on second call.
+    const fromNan = clampCanvasView({ scrollX: 10, scrollY: 20, zoom: Number.NaN }, prev, { x: 400, y: 300 })!;
+    expect(fromNan).toEqual({ scrollX: prev.scrollX, scrollY: prev.scrollY, zoom: 1 });
+    expect(clampCanvasView(fromNan, fromNan, { x: 400, y: 300 })).toBeNull();
+
+    // Out-of-range prev does not extrapolate wildly; falls back cleanly and is idempotent.
+    const fromBadPrev = clampCanvasView({ scrollX: 0, scrollY: 0, zoom: 0.35 }, { scrollX: 50, scrollY: 50, zoom: 0.2 }, { x: 400, y: 300 })!;
+    expect(fromBadPrev.zoom).toBe(MAP_MIN_ZOOM);
+    expect(clampCanvasView(fromBadPrev, fromBadPrev, { x: 400, y: 300 })).toBeNull();
   });
 
   it('clamps fitTop results to the 40% floor and anchors to top-left when wider than space', () => {
@@ -100,6 +117,8 @@ describe('canvasZoom helpers', () => {
     // Left edge of bounds lands at pad (24px), top edge lands at top (84px).
     expect((bounds.minX + clamped.scrollX) * clamped.zoom).toBeCloseTo(space.pad);
     expect((bounds.minY + clamped.scrollY) * clamped.zoom).toBeCloseTo(space.top);
+    // Idempotent: clamping a clamped fit returns the same fit object.
+    expect(clampFit(clamped, bounds, space)).toBe(clamped);
 
     // Already within range -> returned unchanged.
     const okFit = { scrollX: 10, scrollY: 20, zoom: 0.8 };
