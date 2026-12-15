@@ -838,6 +838,11 @@
   position: absolute;
 }
 
+.ep-node-slot.is-resizing,
+.ep-node-slot.is-dragging {
+  z-index: 20;
+}
+
 .ep-node {
   position: relative;
   display: flex;

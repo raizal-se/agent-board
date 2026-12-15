@@ -485,7 +485,7 @@ test('v2 epic map: cards stay sharp from 50% to 400% (device pixel ratio 2)', as
   }
 });
 
-test('v2 epic map: resizing a task card persists on reload and arrows meet its right edge', async ({ browser }) => {
+test('v2 epic map: resizing a task card makes room, persists on reload, arrows meet its edge, and undo restores it', async ({ browser }) => {
   test.setTimeout(90_000);
   const relay: LocalRelay = await startLocalNostrRelay();
   const app: Proc & { url: string } = await startApp();
@@ -500,28 +500,50 @@ test('v2 epic map: resizing a task card persists on reload and arrows meet its r
     await expect(page.getByTestId('task-map')).toBeVisible({ timeout: 20_000 });
 
     const flowSlot = page.locator(`[data-map-task="${T.flow}"]`);
+    const uiSlot = page.locator(`[data-map-task="${T.ui}"]`);
     const flowCard = page.getByTestId(`task-card-${T.flow}`);
     const handle = page.getByTestId(`task-resize-handle-${T.flow}`);
     await expect(flowCard).toBeVisible();
     await expect(flowCard).toHaveAttribute('data-card-width', '200');
 
-    // Drag the bottom-right resize handle to widen the card without opening the task.
-    await flowCard.hover();
-    const box = (await handle.boundingBox())!;
-    const cx = box.x + box.width / 2;
-    const cy = box.y + box.height / 2;
-    await page.mouse.move(cx, cy);
-    await page.mouse.down();
-    await page.mouse.move(cx + 80, cy + 4, { steps: 4 });
-    await page.mouse.move(cx + 140, cy + 6, { steps: 4 });
-    await page.mouse.up();
+    const uiLeftBefore = await uiSlot.evaluate((el) => parseFloat((el as HTMLElement).style.left));
 
-    // Still on the epic map (dragging the handle did not open the task).
-    await expect(page.getByTestId('task-map')).toBeVisible();
-    const resizedWidth = Number(await flowCard.getAttribute('data-card-width'));
-    expect(resizedWidth).toBeGreaterThan(260);
+    const dragHandleBy = async (dxScreen: number) => {
+      await flowCard.hover();
+      const box = (await handle.boundingBox())!;
+      const cx = box.x + box.width / 2;
+      const cy = box.y + box.height / 2;
+      await page.mouse.move(cx, cy);
+      await page.mouse.down();
+      await page.mouse.move(cx + dxScreen / 2, cy + 4, { steps: 4 });
+      await page.mouse.move(cx + dxScreen, cy + 6, { steps: 4 });
+      await page.mouse.up();
+    };
 
-    // Outgoing arrow from flow starts at flow's new right edge (left + width).
+    const expectNoCardIntersections = async () => {
+      const boxes = await page.locator('[data-map-task]').evaluateAll((els) =>
+        els.map((el) => {
+          const r = el.getBoundingClientRect();
+          return {
+            id: (el as HTMLElement).dataset.mapTask ?? '',
+            left: r.left,
+            top: r.top,
+            right: r.right,
+            bottom: r.bottom,
+          };
+        }),
+      );
+      expect(boxes.length).toBeGreaterThanOrEqual(5);
+      for (let i = 0; i < boxes.length; i++) {
+        for (let j = i + 1; j < boxes.length; j++) {
+          const a = boxes[i]!;
+          const b = boxes[j]!;
+          const hit = a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
+          expect(hit, `cards ${a.id} and ${b.id} must not intersect`).toBe(false);
+        }
+      }
+    };
+
     const checkArrowMeetsEdge = async () => {
       const slotGeom = await flowSlot.evaluate((el) => ({
         left: parseFloat((el as HTMLElement).style.left),
@@ -537,6 +559,20 @@ test('v2 epic map: resizing a task card persists on reload and arrows meet its r
         });
       expect(Math.abs(arrowStartX - (slotGeom.left + slotGeom.width))).toBeLessThanOrEqual(2);
     };
+
+    // Widen flow all the way to 480 px so it pushes into its right-hand neighbours.
+    await dragHandleBy(320);
+
+    // Still on the epic map (dragging the handle did not open the task).
+    await expect(page.getByTestId('task-map')).toBeVisible();
+    const resizedWidth = Number(await flowCard.getAttribute('data-card-width'));
+    expect(resizedWidth).toBe(480);
+    await expect(page.getByTestId('map-resize-toast')).toBeVisible();
+
+    // Right-hand neighbours moved aside: no two card boxes intersect, and arrows meet flow's edge.
+    const uiLeftAfter = await uiSlot.evaluate((el) => parseFloat((el as HTMLElement).style.left));
+    expect(uiLeftAfter).toBeGreaterThan(uiLeftBefore);
+    await expectNoCardIntersections();
     await checkArrowMeetsEdge();
 
     // Wait briefly for sync to flush to disk, then reload and verify persistence.
@@ -544,12 +580,30 @@ test('v2 epic map: resizing a task card persists on reload and arrows meet its r
     await page.reload();
     await expect(flowCard).toBeVisible({ timeout: 20_000 });
     expect(Number(await flowCard.getAttribute('data-card-width'))).toBe(resizedWidth);
+    await expectNoCardIntersections();
     await checkArrowMeetsEdge();
 
-    // Double-clicking the handle resets back to the default 200 px width.
+    // Reset back to default, widen again, and verify "Resized · Undo" restores width and places.
     await flowCard.hover();
     await handle.dblclick();
     await expect(flowCard).toHaveAttribute('data-card-width', '200');
+    const uiLeftBeforeSecond = await uiSlot.evaluate((el) => parseFloat((el as HTMLElement).style.left));
+
+    // Arrange first so ui is back at its normal column gap next to flow, then widen flow into ui.
+    await page.getByTestId('map-arrange').click();
+    const uiLeftArranged = await uiSlot.evaluate((el) => parseFloat((el as HTMLElement).style.left));
+    expect(uiLeftArranged).toBeLessThanOrEqual(uiLeftBeforeSecond);
+
+    await dragHandleBy(320);
+    await expect(flowCard).toHaveAttribute('data-card-width', '480');
+    await expectNoCardIntersections();
+    const uiLeftPushed = await uiSlot.evaluate((el) => parseFloat((el as HTMLElement).style.left));
+    expect(uiLeftPushed).toBeGreaterThan(uiLeftArranged);
+
+    await page.getByTestId('map-resize-undo').click();
+    await expect(flowCard).toHaveAttribute('data-card-width', '200');
+    const uiLeftUndone = await uiSlot.evaluate((el) => parseFloat((el as HTMLElement).style.left));
+    expect(uiLeftUndone).toBe(uiLeftArranged);
     await checkArrowMeetsEdge();
   } finally {
     await ctx.close();

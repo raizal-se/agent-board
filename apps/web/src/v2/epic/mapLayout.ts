@@ -509,3 +509,116 @@ export function arrangeTaskMap(
     crossings,
   };
 }
+
+export interface MakeRoomOptions {
+  resizedId: string;
+  oldWidth: number;
+  newWidth: number;
+  places: Record<string, Point>;
+  widths: Record<string, number>;
+  heights?: Record<string, number>;
+  /** Height of the resized card before widening, used to tell same-column vertical neighbours apart. */
+  oldHeight?: number;
+  colGap?: number;
+  rowGap?: number;
+}
+
+/**
+ * Computes new positions for cards that would otherwise be overlapped after `resizedId` is widened.
+ * Overlapping right-hand neighbours are pushed right by the overlap plus `colGap` (chaining further
+ * cards right so nothing else overlaps). Same-column neighbours directly below are pushed down if
+ * the widened card also grew taller into them. Shrinking (`newWidth <= oldWidth`) moves nothing.
+ * Returns only the cards whose position changed.
+ */
+export function makeRoomForResizedCard({
+  resizedId,
+  oldWidth,
+  newWidth,
+  places,
+  widths,
+  heights = {},
+  oldHeight,
+  colGap = MAP_COL_SPACE,
+  rowGap = MAP_ROW_SPACE,
+}: MakeRoomOptions): Record<string, Point> {
+  if (newWidth <= oldWidth) return {};
+  const origin = places[resizedId];
+  if (!origin) return {};
+
+  const ids = Object.keys(places);
+  const pos: Record<string, Point> = {};
+  for (const id of ids) pos[id] = { x: places[id]!.x, y: places[id]!.y };
+
+  const wOf = (id: string) => (id === resizedId ? newWidth : (widths[id] ?? TASK_CARD_W));
+  const hOf = (id: string) => heights[id] ?? TASK_CARD_H;
+  const overlaps = (aId: string, bId: string) => {
+    const a = pos[aId]!;
+    const b = pos[bId]!;
+    return a.x < b.x + wOf(bId) && a.x + wOf(aId) > b.x && a.y < b.y + hOf(bId) && a.y + hOf(aId) > b.y;
+  };
+
+  const moved = new Set<string>();
+  const rightQueue: string[] = [];
+  const downQueue: string[] = [];
+  const prevH = oldHeight ?? hOf(resizedId);
+
+  // 1. Direct overlaps with the resized card.
+  for (const id of ids) {
+    if (id === resizedId || !overlaps(resizedId, id)) continue;
+    const p = pos[id]!;
+    const wasInSameColumn = p.x < origin.x + oldWidth - 4 && p.x + wOf(id) > origin.x + 4;
+    const wasBelow = wasInSameColumn && p.y >= origin.y + Math.min(prevH, hOf(resizedId)) - 4;
+    if (wasBelow) {
+      const nextY = Math.round(origin.y + hOf(resizedId) + rowGap);
+      if (nextY > p.y) {
+        pos[id] = { x: p.x, y: nextY };
+        moved.add(id);
+        downQueue.push(id);
+      }
+    } else {
+      const nextX = Math.round(origin.x + newWidth + colGap);
+      if (nextX > p.x) {
+        pos[id] = { x: nextX, y: p.y };
+        moved.add(id);
+        rightQueue.push(id);
+      }
+    }
+  }
+
+  // 2. Chain push down for any same-column cards pushed downward.
+  while (downQueue.length > 0) {
+    const u = downQueue.shift()!;
+    const pu = pos[u]!;
+    for (const v of ids) {
+      if (v === u || v === resizedId || !overlaps(u, v)) continue;
+      const pv = pos[v]!;
+      if (pv.y < pu.y) continue;
+      const nextY = Math.round(pu.y + hOf(u) + rowGap);
+      if (nextY > pv.y) {
+        pos[v] = { x: pv.x, y: nextY };
+        moved.add(v);
+        downQueue.push(v);
+      }
+    }
+  }
+
+  // 3. Chain push right so pushed cards never overlap further neighbours.
+  while (rightQueue.length > 0) {
+    const u = rightQueue.shift()!;
+    const pu = pos[u]!;
+    for (const v of ids) {
+      if (v === u || v === resizedId || !overlaps(u, v)) continue;
+      const pv = pos[v]!;
+      const nextX = Math.round(pu.x + wOf(u) + colGap);
+      if (nextX > pv.x) {
+        pos[v] = { x: nextX, y: pv.y };
+        moved.add(v);
+        rightQueue.push(v);
+      }
+    }
+  }
+
+  const out: Record<string, Point> = {};
+  for (const id of moved) out[id] = pos[id]!;
+  return out;
+}

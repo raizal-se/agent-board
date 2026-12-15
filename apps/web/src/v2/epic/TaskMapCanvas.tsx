@@ -6,6 +6,7 @@ import {
   arrangeTaskMap,
   buildMapArrows,
   layoutTaskMap,
+  makeRoomForResizedCard,
   mapExtent,
   placeSuggestions,
   SUGGESTION_W,
@@ -30,7 +31,7 @@ import {
 } from './mapView';
 import { ZoomPill } from '../ZoomPill';
 import { OrderStrip } from './OrderStrip';
-import { TASK_CARD_W, TaskCard } from './TaskCard';
+import { TASK_CARD_H, TASK_CARD_W, TaskCard } from './TaskCard';
 import { canActor, READ_ONLY_WHY } from './viewer';
 import { DeprecatedCardNote, DeprecateTaskDialog, TaskCardMenu } from './DeprecateTask';
 
@@ -53,9 +54,14 @@ interface CardResize {
   pointer: number;
   startX: number;
   startWidth: number;
+  startHeight: number;
   currentWidth: number;
   moved: boolean;
 }
+
+type MapUndoToast =
+  | { kind: 'arrange'; places: Record<string, Point | null> }
+  | { kind: 'resize'; taskId: string; prevWidth: number | null; prevPlaces: Record<string, Point | null> };
 
 interface Pan {
   pointer: number;
@@ -215,8 +221,17 @@ export function TaskMapCanvas({
   const { viewRef, size } = useViewSize();
 
   const [openSuggId, setOpenSuggId] = useState<string | null>(null);
-  const [undoPlaces, setUndoPlaces] = useState<Record<string, Point | null> | null>(null);
+  const [undoToast, setUndoToast] = useState<MapUndoToast | null>(null);
   const undoTimer = useRef<number | null>(null);
+
+  const showUndoToast = useCallback((toast: MapUndoToast) => {
+    setUndoToast(toast);
+    if (undoTimer.current !== null) window.clearTimeout(undoTimer.current);
+    undoTimer.current = window.setTimeout(() => {
+      undoTimer.current = null;
+      setUndoToast(null);
+    }, ARRANGE_TOAST_MS);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -255,6 +270,8 @@ export function TaskMapCanvas({
   viewNow.current = view;
   const sizeNow = useRef(size);
   sizeNow.current = size;
+  const mapSnapRef = useRef({ basePlaces, baseWidths, heights, fullState });
+  mapSnapRef.current = { basePlaces, baseWidths, heights, fullState };
 
   const zoomTo = useCallback((zoom: number, at?: { x: number; y: number }) => {
     const s = sizeNow.current;
@@ -277,24 +294,48 @@ export function TaskMapCanvas({
     v2.setTaskPlaces(doc, next.places);
     setUserView(null);
     setOpenSuggId(null);
-    setUndoPlaces(prev);
-    if (undoTimer.current !== null) window.clearTimeout(undoTimer.current);
-    undoTimer.current = window.setTimeout(() => {
-      undoTimer.current = null;
-      setUndoPlaces(null);
-    }, ARRANGE_TOAST_MS);
-  }, [actor, doc, heights, activeState]);
+    showUndoToast({ kind: 'arrange', places: prev });
+  }, [actor, doc, heights, activeState, showUndoToast]);
 
-  const handleUndoArrange = useCallback(() => {
-    if (!undoPlaces) return;
+  const handleUndoToast = useCallback(() => {
+    if (!undoToast) return;
     if (undoTimer.current !== null) {
       window.clearTimeout(undoTimer.current);
       undoTimer.current = null;
     }
-    v2.setTaskPlaces(doc, undoPlaces);
-    setUndoPlaces(null);
-    setUserView(null);
-  }, [doc, undoPlaces]);
+    if (undoToast.kind === 'arrange') {
+      v2.setTaskPlaces(doc, undoToast.places);
+      setUserView(null);
+    } else {
+      v2.setTaskSizeAndPlaces(doc, undoToast.taskId, undoToast.prevWidth, undoToast.prevPlaces);
+    }
+    setUndoToast(null);
+  }, [doc, undoToast]);
+
+  /** Commits a card resize + any cards pushed aside to make room in one Yjs transaction, with Undo. */
+  const commitCardResize = useCallback(
+    (taskId: string, oldWidth: number, newWidth: number, oldHeight?: number) => {
+      const snap = mapSnapRef.current;
+      const movedPlaces = makeRoomForResizedCard({
+        resizedId: taskId,
+        oldWidth,
+        newWidth,
+        places: snap.basePlaces,
+        widths: snap.baseWidths,
+        heights: snap.heights,
+        oldHeight,
+      });
+      const prevWidth = typeof snap.fullState.taskSizes[taskId] === 'number' ? snap.fullState.taskSizes[taskId]! : null;
+      const prevPlaces: Record<string, Point | null> = {};
+      for (const id of Object.keys(movedPlaces)) {
+        const saved = snap.fullState.layout[id];
+        prevPlaces[id] = saved ? { x: saved.x, y: saved.y } : null;
+      }
+      v2.setTaskSizeAndPlaces(doc, taskId, newWidth, movedPlaces);
+      showUndoToast({ kind: 'resize', taskId, prevWidth, prevPlaces });
+    },
+    [doc, showUndoToast],
+  );
 
   const panRef = useRef<Pan | null>(null);
   const dragRef = useRef<CardDrag | null>(null);
@@ -371,6 +412,7 @@ export function TaskMapCanvas({
     (taskId: string, e: PointerEvent<HTMLDivElement>) => {
       if (!canActor('layout-task', actor, { ...fullState, task: taskId }).ok) return;
       const startWidth = widths[taskId] ?? TASK_CARD_W;
+      const startHeight = heights[taskId] ?? TASK_CARD_H;
       suppressClick.current = false;
       setSelectedId(taskId);
       resizeRef.current = {
@@ -378,20 +420,22 @@ export function TaskMapCanvas({
         pointer: e.pointerId,
         startX: e.clientX,
         startWidth,
+        startHeight,
         currentWidth: startWidth,
         moved: false,
       };
       setResizeWidth({ id: taskId, width: startWidth });
     },
-    [actor, fullState, widths],
+    [actor, fullState, heights, widths],
   );
 
   const handleResizeKey = useCallback(
     (taskId: string, nextWidth: number) => {
       if (!canActor('layout-task', actor, { ...fullState, task: taskId }).ok) return;
-      v2.setTaskSize(doc, taskId, nextWidth);
+      const oldWidth = widths[taskId] ?? TASK_CARD_W;
+      commitCardResize(taskId, oldWidth, nextWidth, heights[taskId] ?? TASK_CARD_H);
     },
-    [actor, doc, fullState],
+    [actor, commitCardResize, fullState, heights, widths],
   );
 
   const handleResetSize = useCallback(
@@ -486,7 +530,7 @@ export function TaskMapCanvas({
         if (resize.moved) {
           suppressClick.current = true;
           if (commit && resize.currentWidth !== resize.startWidth) {
-            v2.setTaskSize(doc, resize.id, resize.currentWidth);
+            commitCardResize(resize.id, resize.startWidth, resize.currentWidth, resize.startHeight);
           }
           window.setTimeout(() => {
             suppressClick.current = false;
@@ -523,7 +567,7 @@ export function TaskMapCanvas({
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onCancel);
     };
-  }, [doc, viewRef]);
+  }, [commitCardResize, doc, viewRef]);
 
   // Ctrl/⌘ + wheel and trackpad pinch zoom the map around the pointer; a plain wheel or two-finger
   // scroll pans it. The listener is not passive, so the browser never zooms the whole page here.
@@ -653,6 +697,7 @@ export function TaskMapCanvas({
             const p = places[task.id];
             if (!p) return null;
             const cardW = widths[task.id] ?? TASK_CARD_W;
+            const isDragging = dragPlace?.id === task.id;
             const isResizing = resizeWidth?.id === task.id;
             const isSelected = selectedId === task.id;
             const resizeWhy = layoutPermWhy(task.id);
@@ -662,6 +707,7 @@ export function TaskMapCanvas({
               'ep-node-slot',
               task.deprecated ? 'is-deprecated' : '',
               isSelected ? 'is-selected' : '',
+              isDragging ? 'is-dragging' : '',
               isResizing ? 'is-resizing' : '',
             ]
               .filter(Boolean)
@@ -801,15 +847,20 @@ export function TaskMapCanvas({
           })}
         </div>
 
-        {undoPlaces && (
-          <div className="ep-arrange-toast" role="status" aria-live="polite" data-testid="map-arrange-toast">
-            <span>Arranged</span>
+        {undoToast && (
+          <div
+            className="ep-arrange-toast"
+            role="status"
+            aria-live="polite"
+            data-testid={undoToast.kind === 'arrange' ? 'map-arrange-toast' : 'map-resize-toast'}
+          >
+            <span>{undoToast.kind === 'arrange' ? 'Arranged' : 'Resized'}</span>
             <span className="ep-toast-dot" aria-hidden="true">·</span>
             <button
               type="button"
               className="ep-toast-undo"
-              data-testid="map-arrange-undo"
-              onClick={handleUndoArrange}
+              data-testid={undoToast.kind === 'arrange' ? 'map-arrange-undo' : 'map-resize-undo'}
+              onClick={handleUndoToast}
             >
               Undo
             </button>
