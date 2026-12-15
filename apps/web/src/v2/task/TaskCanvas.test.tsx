@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { v2 } from '@agent-board/model';
 import { act, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -175,6 +177,13 @@ describe('E1 · TaskCanvas and ComponentEmbed on demoEpic()', () => {
     expect(task.cover).toBe('c-declined-card');
     expect(declinedCard.getAttribute('data-cover')).toBe('yes');
     expect(payCard.getAttribute('data-cover')).toBe('no');
+
+    // Clicking Cover again on the manually-set cover returns to automatic (task.cover = null).
+    act(() => btn.click());
+    const afterReset = v2.readEpic(doc);
+    expect(afterReset.tasks.find((t) => t.id === v2.DEMO_IDS.tasks.ui)!.cover).toBeNull();
+    expect(payCard.getAttribute('data-cover')).toBe('yes');
+    expect(declinedCard.getAttribute('data-cover')).toBe('no');
   });
 
   it('shows agent working state when a component has an active lease', () => {
@@ -185,16 +194,16 @@ describe('E1 · TaskCanvas and ComponentEmbed on demoEpic()', () => {
     expect(seqCard.textContent).toContain('writing');
   });
 
-  it('mounts Track F overlays per component and at canvas level, and reports click coordinates', () => {
+  it('mounts Track F overlays per component and at canvas level, and reports 0..1 fractional click coordinates at any zoom', () => {
     const doc = v2.demoEpic();
-    const clicks: { componentId: string; x: number; y: number }[] = [];
+    const clicks: { componentId: string; fx: number; fy: number }[] = [];
     const el = mount(
       <TaskCanvas
         doc={doc}
         taskId={v2.DEMO_IDS.tasks.ui}
         renderComponentOverlay={({ component }) => <span data-testid={`pin-slot-${component.id}`}>pin</span>}
         renderOverlay={({ task }) => <div data-testid="thread-panel-slot">{task.title}</div>}
-        onComponentClick={({ component, x, y }) => clicks.push({ componentId: component.id, x, y })}
+        onComponentClick={({ component, fx, fy }) => clicks.push({ componentId: component.id, fx, fy })}
       />,
     );
 
@@ -202,11 +211,38 @@ describe('E1 · TaskCanvas and ComponentEmbed on demoEpic()', () => {
     expect(el.querySelector('[data-testid="thread-panel-slot"]')?.textContent).toBe('Card form UI');
 
     const surface = el.querySelector(`[data-component-id="${v2.DEMO_IDS.payScreen}"] [data-testid="component-surface"]`) as HTMLElement;
+    // Simulate a 0.5x zoomed canvas where the surface renders as a 200x160 box offset at (100, 200).
+    vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue({
+      left: 100,
+      top: 200,
+      right: 300,
+      bottom: 360,
+      width: 200,
+      height: 160,
+      x: 100,
+      y: 200,
+      toJSON: () => ({}),
+    });
+
     act(() => {
-      surface.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 50, clientY: 80 }));
+      surface.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 150, clientY: 320 }));
     });
     expect(clicks).toHaveLength(1);
-    expect(clicks[0]!.componentId).toBe(v2.DEMO_IDS.payScreen);
+    expect(clicks[0]).toEqual({ componentId: v2.DEMO_IDS.payScreen, fx: 0.25, fy: 0.75 });
+
+    // Out-of-bounds clicks clamp to 0..1.
+    act(() => {
+      surface.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 50, clientY: 500 }));
+    });
+    expect(clicks[1]).toEqual({ componentId: v2.DEMO_IDS.payScreen, fx: 0, fy: 1 });
+  });
+
+  it('re-enables pointer-events on embed buttons and click surface in task.css (Excalidraw 0.18 sets none)', () => {
+    // jsdom does not evaluate CSS pointer-events, so assert the rule exists in task.css.
+    const css = readFileSync(resolve(process.cwd(), 'src/v2/task/task.css'), 'utf8');
+    expect(css).toContain('.excalidraw__embeddable-container .v2-component-actions button');
+    expect(css).toContain('.excalidraw__embeddable-container .v2-component-surface');
+    expect(css).toMatch(/\.excalidraw__embeddable-container[\s\S]*pointer-events:\s*auto/);
   });
 
   it('opens a component in full-size view and closes it', () => {

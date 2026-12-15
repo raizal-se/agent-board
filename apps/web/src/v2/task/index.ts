@@ -1,4 +1,10 @@
-export { ComponentEmbed, type ComponentClickContext, type ComponentEmbedProps, type ComponentOverlayContext } from './ComponentEmbed';
+export {
+  clickFraction,
+  ComponentEmbed,
+  type ComponentClickContext,
+  type ComponentEmbedProps,
+  type ComponentOverlayContext,
+} from './ComponentEmbed';
 export { MermaidDiagram } from './MermaidDiagram';
 export { SummaryPanel, type SummaryPanelProps } from './SummaryPanel';
 export { TaskBoard, type TaskBoardProps } from './TaskBoard';

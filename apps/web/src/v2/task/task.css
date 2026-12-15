@@ -13,6 +13,15 @@
   color: #1f1f1c;
 }
 
+/* Excalidraw 0.18 sets pointer-events:none on inactive embed content (and undoActivation keeps
+   embeds inactive so dragging the header moves the artboard). Re-enable pointer events on card
+   buttons, the clickable content surface, and Track F pin overlays. */
+.excalidraw__embeddable-container .v2-component-actions button,
+.excalidraw__embeddable-container .v2-component-surface,
+.excalidraw__embeddable-container .v2-component-overlay > * {
+  pointer-events: auto;
+}
+
 .v2-component {
   display: flex;
   flex-direction: column;

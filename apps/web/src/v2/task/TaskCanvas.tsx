@@ -11,6 +11,7 @@ import { EMBED_SCHEME, FONT_HELVETICA, type El } from '../../canvas/elements';
 import { contentBounds, fitTop } from '../../canvas/fit';
 import { useEpic } from '../state';
 import {
+  clickFraction,
   ComponentEmbed,
   type ComponentClickContext,
   type ComponentOverlayContext,
@@ -35,7 +36,7 @@ export interface TaskCanvasProps {
   coverId?: string | null;
   /** Track F hook: renders pins or annotations inside each component's content surface. */
   renderComponentOverlay?: (ctx: ComponentOverlayContext) => ReactNode;
-  /** Track F hook: called with component-local (x, y) when a person clicks a component surface. */
+  /** Track F hook: called with 0..1 content-box fractions (fx, fy) when a person clicks a component surface. */
   onComponentClick?: (ctx: ComponentClickContext) => void;
   /** Track F hook: renders a canvas-level overlay (for example, the open thread panel). */
   renderOverlay?: (ctx: CanvasOverlayContext) => ReactNode;
@@ -45,7 +46,8 @@ interface TaskEmbedsValue {
   items: ReadonlyMap<string, LiveComponent>;
   leases: Readonly<Record<string, v2.Lease>>;
   coverId: string | null;
-  onSetCover: (componentId: string) => void;
+  manualCoverId: string | null;
+  onSetCover: (componentId: string | null) => void;
   onOpen: (component: v2.Component) => void;
   renderComponentOverlay?: (ctx: ComponentOverlayContext) => ReactNode;
   onComponentClick?: (ctx: ComponentClickContext) => void;
@@ -62,6 +64,7 @@ const TaskEmbedNode = memo(function TaskEmbedNode({ id }: { id: string }) {
       component={item.component}
       version={item.version}
       isCover={ctx.coverId === item.component.id}
+      isManualCover={ctx.manualCoverId === item.component.id}
       lease={ctx.leases[item.component.id] ?? null}
       onSetCover={ctx.onSetCover}
       onOpen={ctx.onOpen}
@@ -130,8 +133,8 @@ function ComponentFullView({
           className="v2-modal-body"
           onClick={(event) => {
             if (!onSurfaceClick) return;
-            const rect = event.currentTarget.getBoundingClientRect();
-            onSurfaceClick({ component, x: Math.round(event.clientX - rect.left), y: Math.round(event.clientY - rect.top), event });
+            const { fx, fy } = clickFraction(event, event.currentTarget.getBoundingClientRect());
+            onSurfaceClick({ component, fx, fy, event });
           }}
         >
           {component.type === 'page' && (
@@ -171,9 +174,10 @@ export function TaskCanvas({
   const fittedTask = useRef<string | null>(null);
 
   const resolvedCover = coverId !== undefined ? coverId : v2.coverOf(state, taskId);
+  const manualCoverId = task?.cover ?? null;
 
   const onSetCover = useCallback(
-    (componentId: string) => {
+    (componentId: string | null) => {
       v2.setCover(doc, taskId, componentId);
     },
     [doc, taskId],
@@ -246,12 +250,13 @@ export function TaskCanvas({
       items: byId,
       leases: state.leases,
       coverId: resolvedCover,
+      manualCoverId,
       onSetCover,
       onOpen,
       renderComponentOverlay,
       onComponentClick,
     }),
-    [byId, state.leases, resolvedCover, onSetCover, onOpen, renderComponentOverlay, onComponentClick],
+    [byId, state.leases, resolvedCover, manualCoverId, onSetCover, onOpen, renderComponentOverlay, onComponentClick],
   );
 
   const openItem = openId ? (byId.get(openId) ?? null) : null;

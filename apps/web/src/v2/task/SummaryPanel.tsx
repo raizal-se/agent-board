@@ -57,7 +57,7 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
   const liveCount = liveComponentsOf(state, taskId).length;
   const taskThreads = state.threads.filter((t) => t.task === taskId);
   const decisions = taskThreads.filter((t) => t.type === 'decision' && t.decision);
-  const openQuestions = taskThreads.filter((t) => t.type === 'question' && t.state !== 'resolved');
+  const openQuestions = v2.openQuestions(state, taskId);
 
   const [editing, setEditing] = useState(false);
   const [goalDraft, setGoalDraft] = useState('');
@@ -211,11 +211,8 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
                       </li>
                     );
                   })}
-                  {summary.open
-                    .filter((text) => !openQuestions.some((th) => state.messages.find((m) => m.thread === th.id)?.text === text))
-                    .map((text, i) => (
-                      <li key={`o-${i}`}>{text}</li>
-                    ))}
+                  {openQuestions.length === 0 &&
+                    summary.open.map((text, i) => <li key={`o-${i}`}>{text}</li>)}
                 </ul>
               </section>
             )}
