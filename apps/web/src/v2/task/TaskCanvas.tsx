@@ -343,6 +343,9 @@ export function TaskCanvas({
   stateRef.current = state;
   const lastSelected = useRef<Record<string, true>>({});
   const fittedTask = useRef<string | null>(null);
+  const userInteractedRef = useRef(false);
+  const sceneVersionRef = useRef(1);
+  const lastPlannedComponentsRef = useRef<El[]>([]);
   const lastValidView = useRef<CanvasView | null>(null);
   const panRef = useRef<EmptyPan | null>(null);
   const resizeRef = useRef<ResizeDrag | null>(null);
@@ -357,10 +360,26 @@ export function TaskCanvas({
   useEffect(() => {
     if (prevTaskIdRef.current === taskId) return;
     prevTaskIdRef.current = taskId;
+    userInteractedRef.current = false;
     setMeasuredHeights({});
     activeBoxesRef.current.clear();
     excalidrawDragIdsRef.current.clear();
     excalidrawWasResizeRef.current = false;
+  }, [taskId]);
+
+  // Any pointer or wheel interaction on the canvas stage ends automatic initial-view refitting.
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const markInteracted = () => {
+      userInteractedRef.current = true;
+    };
+    stage.addEventListener('pointerdown', markInteracted, { capture: true });
+    stage.addEventListener('wheel', markInteracted, { capture: true, passive: true });
+    return () => {
+      stage.removeEventListener('pointerdown', markInteracted, { capture: true });
+      stage.removeEventListener('wheel', markInteracted, { capture: true });
+    };
   }, [taskId]);
 
   const overlayNode = task && renderOverlay ? renderOverlay({ task, state }) : null;
@@ -495,15 +514,31 @@ export function TaskCanvas({
       nextBoxes.set(el.id, { x: el.x, y: el.y, width: el.width, height: el.height });
     }
     lastSyncedBoxesRef.current = nextBoxes;
+    lastPlannedComponentsRef.current = nextComponents;
 
-    const next = [...nextComponents, ...freeDrawing];
-    if (!sameSceneGeometry(currentComponents, nextComponents)) {
+    const geometryChanged = !sameSceneGeometry(currentComponents, nextComponents);
+    if (geometryChanged) {
+      const ver = ++sceneVersionRef.current;
+      const versioned = nextComponents.map((el) => ({ ...el, version: ver, versionNonce: ver }));
+      const next = [...versioned, ...freeDrawing];
       api.updateScene({
         elements: next as unknown as ExcalidrawElement[],
         captureUpdate: CaptureUpdateAction.NEVER,
       });
     }
-    if (fittedTask.current === taskId || next.length === 0) return;
+    if (nextComponents.length === 0) return;
+    // Before the person has panned/zoomed/resized, refit whenever the scene geometry changes
+    // (for example, as markdown and diagram auto-heights settle) as well as on the initial load.
+    if (fittedTask.current === taskId) {
+      if (!userInteractedRef.current && geometryChanged) {
+        const fit = fitToChrome(api, stageRef.current, chrome);
+        if (fit) {
+          lastValidView.current = fit;
+          syncZoom(fit.zoom);
+        }
+      }
+      return;
+    }
     // The first view starts below the floating chrome. Excalidraw may not know its size yet, and
     // it sets its own scroll once its initial data has loaded, which can undo an early fit. So the
     // fit is applied each frame until the view has kept it for a few frames in a row.
@@ -567,9 +602,10 @@ export function TaskCanvas({
       r.moved = true;
       activeBoxesRef.current.set(r.id, nextBox);
       if (currentApi) {
+        const ver = ++sceneVersionRef.current;
         const current = currentApi.getSceneElements() as unknown as readonly El[];
         const updated = current.map((el) =>
-          el.id === r.id ? { ...el, width: nextBox.width, height: nextBox.height } : el,
+          el.id === r.id ? { ...el, width: nextBox.width, height: nextBox.height, version: ver, versionNonce: ver } : el,
         );
         currentApi.updateScene({
           elements: updated as unknown as ExcalidrawElement[],
@@ -724,6 +760,7 @@ export function TaskCanvas({
 
   const zoomTo = useCallback(
     (nextZoom: number) => {
+      userInteractedRef.current = true;
       const currentApi = apiRef.current;
       if (!currentApi) return;
       const app = currentApi.getAppState();
@@ -758,6 +795,7 @@ export function TaskCanvas({
   }, [zoomTo]);
 
   const zoomFit = useCallback(() => {
+    userInteractedRef.current = true;
     const currentApi = apiRef.current;
     if (!currentApi) return;
     const effectiveChrome = hasOverlay ? { ...chrome, top: 24, right: 0 } : chrome;
@@ -877,9 +915,42 @@ export function TaskCanvas({
             }
           }
         }
+        return;
+      }
+
+      // Excalidraw resolves `initialData` asynchronously after mount, which can reset both
+      // elements (back to unmeasured heights) and scroll/zoom (back to 0, 0, 100%) after the
+      // early fit loop already settled. While the user has not interacted yet, restore the
+      // planned elements and fit immediately.
+      if (!userInteractedRef.current && !resizeRef.current && apiRef.current && lastPlannedComponentsRef.current.length > 0) {
+        const currentApi = apiRef.current;
+        const currentComponents: El[] = [];
+        const freeDrawing: El[] = [];
+        for (const el of elements as unknown as readonly El[]) {
+          if (el.isDeleted) continue;
+          if ((el.customData as { ab?: unknown } | undefined)?.ab === COMPONENT_EMBED_KIND) {
+            currentComponents.push(el);
+          } else {
+            freeDrawing.push(el);
+          }
+        }
+        if (!sameSceneGeometry(currentComponents, lastPlannedComponentsRef.current)) {
+          const ver = ++sceneVersionRef.current;
+          const versioned = lastPlannedComponentsRef.current.map((el) => ({ ...el, version: ver, versionNonce: ver }));
+          currentApi.updateScene({
+            elements: [...versioned, ...freeDrawing] as unknown as ExcalidrawElement[],
+            captureUpdate: CaptureUpdateAction.NEVER,
+          });
+        }
+        const fit = chromeFit(currentApi, stageRef.current, chrome);
+        if (fit && !showsFit(currentApi, fit)) {
+          applyFit(currentApi, fit);
+          lastValidView.current = fit;
+          syncZoom(fit.zoom);
+        }
       }
     },
-    [doc],
+    [doc, chrome, syncZoom],
   );
 
   const contextValue = useMemo<TaskEmbedsValue>(
