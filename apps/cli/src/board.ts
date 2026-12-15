@@ -7,7 +7,7 @@ import { devicePk, inviteUrl, parseDuration, type DeviceKey } from '@agent-board
 import type * as Y from 'yjs';
 import { agentStateOf, readHeartbeat, writeOwner } from './agent-wait';
 import { BoardWriter } from './board-writer';
-import type { Identity } from './config';
+import { resolveAppUrl, type Identity } from './config';
 import {
   forgetNetwork,
   linkOf,
@@ -40,7 +40,7 @@ export interface BoardOptions {
   log?: (line: string) => void;
   /** This device's key. Default: ~/.agent-board/device.json, made when the board is first shared. */
   device?: DeviceKey;
-  /** Where the web app is served, for invite links made from the page. */
+  /** Where the web app is served, for invite links made from the page. Default: config `appUrl`, then the hosted app. */
   appUrl?: string;
   /** Nostr relays (tests). Default: AGENT_BOARD_RELAYS, then Trystero's public list. */
   relayUrls?: string[];
@@ -71,6 +71,8 @@ export interface RunningBoard {
 
 /** `agent-board watch <folder>`: load the board, watch the folder, serve the page, and join the room of a shared board. */
 export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
+  /** The web app in links made from the page: `--app-url`, then config `appUrl`, then the hosted app. */
+  const defaultAppUrl = resolveAppUrl(opts.appUrl);
   const folder = resolve(opts.folder);
   const log = opts.log ?? (() => {});
   const webDir = opts.webDir ?? DEFAULT_WEB_DIR;
@@ -230,7 +232,7 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
             me: { name, side },
             boardName: String(boardMap<string>(doc, 'meta').get('name') ?? basename(folder)),
             shared: !!cfg,
-            appUrl: cfg?.appUrl ?? opts.appUrl ?? null,
+            appUrl: cfg?.appUrl ?? defaultAppUrl,
             link: cfg && s?.member ? linkOf(cfg) : null,
             peer: s ?? null,
             ticketLink,
@@ -292,10 +294,8 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
 
   const share = async (appUrl?: string): Promise<string> => {
     if (!cfg) {
-      const url = appUrl ?? opts.appUrl;
-      if (!url) throw new Error('Sharing needs the address of the web app: agent-board invite <folder> --app-url <URL>');
       device ??= loadOrCreateDevice();
-      cfg = newShare(ensureBoardId(doc), device, url);
+      cfg = newShare(ensureBoardId(doc), device, appUrl ?? defaultAppUrl);
       saveNetwork(folder, cfg);
     }
     await startShared(cfg);

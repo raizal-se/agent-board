@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { boardIdOf, ensureBoardId, SALES_NO_AGENT } from '@agent-board/model';
 import { appUrlOf, decodeTicket, normalizeName, parseInvite, type DeviceKey } from '@agent-board/sync/peer';
-import { CONFIG_FILE, resolveIdentity, type Identity } from './config';
+import { CONFIG_FILE, resolveAppUrl, resolveIdentity, type Identity } from './config';
 import { linkOf, loadNetwork, loadOrCreateDevice, newShare, saveNetwork, type NetworkConfig } from './network';
 import { DOC_FILE, loadDoc, saveDoc, startEpicIfNew, STATE_DIR } from './store';
 
@@ -39,7 +39,6 @@ export function inviteFolder(folder: string, opts: { appUrl?: string; device?: (
     if (cfg !== known) saveNetwork(folder, cfg);
     return { link: linkOf(cfg), cfg, isNew: false };
   }
-  if (!opts.appUrl) throw new Error('The invite link needs the address of the web app: agent-board invite <folder> --app-url <URL>');
   if (!existsSync(folder)) throw new Error(`Folder not found: ${folder}`);
   const file = join(folder, STATE_DIR, DOC_FILE);
   let boardId = folderBoardId(folder);
@@ -51,7 +50,7 @@ export function inviteFolder(folder: string, opts: { appUrl?: string; device?: (
     saveDoc(doc, file);
     doc.destroy();
   }
-  const cfg = newShare(boardId, (opts.device ?? loadOrCreateDevice)(), opts.appUrl);
+  const cfg = newShare(boardId, (opts.device ?? loadOrCreateDevice)(), resolveAppUrl(opts.appUrl));
   saveNetwork(folder, cfg);
   return { link: linkOf(cfg), cfg, isNew: true };
 }

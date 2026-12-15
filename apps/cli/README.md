@@ -30,7 +30,7 @@ This saves your name and side in `~/.agent-board/config.json` and creates this d
 | --- | --- |
 | `setup --name <name> --side <side>` | Save your name and side, and create this device's key. |
 | `watch <folder>` | Mirror the board into `<folder>` and serve it at `http://127.0.0.1:4747`, live. |
-| `invite <folder> --app-url <URL>` | Share the board. Prints an invite link; a member approves each guest on the board page (with a 3-digit code). |
+| `invite <folder>` | Share the board. Prints an invite link; a member approves each guest on the board page (with a 3-digit code). The Invite button on the board page does the same with no command. |
 | `invite <folder> --for <name> --side <side>` | Create a personal invite for one person. They get in with no click while a member device is online. |
 | `invite <folder> --list` | Show open personal invites. |
 | `invite <folder> --cancel <id>` | Cancel an unused personal invite. |
@@ -48,6 +48,7 @@ This saves your name and side in `~/.agent-board/config.json` and creates this d
 - `invite --for`: `--side product|engineering|sales`, `--uses <n>` (default `1`), `--expires <time>` (default `7d`, at most `30d`), `--app-url <URL>`. Whoever has the link first can use it, so send it to that person only.
 - `wait`: `--timeout <time>` (default `30m`; exits with code `2` and `"nothing new"`), `--name <name>` (whose agent this is; default: the person `watch` runs as for this folder). Exits `0` with new events; each event prints once. Works on both v2 and v1 boards.
 - `reply`: `--thread <n|id|epic>` (required), `--task <n|id>` (disambiguates a thread number shared across tasks), `--name <name>` (default: the person `watch` runs as for this folder). Works on v2 boards only.
+- `--app-url <URL>` (on `watch`, `join` and `invite`): the web app that invite links open. Without it the CLI uses `appUrl` from `~/.agent-board/config.json` (for example `{ "name": "Dewi", "side": "product", "appUrl": "https://board.example" }`), then `https://agent-board-9nb.pages.dev`.
 - `app`: `--port <n>` (default `4748`), `--host <host>` (default `127.0.0.1`; `0.0.0.0` for other devices).
 
 ## Folder layout (v2)
@@ -72,10 +73,10 @@ See [docs/agents.md](../../docs/agents.md) for file formats, `wait` events, edit
 ```sh
 # Person 1
 agent-board watch ./checkout-epic
-agent-board invite ./checkout-epic --for Arif --side engineering --app-url https://board.example
+agent-board invite ./checkout-epic --for Arif --side engineering   # or Invite on the board page
 
 # Person 2, with the link
-agent-board join 'https://board.example/#...' ./checkout-epic
+agent-board join 'https://agent-board-9nb.pages.dev/#...' ./checkout-epic
 
 # Each person's agent
 agent-board wait ./checkout-epic

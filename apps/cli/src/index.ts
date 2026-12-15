@@ -15,7 +15,8 @@ const USAGE = `agent-board <command>
 Commands:
   setup --name <name> --side <side>   save your name and side, and make this device's key
   watch <folder>                      show the folder as a board in the browser, live
-  invite <folder> --app-url <URL>     share the board of the folder: print the invite link
+  invite <folder>                     share the board of the folder: print the invite link
+                                      (or press Invite on the board page)
   invite <folder> --for <name> --side <side>
                                       print a personal invite for one person: they get in
                                       with no click while a member device is online
@@ -33,7 +34,8 @@ Options for watch and join:
   --name <name>    your name on the board (default: ~/.agent-board/config.json, then your OS user)
   --side <side>    product or engineering (default: config, then product). Sales has no
                    agent: a sales person joins in the browser
-  --app-url <URL>  where the web app is served, for invite links made from the page
+  --app-url <URL>  the web app that invite links open (default: config appUrl, then
+                   https://agent-board-9nb.pages.dev)
   --poll           poll the folder instead of native file events
   --quiet          do not log each file change
 
