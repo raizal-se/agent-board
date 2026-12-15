@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import type * as Y from 'yjs';
 import { canActor } from '../epic/viewer';
 import { useEpic } from '../state';
+import { CompactDiff } from '../thread/CompactDiff';
 import { CheckIcon, TriangleIcon } from './icons';
 import { liveComponentsOf } from './scene';
 import './task.css';
@@ -270,7 +271,7 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
           return (
             <div
               key={side}
-              className={`v2-approval-slot v2-slot-${slotState}`}
+              className={`v2-tb-slot v2-slot-${slotState}`}
               data-approval-slot={side}
               data-slot-state={slotState}
             >
@@ -280,7 +281,7 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
                   <span>
                     {valid.person} · {formatClock(valid.at)}
                   </span>
-                  <span className="v2-slot-side">{SIDE_LABEL[side]}</span>
+                  <span className="v2-sr-only"> ({SIDE_LABEL[side]})</span>
                 </div>
               ) : (
                 <>
@@ -293,17 +294,12 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
                       {summaryChanged && <p className="v2-stale-note">The summary changed.</p>}
                       {diffs.map((d) => (
                         <div key={d.component} className="v2-still-ok-diff" data-testid="still-ok-diff" data-component-id={d.component}>
-                          <div className="v2-diff-title">{componentTitle(d.component)}</div>
-                          <div className="v2-diff-grid">
-                            <div className="v2-diff-pane v2-diff-before">
-                              <span className="v2-diff-label">Before</span>
-                              <pre>{d.before || '(empty)'}</pre>
-                            </div>
-                            <div className="v2-diff-pane v2-diff-after">
-                              <span className="v2-diff-label">After</span>
-                              <pre>{d.after || '(removed)'}</pre>
-                            </div>
-                          </div>
+                          <div className="v2-stale-title">{componentTitle(d.component)}</div>
+                          {d.after === '' && d.before !== '' ? (
+                            <p className="v2-stale-note">Removed.</p>
+                          ) : (
+                            <CompactDiff before={d.before} after={d.after} />
+                          )}
                         </div>
                       ))}
                     </div>

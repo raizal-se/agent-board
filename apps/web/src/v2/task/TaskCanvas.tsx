@@ -171,6 +171,27 @@ function ComponentFullView({
 }
 
 /**
+ * Fits every component into the canvas, clear of the floating chrome (order strip on top, summary
+ * on the right, legend below). False when the stage has no size yet.
+ */
+function fitToChrome(api: ExcalidrawImperativeAPI, stage: HTMLElement | null, chrome: { top: number; right: number; bottom: number }): boolean {
+  const els = (api.getSceneElements() as unknown as readonly El[]).filter((e) => !e.isDeleted);
+  const bounds = contentBounds(els);
+  if (!bounds) return false;
+  const app = api.getAppState();
+  const rect = stage?.getBoundingClientRect();
+  const width = rect && rect.width > 0 ? rect.width : app.width;
+  const height = rect && rect.height > 0 ? rect.height : app.height;
+  if (width <= 0 || height <= 0) return false;
+  const fit = fitTop(bounds, { width: Math.max(1, width - chrome.right), height, top: chrome.top, pad: 24, bottom: chrome.bottom });
+  api.updateScene({
+    appState: { scrollX: fit.scrollX, scrollY: fit.scrollY, zoom: { value: fit.zoom as NormalizedZoomValue } },
+    captureUpdate: CaptureUpdateAction.NEVER,
+  });
+  return true;
+}
+
+/**
  * Excalidraw canvas for a single v2 task board (E1).
  * Components are rendered as live embeds; Track F mounts thread pins via `renderComponentOverlay`
  * and `onComponentClick`, and the thread panel via `renderOverlay`.
@@ -250,24 +271,17 @@ export function TaskCanvas({
       elements: next as unknown as ExcalidrawElement[],
       captureUpdate: CaptureUpdateAction.NEVER,
     });
-    if (fittedTask.current !== taskId && next.length > 0) {
-      fittedTask.current = taskId;
-      const bounds = contentBounds(next);
-      const app = api.getAppState();
-      if (bounds && app.width > 0 && app.height > 0) {
-        const fit = fitTop(bounds, {
-          width: Math.max(1, app.width - chrome.right),
-          height: app.height,
-          top: chrome.top,
-          pad: 24,
-          bottom: chrome.bottom,
-        });
-        api.updateScene({
-          appState: { scrollX: fit.scrollX, scrollY: fit.scrollY, zoom: { value: fit.zoom as NormalizedZoomValue } },
-          captureUpdate: CaptureUpdateAction.NEVER,
-        });
-      }
-    }
+    if (fittedTask.current === taskId || next.length === 0) return;
+    // The first view starts below the floating chrome. Excalidraw may not know its size yet on the
+    // first render, so try again each frame until the stage has one; only then is the task fitted.
+    let frame = 0;
+    let tries = 0;
+    const tryFit = () => {
+      if (fitToChrome(api, stageRef.current, chrome)) fittedTask.current = taskId;
+      else if (++tries < 120) frame = requestAnimationFrame(tryFit);
+    };
+    tryFit();
+    return () => cancelAnimationFrame(frame);
   }, [api, live, taskId, chrome]);
 
   // When the thread panel opens, closes or moves to another component, the canvas stage changes
@@ -286,7 +300,15 @@ export function TaskCanvas({
       if (width <= 0 || height <= 0) return;
       const focusEl = focusedComponentId ? els.find((e) => e.id === focusedComponentId) : undefined;
       const focusBounds = focusEl ? contentBounds([focusEl]) : null;
-      if (!focusBounds) return;
+      if (!focusBounds) {
+        // Panel closed: the order strip and summary are back, so make sure nothing sits under them.
+        if (!hasOverlay && fittedTask.current === taskId) {
+          const all = contentBounds(els);
+          const board = { scrollX: app.scrollX, scrollY: app.scrollY, zoom: app.zoom.value, width: width - chrome.right, height, top: chrome.top, bottom: chrome.bottom };
+          if (all && !inView(all, board)) fitToChrome(api, stageRef.current, chrome);
+        }
+        return;
+      }
       const view = { scrollX: app.scrollX, scrollY: app.scrollY, zoom: app.zoom.value, width, height, top: 0 };
       if (inView(focusBounds, view)) return;
       const fit = focusFit(contentBounds(els), focusBounds, { width, height, top: 24, pad: 24 });
@@ -296,7 +318,7 @@ export function TaskCanvas({
       });
     });
     return () => cancelAnimationFrame(frame);
-  }, [api, hasOverlay, focusedComponentId, taskId]);
+  }, [api, hasOverlay, focusedComponentId, taskId, chrome]);
 
   const onChange = useCallback((_elements: readonly ExcalidrawElement[], appState: AppState) => {
     const undo = undoActivation(appState as unknown as ActivationState, lastSelected.current);
