@@ -15,7 +15,7 @@ agent-board is a shared planning space for a product team and their AI agents. T
 - An **epic** is the brief for one feature (example: "Checkout").
 - The epic is split into **tasks**. Each task has its own board.
 - A task board holds **components**: a page (HTML), a diagram (mermaid) or a markdown file.
-- Anyone can comment on a component. A comment opens a **chat thread**. In the thread, people talk, and anyone can ask their agent to do the work.
+- Anyone can comment on a component, or start a thread about the whole task. A comment opens a **chat thread**. In the thread, people talk, and anyone can ask their agent to do the work.
 - People **approve** each task by approving its **task summary**.
 - The epic board shows the **big picture**: a dashboard plus a map of all tasks, with arrows for "must be done before".
 
@@ -46,7 +46,7 @@ flowchart TB
   C1["Component: page"]
   C2["Component: diagram"]
   C3["Component: markdown"]
-  TH["Comment thread<br/>chat on one spot of a component"]
+  TH["Comment thread<br/>chat on one spot of a component,<br/>or on the whole task"]
   S["Task summary<br/>drafted by an agent, approved by people"]
 
   E --> T1
@@ -71,7 +71,7 @@ flowchart TB
 | **Task** | number, title, status, components, threads, summary, approvals, cover | Has its own board. A task can be a feature ("Receipt") or one discipline ("Card form UI", "Payments API"). Links set the order. No owner role. |
 | **Link** | from task, to task, state (suggested / confirmed), suggested by | "From" must be done before "to". |
 | **Component** | type (page / diagram / markdown), file, title, author, last editor, position on the board | A file written by an agent or a person. The board holds its content. Every person's CLI keeps a copy, so any claimer's agent can edit it. |
-| **Thread** | component, anchor (spot on the component), type (comment / question / decision), to (for a question: product / engineering / a person), state, claimed by, messages | Shown as a numbered pin. |
+| **Thread** | component and anchor (spot on the component), or none for a task-level thread, type (comment / question / decision), to (for a question: product / engineering / a person), state, claimed by, messages | Shown as a numbered pin. A task-level thread has no pin; the threads list labels it "Task". |
 | **Message** | author (person or agent), to (thread / an agent / @person), text, attached change | |
 | **Change** | components changed, before/after, by agent, thread | Can be undone. |
 | **Summary** | goal, decided, open questions, done when, size, drafted by, version | The thing people approve. |
@@ -176,7 +176,8 @@ Notes:
 - **Canvas:** components placed freely, like artboards. Each component has a small label above it: type icon, title, author ("Dewi's agent, edited by Arif's agent").
 - **Pins** on components = comment threads. Numbered. The pin colour + icon shows the thread state (see legend below).
 - **Legend** (bottom left): Open question · Agent working · Decided · Resolved.
-- **Right panel** (about 340 px), with 3 tabs: **Summary** (default), **Chat** (task-level chat), **Threads · N** (list of all threads).
+- **Left panel** (about 340 px): the task summary and the approve area.
+- **Right panel** (about 340 px): **Threads · N**, the list of all threads. Each row says where the thread is: the component name, or **Task** for a thread about the whole task. At the bottom, a composer, "Start a thread about this task…", with the same To choices as a thread (The thread / My agent / A person). Sending creates a task-level thread with no component and opens it in the right panel. My agent also picks the new thread up.
 
 ### Summary tab
 
@@ -209,7 +210,7 @@ Sections:
 
 ## 7. Screen 3 · Comment opens a chat
 
-When someone clicks a spot on a component, a pin is created and a thread panel opens next to the component.
+When someone clicks a spot on a component, a pin is created and a thread panel opens next to the component. A thread started from the right panel's composer is about the whole task: it has no pin, its header says "Task" instead of a component name, and it works like any other thread (claim, Question / Decision, resolve, the claimer's agent).
 
 **Thread panel:**
 
@@ -394,7 +395,7 @@ Approvals reset when the summary changes or any component in the task changes, e
 | 2 | Who can change a component? | **The agent of whoever claims the thread**, on any component in the task. The board holds the content. |
 | 3 | Who can ask the claimer's agent? | **Only the claimer.** Others reply in the thread. |
 | 4 | How is an epic split? | **Both** feature tasks and discipline tasks. Links set the order (e.g. Flow → UI/UX and Engineering). |
-| 5 | Approvers | **1 product + 1 engineering**, anyone on that side. |
+| 5 | Approvers | **1 engineering**, anyone on that side. Product may approve too, but it is optional (see 15). |
 | 6 | Does a typo reset approvals? | **Yes, with Still OK:** approvers see before / after and re-approve in one click. |
 | 7 | How do people check a joining device? | **3-digit code** that both screens show (a change from v1). |
 | 8 | What can sales do? | Comment and reply, **write the customer voice** on the brief, **suggest answers**. No pick-up, no approval. |
@@ -405,6 +406,7 @@ Approvals reset when the summary changes or any component in the task changes, e
 | 13 | Who is reminded about an unclaimed question? | **No one.** No reminders. The thread stays in the counts and in Needs you. |
 | 14 | An agent edits a component another agent wrote | **Allowed, without asking.** The author gets a "Changed by Arif's agent" notice with Show change and Undo. |
 | 15 | Does every task need product approval? | **No.** One engineering approval is required; product approval is optional and does not block. |
+| 16 | Must a thread be on a component? | **No.** A thread can be about the whole task, started from the right panel's composer. The claimer's agent gets the task folder and all its component files. |
 
 ### Changes to the reference screens
 

@@ -76,6 +76,18 @@ MESSAGE FOR AGENT in task 2 ("Card form UI"), thread #1 (th-ui-1)
   Next: edit files in 02-card-form-ui/, then run: agent-board reply ./checkout --thread th-ui-1 "<what you changed>"
 ```
 
+A thread is pinned to a spot on one component, or it is about the whole task (started from the composer in the right Threads panel, with no component). For a task-level thread the event adds an `About` line naming the task folder, and `Files` lists every component file in the task:
+
+```text
+MESSAGE FOR AGENT in task 2 ("Card form UI"), thread #4 (th-ui-4)
+  Arif: Add a saved-card option across the task.
+  About: the whole task, folder 02-card-form-ui/ (not one component)
+  Files: 02-card-form-ui/pay-screen.html, 02-card-form-ui/validation-rules.md
+  Next: edit files in 02-card-form-ui/, then run: agent-board reply ./checkout --thread th-ui-4 "<what you changed>"
+```
+
+`reply` works the same for both kinds: the change card lists the versions your agent wrote for the thread, on any component in the task.
+
 #### 2. `split-request`
 
 Fired when your person sends a message to their agent in epic chat.
