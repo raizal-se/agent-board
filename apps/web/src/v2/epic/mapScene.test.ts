@@ -12,7 +12,17 @@ describe('task map layout', () => {
     expect(Object.keys(places)).toHaveLength(5);
     expect(places[ui]!.x).toBeGreaterThan(places[flow]!.x);
     expect(places[receipt]!.x).toBeGreaterThan(places[ui]!.x);
-    expect(places[refund]!.x).toBeGreaterThan(places[receipt]!.x);
+    // Four steps deep, but the panel holds three columns: Refund stacks under Receipt, as in the design.
+    expect(places[refund]!.x).toBe(places[receipt]!.x);
+    expect(places[refund]!.y).toBeGreaterThan(places[receipt]!.y);
+    expect(new Set(Object.values(places).map((p) => p.x)).size).toBe(3);
+  });
+
+  it('fits the demo map into the design panel (696 px) at full size', () => {
+    const state = v2.readEpic(v2.demoEpic());
+    const places = layoutTaskMap(state);
+    const extent = mapExtent(places, placeSuggestions(state, places));
+    expect(extent.width).toBeLessThanOrEqual(696);
   });
 
   it('centres a short column against the tallest one', () => {
@@ -68,15 +78,16 @@ describe('task map arrows', () => {
 });
 
 describe('suggested links', () => {
-  it('puts each suggestion under the card it starts from, inside the map extent', () => {
+  it('puts each suggestion just under its dashed arrow, between the two cards, inside the map extent', () => {
     const state = v2.readEpic(v2.demoEpic());
     const places = layoutTaskMap(state);
     const suggestions = placeSuggestions(state, places);
     expect(suggestions).toHaveLength(1);
     const s = suggestions[0]!;
     const from = places[s.link.from]!;
-    expect(s.x).toBe(from.x);
-    expect(s.y).toBeGreaterThan(from.y + TASK_CARD_H);
+    const to = places[s.link.to]!;
+    expect(s.x).toBe(Math.round((from.x + to.x) / 2));
+    expect(s.y).toBe(Math.max(from.y, to.y) + TASK_CARD_H + 12);
 
     const extent = mapExtent(places, suggestions);
     expect(extent.height).toBeGreaterThan(s.y);
