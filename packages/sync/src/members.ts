@@ -56,10 +56,22 @@ export function approve(
 
 export function revoke(doc: Y.Doc, device: DeviceKey, pk: string, now = Date.now()): Revocation {
   const boardId = boardIdOf(doc)!;
-  const body = { pk, by: devicePk(device), at: now };
+  const memberAt = membersMap(doc).get(pk)?.at ?? 0;
+  const at = Math.max(now, memberAt);
+  const body = { pk, by: devicePk(device), at };
   const r: Revocation = { ...body, sig: signFor(device, REVOKE, revokePayload(boardId, body)) };
   revokedMap(doc).set(pk, r);
   return r;
+}
+
+/** Check that a revocation record is well-formed and signed by a chained member of this board. */
+export function verifyRevocation(doc: Y.Doc, list: MemberList, r: unknown, root: string | undefined): r is Revocation {
+  const boardId = boardIdOf(doc);
+  if (!boardId || !r || typeof r !== 'object') return false;
+  const x = r as Partial<Revocation>;
+  if (!isDevicePk(x.pk) || !isDevicePk(x.by) || typeof x.at !== 'number' || typeof x.sig !== 'string') return false;
+  if (x.pk === root) return false;
+  return !!list.entry(x.by) && verifyFor(x.by, REVOKE, revokePayload(boardId, { pk: x.pk, by: x.by, at: x.at }), x.sig);
 }
 
 /**
@@ -107,11 +119,33 @@ export class MemberList {
     return !!this.entry(pk) && !this.revoked(pk);
   }
 
-  revoked(pk: string): boolean {
+  /** True when `pk` has a valid revocation record (even if later re-approved). */
+  wasRevoked(pk: string): boolean {
     const r = revokedMap(this.doc).get(pk);
     const boardId = boardIdOf(this.doc);
     if (!r || !boardId || r.pk !== pk || pk === this.root()) return false;
     return !!this.entry(r.by) && verifyFor(r.by, REVOKE, revokePayload(boardId, r), r.sig);
+  }
+
+  /** True when any device previously approved under `name` has a valid revocation record. */
+  wasNameRevoked(name: string): boolean {
+    const target = normalizeName(name).toLocaleLowerCase();
+    if (!target) return false;
+    for (const pk of revokedMap(this.doc).keys()) {
+      if (!this.wasRevoked(pk)) continue;
+      const m = this.entry(pk);
+      if (m && m.name.toLocaleLowerCase() === target) return true;
+    }
+    return false;
+  }
+
+  revoked(pk: string): boolean {
+    if (!this.wasRevoked(pk)) return false;
+    const r = revokedMap(this.doc).get(pk)!;
+    // A member entry signed strictly after the revocation re-admits this device.
+    const m = this.entry(pk);
+    if (m && m.at > r.at) return false;
+    return true;
   }
 
   /** Approved devices, oldest first. */

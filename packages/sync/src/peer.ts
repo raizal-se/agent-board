@@ -1,13 +1,13 @@
 import { v2 } from '@agent-board/model';
-import type * as Y from 'yjs';
+import * as Y from 'yjs';
 import { Presence } from './awareness';
-import { boardIdOf, membersMap, type DeviceKind, type Member, type Side } from './board-maps';
-import { devicePk, fingerprint, type DeviceKey } from './device';
+import { boardIdOf, membersMap, revokedMap, type DeviceKind, type Member, type Revocation, type Side } from './board-maps';
+import { devicePk, fingerprint, normalizeName, type DeviceKey } from './device';
 import { joinCode } from './join-code';
 import { GatedTransport } from './gate';
-import { MemberList, revoke as revokeDevice, rootOf } from './members';
+import { MemberList, revoke as revokeDevice, rootOf, verifyRevocation } from './members';
 import { OwnerGuard } from './owner';
-import { autoSignV2, guardV2 } from './v2-guard';
+import { autoSignV2, guardV2, signV2Removal } from './v2-guard';
 import { GuestDesk, MemberDesk, type ClosedRequest, type GuestStatus, type JoinRequest } from './requests';
 import { cancelTicket, encodeTicket, infoOf, makeTicket, openTickets, recordTicket, ticketCancelsMap, ticketsMap, ticketUsesMap, type OpenTicket, type TicketAsk } from './tickets';
 import type { Transport, Unsubscribe } from './transport';
@@ -59,7 +59,7 @@ export interface OnlinePeer {
 
 export type PeerAgent = 'listening' | 'working';
 
-export type JoinStep = GuestStatus | { step: 'in' } | { step: 'rejected' };
+export type JoinStep = GuestStatus | { step: 'in' } | { step: 'rejected' } | { step: 'removed' };
 
 export interface PeerState {
   me: PeerMe & { pk: string; fingerprint: string };
@@ -135,10 +135,11 @@ export class BoardPeer {
     this.offs.push(
       this.list.onChange(() => {
         this.layers?.gate.recheck();
+        this.notifyRevokedPeers();
         this.verify();
         if (this.joinStep.step === 'in' && !this.list.approved(this.pk) && this.list.revoked(this.pk)) {
           // We were taken off the board.
-          this.joinStep = { step: 'rejected' };
+          this.joinStep = { step: 'removed' };
           void this.stop();
           o.onRejected?.();
         }
@@ -170,13 +171,36 @@ export class BoardPeer {
       timeoutMs: this.o.presenceTimeoutMs,
     });
     const desk = new MemberDesk({ doc: this.o.doc, gate, list: this.list, device: this.o.device, name: () => this.o.me.name });
+    const revCh = gate.raw('rv');
     const layers: Layers = { gate, sync, presence, desk, offs: [] };
+    layers.offs.push(
+      revCh.onMessage((data) => {
+        if (this.joinStep.step !== 'in') return;
+        let msg: { t?: unknown; r?: unknown } | null = null;
+        try {
+          msg = JSON.parse(new TextDecoder().decode(data)) as { t?: unknown; r?: unknown };
+        } catch {
+          return;
+        }
+        if (msg?.t !== 'revoked') return;
+        const r = msg.r;
+        if (!verifyRevocation(this.o.doc, this.list, r, this.o.root) || r.pk !== this.pk) return;
+        const m = this.list.entry(this.pk);
+        if (m && m.at > r.at) return;
+        revokedMap(this.o.doc).set(r.pk, r);
+      }),
+    );
+    layers.offs.push(
+      gate.onProven((id, pk) => {
+        if (this.member && this.list.revoked(pk)) this.sendRevocation(gate, id, pk);
+      }),
+    );
     if (!this.member && this.joinStep.step !== 'in') {
       layers.guest = new GuestDesk({ gate, me: this.o.me, ticket: this.o.ticket });
       layers.offs.push(
         layers.guest.onChange(() => {
           const s = layers.guest!.status;
-          if (this.joinStep.step !== 'in' && this.joinStep.step !== 'rejected') this.joinStep = s;
+          if (this.joinStep.step !== 'in' && this.joinStep.step !== 'rejected' && this.joinStep.step !== 'removed') this.joinStep = s;
           if (s.step === 'approved') {
             this.invitedBy = s.invitedBy ?? null;
             this.startVerify();
@@ -191,6 +215,20 @@ export class BoardPeer {
     layers.offs.push(gate.onPeerLeave(() => this.emit()));
     this.layers = layers;
     this.emit();
+  }
+
+  private sendRevocation(gate: GatedTransport, peerId: string, pk: string) {
+    const r: Revocation | undefined = revokedMap(this.o.doc).get(pk);
+    if (!r) return;
+    gate.raw('rv').send(new TextEncoder().encode(JSON.stringify({ t: 'revoked', r })), peerId);
+  }
+
+  private notifyRevokedPeers() {
+    const gate = this.layers?.gate;
+    if (!gate || !this.member) return;
+    for (const p of gate.provenPeers()) {
+      if (this.list.revoked(p.pk)) this.sendRevocation(gate, p.id, p.pk);
+    }
   }
 
   private presenceState() {
@@ -342,6 +380,44 @@ export class BoardPeer {
   revoke(pk: string): boolean {
     if (!this.member || pk === this.o.root || !membersMap(this.o.doc).has(pk)) return false;
     revokeDevice(this.o.doc, this.o.device, pk);
+    return true;
+  }
+
+  /**
+   * Remove a person from the board in one transaction: revokes every approved device matching
+   * `name`, cancels their open personal invites, and (on v2 boards) releases any threads they
+   * claimed with a system line and signed removal notes. Refuses removing self or the creator.
+   */
+  removePerson(name: string, now = Date.now()): boolean {
+    if (!this.member) return false;
+    const target = normalizeName(name).toLocaleLowerCase();
+    if (!target || target === normalizeName(this.o.me.name).toLocaleLowerCase()) return false;
+    const devices = this.list.list().filter((m) => m.name.toLocaleLowerCase() === target);
+    if (devices.some((m) => m.pk === this.o.root || m.pk === this.pk)) return false;
+    const tickets = openTickets(this.o.doc, this.list, now).filter((t) => t.name.toLocaleLowerCase() === target);
+    if (devices.length === 0 && tickets.length === 0) return false;
+
+    const displayName = devices[0]?.name ?? normalizeName(name);
+    const isV2 = v2.schemaOf(this.o.doc) === v2.V2_SCHEMA;
+    this.o.doc.transact(() => {
+      for (const m of devices) revokeDevice(this.o.doc, this.o.device, m.pk, now);
+      for (const t of tickets) cancelTicket(this.o.doc, t.tid, this.pk, now);
+      if (isV2) {
+        const signedClaims: { id: string; sig: string }[] = [];
+        for (const [id, raw] of v2.threadsMap(this.o.doc).entries()) {
+          if (!(raw instanceof Y.Map)) continue;
+          const claim = raw.get('claim') as v2.Claim | null | undefined;
+          if (claim?.sig && claim.person.toLocaleLowerCase() === target) signedClaims.push({ id, sig: claim.sig });
+        }
+        const signedLeases: { compId: string; sig: string }[] = [];
+        for (const [compId, lease] of v2.leasesMap(this.o.doc).entries()) {
+          if (lease?.sig && lease.person.toLocaleLowerCase() === target) signedLeases.push({ compId, sig: lease.sig });
+        }
+        v2.releaseClaimsOf(this.o.doc, displayName, { by: this.o.me.name, at: now });
+        for (const c of signedClaims) signV2Removal(this.o.doc, this.o.device, 'claim', c.id, c.sig, now);
+        for (const l of signedLeases) signV2Removal(this.o.doc, this.o.device, 'lease', l.compId, l.sig, now);
+      }
+    });
     return true;
   }
 

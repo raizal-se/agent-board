@@ -168,7 +168,10 @@ function checkRemoval(doc: Y.Doc, list: MemberList, kind: V2Removal['kind'], tar
   const boardId = boardIdOf(doc);
   if (!boardId) return false;
   const r = removalsMap(doc).get(removalKey(kind, target));
-  if (!r || r.kind !== kind || r.target !== target || r.ofSig !== ofSig || r.device !== ownerDevice) return false;
+  if (!r || r.kind !== kind || r.target !== target || r.ofSig !== ofSig) return false;
+  const sameOwner = r.device === ownerDevice;
+  const removerOfRevoked = (kind === 'claim' || kind === 'lease') && list.revoked(ownerDevice);
+  if (!sameOwner && !removerOfRevoked) return false;
   if (!list.approved(r.device)) return false;
   return verifyFor(r.device, REMOVAL_TAG, removalPayload(boardId, r), r.sig);
 }

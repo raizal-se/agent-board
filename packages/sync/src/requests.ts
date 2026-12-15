@@ -1,5 +1,5 @@
 import type * as Y from 'yjs';
-import { isSide, type DeviceKind, type Side } from './board-maps';
+import { isSide, revokedMap, type DeviceKind, type Side } from './board-maps';
 import { newNonce, normalizeName, type DeviceKey } from './device';
 import { joinCode } from './join-code';
 import type { GatedTransport } from './gate';
@@ -46,6 +46,8 @@ export interface JoinRequest {
   at: number;
   /** Someone already on the board has this name (another device of theirs, or a look-alike). */
   nameTaken: boolean;
+  /** This device or person name was previously removed from the board. */
+  removedEarlier?: boolean;
   /** Another member is handling it (point 14). */
   handledBy?: string;
 }
@@ -136,7 +138,6 @@ export class MemberDesk {
       this.reply(from, { t: 'ok', by: this.me, byPk: this.myPk });
       return;
     }
-    if (this.o.list.revoked(pk) || this.o.list.entry(pk)) return;
     const deniedAt = this.denied.get(pk);
     if (deniedAt !== undefined && now - deniedAt < DENIED_MS) {
       this.reply(from, { t: 'no', by: this.me });
@@ -152,12 +153,25 @@ export class MemberDesk {
       if (!known && this.recent.length >= RATE_PER_MINUTE) return;
       if (!known) this.recent.push(now);
     }
-    if (m.ticket !== undefined && this.admitWithTicket(m, pk, from, known)) return;
+    const removedEarlier = this.o.list.wasRevoked(pk) || this.o.list.wasNameRevoked(name);
+    if (!removedEarlier && m.ticket !== undefined && this.admitWithTicket(m, pk, from, known)) return;
     const nameTaken = this.o.list.list().some((x) => x.name.toLocaleLowerCase() === name.toLocaleLowerCase());
     const links = known?.links ?? new Set<string>();
     links.add(from);
     const memberNonce = known?.rid === m.rid && known.memberNonce ? known.memberNonce : newNonce();
-    this.requests.set(pk, { pk, rid: m.rid, memberNonce, name, side: m.side, kind: m.kind, at: known?.rid === m.rid ? known.at : now, nameTaken, links, handledBy: known?.handledBy });
+    this.requests.set(pk, {
+      pk,
+      rid: m.rid,
+      memberNonce,
+      name,
+      side: m.side,
+      kind: m.kind,
+      at: known?.rid === m.rid ? known.at : now,
+      nameTaken,
+      ...(removedEarlier ? { removedEarlier: true } : {}),
+      links,
+      handledBy: known?.handledBy,
+    });
     this.reply(from, { t: 'wait', by: this.me, nonce: memberNonce });
     this.emit();
   }
@@ -205,7 +219,9 @@ export class MemberDesk {
   private dropSettled() {
     let changed = false;
     for (const [pk, r] of this.requests) {
-      if (this.o.list.approved(pk) || this.o.list.revoked(pk)) {
+      const rev = revokedMap(this.o.doc).get(pk);
+      const revokedAfterAsk = this.o.list.revoked(pk) && !!rev && rev.at >= r.at;
+      if (this.o.list.approved(pk) || revokedAfterAsk) {
         this.requests.delete(pk);
         const by = this.o.list.entry(pk)?.by;
         const approver = by ? this.o.list.entry(by)?.name : undefined;
@@ -238,7 +254,9 @@ export class MemberDesk {
     const r = this.requests.get(pk);
     if (!r || !this.o.list.approved(this.myPk)) return false;
     this.sendDesk({ t: 'claim', pk, by: this.me });
-    approveDevice(this.o.doc, this.o.device, { pk, name: r.name, side: r.side, kind: r.kind }, this.now());
+    const prevRev = revokedMap(this.o.doc).get(pk)?.at ?? 0;
+    const at = Math.max(this.now(), prevRev + 1);
+    approveDevice(this.o.doc, this.o.device, { pk, name: r.name, side: r.side, kind: r.kind }, at);
     this.reply([...r.links], { t: 'ok', by: this.me, byPk: this.myPk });
     this.requests.delete(pk);
     this.closed.push({ pk, name: r.name, side: r.side, by: this.me, result: 'approved', at: this.now() });

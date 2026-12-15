@@ -1,3 +1,4 @@
+import { v2 } from '@agent-board/model';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
 import { membersMap } from './board-maps';
@@ -6,6 +7,7 @@ import { makeRoot, rootOf } from './members';
 import { BoardPeer, type PeerMe } from './peer';
 import { RATE_PER_MINUTE } from './requests';
 import { FakeNetwork } from './testing/fake-network';
+import { signV2 } from './v2-guard';
 
 const peers: BoardPeer[] = [];
 afterEach(() => {
@@ -210,11 +212,144 @@ describe('join with one click', () => {
     await net.settle();
     expect(h.p.revoke(devicePk(g.device))).toBe(true);
     await net.settle();
+    expect(g.p.state().join).toEqual({ step: 'removed' });
     h.doc.getText('t').insert(0, 'after');
     await net.settle();
     expect(text(g.doc)).toBe('');
     expect(h.p.state().members.map((m) => m.name)).toEqual(['Raizal']);
     expect(h.p.revoke(h.root)).toBe(false);
+  });
+
+  it('the gate stops syncing with a revoked device even if the client ignores onRejected and stays connected', async () => {
+    const net = new FakeNetwork();
+    const h = await host(net);
+    const g = await guest(net, h.root);
+    await net.settle();
+    h.p.approve(devicePk(g.device));
+    await net.settle();
+    h.doc.getText('t').insert(0, 'before');
+    await net.settle();
+    expect(text(g.doc)).toBe('before');
+
+    // Simulate a modified client that refuses to stop when revoked.
+    vi.spyOn(g.p, 'stop').mockResolvedValue();
+    expect(h.p.revoke(devicePk(g.device))).toBe(true);
+    await net.settle();
+
+    // The host's gate dropped the revoked peer on its own side.
+    expect(h.p.gate?.peers()).toEqual([]);
+
+    // Host updates must not reach the rogue client.
+    h.doc.getText('t').insert(6, '-secret');
+    await net.settle();
+    expect(text(g.doc)).toBe('before');
+
+    // Rogue client updates must not reach the host.
+    g.doc.getText('t').insert(0, 'injected-');
+    await net.settle();
+    expect(text(h.doc)).toBe('before-secret');
+  });
+
+  it('removePerson revokes every device of that person, cancels their open invites, and releases v2 claims in one transaction', async () => {
+    const net = new FakeNetwork();
+    const doc = v2.createEpicDoc({ title: 'Checkout', problem: 'p', goal: 'g', limits: 'l', customerVoice: null }, { id: 'board-v2' });
+    const taskId = v2.addTask(doc, { title: 'Card form', goal: 'Build form', by: 'Raizal', at: 1 });
+    const threadId = v2.addThread(doc, { task: taskId, component: null, anchor: null, by: 'Raizal', text: 'Check email', at: 2 });
+    const rootDev = newDeviceKey();
+    const root = devicePk(rootDev);
+    makeRoot(doc, rootDev, { name: 'Raizal', side: 'engineering', kind: 'cli' }, 1);
+    const h = node(net, { name: 'Raizal', side: 'engineering', kind: 'cli' }, root, { doc, device: rootDev });
+    await h.p.start();
+
+    // Dewi joins on two devices (browser + agent CLI); Tan joins too so we check remote v2-guard acceptance.
+    const dewiBrowser = await guest(net, root, 'Dewi', 'product');
+    const dewiCli = node(net, { name: 'Dewi', side: 'product', kind: 'cli' }, root);
+    await dewiCli.p.start();
+    const tan = await guest(net, root, 'Tan', 'engineering');
+    await net.settle();
+
+    h.p.approve(devicePk(dewiBrowser.device));
+    h.p.approve(devicePk(dewiCli.device));
+    h.p.approve(devicePk(tan.device));
+    await net.settle();
+
+    // Dewi claims the thread (signed by Dewi's browser device).
+    const signedClaim = signV2(
+      dewiBrowser.doc,
+      dewiBrowser.device,
+      'claim',
+      { person: 'Dewi', device: devicePk(dewiBrowser.device), at: 50 },
+      { thread: threadId },
+    );
+    v2.setClaim(dewiBrowser.doc, threadId, signedClaim);
+    await net.settle();
+    expect(v2.readEpic(h.doc).threads[0]!.claim?.person).toBe('Dewi');
+    expect(v2.readEpic(tan.doc).threads[0]!.claim?.person).toBe('Dewi');
+
+    // Open personal invites for Dewi and for Sari.
+    h.p.makeTicket({ name: 'Dewi', side: 'product' });
+    h.p.makeTicket({ name: 'Sari', side: 'sales' });
+    await net.settle();
+    expect(h.p.state().tickets.map((t) => t.name).sort()).toEqual(['Dewi', 'Sari']);
+
+    // Cannot remove self or creator.
+    expect(h.p.removePerson('Raizal')).toBe(false);
+    expect(tan.p.removePerson('Raizal')).toBe(false);
+    expect(tan.p.removePerson('Tan')).toBe(false);
+
+    // Count Yjs transactions for removePerson.
+    let txCount = 0;
+    const countTx = () => txCount++;
+    h.doc.on('afterTransaction', countTx);
+    expect(h.p.removePerson('Dewi')).toBe(true);
+    h.doc.off('afterTransaction', countTx);
+    expect(txCount).toBe(1);
+
+    await net.settle();
+
+    // Both of Dewi's devices are revoked and show 'removed'.
+    expect(h.p.state().members.map((m) => m.name)).toEqual(['Raizal', 'Tan']);
+    expect(dewiBrowser.p.state().join).toEqual({ step: 'removed' });
+    expect(dewiCli.p.state().join).toEqual({ step: 'removed' });
+
+    // Dewi's ticket is cancelled; Sari's stays open.
+    expect(h.p.state().tickets.map((t) => t.name)).toEqual(['Sari']);
+
+    // Claim is released on both host and Tan (accepted by Tan's v2-guard), with a system line.
+    for (const d of [h.doc, tan.doc]) {
+      const s = v2.readEpic(d);
+      expect(s.threads[0]!.claim).toBeNull();
+      expect(s.threads[0]!.state).toBe('unclaimed');
+      expect(s.messages.some((m) => m.thread === threadId && m.system && m.text.includes('Dewi was removed from the board'))).toBe(true);
+    }
+  });
+
+  it('a removed person who knocks again is flagged "removed earlier" and can be let back in explicitly', async () => {
+    const net = new FakeNetwork();
+    const h = await host(net);
+    const g = await guest(net, h.root, 'Dewi', 'product');
+    await net.settle();
+    h.p.approve(devicePk(g.device));
+    await net.settle();
+
+    expect(h.p.removePerson('Dewi')).toBe(true);
+    await net.settle();
+    expect(g.p.state().join).toEqual({ step: 'removed' });
+
+    // Dewi knocks again with a fresh doc (same browser device key).
+    const gAgain = await guest(net, h.root, 'Dewi', 'product', { device: g.device });
+    await net.settle();
+    expect(gAgain.p.state().join).toEqual({ step: 'waiting', by: ['Raizal'] });
+    const [req] = h.p.state().requests;
+    expect(req).toMatchObject({ name: 'Dewi', removedEarlier: true });
+
+    // A member explicitly lets Dewi back in.
+    expect(h.p.approve(req!.pk)).toBe(true);
+    await net.settle();
+    expect(gAgain.p.state().join).toEqual({ step: 'in' });
+    h.doc.getText('t').insert(0, 'welcome back');
+    await net.settle();
+    expect(text(gAgain.doc)).toBe('welcome back');
   });
 });
 
