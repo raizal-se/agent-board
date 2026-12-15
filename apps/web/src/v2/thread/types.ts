@@ -37,6 +37,10 @@ export interface ThreadPanelProps {
   onClose?: () => void;
   /** Optional callback to open another thread (e.g. from a notice). */
   onOpenThread?: (threadId: string) => void;
+  /** Connected agents on the board (from `agentsOnBoard`), used to drive the agent-typing placeholder. */
+  agents?: readonly v2.AgentPresence[];
+  /** Opens the Connect your agent popover when the agent is offline. */
+  onConnectAgent?: () => void;
 }
 
 export interface DraftThreadPanelProps {

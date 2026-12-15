@@ -1,5 +1,6 @@
 import { v2 } from '@agent-board/model';
-import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { AgentTypingRow } from '../AgentTypingRow';
 import { useEpic } from '../state';
 import { ChangeCard } from './ChangeCard';
 import { GuardedButton } from './controls';
@@ -29,7 +30,7 @@ type TimelineItem =
  * Standalone comment thread panel (brief §7). Takes a Y.Doc, a thread id, and the viewer.
  * Reads live state through `useEpic(doc)`.
  */
-export function ThreadPanel({ doc, threadId, viewer, onClose }: ThreadPanelProps) {
+export function ThreadPanel({ doc, threadId, viewer, onClose, agents, onConnectAgent }: ThreadPanelProps) {
   const state = useEpic(doc);
   const thread = state.threads.find((t) => t.id === threadId);
   const component = thread?.component ? state.components.find((c) => c.id === thread.component) : undefined;
@@ -42,15 +43,45 @@ export function ThreadPanel({ doc, threadId, viewer, onClose }: ThreadPanelProps
   const [decisionDraft, setDecisionDraft] = useState('');
   const [attemptedClaim, setAttemptedClaim] = useState<v2.Claim | null>(null);
   const [lostNotice, setLostNotice] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const stickToBottomRef = useRef(true);
   const questionForTipId = useId();
+
+  const agentWork = useMemo(
+    () => (thread ? v2.threadAgentWork(state, thread.id, { agents, now }) : null),
+    [state, thread, agents, now],
+  );
+  const hasAgentWork = agentWork !== null;
+
+  // Tick elapsed time while an agent is working so "Taking long" activates without doc changes.
+  useEffect(() => {
+    if (!hasAgentWork) return;
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, [hasAgentWork]);
 
   // Reset local per-thread state when switching threads.
   useEffect(() => {
     setAttemptedClaim(null);
     setLostNotice(null);
     setEditingDecision(false);
+    stickToBottomRef.current = true;
   }, [threadId]);
+
+  useLayoutEffect(() => {
+    const el = bodyRef.current;
+    if (!el || !stickToBottomRef.current) return;
+    el.scrollTop = el.scrollHeight;
+  }, [messages.length, hasAgentWork, threadId]);
+
+  const handleBodyScroll = () => {
+    const el = bodyRef.current;
+    if (!el) return;
+    stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 32;
+  };
 
   // Detect a lost claim when a concurrent claim from another person wins via `resolveClaim`.
   useEffect(() => {
@@ -166,6 +197,7 @@ export function ThreadPanel({ doc, threadId, viewer, onClose }: ThreadPanelProps
     const trimmed = text.trim();
     if (!trimmed) return;
     if (effectiveTo === 'agent' && !canAskAgent.ok) return;
+    stickToBottomRef.current = true;
     doc.transact(() => {
       v2.addMessage(doc, {
         thread: thread.id,
@@ -371,7 +403,7 @@ export function ThreadPanel({ doc, threadId, viewer, onClose }: ThreadPanelProps
         </div>
       )}
 
-      <div className="v2-th-body">
+      <div className="v2-th-body" ref={bodyRef} onScroll={handleBodyScroll}>
         <ol className="v2-th-messages" data-testid="thread-messages">
           {timeline.map((item) => {
             if (item.kind === 'claim') {
@@ -465,6 +497,14 @@ export function ThreadPanel({ doc, threadId, viewer, onClose }: ThreadPanelProps
                 {thread.claim.person}&apos;s request starts when theirs is done.
               </span>
             </li>
+          )}
+
+          {agentWork && (
+            <AgentTypingRow
+              work={agentWork}
+              variant="thread"
+              onConnectAgent={viewer.side !== 'sales' ? onConnectAgent : undefined}
+            />
           )}
         </ol>
 

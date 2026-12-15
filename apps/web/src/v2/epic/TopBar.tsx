@@ -23,6 +23,8 @@ export function TopBar({
   onForYou,
   session,
   me,
+  connectAgentOpen,
+  onConnectAgentOpenChange,
 }: {
   epicTitle: string;
   status: ConnectionStatus;
@@ -34,6 +36,8 @@ export function TopBar({
   session?: Session;
   /** Current viewer fallback when session has not announced `me`. */
   me?: { person: string; side: v2.PersonSide } | null;
+  connectAgentOpen?: boolean;
+  onConnectAgentOpenChange?: (open: boolean) => void;
 }) {
   const sessionView = useSession(session);
   const agents = session ? agentsOnBoard(sessionView) : [];
@@ -116,7 +120,13 @@ export function TopBar({
         ))}
       </div>
 
-      <ConnectAgentMenu session={session} me={me} epicTitle={epicTitle} />
+      <ConnectAgentMenu
+        session={session}
+        me={me}
+        epicTitle={epicTitle}
+        open={connectAgentOpen}
+        onOpenChange={onConnectAgentOpenChange}
+      />
 
       {session ? (
         <InviteMenu session={session} />

@@ -15,6 +15,10 @@ export interface ConnectAgentMenuProps {
   epicTitle?: string;
   /** Extra or override class name for the trigger button. Default `v2-btn`. */
   className?: string;
+  /** Optional controlled open state (e.g. opened from an offline agent hint in chat). */
+  open?: boolean;
+  /** Called when the popover opens or closes. */
+  onOpenChange?: (open: boolean) => void;
 }
 
 /**
@@ -103,10 +107,18 @@ export function ConnectAgentMenu({
   me,
   epicTitle,
   className = 'v2-btn',
+  open: openProp,
+  onOpenChange,
 }: ConnectAgentMenuProps) {
   const sessionView = useSession(session);
   const view = session ? sessionView : EMPTY_VIEW;
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = openProp ?? internalOpen;
+  const setOpen = (next: boolean | ((prev: boolean) => boolean)) => {
+    const resolved = typeof next === 'function' ? next(open) : next;
+    if (openProp === undefined) setInternalOpen(resolved);
+    onOpenChange?.(resolved);
+  };
   const [copied, setCopied] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const promptRef = useRef<HTMLTextAreaElement>(null);

@@ -1,6 +1,7 @@
 import { v2 } from '@agent-board/model';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type * as Y from 'yjs';
+import { AgentTypingRow } from '../AgentTypingRow';
 import { Avatar } from './Avatar';
 import { formatAgo } from './formatTime';
 import { BotIcon, ChevronDownIcon } from './icons';
@@ -18,10 +19,16 @@ export function EpicChatPanel({
   doc,
   state,
   actor,
+  agents,
+  onConnectAgent,
 }: {
   doc: Y.Doc;
   state: v2.EpicState;
   actor: v2.Actor | null;
+  /** Connected agents on the board (from `agentsOnBoard`), used to drive the agent-typing placeholder. */
+  agents?: readonly v2.AgentPresence[];
+  /** Opens the Connect your agent popover when the agent is offline. */
+  onConnectAgent?: () => void;
 }) {
   const epicMessages = useMemo(() => state.messages.filter((m) => m.thread === 'epic'), [state.messages]);
   const sideByName = useMemo(() => new Map(state.people.map((p) => [p.name, p.side])), [state.people]);
@@ -35,6 +42,34 @@ export function EpicChatPanel({
 
   const [target, setTarget] = useState<string>(askAgentPerm.ok ? 'agent' : 'thread');
   const [text, setText] = useState('');
+  const [now, setNow] = useState(() => Date.now());
+  const listRef = useRef<HTMLDivElement>(null);
+  const stickToBottomRef = useRef(true);
+
+  const agentWork = useMemo(
+    () => v2.epicChatAgentWork(state, { agents, now }),
+    [state, agents, now],
+  );
+
+  const hasPendingAgent = agentWork !== null;
+  useEffect(() => {
+    if (!hasPendingAgent) return;
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, [hasPendingAgent]);
+
+  useLayoutEffect(() => {
+    const el = listRef.current;
+    if (!el || !stickToBottomRef.current) return;
+    el.scrollTop = el.scrollHeight;
+  }, [epicMessages.length, hasPendingAgent]);
+
+  const handleScroll = () => {
+    const el = listRef.current;
+    if (!el) return;
+    stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 32;
+  };
 
   // Reset `target` when ask-agent permission changes (e.g. actor connects/loses agent or changes).
   useEffect(() => {
@@ -69,6 +104,7 @@ export function EpicChatPanel({
     } else if (target.startsWith('person:')) {
       to = { person: target.slice('person:'.length) };
     }
+    stickToBottomRef.current = true;
     v2.addMessage(doc, {
       thread: 'epic',
       by: actor.person,
@@ -79,7 +115,6 @@ export function EpicChatPanel({
     setText('');
   };
 
-  const now = Date.now();
   const epicTitle = state.epic?.title?.trim();
 
   return (
@@ -89,49 +124,59 @@ export function EpicChatPanel({
         <span className="ep-mu">Talk to the team or to your agent. Agents put the results on the board.</span>
       </div>
 
-      <div className="ep-chat-msgs" data-testid="epic-chat-messages">
-        {epicMessages.length === 0 ? (
+      <div className="ep-chat-msgs" ref={listRef} onScroll={handleScroll} data-testid="epic-chat-messages">
+        {epicMessages.length === 0 && !agentWork ? (
           <p className="ep-empty">Ask your agent to split the brief into tasks, or talk with the team here.</p>
         ) : (
-          epicMessages.map((msg, idx) => {
-            const side = sideByName.get(msg.by) ?? 'product';
-            const toLabel = formatToLabel(msg.to);
-            const isNewest = idx === newestProposalIdx;
-            const isRevision = firstUsedIdx >= 0 && idx > firstUsedIdx;
-            return (
-              <article key={msg.id} className="ep-msg" data-testid={`epic-msg-${msg.id}`}>
-                {msg.byAgent ? (
-                  <span className={`ep-agent-av is-${side}`} aria-hidden="true">
-                    <BotIcon size={12} />
-                  </span>
-                ) : (
-                  <Avatar name={msg.by} side={side} size={20} />
-                )}
-                <div className="ep-mb">
-                  <span className="ep-msg-meta">
-                    <b>{msg.byAgent ? `${msg.by}'s agent` : msg.by}</b>{' '}
-                    <span className="ep-mu">
-                      {toLabel ? `· ${toLabel} ` : ''}·{' '}
-                      <time dateTime={new Date(msg.at).toISOString()} title={new Date(msg.at).toLocaleString()}>
-                        {formatAgo(msg.at, now)}
-                      </time>
+          <>
+            {epicMessages.map((msg, idx) => {
+              const side = sideByName.get(msg.by) ?? 'product';
+              const toLabel = formatToLabel(msg.to);
+              const isNewest = idx === newestProposalIdx;
+              const isRevision = firstUsedIdx >= 0 && idx > firstUsedIdx;
+              return (
+                <article key={msg.id} className="ep-msg" data-testid={`epic-msg-${msg.id}`}>
+                  {msg.byAgent ? (
+                    <span className={`ep-agent-av is-${side}`} aria-hidden="true">
+                      <BotIcon size={12} />
                     </span>
-                  </span>
-                  <span className="ep-msg-text">{msg.text}</span>
-                  {msg.proposal && (
-                    <ProposalCard
-                      doc={doc}
-                      state={state}
-                      message={msg}
-                      actor={actor}
-                      isNewest={isNewest}
-                      isRevision={isRevision}
-                    />
+                  ) : (
+                    <Avatar name={msg.by} side={side} size={20} />
                   )}
-                </div>
-              </article>
-            );
-          })
+                  <div className="ep-mb">
+                    <span className="ep-msg-meta">
+                      <b>{msg.byAgent ? `${msg.by}'s agent` : msg.by}</b>{' '}
+                      <span className="ep-mu">
+                        {toLabel ? `· ${toLabel} ` : ''}·{' '}
+                        <time dateTime={new Date(msg.at).toISOString()} title={new Date(msg.at).toLocaleString()}>
+                          {formatAgo(msg.at, now)}
+                        </time>
+                      </span>
+                    </span>
+                    <span className="ep-msg-text">{msg.text}</span>
+                    {msg.proposal && (
+                      <ProposalCard
+                        doc={doc}
+                        state={state}
+                        message={msg}
+                        actor={actor}
+                        isNewest={isNewest}
+                        isRevision={isRevision}
+                      />
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+            {agentWork && (
+              <AgentTypingRow
+                work={agentWork}
+                variant="epic"
+                side={sideByName.get(agentWork.person) ?? 'product'}
+                onConnectAgent={actor?.side !== 'sales' ? onConnectAgent : undefined}
+              />
+            )}
+          </>
         )}
       </div>
 

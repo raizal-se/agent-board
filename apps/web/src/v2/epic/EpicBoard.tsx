@@ -3,6 +3,7 @@ import type { ConnectionStatus } from '@agent-board/sync';
 import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { BoardConnection } from '../../board/connection';
 import { useSession } from '../../peer/useSession';
+import { agentsOnBoard } from '../../peer/words';
 import { useEpic } from '../state';
 import { BriefPanel } from './BriefPanel';
 import { DashboardPanel } from './DashboardPanel';
@@ -35,6 +36,8 @@ export function EpicBoard({
 
   const [briefOpen, setBriefOpen] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
+  const [connectAgentOpen, setConnectAgentOpen] = useState(false);
+  const agents = useMemo(() => (conn.session ? agentsOnBoard(view) : []), [conn.session, view]);
 
   // Unknown viewer stays read-only (null) so writes are never attributed to someone else.
   const actor = useMemo<v2.Actor | null>(() => {
@@ -110,6 +113,8 @@ export function EpicBoard({
         onForYou={handleForYou}
         session={conn.session}
         me={actor}
+        connectAgentOpen={connectAgentOpen}
+        onConnectAgentOpenChange={setConnectAgentOpen}
       />
 
       <div className="ep-body">
@@ -128,7 +133,13 @@ export function EpicBoard({
           onOpenTask={handleOpenTask}
         />
 
-        <EpicChatPanel doc={conn.doc} state={state} actor={actor} />
+        <EpicChatPanel
+          doc={conn.doc}
+          state={state}
+          actor={actor}
+          agents={agents}
+          onConnectAgent={() => setConnectAgentOpen(true)}
+        />
       </div>
 
       {briefOpen && <BriefPanel doc={conn.doc} state={state} actor={actor} onClose={() => setBriefOpen(false)} />}
