@@ -243,8 +243,22 @@ export function DeprecatedBanner({
   );
 }
 
-/** A small "⋯" menu with "Deprecate task…", for a card on the map. */
-export function TaskCardMenu({ task, onDeprecate, disabledWhy }: { task: v2.Task; onDeprecate: () => void; disabledWhy?: string }) {
+/** A small "⋯" menu with "Reset size" (when resized) and "Deprecate task…", for a card on the map. */
+export function TaskCardMenu({
+  task,
+  onDeprecate,
+  disabledWhy,
+  hasSavedSize = false,
+  onResetSize,
+  resetSizeDisabledWhy,
+}: {
+  task: v2.Task;
+  onDeprecate: () => void;
+  disabledWhy?: string;
+  hasSavedSize?: boolean;
+  onResetSize?: () => void;
+  resetSizeDisabledWhy?: string;
+}) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -281,6 +295,22 @@ export function TaskCardMenu({ task, onDeprecate, disabledWhy }: { task: v2.Task
       </button>
       {open && (
         <div className="dp-menu-pop" role="menu">
+          {hasSavedSize && onResetSize && (
+            <button
+              type="button"
+              role="menuitem"
+              className="dp-menu-item"
+              disabled={!!resetSizeDisabledWhy}
+              title={resetSizeDisabledWhy}
+              data-testid={`task-menu-reset-size-${task.number}`}
+              onClick={() => {
+                setOpen(false);
+                onResetSize();
+              }}
+            >
+              Reset size
+            </button>
+          )}
           <button
             type="button"
             role="menuitem"

@@ -239,6 +239,8 @@ export interface EpicState {
   seen: Record<string, Record<string, number>>;
   /** Task id -> place on the task map, once a person moved it. */
   layout: Record<string, { x: number; y: number }>;
+  /** Task id -> saved card width on the task map (160..480). Absent means default (200). */
+  taskSizes: Record<string, number>;
   /** Component id -> place and size on its task board, once a person moved or resized it. */
   componentLayout: Record<string, ComponentBox>;
   /** The people on the board (members map), one per name. `agent`: one of their devices is a CLI. */

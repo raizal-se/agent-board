@@ -375,3 +375,74 @@ describe('suggested links', () => {
     expect(extent.height).toBeGreaterThanOrEqual(s.y + s.height);
   });
 });
+
+describe('resizable task cards in layout, arrows, and extent', () => {
+  it('uses each card width in arrangeTaskMap, buildMapArrows, placeSuggestions, and mapExtent', () => {
+    const doc = v2.demoEpic();
+    const { flow, ui, api, receipt, refund } = v2.DEMO_IDS.tasks;
+    v2.setTaskSize(doc, flow, 380);
+    v2.setTaskSize(doc, refund, 440);
+    const state = v2.readEpic(doc);
+
+    const arranged = arrangeTaskMap(state);
+    const places = arranged.places;
+    // Column 1 (ui, api) shifts right to clear the 380px flow card plus the gutter.
+    expect(places[ui]!.x).toBeGreaterThanOrEqual(places[flow]!.x + 380 + 110);
+    expect(places[api]!.x).toBe(places[ui]!.x);
+
+    const arrows = buildMapArrows(state, places, {}, arranged);
+    const flowToUi = state.links.find((l) => l.from === flow && l.to === ui)!;
+    const arrow = arrows.find((a) => a.id === flowToUi.id)!;
+    const nums = arrow.d.match(/-?[\d.]+/g)!.map(Number);
+    // Arrow leaves from the wider card's right edge (x + 380), not x + 200.
+    expect(nums[0]).toBe(places[flow]!.x + 380);
+    expect(nums[nums.length - 2]).toBe(places[ui]!.x - 2);
+
+    // Every gutter lane stays strictly right of the widest card in its source column.
+    const flowArrows = arrows.filter((a) => a.from === flow);
+    for (const a of flowArrows) {
+      for (const pt of a.points) {
+        expect(pt.x).toBeGreaterThanOrEqual(places[flow]!.x + 380);
+      }
+    }
+
+    const widths = Object.fromEntries(state.tasks.map((t) => [t.id, state.taskSizes[t.id] ?? TASK_CARD_W]));
+    const suggestions = placeSuggestions(state, places, {}, arrows);
+    const extent = mapExtent(places, suggestions, {}, arrows, widths);
+    // Extent includes the 440px rightmost card.
+    expect(extent.width).toBeGreaterThanOrEqual(places[refund]!.x + 440);
+  });
+
+  it('routes multi-column lanes past wider middle-column cards without crossing them', () => {
+    const doc = v2.createEpicDoc({
+      title: 'Wide middle',
+      problem: 'P',
+      goal: 'G',
+      limits: 'L',
+      customerVoice: null,
+    });
+    const t1 = v2.addTask(doc, { id: 't1', title: 'First', goal: 'g1', by: 'Product lead', at: 1 });
+    const t2 = v2.addTask(doc, { id: 't2', title: 'Middle', goal: 'g2', by: 'Product lead', at: 2 });
+    const t3 = v2.addTask(doc, { id: 't3', title: 'Last', goal: 'g3', by: 'Product lead', at: 3 });
+    v2.addLink(doc, { id: 'l12', from: t1, to: t2, by: 'Product lead', byAgent: false, state: 'confirmed', at: 1 });
+    v2.addLink(doc, { id: 'l23', from: t2, to: t3, by: 'Product lead', byAgent: false, state: 'confirmed', at: 2 });
+    v2.addLink(doc, { id: 'l13', from: t1, to: t3, by: 'Product lead', byAgent: false, state: 'confirmed', at: 3 });
+    v2.setTaskSize(doc, t2, 420);
+
+    const state = v2.readEpic(doc);
+    const arranged = arrangeTaskMap(state);
+    const wp = arranged.waypoints['l13']?.[0];
+    expect(wp).toBeDefined();
+    expect(wp!.colW).toBe(420);
+
+    const arrows = buildMapArrows(state, arranged.places, {}, arranged);
+    const skipArrow = arrows.find((a) => a.id === 'l13')!;
+    const middleRect: Rect = {
+      x: arranged.places[t2]!.x,
+      y: arranged.places[t2]!.y,
+      w: 420,
+      h: TASK_CARD_H,
+    };
+    expect(polylineIntersectsRect(skipArrow.points, middleRect, 0)).toBe(false);
+  });
+});

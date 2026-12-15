@@ -25,6 +25,7 @@ export type Action =
   | 'undo'
   | 'set-question-for'
   | 'layout-component'
+  | 'layout-task'
   | 'remove-person'
   /** Deprecate a task (hide it, keep it) or restore it. */
   | 'deprecate-task';
@@ -70,6 +71,7 @@ export function can(action: Action, actor: Actor, ctx: PermissionContext): Permi
     case 'comment':
     case 'suggest-answer':
     case 'layout-component':
+    case 'layout-task':
     case 'remove-person':
       return OK;
 

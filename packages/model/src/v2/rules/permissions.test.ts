@@ -164,6 +164,14 @@ describe('can: resolve, reopen, undo, set-question-for', () => {
     expect(can('layout-component', agent, s)).toEqual({ ok: false, why: 'Only people can do this.' });
   });
 
+  it('allows any person (including sales) to move or resize task cards, and refuses agents', () => {
+    expect(can('layout-task', dewi, s)).toEqual({ ok: true });
+    expect(can('layout-task', arif, s)).toEqual({ ok: true });
+    expect(can('layout-task', sari, s)).toEqual({ ok: true });
+    expect(can('layout-task', noAgentProduct, s)).toEqual({ ok: true });
+    expect(can('layout-task', agent, s)).toEqual({ ok: false, why: 'Only people can do this.' });
+  });
+
   it('allows any person (including sales) to remove a person, and refuses agents', () => {
     expect(can('remove-person', dewi, s)).toEqual({ ok: true });
     expect(can('remove-person', arif, s)).toEqual({ ok: true });

@@ -1,4 +1,4 @@
-import type { v2 } from '@agent-board/model';
+import { v2 } from '@agent-board/model';
 import { TASK_CARD_H, TASK_CARD_W } from './TaskCard';
 
 export interface Point {
@@ -9,7 +9,19 @@ export interface Point {
 export interface EdgeWaypoint {
   col: number;
   colX: number;
+  /** Width of the column this waypoint crosses (so multi-column lanes clear wider cards). */
+  colW: number;
   y: number;
+}
+
+/** Resolved card width on the map: live override, then saved size in state, else default. */
+export function taskCardWidth(
+  state: Pick<v2.EpicState, 'taskSizes'>,
+  id: string,
+  widths?: Record<string, number>,
+): number {
+  const raw = widths?.[id] ?? state.taskSizes?.[id];
+  return typeof raw === 'number' && Number.isFinite(raw) ? v2.clampTaskCardWidth(raw) : TASK_CARD_W;
 }
 
 export interface MapLayoutResult {
@@ -127,10 +139,12 @@ function totalCrossings(columns: string[][], edgesFromLeft: Map<string, string[]
 export function arrangeTaskMap(
   state: v2.EpicState,
   heights: Record<string, number> = {},
+  widths: Record<string, number> = {},
 ): MapLayoutResult {
   const tasks = [...state.tasks].sort((a, b) => a.number - b.number || a.id.localeCompare(b.id));
   const taskById = new Map(tasks.map((t) => [t.id, t]));
   const heightOf = (id: string) => heights[id] ?? TASK_CARD_H;
+  const widthOf = (id: string) => taskCardWidth(state, id, widths);
 
   // 1. Filter valid links and break cycles (confirmed links first so they are never broken by proposed ones).
   const validLinks = state.links
@@ -172,6 +186,7 @@ export function arrangeTaskMap(
   let realColumns: string[][] = [];
   let crossings = 0;
   let linkedBottomY = MAP_ORIGIN_Y;
+  let linkedColWs: number[] = [];
 
   if (linkedTasks.length > 0) {
     // 2. Longest-path layering via Kahn topological order.
@@ -401,6 +416,20 @@ export function arrangeTaskMap(
       nodeTop.set(id, Math.round(Math.max(MAP_ORIGIN_Y, med - itemHeight(id) / 2)));
     }
 
+    // Compute each column's width and x from the widest card in that column.
+    const colWs: number[] = Array.from({ length: numCols }, (_, c) => {
+      let maxW = TASK_CARD_W;
+      for (const id of realColumns[c] ?? []) maxW = Math.max(maxW, widthOf(id));
+      return maxW;
+    });
+    const colXs: number[] = [];
+    let curX = MAP_ORIGIN_X;
+    for (let c = 0; c < numCols; c++) {
+      colXs.push(curX);
+      curX += colWs[c]! + colSpace;
+    }
+    linkedColWs = colWs;
+
     // Normalize top edge to MAP_ORIGIN_Y and compute linkedBottomY.
     let minY = Infinity;
     for (const top of nodeTop.values()) minY = Math.min(minY, top);
@@ -408,7 +437,7 @@ export function arrangeTaskMap(
 
     linkedBottomY = MAP_ORIGIN_Y;
     for (let c = 0; c < numCols; c++) {
-      const colX = MAP_ORIGIN_X + c * colGap;
+      const colX = colXs[c]!;
       for (const id of order[c]!) {
         const y = Math.round(nodeTop.get(id)! + shiftY);
         nodeTop.set(id, y);
@@ -429,19 +458,32 @@ export function arrangeTaskMap(
         const col = nodes.get(dId)!.col;
         return {
           col,
-          colX: MAP_ORIGIN_X + col * colGap,
+          colX: colXs[col]!,
+          colW: colWs[col]!,
           y: nodeTop.get(dId)!,
         };
       });
     }
   }
 
-  // 6. Place isolated (unlinked) tasks in separate row(s), aligned to the same column grid.
+  // 6. Place isolated (unlinked) tasks in separate row(s), aligned to the column grid with real widths.
   if (isolatedTasks.length > 0) {
     const gridCols =
       linkedTasks.length > 0
         ? Math.max(3, realColumns.length)
         : Math.min(isolatedTasks.length, Math.max(1, Math.min(4, Math.ceil(Math.sqrt(isolatedTasks.length)))));
+
+    const isoColWs: number[] = Array.from({ length: gridCols }, (_, c) => linkedColWs[c] ?? TASK_CARD_W);
+    for (let i = 0; i < isolatedTasks.length; i++) {
+      const col = i % gridCols;
+      isoColWs[col] = Math.max(isoColWs[col]!, widthOf(isolatedTasks[i]!.id));
+    }
+    const isoColXs: number[] = [];
+    let curX = MAP_ORIGIN_X;
+    for (let c = 0; c < gridCols; c++) {
+      isoColXs.push(curX);
+      curX += isoColWs[c]! + colSpace;
+    }
 
     let rowY = linkedTasks.length > 0 ? linkedBottomY + MAP_ROW_SPACE + 16 : MAP_ORIGIN_Y;
     for (let start = 0; start < isolatedTasks.length; start += gridCols) {
@@ -449,7 +491,7 @@ export function arrangeTaskMap(
       let rowH = TASK_CARD_H;
       slice.forEach((t, col) => {
         places[t.id] = {
-          x: MAP_ORIGIN_X + col * colGap,
+          x: isoColXs[col]!,
           y: Math.round(rowY),
         };
         rowH = Math.max(rowH, heightOf(t.id));

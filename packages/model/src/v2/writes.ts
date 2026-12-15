@@ -21,6 +21,7 @@ import {
   summariesMap,
   type TaskRecord,
   tasksMap,
+  taskSizesMap,
   type ThreadRecord,
   threadsMap,
   versionsMap,
@@ -628,6 +629,32 @@ export function setTaskPlaces(doc: Y.Doc, places: Record<string, { x: number; y:
       if (place === null) layout.delete(task);
       else layout.set(task, { x: Math.round(place.x), y: Math.round(place.y) });
     }
+  });
+}
+
+/** Minimum, maximum and default width of a task card on the epic map, in map pixels. */
+export const TASK_CARD_MIN_W = 160;
+export const TASK_CARD_MAX_W = 480;
+export const TASK_CARD_DEFAULT_W = 200;
+
+/** Rounds and clamps a task card width into `TASK_CARD_MIN_W..TASK_CARD_MAX_W`. */
+export function clampTaskCardWidth(width: number): number {
+  if (!Number.isFinite(width)) return TASK_CARD_DEFAULT_W;
+  return Math.min(TASK_CARD_MAX_W, Math.max(TASK_CARD_MIN_W, Math.round(width)));
+}
+
+/**
+ * Saves a task card's width on the map in one Yjs transaction, clamped to
+ * `TASK_CARD_MIN_W..TASK_CARD_MAX_W`. `null` clears the saved width (back to default).
+ */
+export function setTaskSize(doc: Y.Doc, task: string, width: number | null): void {
+  const sizes = taskSizesMap(doc);
+  doc.transact(() => {
+    if (width === null) {
+      sizes.delete(task);
+      return;
+    }
+    sizes.set(task, clampTaskCardWidth(width));
   });
 }
 

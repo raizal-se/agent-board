@@ -123,14 +123,14 @@ flowchart TB
   - 4 stats: In review, Drafting, Waiting on another task, Open questions (red).
   - **Needs you:** max 3 items for the viewer (approve a task, confirm a link, answer a question). Only engineering people are asked to approve; product approval is optional and never asked for. Each has **Go**. Show the next step the viewer can take now: if a task can't be approved yet because of a question for them, show "Answer 1 question in Card form UI", not "Approve".
   - **Live activity:** newest first, short lines ("Arif's agent is changing Payments API").
-- **Centre · Task map:** an Excalidraw canvas with task cards and arrows. The board lays the cards out from the links at first. After that, people may move cards, and the arrows follow.
+- **Centre · Task map:** an Excalidraw canvas with task cards and arrows. The board lays the cards out from the links at first. After that, people may move or resize cards, and the arrows follow.
 - **Right · Epic chat** (about 340 px): chat with the team or with your own agent. A **To** picker (My agent / @person / everyone) that keeps the choice the person picked after sending, falling back to Everyone if My agent is no longer allowed.
 
 ### Task card on the map
 
 Each card shows, from top to bottom:
 
-1. **Preview** (about 100 px tall): a small picture of the task's cover component.
+1. **Preview** (about 100 px tall at the default width; keeps its aspect ratio when resized): a small picture of the task's cover component.
    - Default cover: the first page. If there are no pages, the first diagram. If there are no diagrams, a faded markdown draft with "No page yet".
    - Anyone on the task can choose another one with **Set as cover**.
    - "+N" in the corner = how many more components.
@@ -144,7 +144,9 @@ Each card shows, from top to bottom:
 
 Click a card to open its task board.
 
-Each card has a small **More** menu (three-dot icon) in its corner with **Deprecate task…** (disabled with the reason for people who may not, e.g. sales).
+**Resizing cards:** any member may resize a live card by dragging the handle in its bottom-right corner (shown on hover, focus, or on touch when the card is selected) or by using the arrow keys while the handle is focused. Width runs from 160 to 480 px (default 200 px); height follows the content and the preview scales to keep its aspect ratio. Double-clicking the handle or choosing **Reset size** in the card's **More** menu returns the card to the default width. Sizes are saved on the board for everyone and kept by **Arrange**. Deprecated cards cannot be resized.
+
+Each card has a small **More** menu (three-dot icon) in its corner with **Reset size** (shown only when the card has a saved size) and **Deprecate task…** (disabled with the reason for people who may not, e.g. sales).
 
 **Deprecated cards** are hidden by default. When at least one task is deprecated, the map head shows a **Show deprecated (n)** toggle. With it on, deprecated cards show greyed, with a "Deprecated" chip, the reason, "Replaced by 4 · Receipt" links and **Restore**.
 
@@ -160,7 +162,7 @@ Each card has a small **More** menu (three-dot icon) in its corner with **Deprec
 - Links to or from a deprecated task are hidden with the card. With **Show deprecated** on, they show as a light, finely dashed grey line with no suggestion box (not the task's colour).
 - Always show a legend at the bottom of the map. It explains solid and dashed lines and says each line has the colour of the task it starts from; it does not list colours.
 
-**Arrange:** a button in the map's control pill (next to zoom) lays out every task left to right by its confirmed and suggested links, routes multi-column arrows through row gaps, places suggested-link boxes in empty space (or as a compact `?` dot on crowded edges), saves the new places for everyone in one update, and fits the map. A short "Arranged · Undo" toast lets the person who clicked it put the previous places back. Any known member may arrange the map.
+**Arrange:** a button in the map's control pill (next to zoom) lays out every task left to right by its confirmed and suggested links, routes multi-column arrows through row gaps, places suggested-link boxes in empty space (or as a compact `?` dot on crowded edges), keeps each card's saved size, saves the new places for everyone in one update, and fits the map. A short "Arranged · Undo" toast lets the person who clicked it put the previous places back. Any known member may arrange the map.
 
 ### Task status (derived, never picked by hand)
 
