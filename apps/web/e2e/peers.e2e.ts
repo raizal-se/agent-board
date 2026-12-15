@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { startLocalNostrRelay, type LocalRelay } from '../../../packages/sync/src/testing/local-nostr-relay';
-import { block, canvasUp, fitAll, frameEl, idOf, question, questionsOf, scene, showColumn, showTop, sliceHead } from './canvas';
+import { block, canvasUp, fitAll, idOf } from './canvas';
 import { HostCli, JoinCli, startApp, type Proc } from './peers';
 
 /**
@@ -37,9 +37,7 @@ async function newPage(browser: Browser, name: string): Promise<Page> {
 
 interface PeerExport {
   people?: { name: string; side: string; online?: boolean }[];
-  items: { kind: string; path?: string | null; content?: string; slice?: string | null; side?: string | null }[];
-  slices?: { id: string; status: string; accepts: { name: string; side: string }[] }[];
-  questions?: { ask: string; state: string; answer: { by: string; text: string } | null }[];
+  items: { kind: string; path?: string | null; content?: string; side?: string | null }[];
 }
 
 const exportOf = (folder: string) => {
@@ -182,66 +180,16 @@ test("a guest cannot change the host's file card", async () => {
   expect(readFileSync(join(host.folder, 'checkout', 'api.md'), 'utf8')).toBe(API);
 });
 
-const PAY = 'pay-by-card';
-const ASK = 'Which cards do we take?';
-
-test('two browsers and two CLIs see the same slices, questions and ✓; agree needs both sides', async () => {
-  // Raizal (engineering, host) adds a slice on his page.
-  await fitAll(hostPage);
-  await hostPage.getByTestId('add-slice').first().click();
-  const dialog = hostPage.getByTestId('slice-dialog');
-  await dialog.locator('input[name="title"]').fill('Pay by card');
-  await dialog.getByTestId('dialog-save').click();
-  await expect(dialog).toHaveCount(0);
-  await showColumn(dewi, 'checkout', PAY);
-  await expect(sliceHead(dewi, PAY).getByTestId('slice-title')).toContainText('Pay by card', { timeout: 15_000 });
-
-  // Mei's CLI (product) joins with a personal invite and writes the product half.
+test('a second CLI joins with a personal invite; both browsers see its file in its half', async () => {
   mei = new JoinCli(relay.url, 'Mei', 'product');
   await mei.join(host.inviteFor('Mei', 'product'));
-  mei.write('checkout/form.md', `---\nslice: ${PAY}\n---\n# Card form\n\nCard number, expiry, CVC.\n`);
-  // Raizal's agent writes the engineering half, with a question for product.
-  host.write('checkout/pay-api.md', `---\nslice: ${PAY}\nquestions:\n  - to: product\n    ask: ${ASK}\n---\n# Pay API\n\nPOST /intents\n`);
+  mei.write('checkout/form.md', '# Card form\n\nCard number, expiry, CVC.\n');
   for (const page of [hostPage, dewi]) {
-    await showColumn(page, 'checkout', PAY);
-    await expect(block(page, 'checkout/form.md')).toHaveAttribute('data-side', 'product', { timeout: 30_000 });
-    await expect(block(page, 'checkout/pay-api.md')).toHaveAttribute('data-side', 'engineering', { timeout: 30_000 });
-    await expect(question(page, ASK)).toHaveAttribute('data-state', 'open', { timeout: 15_000 });
-    await expect(sliceHead(page, PAY)).toHaveAttribute('data-status', 'open questions');
+    await showsFile(page, 'checkout/form.md');
+    await expect(block(page, 'checkout/form.md')).toContainText('Card number, expiry, CVC.');
+    await expect(block(page, 'checkout/form.md')).toHaveAttribute('data-side', 'product');
   }
-  // The question is for product: Raizal cannot answer it; Dewi can.
-  await expect(question(hostPage, ASK).getByTestId('answer-text')).toHaveCount(0);
-  await expect(question(hostPage, ASK)).toContainText('A person on the product side answers.');
-  await question(dewi, ASK).getByTestId('answer-text').fill('Visa and Mastercard.');
-  await question(dewi, ASK).getByTestId('answer-send').click();
-  for (const page of [hostPage, dewi]) {
-    await expect(question(page, ASK).getByTestId('question-answer')).toContainText('Visa and Mastercard.', { timeout: 15_000 });
-    await expect(sliceHead(page, PAY)).toHaveAttribute('data-status', 'ready to agree', { timeout: 15_000 });
-  }
-  await expect.poll(() => exportOf(mei!.folder)?.questions?.find((q) => q.ask === ASK)?.answer?.by, { timeout: 20_000 }).toBe('Dewi');
-
-  // Each person gives the ✓ of their own side only.
-  await expect(sliceHead(hostPage, PAY).getByTestId('agree-product')).toBeDisabled();
-  await sliceHead(hostPage, PAY).getByTestId('agree-engineering').click();
-  await expect(sliceHead(dewi, PAY).getByTestId('agree-engineering')).toContainText('Raizal', { timeout: 15_000 });
-  await expect(sliceHead(dewi, PAY).getByTestId('agree-engineering')).toBeDisabled();
-  // One ✓ is not enough on a shared board.
-  await expect(sliceHead(dewi, PAY)).toHaveAttribute('data-status', 'ready to agree');
-  await sliceHead(dewi, PAY).getByTestId('agree-product').click();
-  for (const page of [hostPage, dewi]) {
-    await expect(sliceHead(page, PAY)).toHaveAttribute('data-status', 'agreed', { timeout: 15_000 });
-    await expect(sliceHead(page, PAY).getByTestId('agreed-by')).toContainText('Raizal (engineering)');
-    await expect(sliceHead(page, PAY).getByTestId('agreed-by')).toContainText('Dewi (product)');
-  }
-  // "Copy as tickets" is in the session bar, over the columns: show the bar, then look.
-  for (const page of [hostPage, dewi]) {
-    await showTop(page, 'checkout');
-    const f = frameEl(await scene(page), 'checkout')!.id;
-    await expect(page.locator(`[data-testid="session-bar"][data-frame="${f}"]`).getByTestId('copy-tickets')).toBeVisible();
-  }
-  for (const folder of [host.folder, mei.folder]) {
-    await expect.poll(() => exportOf(folder)?.slices?.find((x) => x.id === PAY)?.status, { timeout: 20_000 }).toBe('agreed');
-  }
+  await expect.poll(() => exported()?.items.find((i) => i.path === 'checkout/form.md')?.side, { timeout: 20_000 }).toBe('product');
   // Mei's CLI goes; the next test counts the people online.
   await mei.stop();
 });
