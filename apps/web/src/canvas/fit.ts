@@ -1,4 +1,4 @@
-import { COL_W } from '../board/flowLayout';
+import { COL_W } from '../board/frameLayout';
 
 /**
  * The view of the board: the first view opens on the first feature board, readable; "Fit all"
@@ -84,7 +84,7 @@ export function inView(
 export const DESKTOP_READABLE_ZOOM = 0.45;
 
 /**
- * The smallest zoom at which cards can be read. On a phone that is one slice column across the
+ * The smallest zoom at which cards can be read. On a phone that is one column across the
  * width; on a desktop about half size.
  */
 export function readableZoom(s: Pick<ViewSpace, 'width' | 'pad'>, narrow: boolean): number {
@@ -103,14 +103,14 @@ interface SceneBox {
 }
 
 /**
- * Where the first view looks: the session bar, the brief and the slice columns of the first
- * feature frame (the leftmost, then the topmost). With no frames, the whole board.
+ * Where the first view looks: the columns of the first feature frame (the leftmost, then the
+ * topmost). With no frames, the whole board.
  */
 export function firstBoardBounds(els: readonly SceneBox[]): Bounds | null {
   const live = els.filter((e) => !e.isDeleted);
   const first = live.filter((e) => e.type === 'frame').sort((a, b) => a.x - b.x || a.y - b.y || a.id.localeCompare(b.id))[0];
   if (!first) return contentBounds(live);
-  const top = live.filter((e) => e.id === `${first.id}~bar` || e.id === `${first.id}~brief` || e.id.startsWith(`${first.id}~col:`));
+  const top = live.filter((e) => e.id.startsWith(`${first.id}~col:`));
   return contentBounds(top.length ? top : [first]);
 }
 

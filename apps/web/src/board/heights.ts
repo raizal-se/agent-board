@@ -1,6 +1,5 @@
 /**
- * The heights the parts of the board measured on this page: cards, the session bar, the brief,
- * the column heads and the questions. They stay on this page and out of the doc: two pages may
+ * The heights the cards on the board measured on this page. They stay on this page and out of the doc: two pages may
  * measure a card a few pixels apart, and the doc must not go back and forth between them.
  */
 export class Heights {

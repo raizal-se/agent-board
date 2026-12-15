@@ -1,12 +1,11 @@
-import { addSlice, addSticky, createBoardDoc, FRAME_GAP, framesMap, itemsMap, STICKY_H, STICKY_W, type FileItem, type Person } from '@agent-board/model';
+import { addSticky, createBoardDoc, FRAME_GAP, framesMap, itemsMap, STICKY_H, STICKY_W, type FileItem, type Person } from '@agent-board/model';
 import { describe, expect, it } from 'vitest';
 import { readBoard } from './useBoard';
-import { barId, cardGuess, headId, UNSORTED, views } from './derive';
-import { DEFAULT_H } from './flowLayout';
+import { cardGuess, FILES, views } from './derive';
 import { frameAt, noteSpot, placeBoard } from './place';
 
 const dewi: Person = { name: 'dewi', side: 'product' };
-const file = (id: string, frame: string, slice: string | null = null): FileItem => ({
+const file = (id: string, frame: string): FileItem => ({
   id,
   kind: 'file',
   path: `${id}.md`,
@@ -17,15 +16,13 @@ const file = (id: string, frame: string, slice: string | null = null): FileItem 
   owner: 'dewi',
   gone: false,
   updatedAt: 0,
-  flow: { slice, questions: [], answers: [], problems: [] },
 });
 
 function board() {
   const doc = createBoardDoc();
   framesMap(doc).set('frame:b', { id: 'frame:b', name: 'b' });
   framesMap(doc).set('frame:a', { id: 'frame:a', name: 'a' });
-  addSlice(doc, 'frame:a', { title: 'Pay', by: dewi });
-  itemsMap(doc).set('x', file('x', 'frame:a', 'pay'));
+  itemsMap(doc).set('x', file('x', 'frame:a'));
   itemsMap(doc).set('y', file('y', 'frame:a'));
   return doc;
 }
@@ -42,26 +39,20 @@ describe('placeBoard', () => {
     expect([b!.x, b!.y]).toEqual([a!.place.w + FRAME_GAP, 0]);
   });
 
-  it('a card goes in the column of its slice; one with no slice in Unsorted', () => {
+  it('a card goes in the column of its frame, with a guessed height', () => {
     const [a] = place(board());
-    const [pay, unsorted] = a!.place.columns;
-    expect(pay!.id).toBe('pay');
-    expect(unsorted!.id).toBe(UNSORTED);
-    expect(pay!.cards.has('x')).toBe(true);
-    expect(unsorted!.cards.has('y')).toBe(true);
-    expect(pay!.cards.get('x')!.h).toBe(cardGuess(file('x', 'frame:a')));
+    const [col] = a!.place.columns;
+    expect(col!.id).toBe(FILES);
+    expect(col!.cards.has('x')).toBe(true);
+    expect(col!.cards.has('y')).toBe(true);
+    expect(col!.cards.get('x')!.h).toBe(cardGuess(file('x', 'frame:a')));
   });
 
-  it('uses the heights the page measured, and a guess before that', () => {
-    const doc = board();
-    const [guess] = place(doc);
-    expect(guess!.place.bar.h).toBe(DEFAULT_H.bar);
-    const [measured] = place(doc, (id) => (id === barId('frame:a') ? 100 : id === headId('frame:a', 'pay') ? 300 : id === 'x' ? 400 : undefined));
-    expect(measured!.place.bar.h).toBe(100);
-    expect(measured!.place.columns[0]!.head.h).toBe(300);
-    expect(measured!.place.columns[0]!.cards.get('x')!.h).toBe(400);
-    // The rows line up: the product half of Unsorted starts where the one of Pay does.
-    expect(measured!.place.columns[1]!.productLabel.y).toBe(measured!.place.columns[0]!.productLabel.y);
+  it('uses the heights the page measured', () => {
+    const [measured] = place(board(), (id) => (id === 'x' ? 400 : undefined));
+    const col = measured!.place.columns[0]!;
+    expect(col.cards.get('x')!.h).toBe(400);
+    expect(col.cards.get('y')!.y).toBe(col.cards.get('x')!.y + 400 + 24);
   });
 
   it('a frame grows to hold a note people put far in it', () => {

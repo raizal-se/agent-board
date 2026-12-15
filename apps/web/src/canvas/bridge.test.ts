@@ -1,5 +1,4 @@
 import {
-  addSlice,
   addSticky,
   BLOCK_W,
   boardMap,
@@ -7,7 +6,6 @@ import {
   createBoardDoc,
   edgesMap,
   FRAME_GAP,
-  frameSlices,
   framesMap,
   isHumanEdge,
   itemsMap,
@@ -20,7 +18,7 @@ import {
 } from '@agent-board/model';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as Y from 'yjs';
-import { barId, briefId, columnId, halfLabelId, headId, proposalId, questionsId, UNSORTED, views } from '../board/derive';
+import { columnId, FILES, halfLabelId, views } from '../board/derive';
 import { Heights } from '../board/heights';
 import { placeBoard, type PlacedFrame } from '../board/place';
 import { readBoard } from '../board/useBoard';
@@ -32,7 +30,7 @@ import { CANVAS_ORIGIN } from './writeBack';
 const ana: Person = { name: 'ana', side: 'product' };
 const ben: Person = { name: 'ben', side: 'engineering' };
 
-function file(id: string, path: string, frame: string, slice: string | null, extra: Partial<FileItem> = {}): FileItem {
+function file(id: string, path: string, frame: string, extra: Partial<FileItem> = {}): FileItem {
   return {
     id,
     kind: 'file',
@@ -44,15 +42,13 @@ function file(id: string, path: string, frame: string, slice: string | null, ext
     owner: 'ana',
     gone: false,
     updatedAt: 0,
-    flow: { slice, questions: [], answers: [], problems: [] },
     ...extra,
   };
 }
 
 /**
- * A board with frames a and b. Frame a has the slice "Pay": cards x and y (Ana, product) and w
- * (Ben, engineering) are in it, u names a slice that does not exist (so it is in Unsorted). Card z
- * is in b. A file link x -> y. The board places everything in a frame.
+ * A board with frames a and b. Frame a has cards u, x and y (Ana, product) and w (Ben,
+ * engineering). Card z is in b. A file link x -> y. The board places everything in a frame.
  */
 function board(): Y.Doc {
   const doc = createBoardDoc();
@@ -61,13 +57,12 @@ function board(): Y.Doc {
     for (const p of [ana, ben]) boardMap<Device>(doc, 'devices').set(p.name, { id: p.name, name: p.name, side: p.side as Side });
     framesMap(doc).set('frame:a', { id: 'frame:a', name: 'a' });
     framesMap(doc).set('frame:b', { id: 'frame:b', name: 'b' });
-    addSlice(doc, 'frame:a', { title: 'Pay', by: ana, now: 1 });
     const items = itemsMap(doc);
-    items.set('x', file('x', 'a/x.md', 'frame:a', 'pay'));
-    items.set('y', file('y', 'a/y.md', 'frame:a', 'pay'));
-    items.set('w', file('w', 'a/w.md', 'frame:a', 'pay', { owner: 'ben' }));
-    items.set('u', file('u', 'a/u.md', 'frame:a', 'nope'));
-    items.set('z', file('z', 'b/z.md', 'frame:b', null, { type: 'html' }));
+    items.set('x', file('x', 'a/x.md', 'frame:a'));
+    items.set('y', file('y', 'a/y.md', 'frame:a'));
+    items.set('w', file('w', 'a/w.md', 'frame:a', { owner: 'ben' }));
+    items.set('u', file('u', 'a/u.md', 'frame:a'));
+    items.set('z', file('z', 'b/z.md', 'frame:b', { type: 'html' }));
     edgesMap(doc).set('fe:x->a/y.md#', { id: 'fe:x->a/y.md#', source: 'file', from: 'x', toPath: 'a/y.md', to: 'y', label: 'uses' });
   });
   return doc;
@@ -142,15 +137,14 @@ describe('doc to elements', () => {
     const a = canvas.get('frame:a');
     expect(a).toMatchObject({ type: 'frame', x: 0, y: 0, name: 'a', locked: true, roughness: 0 });
     expect(canvas.get('frame:b')).toMatchObject({ x: a.width + FRAME_GAP, y: 0 });
-    expect(canvas.get(columnId('frame:a', 'pay'))).toMatchObject({ type: 'rectangle', locked: true, frameId: 'frame:a' });
-    expect(canvas.get(columnId('frame:a', UNSORTED))).toMatchObject({ type: 'rectangle', locked: true, frameId: 'frame:a' });
-    expect(canvas.get(halfLabelId('frame:a', 'pay', 'product'))).toMatchObject({ type: 'text', originalText: 'PRODUCT · 2', locked: true });
-    expect(canvas.get(halfLabelId('frame:a', 'pay', 'engineering'))).toMatchObject({ type: 'text', originalText: 'ENGINEERING · 1' });
-    expect(canvas.get(halfLabelId('frame:a', UNSORTED, 'engineering'))).toMatchObject({ originalText: 'ENGINEERING' });
+    expect(canvas.get(columnId('frame:a', FILES))).toMatchObject({ type: 'rectangle', locked: true, frameId: 'frame:a' });
+    expect(canvas.get(halfLabelId('frame:a', FILES, 'product'))).toMatchObject({ type: 'text', originalText: 'PRODUCT · 3', locked: true });
+    expect(canvas.get(halfLabelId('frame:a', FILES, 'engineering'))).toMatchObject({ type: 'text', originalText: 'ENGINEERING · 1' });
+    expect(canvas.get(halfLabelId('frame:b', FILES, 'engineering'))).toMatchObject({ originalText: 'ENGINEERING' });
 
     const x = canvas.get('x');
     expect(x).toMatchObject({ type: 'embeddable', ...cardAt('x'), width: BLOCK_W, link: 'agent-board:x', frameId: 'frame:a' });
-    expect(x.customData).toMatchObject({ ab: 'file', id: 'x', path: 'a/x.md', owner: 'ana', frame: 'frame:a', column: 'pay', side: 'product' });
+    expect(x.customData).toMatchObject({ ab: 'file', id: 'x', path: 'a/x.md', owner: 'ana', frame: 'frame:a', column: FILES, side: 'product' });
     expect(canvas.get('z')).toMatchObject({ ...cardAt('z'), frameId: 'frame:b' });
     expect(canvas.get('z').x).toBeGreaterThan(a.width);
 
@@ -160,60 +154,28 @@ describe('doc to elements', () => {
     expect(canvas.get('fe:x->a/y.md#~label')).toMatchObject({ type: 'text', originalText: 'uses', containerId: 'fe:x->a/y.md#' });
   });
 
-  it('a card is in the column of its slice, in the half of its side; a card of an unknown slice is in Unsorted', () => {
-    const pay = canvas.get(columnId('frame:a', 'pay'));
-    const unsorted = canvas.get(columnId('frame:a', UNSORTED));
-    const inside = (id: string, col: El) => {
+  it('a card is in the column of its frame, in the half of its side, by path', () => {
+    const col = canvas.get(columnId('frame:a', FILES));
+    const inside = (id: string) => {
       const c = canvas.get(id);
       return c.x >= col.x && c.x + c.width <= col.x + col.width && c.y >= col.y && c.y + c.height <= col.y + col.height;
     };
-    expect(inside('x', pay)).toBe(true);
-    expect(inside('y', pay)).toBe(true);
-    expect(inside('w', pay)).toBe(true);
-    expect(inside('u', unsorted)).toBe(true);
-    expect(unsorted.x).toBeGreaterThan(pay.x + pay.width);
-    // Product above engineering; x before y (by path).
+    for (const id of ['u', 'x', 'y', 'w']) expect(inside(id)).toBe(true);
+    // Product above engineering; u, x, y by path.
+    expect(canvas.get('x').y).toBeGreaterThan(canvas.get('u').y + canvas.get('u').height);
     expect(canvas.get('y').y).toBeGreaterThan(canvas.get('x').y + canvas.get('x').height);
-    expect(canvas.get('w').y).toBeGreaterThan(canvas.get('y').y + canvas.get('y').height);
-    expect(canvas.get('w').y).toBeGreaterThan(canvas.get(halfLabelId('frame:a', 'pay', 'engineering')).y);
+    expect(canvas.get('w').y).toBeGreaterThan(canvas.get(halfLabelId('frame:a', FILES, 'engineering')).y);
+    expect(canvas.get(halfLabelId('frame:a', FILES, 'engineering')).y).toBeGreaterThan(canvas.get('y').y + canvas.get('y').height);
   });
 
-  it('the bar, the brief, the heads and the questions are parts of the frame; only the head of a slice can be dragged', () => {
-    const bar = canvas.get(barId('frame:a'));
-    const brief = canvas.get(briefId('frame:a'));
-    expect(bar).toMatchObject({ type: 'embeddable', locked: true, frameId: 'frame:a', link: `agent-board:${barId('frame:a')}`, customData: { ab: 'bar', phase: 'brief' } });
-    expect(brief).toMatchObject({ type: 'embeddable', locked: true, customData: { ab: 'brief', ready: false } });
-    expect(brief.y).toBeGreaterThan(bar.y + bar.height);
-    const head = canvas.get(headId('frame:a', 'pay'));
-    expect(head).toMatchObject({ locked: false, customData: { ab: 'slice-head', column: 'pay', status: 'ready to agree', index: 0 } });
-    expect(head.y).toBeGreaterThan(brief.y + brief.height);
-    expect(canvas.get(headId('frame:a', UNSORTED))).toMatchObject({ locked: true, customData: { status: 'unsorted', index: 1 } });
-    expect(canvas.get(questionsId('frame:a', 'pay'))).toMatchObject({ locked: true, customData: { ab: 'questions', column: 'pay' } });
-    expect(canvas.has(questionsId('frame:a', UNSORTED))).toBe(false);
-    expect(canvas.has(proposalId('frame:a'))).toBe(false);
-  });
-
-  it('a slices.md proposal shows beside the brief, not as a card', () => {
-    const entries = [{ id: 'refund', title: 'Refund', goal: '' }];
-    itemsMap(doc).set('s', file('s', 'a/slices.md', 'frame:a', null, { flow: { slice: null, questions: [], answers: [], problems: [], slices: { entries, problems: [] } } }));
-    vi.runAllTimers();
-    const p = canvas.get(proposalId('frame:a'));
-    const brief = canvas.get(briefId('frame:a'));
-    expect(p).toMatchObject({ type: 'embeddable', customData: { ab: 'slice-proposal' }, y: brief.y });
-    expect(p.x).toBeGreaterThan(brief.x + brief.width);
-    expect(canvas.has('s')).toBe(false);
-  });
-
-  it('the rows line up: a card that measures taller moves the halves under it in every column', () => {
-    const eng = () => canvas.get(halfLabelId('frame:a', 'pay', 'engineering')).y;
-    const engU = () => canvas.get(halfLabelId('frame:a', UNSORTED, 'engineering')).y;
-    expect(eng()).toBe(engU());
+  it('a card that measures taller moves the engineering half down', () => {
+    const eng = () => canvas.get(halfLabelId('frame:a', FILES, 'engineering')).y;
     const before = eng();
     heights.set('y', 1200);
     vi.runAllTimers();
     expect(canvas.get('y').height).toBe(1200);
     expect(eng()).toBeGreaterThan(before + 800);
-    expect(engU()).toBe(eng());
+    expect(canvas.get('w').y).toBeGreaterThan(eng());
   });
 
   it('puts each frame just above its children', () => {
@@ -285,26 +247,26 @@ describe('a scene replaced under the bridge', () => {
 });
 
 describe('elements to doc', () => {
-  it('a card moved up or down in its half takes its new place there, and the board lines it up again', () => {
+  it('a card moved in its half goes back to its place, and nothing goes to the doc', () => {
     const x = cardAt('x');
+    let updates = 0;
+    doc.on('update', () => updates++);
     canvas.edit('y', { y: x.y - 40 });
-    sync.flush();
-    expect(layoutOf('y')?.order).toBe(0);
-    expect(layoutOf('x')?.order).toBe(1);
-    vi.runAllTimers();
-    expect(canvas.get('y')).toMatchObject({ x: x.x, y: x.y });
-    expect(canvas.get('x').y).toBeGreaterThan(canvas.get('y').y);
-  });
-
-  it('a card cannot leave its column: dropped in another column, it goes back', () => {
-    const home = cardAt('x');
-    const unsorted = canvas.get(columnId('frame:a', UNSORTED));
-    canvas.edit('x', { x: unsorted.x + 16, y: unsorted.y + 400 });
     sync.changed();
     vi.runAllTimers();
-    expect(itemsMap(doc).get('x')).toMatchObject({ flow: { slice: 'pay' } });
-    expect(canvas.get('x')).toMatchObject({ x: home.x });
-    expect(canvas.get('x').customData).toMatchObject({ column: 'pay' });
+    expect(updates).toBe(0);
+    expect(layoutOf('y')).toBeUndefined();
+    expect(canvas.get('y')).toMatchObject(cardAt('y'));
+  });
+
+  it('a card cannot leave its frame: dropped in another one, it goes back', () => {
+    const home = cardAt('x');
+    const other = canvas.get(columnId('frame:b', FILES));
+    canvas.edit('x', { x: other.x + 16, y: other.y + 400 });
+    sync.changed();
+    vi.runAllTimers();
+    expect(itemsMap(doc).get('x')).toMatchObject({ frame: 'frame:a' });
+    expect(canvas.get('x')).toMatchObject({ x: home.x, y: home.y });
   });
 
   it('a resize of a card is not kept: the board gives it the width of its column', () => {
@@ -312,31 +274,6 @@ describe('elements to doc', () => {
     sync.changed();
     vi.runAllTimers();
     expect(canvas.get('x').width).toBe(BLOCK_W);
-  });
-
-  it('a slice head dragged over another column moves the slice there', () => {
-    addSlice(doc, 'frame:a', { title: 'Refund', by: ana, now: 2 });
-    vi.runAllTimers();
-    const refund = canvas.get(columnId('frame:a', 'refund'));
-    const head = canvas.get(headId('frame:a', 'pay'));
-    canvas.edit(headId('frame:a', 'pay'), { x: refund.x + 16 });
-    sync.changed();
-    vi.runAllTimers();
-    expect(frameSlices(doc, 'frame:a').map((s) => s.id)).toEqual(['refund', 'pay']);
-    expect(canvas.get(headId('frame:a', 'pay')).x).toBe(refund.x + 16);
-    expect(canvas.get(headId('frame:a', 'refund')).x).toBe(head.x);
-    expect(canvas.get('x').x).toBe(refund.x + 16);
-  });
-
-  it('a slice head dropped near its own place moves nothing', () => {
-    const head = canvas.get(headId('frame:a', 'pay'));
-    let updates = 0;
-    doc.on('update', () => updates++);
-    canvas.edit(headId('frame:a', 'pay'), { x: head.x + 60, y: head.y + 300 });
-    sync.changed();
-    vi.runAllTimers();
-    expect(updates).toBe(0);
-    expect(canvas.get(headId('frame:a', 'pay'))).toMatchObject({ x: head.x, y: head.y });
   });
 
   it('a drawn arrow between two blocks becomes a link, with its label', () => {
@@ -412,21 +349,23 @@ describe('no echo', () => {
     let updates = 0;
     doc.on('update', () => updates++);
     expect(sync.flush()).toBe(0);
-    layoutMap(doc).set('y', { x: 0, y: 0, order: 0 });
+    const id = addSticky(doc, { by: ana, frame: null, x: -800, y: 0, text: 'hi' });
     updates = 0;
     vi.runAllTimers();
-    expect(canvas.get('y').y).toBeLessThan(canvas.get('x').y);
+    expect(canvas.get(id)).toMatchObject({ x: -800, y: 0 });
     expect(sync.flush()).toBe(0);
     expect(updates).toBe(0);
   });
 
   it('a user move goes to the doc once and settles', () => {
+    const id = addSticky(doc, { by: ana, frame: null, x: -800, y: 0 });
+    vi.runAllTimers();
     let updates = 0;
     doc.on('update', () => updates++);
-    canvas.edit('y', { y: cardAt('x').y - 40 });
+    canvas.edit(id, { x: -900 });
     sync.changed();
     vi.runAllTimers();
-    expect(layoutOf('y')).toMatchObject({ order: 0 });
+    expect(layoutOf(id)).toMatchObject({ x: -900, y: 0 });
     const after = updates;
     const pushes = sync.pushes;
     vi.runAllTimers();
@@ -437,9 +376,11 @@ describe('no echo', () => {
   });
 
   it('writes from the canvas carry the canvas origin', () => {
+    const id = addSticky(doc, { by: ana, frame: null, x: -800, y: 0 });
+    vi.runAllTimers();
     const origins: unknown[] = [];
     doc.on('update', (_u: Uint8Array, origin: unknown) => origins.push(origin));
-    canvas.edit('y', { y: cardAt('x').y - 40 });
+    canvas.edit(id, { x: -900 });
     sync.flush();
     expect(origins).toEqual([CANVAS_ORIGIN]);
   });
@@ -505,13 +446,12 @@ describe('locked file items', () => {
     vi.advanceTimersByTime(20);
     expect(canvas.get('x').link).toBeNull();
     expect(canvas.get('z').link).toBeNull();
-    expect(canvas.get(barId('frame:a')).link).toBeNull();
     canvas.edit('x', { link: 'https://example.com' });
     sync.run();
     expect(canvas.get('x').link).toBeNull();
 
     // A block that arrives later gets its link first, like the first ones.
-    itemsMap(doc).set('v', file('v', 'a/v.md', 'frame:a', 'pay'));
+    itemsMap(doc).set('v', file('v', 'a/v.md', 'frame:a'));
     vi.runAllTimers();
     expect(canvas.get('v').link).toBe('agent-board:v');
     expect(canvas.get('x').link).toBeNull();
@@ -522,14 +462,13 @@ describe('locked file items', () => {
     expect(canvas.get('fe:x->a/y.md#~label').locked).toBe(true);
   });
 
-  it('a deleted part (bar, brief, head) comes back', () => {
-    canvas.edit(briefId('frame:a'), { isDeleted: true });
-    canvas.edit(headId('frame:a', 'pay'), { isDeleted: true });
+  it('a deleted column or half label comes back', () => {
+    canvas.edit(columnId('frame:a', FILES), { isDeleted: true });
+    canvas.edit(halfLabelId('frame:a', FILES, 'product'), { isDeleted: true });
     sync.changed();
     vi.runAllTimers();
-    expect(canvas.get(briefId('frame:a')).isDeleted).toBe(false);
-    expect(canvas.get(headId('frame:a', 'pay')).isDeleted).toBe(false);
-    expect(frameSlices(doc, 'frame:a').map((s) => s.id)).toEqual(['pay']);
+    expect(canvas.get(columnId('frame:a', FILES)).isDeleted).toBe(false);
+    expect(canvas.get(halfLabelId('frame:a', FILES, 'product')).isDeleted).toBe(false);
   });
 });
 
@@ -540,10 +479,10 @@ describe('a drag during a file update', () => {
     const y = cardAt('y');
     const dragged = canvas.edit('x', { y: y.y + y.height + 10 });
 
-    // The file is saved and a new card lands in the slice.
+    // The file is saved and a new card lands in the frame.
     doc.transact(() => {
-      itemsMap(doc).set('x', file('x', 'a/x.md', 'frame:a', 'pay', { text: '# new', hash: 'h2' }));
-      itemsMap(doc).set('v', file('v', 'a/zz.md', 'frame:a', 'pay'));
+      itemsMap(doc).set('x', file('x', 'a/x.md', 'frame:a', { text: '# new', hash: 'h2' }));
+      itemsMap(doc).set('v', file('v', 'a/zz.md', 'frame:a'));
     });
     vi.runAllTimers();
     expect(canvas.get('x')).toBe(dragged);
@@ -554,10 +493,10 @@ describe('a drag during a file update', () => {
     canvas.app = { selectedElementIds: { x: true } };
     sync.pointer(false);
     vi.runAllTimers();
-    // Dropped under y and over v: x is now second.
-    expect(['x', 'y', 'v'].map((id) => layoutOf(id)?.order)).toEqual([1, 0, 2]);
+    // Dropped: it goes back to its place, and nothing goes to the doc.
+    expect(layoutOf('x')).toBeUndefined();
     expect(canvas.get('x')).toMatchObject(cardAt('x'));
-    expect(canvas.get('x').y).toBeGreaterThan(canvas.get('y').y);
+    expect(canvas.get('x').y).toBeLessThan(canvas.get('y').y);
   });
 
   it('keeps text being typed', () => {

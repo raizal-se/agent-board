@@ -71,8 +71,7 @@ export function CardBody({
 /**
  * The card around a file block: name and type, agent mark and open in the header, the comment pin,
  * then the content. A file block is always agent work: it carries the agent mark and the owner's
- * colour. The board places it in its slice column; agree, reject and the side switch are gone (to
- * push back, people ask a question on the slice).
+ * colour. The board places it in its frame, in the half of its owner's side.
  */
 export function BlockChrome({ data, children }: { data: BlockData; children: ReactNode }) {
   const { open, agentOf } = useBoardActions();

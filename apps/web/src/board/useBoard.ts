@@ -12,10 +12,6 @@ import {
   isThread,
   itemsMap,
   layoutMap,
-  sessionSummary,
-  sliceTickets,
-  sliceView,
-  ticketsMarkdown,
   type CommentItem,
   type Device,
   type FileEdge,
@@ -27,7 +23,7 @@ import {
 } from '@agent-board/model';
 import { useMemo, useSyncExternalStore } from 'react';
 import type * as Y from 'yjs';
-import type { BoardState, FlowData } from './derive';
+import type { BoardState } from './derive';
 
 /** A version number that changes on each doc update, for useSyncExternalStore. */
 function useDocVersion(doc: Y.Doc): number {
@@ -69,14 +65,6 @@ export function readBoard(doc: Y.Doc): Required<BoardState> {
   const meta = boardMap<string>(doc, 'meta');
   const frames = [...framesMap(doc).values()].filter((f): f is Frame => !!f && typeof f.id === 'string');
   const mode = boardModeOf(doc);
-  const flows = new Map<string, FlowData>();
-  for (const f of frames) {
-    flows.set(f.id, {
-      flow: sliceView(doc, f.id, { mode }),
-      summary: sessionSummary(doc, f.id, { mode }),
-      tickets: ticketsMarkdown(sliceTickets(doc, f.id, { mode })),
-    });
-  }
   return {
     frames,
     items,
@@ -90,7 +78,6 @@ export function readBoard(doc: Y.Doc): Required<BoardState> {
     humanEdges,
     devices: new Map(boardMap<Device>(doc, 'devices').entries()),
     canvas: new Map(canvasMap(doc).entries()),
-    flows,
     mode,
   };
 }

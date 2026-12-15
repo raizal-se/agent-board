@@ -1,16 +1,6 @@
 import { STICKY_H, STICKY_W, type Layout } from '@agent-board/model';
-import {
-  barId,
-  briefId,
-  cardGuess,
-  headId,
-  proposalId,
-  questionsId,
-  stickySize,
-  type FrameView,
-  type Views,
-} from './derive';
-import { DEFAULT_H, layoutFrame, placeFrames, type Box, type FramePlace } from './flowLayout';
+import { cardGuess, stickySize, type FrameView, type Views } from './derive';
+import { layoutFrame, placeFrames, type Box, type FramePlace } from './frameLayout';
 
 /** A frame with its place on the board (absolute) and the boxes in it (relative to it). */
 export interface PlacedFrame {
@@ -23,7 +13,7 @@ export interface PlacedFrame {
 export type HeightOf = (id: string) => number | undefined;
 
 /**
- * Where every frame and part goes: each frame laid out with the heights this page measured (a
+ * Where every frame and card goes: each frame laid out with the heights this page measured (a
  * guess for what has not measured itself yet), then the frames side by side in name order.
  */
 export function placeBoard(v: Views, layout: ReadonlyMap<string, Layout>, heightOf: HeightOf): PlacedFrame[] {
@@ -36,15 +26,10 @@ export function placeBoard(v: Views, layout: ReadonlyMap<string, Layout>, height
       extras.push({ x: l?.x ?? 0, y: l?.y ?? 0, ...stickySize(l) });
     }
     const place = layoutFrame({
-      barH: heightOf(barId(fid)) ?? DEFAULT_H.bar,
-      briefH: heightOf(briefId(fid)) ?? DEFAULT_H.brief,
-      proposalH: v.parts.has(proposalId(fid)) ? (heightOf(proposalId(fid)) ?? DEFAULT_H.proposal) : null,
       columns: fv.columns.map((c) => ({
         id: c.id,
-        headH: heightOf(headId(fid, c.id)) ?? DEFAULT_H.head,
         product: c.product.map((f) => ({ id: f.id, h: heightOf(f.id) ?? cardGuess(f) })),
         engineering: c.engineering.map((f) => ({ id: f.id, h: heightOf(f.id) ?? cardGuess(f) })),
-        questionsH: v.parts.has(questionsId(fid, c.id)) ? (heightOf(questionsId(fid, c.id)) ?? DEFAULT_H.questions) : 0,
       })),
       extras,
     });
