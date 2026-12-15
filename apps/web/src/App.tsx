@@ -45,7 +45,7 @@ import { Heights } from './board/heights';
 import { noteSpot, placeBoard } from './board/place';
 import { useBoardState } from './board/useBoard';
 import { useSchema } from './v2/state';
-import { EpicBoard } from './v2/epic';
+import { EpicApp } from './v2/EpicApp';
 import { useNarrow } from './canvas/bars';
 import { BoardCanvas, type CursorOf, type Selection, type Viewport } from './canvas/BoardCanvas';
 import { ViewsContext } from './canvas/embeds';
@@ -110,7 +110,7 @@ async function copyText(text: string): Promise<void> {
 
 /** The board: a v2 epic when `meta.schema` is 2, else a v1 board. */
 export function App({ conn }: { conn: BoardConnection }) {
-  return useSchema(conn.doc) === 2 ? <EpicBoard conn={conn} /> : <BoardApp conn={conn} />;
+  return useSchema(conn.doc) === 2 ? <EpicApp conn={conn} /> : <BoardApp conn={conn} />;
 }
 
 /** A v1 board. */

@@ -1,0 +1,228 @@
+// @vitest-environment jsdom
+import { v2 } from '@agent-board/model';
+import { act, useEffect, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as Y from 'yjs';
+import type { BoardConnection } from '../board/connection';
+
+vi.mock('@excalidraw/excalidraw', () => {
+  const MainMenu = Object.assign(
+    ({ children }: { children?: React.ReactNode }) => <>{children}</>,
+    { DefaultItems: { Help: () => null, ToggleTheme: () => null } },
+  );
+  return {
+    CaptureUpdateAction: { NEVER: 'NEVER' },
+    MainMenu,
+    Excalidraw: ({
+      excalidrawAPI,
+      renderEmbeddable,
+    }: {
+      excalidrawAPI?: (api: unknown) => void;
+      renderEmbeddable?: (el: unknown) => React.ReactNode;
+    }) => {
+      const [elements, setElements] = useState<Array<{ id: string; type: string; customData?: Record<string, unknown> }>>([]);
+      useEffect(() => {
+        excalidrawAPI?.({
+          updateScene: ({ elements: next }: { elements?: typeof elements }) => {
+            if (next) setElements(next);
+          },
+          getSceneElements: () => elements,
+          getSceneElementsIncludingDeleted: () => elements,
+          getAppState: () => ({ scrollX: 0, scrollY: 0, zoom: { value: 1 }, width: 1200, height: 800 }),
+          onPointerDown: () => () => {},
+          onPointerUp: () => () => {},
+          onChange: () => () => {},
+        });
+      }, [excalidrawAPI]);
+      return (
+        <div data-testid="mock-excalidraw">
+          {elements
+            .filter((el) => el.type === 'embeddable')
+            .map((el) => (
+              <div key={el.id}>{renderEmbeddable?.(el)}</div>
+            ))}
+        </div>
+      );
+    },
+  };
+});
+
+import { EpicApp } from './EpicApp';
+import type { Viewer as ThreadViewer } from './thread';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+if (typeof globalThis.IntersectionObserver === 'undefined') {
+  globalThis.IntersectionObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof IntersectionObserver;
+}
+
+function fakeConn(doc: Y.Doc): BoardConnection {
+  return {
+    doc,
+    status: () => 'online',
+    onStatus: () => () => {},
+  };
+}
+
+let cleanup: (() => void) | null = null;
+
+beforeEach(() => {
+  window.history.replaceState(null, '', '/');
+  window.sessionStorage.clear();
+});
+
+afterEach(() => {
+  cleanup?.();
+  cleanup = null;
+});
+
+function mount(node: React.ReactNode): HTMLElement {
+  const el = document.createElement('div');
+  document.body.appendChild(el);
+  const root = createRoot(el);
+  act(() => root.render(node));
+  cleanup = () => {
+    act(() => root.unmount());
+    el.remove();
+  };
+  return el;
+}
+
+const DEWI: ThreadViewer = { person: 'Dewi', side: 'product', hasAgent: true, device: 'demo-dewi' };
+const ARIF: ThreadViewer = { person: 'Arif', side: 'engineering', hasAgent: true, device: 'demo-arif' };
+
+describe('EpicApp (I0-web integration)', () => {
+  it('opens a task from the epic board, clicks a component -> draft pin -> sends one thread with fractional anchor, then returns to the epic board', () => {
+    const doc = v2.demoEpic();
+    const threadsBefore = v2.readEpic(doc).threads.length;
+    const el = mount(<EpicApp conn={fakeConn(doc)} me={DEWI} />);
+
+    // Starts on EpicBoard
+    expect(el.querySelector('[data-testid="epic"]')).toBeTruthy();
+
+    // Click Card form UI task card to open TaskBoard
+    act(() => {
+      el.querySelector<HTMLButtonElement>(`[data-testid="task-card-${v2.DEMO_IDS.tasks.ui}"]`)!.click();
+    });
+
+    expect(el.querySelector('[data-testid="v2-task-board"]')).toBeTruthy();
+    expect(window.location.search).toContain(`task=${v2.DEMO_IDS.tasks.ui}`);
+
+    // Click on Pay screen component body to drop a draft pin
+    const payEmbed = el.querySelector<HTMLElement>(`[data-component-id="${v2.DEMO_IDS.payScreen}"] [data-testid="component-surface"]`)!;
+    expect(payEmbed).toBeTruthy();
+    vi.spyOn(payEmbed, 'getBoundingClientRect').mockReturnValue({
+      left: 100,
+      top: 200,
+      width: 400,
+      height: 200,
+      right: 500,
+      bottom: 400,
+      x: 100,
+      y: 200,
+      toJSON: () => ({}),
+    });
+
+    act(() => {
+      payEmbed.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 200, clientY: 250 }));
+    });
+
+    // Draft pin and DraftThreadPanel appear; no thread written yet
+    expect(el.querySelector('[data-testid="draft-pin"]')).toBeTruthy();
+    expect(el.querySelector('[data-testid="draft-thread-panel"]')).toBeTruthy();
+    expect(v2.readEpic(doc).threads.length).toBe(threadsBefore);
+
+    // Type message and send
+    const input = el.querySelector<HTMLTextAreaElement>('[data-testid="draft-composer-input"]')!;
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+      setter.call(input, 'Check the card number spacing.');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    act(() => {
+      el.querySelector<HTMLButtonElement>('[data-testid="draft-composer-send"]')!.click();
+    });
+
+    // Exactly one new thread with fractional anchor (0.25, 0.25)
+    const after = v2.readEpic(doc);
+    expect(after.threads.length).toBe(threadsBefore + 1);
+    const created = after.threads.find((t) =>
+      after.messages.some((m) => m.thread === t.id && m.text === 'Check the card number spacing.'),
+    )!;
+    expect(created).toBeTruthy();
+    expect(created.component).toBe(v2.DEMO_IDS.payScreen);
+    expect(created.anchor?.x).toBeCloseTo(0.25, 4);
+    expect(created.anchor?.y).toBeCloseTo(0.25, 4);
+
+    // Draft panel is replaced by the live ThreadPanel for the created thread
+    expect(el.querySelector('[data-testid="draft-thread-panel"]')).toBeNull();
+    expect(el.querySelector('[data-testid="thread-panel"]')).toBeTruthy();
+
+    // Navigate back to the epic board via breadcrumb
+    act(() => {
+      el.querySelector<HTMLButtonElement>('.v2-breadcrumb .v2-link-btn')!.click();
+    });
+    expect(el.querySelector('[data-testid="epic"]')).toBeTruthy();
+    expect(window.location.search).toBe('');
+  });
+
+  it('opens the task and thread from Needs-you Go and persists open task across reload', () => {
+    const doc = v2.demoEpic();
+    const el = mount(<EpicApp conn={fakeConn(doc)} me={ARIF} />);
+
+    // Arif's Needs-you has "Answer 1 question in Card form UI" rendered via NeedThreadNotice
+    const needGo = el.querySelector<HTMLButtonElement>('[data-testid="need-go"]')!;
+    expect(needGo).toBeTruthy();
+
+    act(() => {
+      needGo.click();
+    });
+
+    // Opened Card form UI task board AND opened thread 2 directly
+    expect(el.querySelector('[data-testid="v2-task-board"]')?.getAttribute('data-task-id')).toBe(v2.DEMO_IDS.tasks.ui);
+    expect(el.querySelector('[data-testid="thread-panel"]')?.getAttribute('data-thread-id')).toBe(v2.DEMO_IDS.thread2);
+
+    // Simulate reload: unmount and remount EpicApp with the same URL/sessionStorage
+    cleanup?.();
+    cleanup = null;
+    const reloaded = mount(<EpicApp conn={fakeConn(doc)} me={ARIF} />);
+    expect(reloaded.querySelector('[data-testid="v2-task-board"]')?.getAttribute('data-task-id')).toBe(v2.DEMO_IDS.tasks.ui);
+  });
+
+  it('shows ChangeNotice on the dashboard for component author Dewi when Arif edited Pay screen', () => {
+    const doc = v2.demoEpic();
+    // Clear Dewi's other needs? In demoEpic, Dewi has 2 questions + 1 confirm-link (3 items).
+    // Confirm the proposed link so the 4th item (changed-by Pay screen) surfaces in top 3 Needs you.
+    v2.confirmLink(doc, 'link-api-refund', { by: 'Dewi' });
+
+    const el = mount(<EpicApp conn={fakeConn(doc)} me={DEWI} />);
+    const notice = el.querySelector('[data-testid="change-notice"]');
+    expect(notice).toBeTruthy();
+    expect(notice?.textContent).toContain("Changed by Arif's agent · Pay screen");
+  });
+
+  it('keeps an unknown viewer read-only on TaskBoard (cannot drop draft pin or edit summary)', () => {
+    const doc = v2.demoEpic();
+    window.history.replaceState(null, '', `/?task=${v2.DEMO_IDS.tasks.ui}`);
+    const el = mount(<EpicApp conn={fakeConn(doc)} />);
+
+    expect(el.querySelector('[data-testid="v2-task-board"]')).toBeTruthy();
+
+    // Clicking a component does not create a draft pin
+    const payEmbed = el.querySelector<HTMLElement>(`[data-component-id="${v2.DEMO_IDS.payScreen}"] [data-testid="component-surface"]`)!;
+    act(() => {
+      payEmbed.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 50, clientY: 50 }));
+    });
+    expect(el.querySelector('[data-testid="draft-thread-panel"]')).toBeNull();
+
+    // Summary edit button is disabled with read-only tooltip
+    const editBtn = el.querySelector<HTMLButtonElement>('[data-action="edit-summary"]')!;
+    expect(editBtn.disabled).toBe(true);
+    expect(editBtn.title).toContain('Connecting…');
+  });
+});

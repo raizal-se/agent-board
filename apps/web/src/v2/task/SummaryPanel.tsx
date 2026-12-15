@@ -1,6 +1,7 @@
 import { v2 } from '@agent-board/model';
 import { useState, type FormEvent } from 'react';
 import type * as Y from 'yjs';
+import { canActor } from '../epic/viewer';
 import { useEpic } from '../state';
 import { CheckIcon, QuestionIcon, SideAvatar, TriangleIcon } from './icons';
 import { liveComponentsOf } from './scene';
@@ -9,8 +10,8 @@ import './task.css';
 export interface SummaryPanelProps {
   doc: Y.Doc;
   taskId: string;
-  /** The person viewing the board, used with `v2.can` for permissions and approvals. */
-  me: v2.Actor;
+  /** The person viewing the board, or null when read-only (connecting). */
+  me: v2.Actor | null;
   /** Called when a person clicks a decision or open question to jump to its thread. */
   onOpenThread?: (threadId: string) => void;
 }
@@ -52,7 +53,7 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
   const status = v2.taskStatus(state, taskId);
   const readyCheck = v2.canApproveTask(state, taskId);
   const staleList = v2.staleApprovals(state, taskId);
-  const editCheck = v2.can('edit-summary', me, state);
+  const editCheck = canActor('edit-summary', me, state);
 
   const liveCount = liveComponentsOf(state, taskId).length;
   const taskThreads = state.threads.filter((t) => t.task === taskId);
@@ -78,7 +79,7 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
 
   const saveEdit = (e: FormEvent) => {
     e.preventDefault();
-    if (!editCheck.ok) return;
+    if (!me || !editCheck.ok) return;
     v2.setSummary(doc, {
       task: taskId,
       goal: goalDraft.trim(),
@@ -252,7 +253,7 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
           {SIDES.map((side) => {
             const valid = status.approvals[side];
             const stale = !valid ? staleList.find((a) => a.side === side) ?? null : null;
-            const perm = v2.can('approve', me, { ...state, side });
+            const perm = canActor('approve', me, { ...state, side });
             const canClick = perm.ok && readyCheck.ok;
             const disabledReason = !perm.ok ? perm.why : !readyCheck.ok ? readyCheck.why : null;
             const slotState = valid ? 'approved' : stale ? 'stale' : 'waiting';
@@ -284,7 +285,7 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
                       disabled={!canClick}
                       title={disabledReason ?? (stale ? 'Approve again with these changes' : `Approve for ${SIDE_LABEL[side].toLowerCase()}`)}
                       onClick={() => {
-                        if (!canClick) return;
+                        if (!me || !canClick) return;
                         v2.approve(doc, { task: taskId, side, person: me.person });
                       }}
                     >
