@@ -124,6 +124,9 @@ importers:
 
   packages/sync:
     dependencies:
+      '@agent-board/model':
+        specifier: workspace:*
+        version: link:../model
       '@noble/curves':
         specifier: ^2.4.0
         version: 2.4.0
