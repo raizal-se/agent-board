@@ -12,12 +12,12 @@ describe('buildTaskMapScene', () => {
     const arrows = els.filter((e) => e.customData?.ab === 'v2-link');
 
     expect(cards).toHaveLength(5);
-    expect(arrows).toHaveLength(5);
+    expect(arrows).toHaveLength(6);
 
     const confirmed = arrows.filter((a) => a.customData?.state === 'confirmed');
     const proposed = arrows.filter((a) => a.customData?.state === 'proposed');
 
-    expect(confirmed).toHaveLength(4);
+    expect(confirmed).toHaveLength(5);
     expect(proposed).toHaveLength(1);
 
     // All confirmed arrows share identical solid styling (no longest-path highlight).

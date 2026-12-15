@@ -238,7 +238,9 @@ export function ThreadPanel({ doc, threadId, viewer, onClose }: ThreadPanelProps
             {thread.number}
           </span>
           <b className="v2-th-anchor">{thread.anchor?.label || `Thread ${thread.number}`}</b>
-          {component && <span className="v2-th-mu v2-th-component">· {component.title}</span>}
+          {component && component.title !== thread.anchor?.label && (
+            <span className="v2-th-mu v2-th-component">· {component.title}</span>
+          )}
           <span className="v2-th-fill" />
           {onClose && (
             <button type="button" className="v2-th-btn v2-th-sm" onClick={onClose} data-testid="thread-close" aria-label="Close">
