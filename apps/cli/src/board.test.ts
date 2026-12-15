@@ -11,7 +11,11 @@ import {
   type BoardExport,
 } from '@agent-board/model';
 import { afterEach, describe, expect, it } from 'vitest';
+import { newDeviceKey } from '@agent-board/sync/peer';
+import { startLocalNostrRelay } from '@agent-board/sync/testing/local-nostr-relay';
 import { startBoard, type RunningBoard } from './board';
+import { resolveAppUrl } from './config';
+import { loadNetwork } from './network';
 import { DOC_FILE, EXPORT_FILE, loadDoc, STATE_DIR } from './store';
 import { connectTab, fakeWebDir, itemAt, seedV1Board, tempDir, until, write } from './test-helpers';
 
@@ -219,4 +223,44 @@ describe('agent-board watch (real folder, real WebSocket)', () => {
     expect(itemsMap(t2.doc).get(sticky)).toMatchObject({ text: 'loose note', author: 'dewi' });
     expect([...itemsMap(t2.doc).values()].filter((i) => i.kind === 'comment')).toHaveLength(1);
   });
+});
+
+describe('agent-board watch: Invite on the page shares the board', () => {
+  it('the local tab sends share: the CLI makes the room, the tab gets the link, and the log never has it', async () => {
+    const relay = await startLocalNostrRelay();
+    cleanup.push(() => relay.close());
+    const folder = join(tempDir('ab-share-'), 'checkout');
+    mkdirSync(folder);
+    const lines: string[] = [];
+    const b = await startBoard({
+      folder,
+      identity,
+      port: 0,
+      webDir: fakeWebDir(),
+      poll: true,
+      agentCheckMs: 0,
+      shareCheckMs: 0,
+      device: newDeviceKey(),
+      relayUrls: [relay.url],
+      log: (l) => lines.push(l),
+    });
+    cleanup.push(() => b.stop());
+    await b.ready;
+    const t = await tab(Number(new URL(b.url).port));
+    const ctl = t.transport.channel('ctl');
+    let view: { shared?: boolean; link?: string | null; appUrl?: string | null } = {};
+    ctl.onMessage((d) => (view = JSON.parse(new TextDecoder().decode(d))));
+    // The join snapshot came before this listener: any command sends a new one.
+    ctl.send(new TextEncoder().encode(JSON.stringify({ cmd: 'hello' })));
+    await until(() => view.shared === false, 3000, 'first snapshot: not shared');
+    expect(view.appUrl).toBe(resolveAppUrl());
+    ctl.send(new TextEncoder().encode(JSON.stringify({ cmd: 'share' })));
+    const link = await until(() => view.link ?? undefined, 15_000, 'the link on the tab');
+    expect(link.startsWith(`${resolveAppUrl()}/#`) || link.startsWith(`${resolveAppUrl()}#`)).toBe(true);
+    const cfg = loadNetwork(folder)!;
+    expect(cfg.appUrl).toBe(resolveAppUrl());
+    // Never logged: not the link, not the secret.
+    expect(lines.join('\n')).not.toContain(cfg.secret);
+    expect(lines.join('\n')).not.toContain(link);
+  }, 30_000);
 });

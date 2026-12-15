@@ -3,13 +3,26 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import type * as Y from 'yjs';
 import { ArrowRightIcon } from './icons';
 import { buildMapArrows, layoutTaskMap, mapExtent, placeSuggestions, type Point } from './mapScene';
+import {
+  clampZoom,
+  fitMapView,
+  isTypingTarget,
+  MAP_MAX_ZOOM,
+  MAP_MIN_ZOOM,
+  MAP_ZOOM_STEP,
+  mapZoomKey,
+  panMap,
+  wheelZoomFactor,
+  zoomMapAt,
+  type MapView,
+  type Size,
+} from './mapView';
 import { OrderStrip } from './OrderStrip';
 import { TASK_CARD_W, TaskCard } from './TaskCard';
 import { canActor } from './viewer';
 
 /** A press that moves less than this is a click (opens the task), not a drag. */
 const DRAG_SLOP = 4;
-const MIN_SCALE = 0.55;
 
 interface CardDrag {
   id: string;
@@ -24,7 +37,7 @@ interface Pan {
   pointer: number;
   startX: number;
   startY: number;
-  origin: Point;
+  origin: MapView;
 }
 
 /** Card heights, measured so arrows meet the middle of each card. */
@@ -75,26 +88,22 @@ function useCardHeights() {
   return { heights, measure };
 }
 
-/** Scales the map down (never up) so the whole of it fits the panel. */
-function useFitScale(extent: { width: number; height: number }) {
+/** The size of the map's view, kept up to date. */
+function useViewSize() {
   const viewRef = useRef<HTMLDivElement | null>(null);
-  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const [size, setSize] = useState<Size | null>(null);
 
   useLayoutEffect(() => {
     const el = viewRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const update = () => setSize({ w: el.clientWidth, h: el.clientHeight });
+    const update = () => setSize({ width: el.clientWidth, height: el.clientHeight });
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
 
-  const scale =
-    size && size.w > 0 && size.h > 0
-      ? Math.max(MIN_SCALE, Math.min(1, size.w / extent.width, size.h / extent.height))
-      : 1;
-  return { viewRef, scale };
+  return { viewRef, size };
 }
 
 export function TaskMapCanvas({
@@ -121,9 +130,26 @@ export function TaskMapCanvas({
   const arrows = useMemo(() => buildMapArrows(state, places, heights), [state, places, heights]);
   const suggestions = useMemo(() => placeSuggestions(state, places, heights), [state, places, heights]);
   const extent = useMemo(() => mapExtent(basePlaces, placeSuggestions(state, basePlaces, heights), heights), [state, basePlaces, heights]);
-  const { viewRef, scale } = useFitScale(extent);
+  const { viewRef, size } = useViewSize();
 
-  const [pan, setPan] = useState<Point>({ x: 0, y: 0 });
+  // The map follows the fit (as the window or map changes) until a person zooms or pans it.
+  const fit = useMemo(() => (size ? fitMapView(extent, size) : { x: 0, y: 0, zoom: 1 }), [extent, size]);
+  const [userView, setUserView] = useState<MapView | null>(null);
+  const view = userView ?? fit;
+  const viewNow = useRef(view);
+  viewNow.current = view;
+  const sizeNow = useRef(size);
+  sizeNow.current = size;
+
+  const zoomTo = useCallback((zoom: number, at?: { x: number; y: number }) => {
+    const s = sizeNow.current;
+    const point = at ?? { x: (s?.width ?? 0) / 2, y: (s?.height ?? 0) / 2 };
+    setUserView(zoomMapAt(viewNow.current, zoom, point));
+  }, []);
+  const zoomIn = useCallback(() => zoomTo(viewNow.current.zoom * MAP_ZOOM_STEP), [zoomTo]);
+  const zoomOut = useCallback(() => zoomTo(viewNow.current.zoom / MAP_ZOOM_STEP), [zoomTo]);
+  const zoomFit = useCallback(() => setUserView(null), []);
+
   const panRef = useRef<Pan | null>(null);
   const dragRef = useRef<CardDrag | null>(null);
   const suppressClick = useRef(false);
@@ -185,7 +211,8 @@ export function TaskMapCanvas({
     if (e.button !== 0) return;
     const target = e.target as HTMLElement;
     if (target.closest('button, a, input, textarea, select, .ep-node, .ep-sugg, .ep-legend')) return;
-    panRef.current = { pointer: e.pointerId, startX: e.clientX, startY: e.clientY, origin: pan };
+    if (target.closest('.ep-zoom')) return;
+    panRef.current = { pointer: e.pointerId, startX: e.clientX, startY: e.clientY, origin: viewNow.current };
   };
 
   useEffect(() => {
@@ -196,12 +223,13 @@ export function TaskMapCanvas({
         const dy = e.clientY - drag.startY;
         if (!drag.moved && Math.hypot(dx, dy) < DRAG_SLOP) return;
         drag.moved = true;
-        setDragPlace({ id: drag.id, at: { x: drag.origin.x + dx / scale, y: drag.origin.y + dy / scale } });
+        const zoom = viewNow.current.zoom;
+        setDragPlace({ id: drag.id, at: { x: drag.origin.x + dx / zoom, y: drag.origin.y + dy / zoom } });
         return;
       }
       const p = panRef.current;
       if (p && e.pointerId === p.pointer) {
-        setPan({ x: p.origin.x + e.clientX - p.startX, y: p.origin.y + e.clientY - p.startY });
+        setUserView(panMap(p.origin, e.clientX - p.startX, e.clientY - p.startY));
       }
     };
     const onUp = (e: globalThis.PointerEvent) => {
@@ -210,8 +238,9 @@ export function TaskMapCanvas({
         dragRef.current = null;
         if (drag.moved) {
           suppressClick.current = true;
-          const x = drag.origin.x + (e.clientX - drag.startX) / scale;
-          const y = drag.origin.y + (e.clientY - drag.startY) / scale;
+          const zoom = viewNow.current.zoom;
+          const x = drag.origin.x + (e.clientX - drag.startX) / zoom;
+          const y = drag.origin.y + (e.clientY - drag.startY) / zoom;
           v2.setTaskPlace(doc, drag.id, Math.max(0, x), Math.max(0, y));
           // A click event follows pointerup on the same card; let it through on the next press.
           window.setTimeout(() => {
@@ -230,26 +259,80 @@ export function TaskMapCanvas({
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
     };
-  }, [doc, scale]);
+  }, [doc]);
 
-  const moved = pan.x !== 0 || pan.y !== 0;
+  // Ctrl/⌘ + wheel and trackpad pinch zoom the map around the pointer; a plain wheel or two-finger
+  // scroll pans it. The listener is not passive, so the browser never zooms the whole page here.
+  useEffect(() => {
+    const el = viewRef.current;
+    if (!el) return;
+    const local = (e: { clientX: number; clientY: number }) => {
+      const r = el.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    };
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) {
+        zoomTo(viewNow.current.zoom * wheelZoomFactor(e.deltaY, e.deltaMode), local(e));
+        return;
+      }
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientHeight : 1;
+      const dx = e.shiftKey && e.deltaX === 0 ? e.deltaY : e.deltaX;
+      const dy = e.shiftKey && e.deltaX === 0 ? 0 : e.deltaY;
+      setUserView(panMap(viewNow.current, -dx * unit, -dy * unit));
+    };
+    // Safari sends trackpad pinch as gesture events, not ctrl + wheel.
+    let gestureStart = 1;
+    const onGestureStart = (e: Event) => {
+      e.preventDefault();
+      gestureStart = viewNow.current.zoom;
+    };
+    const onGestureChange = (e: Event) => {
+      e.preventDefault();
+      const g = e as Event & { scale?: number; clientX?: number; clientY?: number };
+      const at = g.clientX !== undefined && g.clientY !== undefined ? local({ clientX: g.clientX, clientY: g.clientY }) : undefined;
+      zoomTo(gestureStart * (g.scale ?? 1), at);
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    el.addEventListener('gesturestart', onGestureStart, { passive: false } as AddEventListenerOptions);
+    el.addEventListener('gesturechange', onGestureChange, { passive: false } as AddEventListenerOptions);
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('gesturestart', onGestureStart);
+      el.removeEventListener('gesturechange', onGestureChange);
+    };
+  }, [viewRef, zoomTo]);
+
+  // ⌘/Ctrl + = / - / 0 zoom the map (not the page) while the epic board is shown.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const action = mapZoomKey(e);
+      if (!action || isTypingTarget(e.target)) return;
+      e.preventDefault();
+      if (action === 'in') zoomIn();
+      else if (action === 'out') zoomOut();
+      else zoomFit();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [zoomIn, zoomOut, zoomFit]);
+
+  const percent = Math.round(view.zoom * 100);
+  const atMin = view.zoom <= clampZoom(MAP_MIN_ZOOM) + 1e-6;
+  const atMax = view.zoom >= MAP_MAX_ZOOM - 1e-6;
 
   return (
     <section className="ep-map" aria-label="Task map" data-testid="task-map">
       <div className="ep-map-head">
         <b className="ep-map-title">Task map</b>
         <span className="ep-mu">Arrows mean &quot;must be done before&quot;. Click a task to open its board.</span>
-        {moved && (
-          <button type="button" className="v2-btn v2-btn-sm ep-map-reset" onClick={() => setPan({ x: 0, y: 0 })}>
-            Back to start
-          </button>
-        )}
       </div>
 
       <div
         ref={viewRef}
         className="ep-map-view"
         data-testid="task-map-view"
+        data-zoom={view.zoom.toFixed(3)}
         onPointerDown={startPan}
       >
         <div
@@ -257,7 +340,7 @@ export function TaskMapCanvas({
           style={{
             width: extent.width,
             height: extent.height,
-            transform: `translate(${pan.x}px, ${pan.y}px) scale(${scale})`,
+            transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`,
           }}
         >
           <svg className="ep-map-arrows" width={extent.width} height={extent.height} aria-hidden="true">
@@ -362,6 +445,45 @@ export function TaskMapCanvas({
               </div>
             );
           })}
+        </div>
+
+        <div className="ep-zoom" role="group" aria-label="Map zoom" data-testid="map-zoom">
+          <button
+            type="button"
+            className="ep-zoom-btn"
+            aria-label="Zoom out"
+            title="Zoom out (⌘ −)"
+            data-testid="map-zoom-out"
+            disabled={atMin}
+            onClick={zoomOut}
+          >
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+              <path d="M2 6h8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="ep-zoom-pct"
+            aria-label={`Zoom ${percent}%, fit the map`}
+            title="Fit the map (⌘ 0)"
+            data-testid="map-zoom-fit"
+            onClick={zoomFit}
+          >
+            {percent}%
+          </button>
+          <button
+            type="button"
+            className="ep-zoom-btn"
+            aria-label="Zoom in"
+            title="Zoom in (⌘ =)"
+            data-testid="map-zoom-in"
+            disabled={atMax}
+            onClick={zoomIn}
+          >
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+              <path d="M2 6h8M6 2v8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+            </svg>
+          </button>
         </div>
       </div>
 

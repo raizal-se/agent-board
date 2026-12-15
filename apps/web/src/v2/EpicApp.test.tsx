@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as Y from 'yjs';
 import type { BoardConnection } from '../board/connection';
+import { EMPTY_VIEW, type Session } from '../peer/session';
 
 vi.mock('@excalidraw/excalidraw', () => {
   const MainMenu = Object.assign(
@@ -169,6 +170,62 @@ describe('EpicApp (I0-web integration)', () => {
     });
     expect(el.querySelector('[data-testid="epic"]')).toBeTruthy();
     expect(window.location.search).toBe('');
+  });
+
+  it('task board: summary and approvals in the left panel, threads on the right, and "thread 1" in Open opens it on the right', () => {
+    const doc = v2.demoEpic();
+    const el = mount(<EpicApp conn={fakeConn(doc)} me={DEWI} />);
+    act(() => {
+      el.querySelector<HTMLButtonElement>(`[data-testid="task-card-${v2.DEMO_IDS.tasks.ui}"]`)!.click();
+    });
+
+    const left = el.querySelector('[data-testid="v2-left-rail"]')!;
+    const right = el.querySelector('[data-testid="v2-right-rail"]')!;
+    expect(left.querySelector('[data-testid="v2-summary-panel"]')).not.toBeNull();
+    expect(left.querySelector('[data-testid="v2-approve-area"]')).not.toBeNull();
+    expect(right.querySelector('[data-testid="v2-threads-list"]')).not.toBeNull();
+    expect(right.querySelector('[data-testid="v2-summary-panel"]')).toBeNull();
+    // No Summary / Threads tabs any more.
+    expect(el.querySelector('[role="tab"]')).toBeNull();
+
+    const link = [...left.querySelectorAll<HTMLButtonElement>('[data-testid="summary-open-box"] .v2-link-btn')][0]!;
+    expect(link).toBeTruthy();
+    act(() => link.click());
+    const panel = el.querySelector('[data-testid="v2-canvas-panel-slot"] [data-testid="thread-panel"]');
+    expect(panel?.getAttribute('data-thread-id')).toBe(v2.DEMO_IDS.thread2);
+    // The summary stays on the left while the thread is open.
+    expect(el.querySelector('[data-testid="v2-left-rail"] [data-testid="v2-summary-panel"]')).not.toBeNull();
+  });
+
+  it('has Invite with its popover on the epic and the task top bar when the page has a session', () => {
+    const doc = v2.demoEpic();
+    const share = vi.fn();
+    const view = { ...EMPTY_VIEW, mode: 'hub' as const, me: { name: 'Dewi', side: 'product' as const } };
+    const session: Session = {
+      view: () => view,
+      onChange: () => () => {},
+      approve: vi.fn(),
+      deny: vi.fn(),
+      revoke: vi.fn(),
+      makeTicket: vi.fn(),
+      cancelTicket: vi.fn(),
+      share,
+      setCursor: vi.fn(),
+    };
+    const el = mount(<EpicApp conn={{ ...fakeConn(doc), session }} me={DEWI} />);
+    const openShare = (bar: string) => {
+      act(() => el.querySelector<HTMLButtonElement>(`${bar} [data-testid="invite-button"]`)!.click());
+      expect(el.querySelector('[data-testid="invite-help"]')).toBeNull();
+      act(() => el.querySelector<HTMLButtonElement>(`${bar} [data-testid="share-board"]`)!.click());
+    };
+    openShare('[data-testid="epic-topbar"]');
+    expect(share).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      el.querySelector<HTMLButtonElement>(`[data-testid="task-card-${v2.DEMO_IDS.tasks.ui}"]`)!.click();
+    });
+    openShare('.v2-task-topbar');
+    expect(share).toHaveBeenCalledTimes(2);
   });
 
   it('opens the task and thread from Needs-you Go and persists open task across reload', () => {

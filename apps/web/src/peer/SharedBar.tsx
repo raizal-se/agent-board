@@ -16,7 +16,7 @@ export async function copyText(text: string, field?: HTMLTextAreaElement | HTMLI
   }
 }
 
-function CopyButton({ text, field, label = 'Copy' }: { text: string; field?: () => HTMLTextAreaElement | HTMLInputElement | null; label?: string }) {
+export function CopyButton({ text, field, label = 'Copy' }: { text: string; field?: () => HTMLTextAreaElement | HTMLInputElement | null; label?: string }) {
   const [done, setDone] = useState(false);
   return (
     <button
@@ -31,7 +31,7 @@ function CopyButton({ text, field, label = 'Copy' }: { text: string; field?: () 
 }
 
 /** The requests to join, on every member's page: one click to let a person in. */
-function Requests({ peer, session }: { peer: PeerState; session: Session }) {
+export function Requests({ peer, session, approveLabel = 'Approve', denyLabel = 'Deny' }: { peer: PeerState; session: Session; approveLabel?: string; denyLabel?: string }) {
   const joined = peer.closed.filter((c) => c.result === 'approved' && c.invitedBy);
   if (!peer.member || (peer.requests.length === 0 && joined.length === 0)) return null;
   return (
@@ -53,10 +53,10 @@ function Requests({ peer, session }: { peer: PeerState; session: Session }) {
           </div>
           <div className="join-request-actions">
             <button type="button" className="btn btn-primary" onClick={() => session.approve(r.pk)}>
-              Approve
+              {approveLabel}
             </button>
             <button type="button" className="btn" onClick={() => session.deny(r.pk)}>
-              Deny
+              {denyLabel}
             </button>
           </div>
         </div>
@@ -119,7 +119,10 @@ function PeoplePanel({ view, session, onClose }: { view: SessionView; session: S
         view.mode === 'hub' &&
         !view.shared && (
           <p className="hint">
-            To share this board, run <code>agent-board invite &lt;folder&gt; --app-url &lt;address of the web app&gt;</code>.
+            This board is not shared yet.{' '}
+            <button type="button" className="btn btn-small" data-testid="share-board" onClick={() => session.share()}>
+              Share this board
+            </button>
           </p>
         )
       )}
@@ -127,7 +130,7 @@ function PeoplePanel({ view, session, onClose }: { view: SessionView; session: S
   );
 }
 
-function InviteLink({ link }: { link: string }) {
+export function InviteLink({ link }: { link: string }) {
   const ref = useRef<HTMLInputElement>(null);
   return (
     <div className="invite">
@@ -141,7 +144,7 @@ function InviteLink({ link }: { link: string }) {
 }
 
 /** A link for one named person: they get in with no click while a member device is online. */
-function InvitePerson({ session }: { session: Session }) {
+export function InvitePerson({ session }: { session: Session }) {
   const [name, setName] = useState('');
   const [side, setSide] = useState<PersonSide>('product');
   const [link, setLink] = useState<string | null>(null);
@@ -198,7 +201,7 @@ function InvitePerson({ session }: { session: Session }) {
 }
 
 /** Personal invites not used yet, with Cancel. */
-function OpenInvites({ peer, session }: { peer: PeerState; session: Session }) {
+export function OpenInvites({ peer, session }: { peer: PeerState; session: Session }) {
   if (!peer.tickets.length) return null;
   return (
     <>

@@ -55,13 +55,34 @@ export interface TaskCanvasProps {
   /** Component id to keep visible next to the open thread panel (e.g. the pinned component). */
   focusedComponentId?: string | null;
   /**
-   * Room taken by floating chrome over the canvas (TaskBoard's order strip, summary panel and
-   * legend), kept clear when fitting the components. Ignored while the thread panel is open.
+   * Room taken by floating chrome over the canvas (TaskBoard's order strip, summary panel on the
+   * left, threads rail on the right and legend), kept clear when fitting the components. While the
+   * thread panel is open only the left side is kept clear (the panel takes the right).
    */
-  chrome?: { top: number; right: number; bottom: number };
+  chrome?: Chrome;
 }
 
-const NO_CHROME = { top: 24, right: 0, bottom: 72 };
+export interface Chrome {
+  top: number;
+  right: number;
+  bottom: number;
+  left?: number;
+}
+
+const NO_CHROME: Chrome = { top: 24, right: 0, bottom: 72 };
+
+/**
+ * The fit for a space that starts `left` px in from the stage's left edge. Excalidraw maps a scene
+ * point to the screen as (point + scroll) * zoom, so moving the space right adds left / zoom.
+ */
+export function insetFit(fit: Fit, left: number): Fit {
+  return left ? { ...fit, scrollX: fit.scrollX + left / fit.zoom } : fit;
+}
+
+/** A view (scroll and zoom) as seen from a space that starts `left` px in from the stage's left. */
+export function insetView<V extends { scrollX: number; zoom: number; width: number }>(view: V, left: number): V {
+  return left ? { ...view, scrollX: view.scrollX - left / view.zoom, width: view.width - left } : view;
+}
 
 interface TaskEmbedsValue {
   items: ReadonlyMap<string, LiveComponent>;
@@ -172,9 +193,9 @@ function ComponentFullView({
 
 /**
  * The view that fits every component into the canvas, clear of the floating chrome (order strip on
- * top, summary on the right, legend below). Null when the stage has no size yet.
+ * top, summary on the left, threads on the right, legend below). Null when the stage has no size yet.
  */
-function chromeFit(api: ExcalidrawImperativeAPI, stage: HTMLElement | null, chrome: { top: number; right: number; bottom: number }): Fit | null {
+function chromeFit(api: ExcalidrawImperativeAPI, stage: HTMLElement | null, chrome: Chrome): Fit | null {
   const els = (api.getSceneElements() as unknown as readonly El[]).filter((e) => !e.isDeleted);
   const bounds = contentBounds(els);
   if (!bounds) return null;
@@ -183,7 +204,8 @@ function chromeFit(api: ExcalidrawImperativeAPI, stage: HTMLElement | null, chro
   const width = rect && rect.width > 0 ? rect.width : app.width;
   const height = rect && rect.height > 0 ? rect.height : app.height;
   if (width <= 0 || height <= 0) return null;
-  return fitTop(bounds, { width: Math.max(1, width - chrome.right), height, top: chrome.top, pad: 24, bottom: chrome.bottom });
+  const left = chrome.left ?? 0;
+  return insetFit(fitTop(bounds, { width: Math.max(1, width - left - chrome.right), height, top: chrome.top, pad: 24, bottom: chrome.bottom }), left);
 }
 
 function applyFit(api: ExcalidrawImperativeAPI, fit: Fit) {
@@ -199,7 +221,7 @@ function showsFit(api: ExcalidrawImperativeAPI, fit: Fit): boolean {
 }
 
 /** Fits the view now; false when the stage has no size yet. */
-function fitToChrome(api: ExcalidrawImperativeAPI, stage: HTMLElement | null, chrome: { top: number; right: number; bottom: number }): boolean {
+function fitToChrome(api: ExcalidrawImperativeAPI, stage: HTMLElement | null, chrome: Chrome): boolean {
   const fit = chromeFit(api, stage, chrome);
   if (fit) applyFit(api, fit);
   return fit !== null;
@@ -323,17 +345,22 @@ export function TaskCanvas({
       const focusEl = focusedComponentId ? els.find((e) => e.id === focusedComponentId) : undefined;
       const focusBounds = focusEl ? contentBounds([focusEl]) : null;
       if (!focusBounds) {
-        // Panel closed: the order strip and summary are back, so make sure nothing sits under them.
+        // Panel closed: the order strip and threads rail are back, so make sure nothing sits under them.
         if (!hasOverlay && fittedTask.current === taskId) {
           const all = contentBounds(els);
-          const board = { scrollX: app.scrollX, scrollY: app.scrollY, zoom: app.zoom.value, width: width - chrome.right, height, top: chrome.top, bottom: chrome.bottom };
+          const board = insetView(
+            { scrollX: app.scrollX, scrollY: app.scrollY, zoom: app.zoom.value, width: width - chrome.right, height, top: chrome.top, bottom: chrome.bottom },
+            chrome.left ?? 0,
+          );
           if (all && !inView(all, board)) fitToChrome(api, stageRef.current, chrome);
         }
         return;
       }
-      const view = { scrollX: app.scrollX, scrollY: app.scrollY, zoom: app.zoom.value, width, height, top: 0 };
+      // The summary panel stays on the left while the thread panel is open; keep clear of it.
+      const left = chrome.left ?? 0;
+      const view = insetView({ scrollX: app.scrollX, scrollY: app.scrollY, zoom: app.zoom.value, width, height, top: 0 }, left);
       if (inView(focusBounds, view)) return;
-      const fit = focusFit(contentBounds(els), focusBounds, { width, height, top: 24, pad: 24 });
+      const fit = insetFit(focusFit(contentBounds(els), focusBounds, { width: Math.max(1, width - left), height, top: 24, pad: 24 }), left);
       api.updateScene({
         appState: { scrollX: fit.scrollX, scrollY: fit.scrollY, zoom: { value: fit.zoom as NormalizedZoomValue } },
         captureUpdate: CaptureUpdateAction.NEVER,

@@ -254,17 +254,13 @@ test('v2 team e2e: comment pin, claim, scripted agent edit + reply, decision, ap
   host = new HostCli(relay.url, `${app.url}/`, 'product', 'Dewi');
   mkdirSync(host.folder, { recursive: true });
   seedV2Epic(host.folder);
-  host.invite();
   await host.start();
-
-  arifCli = new JoinCli(relay.url, 'Arif', 'engineering');
-  await arifCli.join(host.inviteFor('Arif', 'engineering'));
-  await expect.poll(() => host.out(), { timeout: 25_000 }).toContain('Arif joined with an invite from Dewi.');
 
   const setRelays = (url: string) => {
     if (window === window.top) localStorage.setItem('agent-board:relays', url);
   };
   await page.context().addInitScript(setRelays, relay.url);
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(host.url).origin });
   page.on('pageerror', (e) => pageErrors.push(`Dewi: ${e.message}`));
 
   const openBrowser = async (name: string): Promise<Page> => {
@@ -276,23 +272,81 @@ test('v2 team e2e: comment pin, claim, scripted agent edit + reply, decision, ap
     return p;
   };
 
-  const arifPage = await openBrowser('Arif');
-  const sariPage = await openBrowser('Sari');
-
-  // Product (Dewi) and Engineering (Arif) open their CLI-served boards; Sales (Sari) opens her invite link.
+  // Product (Dewi) opens her CLI-served board. It is not shared yet.
   await page.goto(host.url);
   await expect(page.getByTestId('epic')).toBeVisible({ timeout: 25_000 });
   await expect(page.getByTestId('epic-title')).toHaveText('Checkout');
 
+  // Dewi shares the board from the Invite popover (no CLI command) and copies the link.
+  await page.getByTestId('invite-button').click();
+  const invitePop = page.getByTestId('invite-pop');
+  await expect(invitePop).toHaveAttribute('data-step', 'share');
+  await invitePop.getByTestId('share-board').click();
+  await expect(invitePop).toHaveAttribute('data-step', 'invite', { timeout: 20_000 });
+  const linkField = invitePop.getByTestId('invite-link');
+  await expect(linkField).not.toHaveValue('');
+  expect((await linkField.inputValue()).startsWith(`${app.url}/#`)).toBe(true);
+  const linkCopy = invitePop.locator('.invite').first().getByTestId('copy');
+  await linkCopy.click();
+  await expect(linkCopy).toHaveText('Copied');
+  const boardLink = await page.evaluate(() => navigator.clipboard.readText());
+  expect(boardLink).toBe(await linkField.inputValue());
+
+  // Engineering (Arif) joins with the copied link; Dewi lets him in from the same popover.
+  arifCli = new JoinCli(relay.url, 'Arif', 'engineering');
+  await arifCli.join(boardLink);
+  const arifRequest = invitePop.locator('[data-testid="join-request"][data-name="Arif"]');
+  await expect(arifRequest).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('invite-waiting-count')).toHaveText('1');
+  await expect(arifRequest.getByTestId('join-code')).toHaveText(/\d{3}/);
+  await arifRequest.getByRole('button', { name: 'Let in' }).click();
+  await expect.poll(() => arifCli.out(), { timeout: 25_000 }).toContain("You're in");
+  await expect(arifRequest).toHaveCount(0);
+
+  // A personal invite for Sales (Sari), made in the popover.
+  await invitePop.getByTestId('ticket-name').fill('Sari');
+  await invitePop.getByRole('radio', { name: 'Sales' }).check();
+  await invitePop.getByTestId('ticket-make').click();
+  const sariLink = await invitePop.getByTestId('ticket-link').inputValue();
+  expect(sariLink.startsWith(`${app.url}/#`)).toBe(true);
+  await expect(invitePop.locator('[data-testid="open-ticket"][data-name="Sari"]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(invitePop).toHaveCount(0);
+
+  const arifPage = await openBrowser('Arif');
+  const sariPage = await openBrowser('Sari');
+
   await arifPage.goto(arifCli.url);
   await expect(arifPage.getByTestId('epic')).toBeVisible({ timeout: 25_000 });
 
-  await sariPage.goto(host.inviteFor('Sari', 'sales'));
+  await sariPage.goto(sariLink);
   await expect(sariPage.getByTestId('epic')).toBeVisible({ timeout: 30_000 });
 
   // The epic board: the task map branches at 1 and joins at 4 (2 and 3 before 4).
   await expect(page.getByTestId('order-task-5')).toBeVisible({ timeout: 15_000 });
   await shot(page, 'v2-01-epic-board', 'v2 · Epic board: dashboard + task map');
+
+  // The map zooms on its own: ⌘/Ctrl + = and Ctrl + wheel over the map change only the map, the
+  // dashboard and the chat keep their size; the percent button fits the map again.
+  {
+    const mapView = page.getByTestId('task-map-view');
+    const dashBefore = (await page.getByTestId('epic-dashboard').boundingBox())!;
+    const zoomBefore = Number(await mapView.getAttribute('data-zoom'));
+    const dprBefore = await page.evaluate(() => window.devicePixelRatio);
+    await page.keyboard.press('ControlOrMeta+Equal');
+    await expect.poll(async () => Number(await mapView.getAttribute('data-zoom'))).toBeGreaterThan(zoomBefore);
+    const mapBox = (await mapView.boundingBox())!;
+    await page.mouse.move(mapBox.x + mapBox.width / 2, mapBox.y + mapBox.height / 2);
+    await page.keyboard.down('Control');
+    await page.mouse.wheel(0, -200);
+    await page.keyboard.up('Control');
+    const dashAfter = (await page.getByTestId('epic-dashboard').boundingBox())!;
+    expect(dashAfter.width).toBeCloseTo(dashBefore.width, 0);
+    expect(dashAfter.x).toBeCloseTo(dashBefore.x, 0);
+    expect(await page.evaluate(() => window.devicePixelRatio)).toBe(dprBefore);
+    await page.getByTestId('map-zoom-fit').click();
+    await expect.poll(async () => Number(await mapView.getAttribute('data-zoom'))).toBeCloseTo(zoomBefore, 2);
+  }
 
   // Start Arif's scripted v2 agent once Arif's CLI has mirrored the folder.
   await expect
@@ -314,7 +368,25 @@ test('v2 team e2e: comment pin, claim, scripted agent edit + reply, decision, ap
     await expect(p.getByTestId('v2-task-board')).toBeVisible({ timeout: 15_000 });
   }
   await expect(page.getByTestId('task-status-chip')).toBeVisible();
-  await shot(page, 'v2-02-task-board', 'v2 · Task board: components + summary');
+  // Summary and approvals in the left panel, threads on the right; the first view shows every
+  // component between them, with nothing covering it.
+  await expect(page.getByTestId('v2-left-rail').getByTestId('v2-summary-panel')).toBeVisible();
+  await expect(page.getByTestId('v2-right-rail').getByTestId('v2-threads-list')).toBeVisible();
+  {
+    const leftBox = (await page.getByTestId('v2-left-rail').boundingBox())!;
+    const rightBox = (await page.getByTestId('v2-right-rail').boundingBox())!;
+    const strip = (await page.getByTestId('v2-order-strip').boundingBox())!;
+    await expect.poll(async () => {
+      const boxes = await page.locator('[data-testid="v2-component"]').evaluateAll((els) =>
+        els.map((e) => {
+          const r = e.getBoundingClientRect();
+          return { left: r.left, right: r.right, top: r.top };
+        }),
+      );
+      return boxes.length > 0 && boxes.every((b) => b.left >= leftBox.x + leftBox.width && b.right <= rightBox.x && b.top >= strip.y + strip.height);
+    }, { timeout: 15_000 }).toBe(true);
+  }
+  await shot(page, 'v2-02-task-board', 'v2 · Task board: summary left, components, threads right');
 
   // --- 2. Brief §7: Sari (sales) clicks Pay screen, under the card fields at the right edge (where
   // the email field will go), to start a thread. The pin's point lands on that spot.

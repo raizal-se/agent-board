@@ -1,6 +1,7 @@
 import { v2 } from '@agent-board/model';
 import { Fragment, useMemo, type ReactNode } from 'react';
 import { liveActivity } from './activity';
+import { BriefText } from './BriefText';
 import { formatAgo } from './formatTime';
 
 type SegmentKind = 'approved' | 'in-review' | 'drafting' | 'waiting';
@@ -85,10 +86,10 @@ export function DashboardPanel({
           </button>
         </div>
         <b className="ep-dash-title">{state.epic?.title || 'Untitled epic'}</b>
-        <p className="ep-dash-goal" data-testid="brief-goal-preview">
-          {goal || 'No goal written yet.'}
-          {limits && <span className="ep-mu"> {limits}</span>}
-        </p>
+        <div className="ep-dash-goal" data-testid="brief-goal-preview">
+          <BriefText text={goal} fallback="No goal written yet." />
+          {limits && <BriefText text={limits} className="ep-mu" testId="brief-limits-preview" />}
+        </div>
       </section>
 
       <section className="ep-dash-progress" aria-label="Progress">

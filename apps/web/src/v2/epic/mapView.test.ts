@@ -1,0 +1,98 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from 'vitest';
+import {
+  clampZoom,
+  fitMapView,
+  isTypingTarget,
+  MAP_MAX_ZOOM,
+  MAP_MIN_ZOOM,
+  mapZoomKey,
+  panMap,
+  wheelZoomFactor,
+  zoomMapAt,
+} from './mapView';
+
+describe('clampZoom', () => {
+  it('keeps the zoom between 0.4 and 2', () => {
+    expect(MAP_MIN_ZOOM).toBe(0.4);
+    expect(MAP_MAX_ZOOM).toBe(2);
+    expect(clampZoom(0.1)).toBe(0.4);
+    expect(clampZoom(5)).toBe(2);
+    expect(clampZoom(1.3)).toBe(1.3);
+    expect(clampZoom(Number.NaN)).toBe(1);
+  });
+});
+
+describe('zoomMapAt', () => {
+  it('keeps the map point under the pointer in place', () => {
+    const view = { x: 40, y: 10, zoom: 1 };
+    const at = { x: 240, y: 110 };
+    const mapPoint = { x: (at.x - view.x) / view.zoom, y: (at.y - view.y) / view.zoom };
+    const next = zoomMapAt(view, 1.5, at);
+    expect(next.zoom).toBe(1.5);
+    expect(mapPoint.x * next.zoom + next.x).toBeCloseTo(at.x);
+    expect(mapPoint.y * next.zoom + next.y).toBeCloseTo(at.y);
+  });
+
+  it('clamps, and returns the same view when the zoom does not change', () => {
+    const view = { x: 0, y: 0, zoom: 2 };
+    expect(zoomMapAt(view, 3, { x: 10, y: 10 })).toBe(view);
+    expect(zoomMapAt({ x: 0, y: 0, zoom: 1 }, 0.01, { x: 0, y: 0 }).zoom).toBe(0.4);
+  });
+});
+
+describe('fitMapView', () => {
+  it('shows a small map at full size, centred across, from the top', () => {
+    const v = fitMapView({ width: 400, height: 300 }, { width: 800, height: 600 }, 8);
+    expect(v.zoom).toBe(1);
+    expect(v.x).toBe(200);
+    expect(v.y).toBe(8);
+  });
+
+  it('scales a big map down to fit the space', () => {
+    const v = fitMapView({ width: 1600, height: 600 }, { width: 816, height: 816 }, 8);
+    expect(v.zoom).toBeCloseTo(0.5);
+    expect(v.x).toBeCloseTo(8);
+  });
+
+  it('never goes below the zoom floor (the rest pans into view)', () => {
+    const v = fitMapView({ width: 5000, height: 5000 }, { width: 500, height: 500 }, 8);
+    expect(v.zoom).toBe(0.4);
+    expect(v.x).toBe(8);
+  });
+
+  it('falls back to full size before the space is measured', () => {
+    expect(fitMapView({ width: 400, height: 300 }, { width: 0, height: 0 })).toEqual({ x: 0, y: 0, zoom: 1 });
+  });
+});
+
+describe('panMap, wheel and keys', () => {
+  it('pans by a screen distance', () => {
+    expect(panMap({ x: 1, y: 2, zoom: 0.5 }, 10, -4)).toEqual({ x: 11, y: -2, zoom: 0.5 });
+  });
+
+  it('zooms in on wheel up, out on wheel down', () => {
+    expect(wheelZoomFactor(-10)).toBeGreaterThan(1);
+    expect(wheelZoomFactor(10)).toBeLessThan(1);
+    expect(wheelZoomFactor(1, 1)).toBeCloseTo(wheelZoomFactor(16, 0));
+  });
+
+  it('reads ⌘/Ctrl = - 0 and nothing else', () => {
+    const k = (key: string, mods: Partial<{ metaKey: boolean; ctrlKey: boolean; altKey: boolean }> = {}) =>
+      mapZoomKey({ key, metaKey: false, ctrlKey: false, altKey: false, ...mods });
+    expect(k('=', { metaKey: true })).toBe('in');
+    expect(k('+', { ctrlKey: true })).toBe('in');
+    expect(k('-', { metaKey: true })).toBe('out');
+    expect(k('0', { ctrlKey: true })).toBe('fit');
+    expect(k('=')).toBeNull();
+    expect(k('a', { metaKey: true })).toBeNull();
+  });
+
+  it('knows a text field from the rest of the page', () => {
+    const input = document.createElement('textarea');
+    const div = document.createElement('div');
+    expect(isTypingTarget(input)).toBe(true);
+    expect(isTypingTarget(div)).toBe(false);
+    expect(isTypingTarget(null)).toBe(false);
+  });
+});

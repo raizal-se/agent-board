@@ -34,8 +34,9 @@ describe('setup', () => {
 });
 
 describe('invite', () => {
-  it('needs the app URL the first time', () => {
-    expect(() => inviteFolder(tempDir('ab-f-'), { device: dev })).toThrow(/--app-url/);
+  it('uses the default web app when no --app-url is given', () => {
+    const { link } = inviteFolder(tempDir('ab-f-'), { device: dev });
+    expect(link.startsWith('https://agent-board-9nb.pages.dev/#')).toBe(true);
   });
 
   it('makes a link with the board id and this device as the root, then gives the same link again', () => {

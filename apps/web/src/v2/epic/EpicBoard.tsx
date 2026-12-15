@@ -108,6 +108,7 @@ export function EpicBoard({
         onlinePeople={onlinePeople}
         forYouCount={needs.length}
         onForYou={handleForYou}
+        session={conn.session}
       />
 
       <div className="ep-body">

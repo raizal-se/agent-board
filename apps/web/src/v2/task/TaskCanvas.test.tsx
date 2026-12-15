@@ -9,7 +9,9 @@ import { loadMermaid } from '../../blocks/markdown';
 import { ComponentEmbed } from './ComponentEmbed';
 import { buildTaskScene, changeChipText, liveComponentsOf } from './scene';
 import { fitTop } from '../../canvas/fit';
-import { focusFit, READABLE_FOCUS_ZOOM, TaskCanvas } from './TaskCanvas';
+import { focusFit, insetFit, insetView, READABLE_FOCUS_ZOOM, TaskCanvas } from './TaskCanvas';
+import { BOARD_CHROME } from './TaskBoard';
+import { inView } from '../../canvas/fit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -282,6 +284,25 @@ describe('E1 · TaskCanvas and ComponentEmbed on demoEpic()', () => {
     const fit = focusFit(wideBoard, focus, space);
     expect(fit).toEqual(fitTop(focus, space));
     expect(fit.zoom).toBeGreaterThanOrEqual(READABLE_FOCUS_ZOOM);
+  });
+
+  it('fits the components between the summary panel on the left and the threads rail on the right', () => {
+    expect(BOARD_CHROME).toEqual({ top: 84, left: 372, right: 372, bottom: 64 });
+    const stage = { width: 1440, height: 848 };
+    const bounds = { minX: 0, minY: 0, maxX: 900, maxY: 500 };
+    const { left = 0, right, top, bottom } = BOARD_CHROME;
+    const fit = insetFit(fitTop(bounds, { width: stage.width - left - right, height: stage.height, top, pad: 24, bottom }), left);
+    // Screen x of a scene point is (x + scrollX) * zoom: both edges land between the panels.
+    const screenLeft = (bounds.minX + fit.scrollX) * fit.zoom;
+    const screenRight = (bounds.maxX + fit.scrollX) * fit.zoom;
+    expect(screenLeft).toBeGreaterThanOrEqual(left);
+    expect(screenRight).toBeLessThanOrEqual(stage.width - right);
+    expect((bounds.minY + fit.scrollY) * fit.zoom).toBeGreaterThanOrEqual(top);
+    // Seen from the space between the panels, the fitted view holds the whole of the components.
+    const board = insetView({ ...fit, width: stage.width - right, height: stage.height, top, bottom }, left);
+    expect(inView(bounds, board)).toBe(true);
+    // The same view seen from the full stage (no left inset) would not count the panel.
+    expect(inView(bounds, insetView({ scrollX: 0, scrollY: 0, zoom: fit.zoom, width: stage.width - right, height: stage.height, top, bottom }, left))).toBe(false);
   });
 
   it('opens a component in full-size view and closes it', () => {
