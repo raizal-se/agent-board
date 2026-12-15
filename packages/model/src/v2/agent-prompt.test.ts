@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { agentPromptV2 } from './agent-prompt';
+import { AGENT_BOARD_CLI, agentPromptV2 } from './agent-prompt';
 
 describe('v2 agent prompt', () => {
   it('tells the agent to join, work only from wait events, write files in the task folder, and finish with reply', () => {
@@ -67,5 +67,32 @@ describe('v2 agent prompt', () => {
 
     expect(prompt).toContain("wait '/Users/dewi/My Board'");
     expect(prompt).toContain("reply '/Users/dewi/My Board' --thread");
+  });
+
+  it('local mode uses the provided cli command for wait and reply, falling back to AGENT_BOARD_CLI when absent', () => {
+    const customCli = 'node /Users/dewi/projects/agent-board/apps/cli/bin/agent-board.mjs';
+    const withCustom = agentPromptV2({
+      name: 'Dewi',
+      side: 'product',
+      epicTitle: 'Checkout',
+      invite: null,
+      cli: customCli,
+      local: { folder: '/Users/dewi/checkout' },
+    });
+
+    expect(withCustom).toContain(`${customCli} wait /Users/dewi/checkout`);
+    expect(withCustom).toContain(`${customCli} reply /Users/dewi/checkout --thread`);
+    expect(withCustom).not.toContain(AGENT_BOARD_CLI);
+
+    const withDefault = agentPromptV2({
+      name: 'Dewi',
+      side: 'product',
+      epicTitle: 'Checkout',
+      invite: null,
+      local: { folder: '/Users/dewi/checkout' },
+    });
+
+    expect(withDefault).toContain(`${AGENT_BOARD_CLI} wait /Users/dewi/checkout`);
+    expect(withDefault).toContain(`${AGENT_BOARD_CLI} reply /Users/dewi/checkout --thread`);
   });
 });

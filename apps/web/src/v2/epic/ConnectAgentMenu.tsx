@@ -66,12 +66,14 @@ export function promptInfoFor(
 
   if (isLocal) {
     const folder = view.folder?.trim() || '<folder>';
+    const cli = view.cli?.trim() || undefined;
     return {
       prompt: v2.agentPromptV2({
         name,
         side,
         epicTitle: title,
         invite: null,
+        cli,
         local: { folder },
       }),
       isLocal: true,

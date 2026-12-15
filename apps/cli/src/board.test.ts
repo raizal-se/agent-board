@@ -13,7 +13,7 @@ import {
 import { afterEach, describe, expect, it } from 'vitest';
 import { newDeviceKey } from '@agent-board/sync/peer';
 import { startLocalNostrRelay } from '@agent-board/sync/testing/local-nostr-relay';
-import { startBoard, type RunningBoard } from './board';
+import { DEFAULT_CLI_BIN, localCliCommand, startBoard, type RunningBoard } from './board';
 import { resolveAppUrl } from './config';
 import { loadNetwork } from './network';
 import { DOC_FILE, EXPORT_FILE, loadDoc, STATE_DIR } from './store';
@@ -248,12 +248,14 @@ describe('agent-board watch: Invite on the page shares the board', () => {
     await b.ready;
     const t = await tab(Number(new URL(b.url).port));
     const ctl = t.transport.channel('ctl');
-    let view: { shared?: boolean; link?: string | null; appUrl?: string | null; folder?: string | null } = {};
+    let view: { shared?: boolean; link?: string | null; appUrl?: string | null; folder?: string | null; cli?: string | null } = {};
     ctl.onMessage((d) => (view = JSON.parse(new TextDecoder().decode(d))));
     // The join snapshot came before this listener: any command sends a new one.
     ctl.send(new TextEncoder().encode(JSON.stringify({ cmd: 'hello' })));
     await until(() => view.shared === false, 3000, 'first snapshot: not shared');
     expect(view.folder).toBe(resolve(folder));
+    expect(view.cli).toBe(localCliCommand());
+    expect(existsSync(DEFAULT_CLI_BIN)).toBe(true);
     expect(view.appUrl).toBe(resolveAppUrl());
     ctl.send(new TextEncoder().encode(JSON.stringify({ cmd: 'share' })));
     const link = await until(() => view.link ?? undefined, 15_000, 'the link on the tab');

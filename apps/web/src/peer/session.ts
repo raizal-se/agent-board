@@ -12,6 +12,8 @@ export interface SessionView {
   boardName: string;
   /** Hub mode: the local folder path watched by the CLI that serves this page. */
   folder?: string | null;
+  /** Hub mode: the CLI command (`node <abs bin/agent-board.mjs>`) that runs `watch` on this laptop. */
+  cli?: string | null;
   /** Is the board shared (an invite exists)? */
   shared: boolean;
   /** The invite link. Only an approved device gets it. */
@@ -54,7 +56,7 @@ export interface Session {
   setCursor(c: { x: number; y: number } | null): void;
 }
 
-export const EMPTY_VIEW: SessionView = { mode: 'hub', me: null, boardName: '', folder: null, shared: false, link: null, appUrl: null, peer: null, agent: null };
+export const EMPTY_VIEW: SessionView = { mode: 'hub', me: null, boardName: '', folder: null, cli: null, shared: false, link: null, appUrl: null, peer: null, agent: null };
 
 /** A cursor as other pages send it. */
 export function cursorOf(v: unknown): { x: number; y: number } | null {

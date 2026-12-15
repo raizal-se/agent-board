@@ -29,6 +29,15 @@ import { watchV2Folder } from './v2';
 
 /** The built web app, next to this package in the monorepo (AGENT_BOARD_WEB_DIR for tests). */
 export const DEFAULT_WEB_DIR = process.env.AGENT_BOARD_WEB_DIR || fileURLToPath(new URL('../../web/dist', import.meta.url));
+/** The CLI entry script next to this package, so local agents run the same checkout as `watch`. */
+export const DEFAULT_CLI_BIN = fileURLToPath(new URL('../bin/agent-board.mjs', import.meta.url));
+
+/** Shell command for running this checkout's CLI (`node <absolute path to bin/agent-board.mjs>`). */
+export function localCliCommand(binPath: string = DEFAULT_CLI_BIN): string {
+  const abs = resolve(binPath);
+  const arg = /\s/.test(abs) ? `'${abs.replace(/'/g, "'\\''")}'` : abs;
+  return `node ${arg}`;
+}
 
 export interface BoardOptions {
   folder: string;
@@ -232,6 +241,7 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
             me: { name, side },
             boardName: String(boardMap<string>(doc, 'meta').get('name') ?? basename(folder)),
             folder,
+            cli: localCliCommand(),
             shared: !!cfg,
             appUrl: cfg?.appUrl ?? defaultAppUrl,
             link: cfg && s?.member ? linkOf(cfg) : null,
