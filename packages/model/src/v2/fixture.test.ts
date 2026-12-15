@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { demoEpic } from './fixture';
+import { demoEpic, demoPayScreen, DEMO_IDS } from './fixture';
 import { readEpic } from './maps';
 import type { EpicState } from './types';
 
@@ -140,5 +140,45 @@ describe('demoEpic: the "Checkout" epic of the reference screens', () => {
 
   it('is the same document every time', () => {
     expect(readEpic(demoEpic())).toEqual(readEpic(demoEpic()));
+  });
+
+  it('every page is self-contained: inline style, Inter, no external loads or storage', () => {
+    for (const c of s.components.filter((x) => x.type === 'page')) {
+      const text = s.versions[c.head]!.text;
+      expect(text).toContain('<style>');
+      expect(text).toContain('font-family:Inter,system-ui,-apple-system,sans-serif');
+      expect(text).not.toMatch(/https?:|<link|<script|@import|localStorage|sessionStorage|indexedDB/);
+    }
+  });
+});
+
+describe('demoEpic options: the start of the team e2e', () => {
+  const base = Date.UTC(2030, 0, 1);
+  const time = (h: number, m: number, sec = 0) => base + ((h - 9) * 3600 + m * 60 + sec) * 1000;
+  const start = readEpic(demoEpic({ cardFormUi: 'start', people: false, time, payScreen: demoPayScreen({ heading: 'Pay for your oder' }) }));
+  const ui = start.tasks.find((t) => t.id === DEMO_IDS.tasks.ui)!;
+
+  it('keeps the 5 tasks and links, without members', () => {
+    expect(start.tasks.map((t) => [t.number, t.title])).toEqual(s.tasks.map((t) => [t.number, t.title]));
+    expect(start.links.length).toBe(s.links.length);
+    expect(start.people).toEqual([]);
+  });
+
+  it('Card form UI is before thread 1: first Pay screen, no approval, the question for Arif open', () => {
+    const pay = start.components.find((c) => c.id === DEMO_IDS.payScreen)!;
+    expect(start.versions[pay.head]!.text).toContain('Pay for your oder');
+    expect(start.versions[pay.head]!.text).not.toContain('Email for your receipt');
+    expect(start.approvals.filter((a) => a.task === ui.id)).toEqual([]);
+    expect(start.summaries[ui.id]!.open).toEqual(['Does 3-D Secure open in a popup or a new page?']);
+    expect(start.threads.filter((th) => th.task === ui.id).map((th) => [th.number, th.id])).toEqual([
+      [1, 'th-ui-2'],
+      [2, 'th-ui-3'],
+      [3, 'th-ui-4'],
+    ]);
+  });
+
+  it('uses the given clock', () => {
+    expect(Math.max(...start.messages.map((m) => m.at))).toBeLessThanOrEqual(time(10, 40));
+    expect(Math.min(...start.messages.map((m) => m.at))).toBeGreaterThanOrEqual(time(9, 0));
   });
 });
