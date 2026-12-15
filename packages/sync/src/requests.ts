@@ -1,6 +1,7 @@
 import type * as Y from 'yjs';
 import { isSide, type DeviceKind, type Side } from './board-maps';
 import { normalizeName, type DeviceKey } from './device';
+import { joinCode } from './join-code';
 import type { GatedTransport } from './gate';
 import { approve as approveDevice, type MemberList } from './members';
 import { checkTicket, decodeTicket, spendTicket, ticketOfDevice } from './tickets';
@@ -294,7 +295,7 @@ export interface GuestDeskOptions {
 /** The guest's side: ask every linked device, wait, and let in the member that approved. */
 export class GuestDesk {
   status: GuestStatus = { step: 'looking' };
-  private readonly waiting = new Map<string, string>();
+  private readonly waiting = new Map<string, { by: string; code: string }>();
   private readonly listeners = new Set<() => void>();
   private readonly offs: Unsubscribe[] = [];
   private readonly join;
@@ -331,7 +332,9 @@ export class GuestDesk {
     if (!m || typeof m.by !== 'string' || this.status.step === 'approved') return;
     const by = normalizeName(m.by) || 'someone';
     if (m.t === 'wait') {
-      this.waiting.set(from, by);
+      const memberPk = this.o.gate.provenPk(from);
+      const code = memberPk ? joinCode(this.o.gate.pk, memberPk, this.rid) : '';
+      this.waiting.set(from, { by, code });
       if (this.status.step === 'looking' || this.status.step === 'waiting') this.setWaiting();
     } else if (m.t === 'ok') {
       // The member's key must be the one it proved on this link.
@@ -347,9 +350,14 @@ export class GuestDesk {
   }
 
   private setWaiting() {
-    const by = [...new Set(this.waiting.values())];
+    const by = [...new Set([...this.waiting.values()].map((e) => e.by))];
     this.status = by.length ? { step: 'waiting', by } : { step: 'looking' };
     this.emit();
+  }
+
+  /** 3-digit join codes for each member currently showing this guest's request. */
+  codes(): { by: string; code: string }[] {
+    return [...this.waiting.values()].filter((e) => e.code.length > 0);
   }
 
   onChange(h: () => void): Unsubscribe {

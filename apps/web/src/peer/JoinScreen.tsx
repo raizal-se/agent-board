@@ -35,7 +35,7 @@ export function JoinForm({ initial, onJoin }: { initial?: Me; onJoin: (me: Me) =
         <button type="submit" className="btn btn-primary" data-testid="join-submit" disabled={!ok}>
           Ask to join
         </button>
-        {side === 'sales' && <p className="hint">Sales is the customer voice: you ask questions and write what the customer says. You do not agree slices.</p>}
+        {side === 'sales' && <p className="hint">Sales is the customer voice: you comment, suggest answers, and write what the customer says. You do not pick up threads or approve tasks.</p>}
         <p className="hint">A person on the board lets you in. Then your browser keeps a copy of the board.</p>
       </form>
     </div>
@@ -43,7 +43,7 @@ export function JoinForm({ initial, onJoin }: { initial?: Me; onJoin: (me: Me) =
 }
 
 /** While the guest waits: plain words only. */
-export function JoinWait({ step, fingerprint, onRetry }: { step: JoinStep; fingerprint?: string; onRetry?: () => void }) {
+export function JoinWait({ step, codes, onRetry }: { step: JoinStep; codes?: { by: string; code: string }[]; onRetry?: () => void }) {
   const done = step.step === 'denied' || step.step === 'rejected';
   return (
     <div className="join-screen" data-testid="join-screen">
@@ -52,9 +52,19 @@ export function JoinWait({ step, fingerprint, onRetry }: { step: JoinStep; finge
         <p className="join-status" data-testid="join-status" data-step={step.step}>
           {joinText(step)}
         </p>
-        {fingerprint && step.step === 'waiting' && (
-          <p className="hint">
-            Your code: <span className="fingerprint">{fingerprint}</span>
+        {step.step === 'waiting' && codes && codes.length > 0 && (
+          <p className="hint" data-testid="join-code">
+            Your code:{' '}
+            {codes.length === 1 ? (
+              <span className="fingerprint">{codes[0]!.code}</span>
+            ) : (
+              codes.map((c, i) => (
+                <span key={`${c.by}-${c.code}`}>
+                  {i > 0 ? ' · ' : ''}
+                  <span className="fingerprint">{c.code}</span> ({c.by})
+                </span>
+              ))
+            )}
           </p>
         )}
         {done && onRetry && (

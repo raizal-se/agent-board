@@ -1,6 +1,7 @@
 // The browser and CLI entry for a shared board (`@agent-board/sync/peer`).
 export * from './board-maps';
 export * from './device';
+export * from './join-code';
 export * from './invite';
 export * from './members';
 export * from './owner';

@@ -2,6 +2,7 @@ import type * as Y from 'yjs';
 import { Presence } from './awareness';
 import { boardIdOf, membersMap, type DeviceKind, type Member, type Side } from './board-maps';
 import { devicePk, fingerprint, type DeviceKey } from './device';
+import { joinCode } from './join-code';
 import { GatedTransport } from './gate';
 import { MemberList, revoke as revokeDevice, rootOf } from './members';
 import { OwnerGuard } from './owner';
@@ -64,7 +65,9 @@ export interface PeerState {
   join: JoinStep;
   online: OnlinePeer[];
   members: (Member & { fingerprint: string })[];
-  requests: (JoinRequest & { fingerprint: string })[];
+  requests: (JoinRequest & { fingerprint: string; code: string })[];
+  /** 3-digit join codes for each member currently showing this guest's request. */
+  joinCodes?: { by: string; code: string }[];
   closed: ClosedRequest[];
   /** Names of people we see only through others even after a rejoin: their network blocks a direct link. */
   blocked: string[];
@@ -367,7 +370,8 @@ export class BoardPeer {
       join: this.joinStep,
       online: online.filter((p) => p.pk !== this.pk),
       members: this.list.list().map((m) => ({ ...m, fingerprint: fingerprint(m.pk) })),
-      requests: (this.member ? (l?.desk.list() ?? []) : []).map((r) => ({ ...r, fingerprint: fingerprint(r.pk) })),
+      requests: (this.member ? (l?.desk.list() ?? []) : []).map((r) => ({ ...r, fingerprint: fingerprint(r.pk), code: joinCode(r.pk, this.pk, r.rid) })),
+      joinCodes: l?.guest?.codes() ?? [],
       closed: l?.desk.recentlyClosed() ?? [],
       blocked: [...this.blocked],
       linked: memberLinks,
