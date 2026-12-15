@@ -6,8 +6,9 @@ import { act, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadMermaid } from '../../blocks/markdown';
+import { PinLayer } from '../thread/Pin';
 import { ComponentEmbed } from './ComponentEmbed';
-import { buildTaskScene, changeChipText, liveComponentsOf } from './scene';
+import { buildTaskScene, changeChipText, liveComponentsOf, MIN_ELEMENT_H, MIN_ELEMENT_W, TITLE_ROW } from './scene';
 import { fitTop } from '../../canvas/fit';
 import { focusFit, insetFit, insetView, READABLE_FOCUS_ZOOM, TaskCanvas } from './TaskCanvas';
 import { BOARD_CHROME } from './TaskBoard';
@@ -45,9 +46,12 @@ const mockExcalidraw = {
     selectedElementIds: {},
     selectionElement: null,
   } as MockAppState,
+  elements: [] as Record<string, unknown>[],
   updateSceneCalls: 0,
+  elementUpdateCalls: 0,
   pointerDownListeners: new Set<MockPointerDownCb>(),
   onScrollChange: null as ((scrollX: number, scrollY: number, zoom: { value: number }) => void) | null,
+  onChange: null as ((elements: readonly Record<string, unknown>[], appState: Record<string, unknown>) => void) | null,
   reset() {
     this.appState = {
       width: 1200,
@@ -58,9 +62,12 @@ const mockExcalidraw = {
       selectedElementIds: {},
       selectionElement: null,
     };
+    this.elements = [];
     this.updateSceneCalls = 0;
+    this.elementUpdateCalls = 0;
     this.pointerDownListeners.clear();
     this.onScrollChange = null;
+    this.onChange = null;
   },
 };
 
@@ -78,22 +85,33 @@ vi.mock('@excalidraw/excalidraw', () => ({
     renderEmbeddable,
     validateEmbeddable,
     onScrollChange,
+    onChange,
   }: {
     excalidrawAPI?: (api: unknown) => void;
     initialData?: { elements?: readonly Record<string, unknown>[] };
     renderEmbeddable?: (el: Record<string, unknown>) => React.ReactNode;
     validateEmbeddable?: (link: string) => boolean;
     onScrollChange?: (scrollX: number, scrollY: number, zoom: { value: number }) => void;
+    onChange?: (elements: readonly Record<string, unknown>[], appState: Record<string, unknown>) => void;
   }) => {
-    const elements = (initialData?.elements ?? []) as Record<string, unknown>[];
+    const initialElements = (initialData?.elements ?? []) as Record<string, unknown>[];
+    if (mockExcalidraw.elements.length === 0 && initialElements.length > 0) {
+      mockExcalidraw.elements = [...initialElements];
+    }
     mockExcalidraw.onScrollChange = onScrollChange ?? null;
+    mockExcalidraw.onChange = onChange ?? null;
     useEffect(() => {
+      mockExcalidraw.elements = [...initialElements];
       excalidrawAPI?.({
-        getSceneElements: () => elements,
-        getSceneElementsIncludingDeleted: () => elements,
+        getSceneElements: () => mockExcalidraw.elements,
+        getSceneElementsIncludingDeleted: () => mockExcalidraw.elements,
         getAppState: () => mockExcalidraw.appState,
-        updateScene: ({ appState }: { appState?: Partial<MockAppState> }) => {
+        updateScene: ({ elements, appState }: { elements?: readonly Record<string, unknown>[]; appState?: Partial<MockAppState> }) => {
           mockExcalidraw.updateSceneCalls += 1;
+          if (elements) {
+            mockExcalidraw.elements = [...elements];
+            mockExcalidraw.elementUpdateCalls += 1;
+          }
           if (!appState) return;
           const prevScrollX = mockExcalidraw.appState.scrollX;
           const prevScrollY = mockExcalidraw.appState.scrollY;
@@ -118,7 +136,7 @@ vi.mock('@excalidraw/excalidraw', () => ({
     }, []);
     return (
       <div data-testid="excalidraw-mock">
-        {elements.map((el) => {
+        {initialElements.map((el) => {
           const link = typeof el.link === 'string' ? el.link : '';
           if (el.type === 'embeddable' && (!validateEmbeddable || validateEmbeddable(link))) {
             return (
@@ -172,7 +190,7 @@ describe('E1 · Task canvas scene', () => {
     const live1 = liveComponentsOf(s1, v2.DEMO_IDS.tasks.ui);
     expect(live1).toHaveLength(5);
 
-    const els1 = buildTaskScene(live1, new Map());
+    const els1 = buildTaskScene(live1);
     expect(els1).toHaveLength(5);
     expect(els1.every((e) => e.type === 'embeddable')).toBe(true);
     expect(els1.map((e) => e.id)).toContain(v2.DEMO_IDS.payScreen);
@@ -614,5 +632,300 @@ describe('E1 · TaskCanvas and ComponentEmbed on demoEpic()', () => {
       globalThis.requestAnimationFrame = origRaf;
       globalThis.cancelAnimationFrame = origCancel;
     }
+  });
+});
+
+describe('Resizable components, shared componentLayout, and auto-height', () => {
+  const viewer: v2.Actor = { person: 'Dewi', side: 'product', hasAgent: true };
+
+  function dispatchPointer(
+    target: EventTarget,
+    type: string,
+    opts: { pointerId?: number; clientX?: number; clientY?: number; button?: number; pointerType?: string } = {},
+  ) {
+    const ev = new MouseEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      button: opts.button ?? 0,
+      clientX: opts.clientX ?? 0,
+      clientY: opts.clientY ?? 0,
+    });
+    Object.defineProperty(ev, 'pointerId', { value: opts.pointerId ?? 1 });
+    Object.defineProperty(ev, 'pointerType', { value: opts.pointerType ?? 'mouse' });
+    target.dispatchEvent(ev);
+    return ev;
+  }
+
+  it('buildTaskScene uses saved boxes and reflows only unsaved components using measured heights without row overlap', () => {
+    const doc = v2.demoEpic();
+    const taskId = v2.DEMO_IDS.tasks.ui;
+    const state = v2.readEpic(doc);
+    const live = liveComponentsOf(state, taskId);
+    // Components in ui task: [payScreen (page), c-declined-card (page), c-card-states (diagram), validationRules (markdown), c-error-copy (markdown)]
+
+    // 1. Saved box is used verbatim (clamped) and does not affect unsaved flow; unsaved tall component pushes next row down.
+    const els = buildTaskScene(live, {
+      saved: {
+        [v2.DEMO_IDS.payScreen]: { x: 10, y: 20, w: 410, h: 610 },
+        'c-declined-card': { x: 900, y: 50, w: 300, h: 320 },
+      },
+      measuredHeights: {
+        'c-card-states': 480,
+        [v2.DEMO_IDS.validationRules]: 720,
+      },
+    });
+
+    const byId = new Map(els.map((e) => [e.id, e]));
+    expect(byId.get(v2.DEMO_IDS.payScreen)).toMatchObject({ x: 10, y: 20, width: 410, height: 610 });
+    expect(byId.get('c-declined-card')).toMatchObject({ x: 900, y: 50, width: 300, height: 320 });
+
+    // c-card-states (364px) and validationRules (314px) exceed FLOW_WIDTH (668px) -> wrap to next row, or fit on row 1?
+    // Row 1: c-card-states (364) + COL_GAP (26) + validationRules (314) = 704 > 668 -> validationRules wraps to row 2.
+    const diagram = byId.get('c-card-states')!;
+    const rules = byId.get(v2.DEMO_IDS.validationRules)!;
+    const errors = byId.get('c-error-copy')!;
+    expect(diagram.height).toBe(480);
+    expect(rules.height).toBe(720);
+    // Next row starts strictly below diagram (y + height + 40px gap), no overlap.
+    expect(rules.y).toBeGreaterThanOrEqual(diagram.y + diagram.height + 40);
+    // c-error-copy shares the row with validationRules or starts below it; never overlaps diagram.
+    expect(errors.y).toBeGreaterThanOrEqual(diagram.y + diagram.height + 40);
+  });
+
+  it('uses measured markdown height and is idempotent (updateScene stops once settled)', () => {
+    const doc = v2.demoEpic();
+    const taskId = v2.DEMO_IDS.tasks.ui;
+
+    // Mock scrollHeight on HTMLElement.prototype for .markdown-body so jsdom reports a tall markdown card.
+    const origScrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+    let mdHeight = 640;
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+      configurable: true,
+      get(this: HTMLElement) {
+        if (this.classList.contains('markdown-body')) return mdHeight;
+        return 0;
+      },
+    });
+
+    try {
+      const el = mount(<TaskCanvas doc={doc} taskId={taskId} me={viewer} />);
+      const rulesEl = mockExcalidraw.elements.find((e) => e.id === v2.DEMO_IDS.validationRules)!;
+      // 640 content + 32 chrome + TITLE_ROW (26) = 698.
+      expect(rulesEl.height).toBe(640 + 32 + TITLE_ROW);
+
+      const callsAfterSettle = mockExcalidraw.elementUpdateCalls;
+      expect(callsAfterSettle).toBeGreaterThanOrEqual(1);
+
+      // Trigger a benign doc update (unrelated markSeen) while markdown height changes by <= 1 px -> no extra element updateScene.
+      mdHeight = 641;
+      act(() => {
+        v2.markSeen(doc, 'Dewi', taskId);
+      });
+      expect(mockExcalidraw.elementUpdateCalls).toBe(callsAfterSettle);
+
+      // When a new version arrives with a meaningfully different height, it updates once and stops again.
+      mdHeight = 920;
+      act(() => {
+        v2.addVersion(doc, {
+          component: v2.DEMO_IDS.validationRules,
+          text: '# Rules\n\nMuch longer spec.',
+          by: 'Dewi',
+          byAgent: true,
+        });
+      });
+      const updatedEl = mockExcalidraw.elements.find((e) => e.id === v2.DEMO_IDS.validationRules)!;
+      expect(updatedEl.height).toBe(920 + 32 + TITLE_ROW);
+      const callsAfterGrow = mockExcalidraw.elementUpdateCalls;
+      expect(callsAfterGrow).toBe(callsAfterSettle + 1);
+
+      // Re-rendering without height change does not call updateScene again.
+      act(() => {
+        v2.markSeen(doc, 'Dewi', 'other');
+      });
+      expect(mockExcalidraw.elementUpdateCalls).toBe(callsAfterGrow);
+      expect(el.querySelector(`[data-component-id="${v2.DEMO_IDS.validationRules}"]`)).not.toBeNull();
+    } finally {
+      if (origScrollHeight) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', origScrollHeight);
+      else delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight;
+    }
+  });
+
+  it('resizes via the corner handle, writes setComponentBox, clamps min size, avoids pan/pin, and double-click resets to auto height', () => {
+    const doc = v2.demoEpic();
+    const taskId = v2.DEMO_IDS.tasks.ui;
+    const clicks: string[] = [];
+    const el = mount(
+      <TaskCanvas
+        doc={doc}
+        taskId={taskId}
+        me={viewer}
+        onComponentClick={({ component }) => clicks.push(component.id)}
+      />,
+    );
+
+    mockExcalidraw.appState.zoom = { value: 1 };
+    const beforeScrollX = mockExcalidraw.appState.scrollX;
+    const rulesBefore = mockExcalidraw.elements.find((e) => e.id === v2.DEMO_IDS.validationRules)!;
+    const startW = Number(rulesBefore.width);
+    const startH = Number(rulesBefore.height);
+
+    const handle = el.querySelector(
+      `[data-testid="component-resize-handle"][data-component-id="${v2.DEMO_IDS.validationRules}"]`,
+    ) as HTMLElement;
+    expect(handle).not.toBeNull();
+
+    // Drag corner handle +120px right, +80px down.
+    act(() => {
+      dispatchPointer(handle, 'pointerdown', { pointerId: 7, clientX: 200, clientY: 200 });
+    });
+    act(() => {
+      dispatchPointer(window, 'pointermove', { pointerId: 7, clientX: 320, clientY: 280 });
+      dispatchPointer(window, 'pointerup', { pointerId: 7, clientX: 320, clientY: 280 });
+    });
+
+    // Saved in shared componentLayout and no pan or pin click happened.
+    const saved = v2.readEpic(doc).componentLayout[v2.DEMO_IDS.validationRules];
+    expect(saved).toEqual({
+      x: Math.round(Number(rulesBefore.x)),
+      y: Math.round(Number(rulesBefore.y)),
+      w: Math.round(startW + 120),
+      h: Math.round(startH + 80),
+    });
+    expect(mockExcalidraw.appState.scrollX).toBe(beforeScrollX);
+    expect(clicks).toEqual([]);
+
+    // Fixed height enables scroll mode and shows the Fit button.
+    const card = el.querySelector(`[data-component-id="${v2.DEMO_IDS.validationRules}"]`)!;
+    expect(card.getAttribute('data-fixed-height')).toBe('yes');
+    expect(card.querySelector('button[data-action="fit-height"]')).not.toBeNull();
+
+    // Shrinking past minimum clamps to MIN_ELEMENT_W x MIN_ELEMENT_H.
+    act(() => {
+      dispatchPointer(handle, 'pointerdown', { pointerId: 8, clientX: 500, clientY: 500 });
+      dispatchPointer(window, 'pointermove', { pointerId: 8, clientX: 0, clientY: 0 });
+      dispatchPointer(window, 'pointerup', { pointerId: 8, clientX: 0, clientY: 0 });
+    });
+    expect(v2.readEpic(doc).componentLayout[v2.DEMO_IDS.validationRules]).toMatchObject({
+      w: MIN_ELEMENT_W,
+      h: MIN_ELEMENT_H,
+    });
+
+    // Double-clicking the resize handle returns it to auto height (omits h, keeps x, y, w).
+    act(() => {
+      handle.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+    });
+    const afterReset = v2.readEpic(doc).componentLayout[v2.DEMO_IDS.validationRules]!;
+    expect(afterReset.w).toBe(MIN_ELEMENT_W);
+    expect(afterReset.h).toBeUndefined();
+    expect(card.getAttribute('data-fixed-height')).toBe('no');
+  });
+
+  it('hides resize handles for read-only viewers and agents', () => {
+    const doc = v2.demoEpic();
+    const taskId = v2.DEMO_IDS.tasks.ui;
+
+    const readOnlyEl = mount(<TaskCanvas doc={doc} taskId={taskId} me={null} />);
+    expect(readOnlyEl.querySelectorAll('[data-testid="component-resize-handle"]')).toHaveLength(0);
+    cleanup?.();
+    cleanup = null;
+    mockExcalidraw.reset();
+
+    const agentEl = mount(
+      <TaskCanvas doc={doc} taskId={taskId} me={{ person: 'Arif', side: 'engineering', hasAgent: true, isAgent: true }} />,
+    );
+    expect(agentEl.querySelectorAll('[data-testid="component-resize-handle"]')).toHaveLength(0);
+  });
+
+  it('applies remote layout updates live without fighting a local resize in progress', () => {
+    const doc = v2.demoEpic();
+    const taskId = v2.DEMO_IDS.tasks.ui;
+    const el = mount(<TaskCanvas doc={doc} taskId={taskId} me={viewer} />);
+
+    const handle = el.querySelector(
+      `[data-testid="component-resize-handle"][data-component-id="${v2.DEMO_IDS.validationRules}"]`,
+    ) as HTMLElement;
+    const before = mockExcalidraw.elements.find((e) => e.id === v2.DEMO_IDS.validationRules)!;
+    const startW = Number(before.width);
+    const startH = Number(before.height);
+
+    // Start local resize drag on validationRules.
+    act(() => {
+      dispatchPointer(handle, 'pointerdown', { pointerId: 9, clientX: 100, clientY: 100 });
+      dispatchPointer(window, 'pointermove', { pointerId: 9, clientX: 200, clientY: 160 });
+    });
+
+    // While resizing validationRules, a remote peer updates both payScreen and validationRules.
+    act(() => {
+      v2.setComponentBox(doc, v2.DEMO_IDS.payScreen, { x: 80, y: 90, w: 500, h: 700 });
+      v2.setComponentBox(doc, v2.DEMO_IDS.validationRules, { x: 0, y: 0, w: 200, h: 200 });
+    });
+
+    // Remote update applies live to payScreen, while validationRules keeps its local drag size.
+    expect(mockExcalidraw.elements.find((e) => e.id === v2.DEMO_IDS.payScreen)).toMatchObject({
+      x: 80,
+      y: 90,
+      width: 500,
+      height: 700,
+    });
+    expect(mockExcalidraw.elements.find((e) => e.id === v2.DEMO_IDS.validationRules)).toMatchObject({
+      width: Math.round(startW + 100),
+      height: Math.round(startH + 60),
+    });
+
+    // Releasing commits the local resize.
+    act(() => {
+      dispatchPointer(window, 'pointerup', { pointerId: 9, clientX: 200, clientY: 160 });
+    });
+    expect(v2.readEpic(doc).componentLayout[v2.DEMO_IDS.validationRules]).toMatchObject({
+      w: Math.round(startW + 100),
+      h: Math.round(startH + 60),
+    });
+  });
+
+  it('keeps a pin anchor at the same relative spot after a resize', () => {
+    const doc = v2.demoEpic();
+    const taskId = v2.DEMO_IDS.tasks.ui;
+    const thread = v2.readEpic(doc).threads.find((t) => t.id === v2.DEMO_IDS.thread1)!;
+    expect(thread.component).toBe(v2.DEMO_IDS.payScreen);
+    expect(thread.anchor).not.toBeNull();
+
+    const el = mount(
+      <TaskCanvas
+        doc={doc}
+        taskId={taskId}
+        me={viewer}
+        renderComponentOverlay={({ component }) => (
+          <PinLayer
+            doc={doc}
+            taskId={taskId}
+            componentId={component.id}
+            selectedThreadId={null}
+            draftPin={null}
+            onSelect={() => {}}
+          />
+        )}
+      />,
+    );
+
+    const pin = () => el.querySelector(`[data-testid="thread-pin"][data-thread-id="${thread.id}"]`) as HTMLElement;
+    const expectedLeft = `${thread.anchor!.x * 100}%`;
+    const expectedTop = `${thread.anchor!.y * 100}%`;
+    expect(pin().style.left).toBe(expectedLeft);
+    expect(pin().style.top).toBe(expectedTop);
+
+    // Resize Pay screen via its handle.
+    const handle = el.querySelector(
+      `[data-testid="component-resize-handle"][data-component-id="${v2.DEMO_IDS.payScreen}"]`,
+    ) as HTMLElement;
+    act(() => {
+      dispatchPointer(handle, 'pointerdown', { pointerId: 12, clientX: 300, clientY: 300 });
+      dispatchPointer(window, 'pointermove', { pointerId: 12, clientX: 480, clientY: 420 });
+      dispatchPointer(window, 'pointerup', { pointerId: 12, clientX: 480, clientY: 420 });
+    });
+
+    // The saved box grew, and the pin stays at the exact same relative anchor coordinates.
+    expect(v2.readEpic(doc).componentLayout[v2.DEMO_IDS.payScreen]).toBeDefined();
+    expect(pin().style.left).toBe(expectedLeft);
+    expect(pin().style.top).toBe(expectedTop);
   });
 });

@@ -177,7 +177,7 @@ Notes:
 
 - **Top bar:** breadcrumb `Checkout / 2 · Card form UI`, status chip, live status ("Live · Dewi, Sari here"), connected agent badges ("listening" / "working"), **For you**, **Connect your agent** (disabled for sales), **Invite**.
 - **Order strip** under the top bar: `Before this: [✓ 1 · Checkout flow] → This task → [4 · Receipt waits for this]`. Each chip links to that task. Right side: "5 components · 4 threads" and **+ Add component**.
-- **Canvas:** components placed freely, like artboards. Each component has a small label above it: type icon, title, author ("Dewi's agent, edited by Arif's agent").
+- **Canvas:** components placed freely, like artboards. Each component has a small label above it: type icon, title, author ("Dewi's agent, edited by Arif's agent"). Any person can move or resize a component (dragging its bottom-right handle); the layout is shared with everyone on the board and never resets approvals. By default markdown and diagram components grow to fit their full content; resizing a component keeps the chosen height (markdown scrolls inside with a subtle bottom fade), and double-clicking the resize handle or clicking **Fit** returns it to auto height.
 - **Pins** on components = comment threads. Numbered. The pin colour + icon shows the thread state (see legend below).
 - **Legend** (bottom left): Open question · Agent working · Decided · Resolved.
 - **Left panel** (about 340 px): the task summary and the approve area.
@@ -207,8 +207,8 @@ Sections:
 | Type | Shown as | Opens as |
 |---|---|---|
 | Page | Live HTML render, scaled | Full size, can comment on any spot |
-| Diagram | Rendered mermaid | Full size |
-| Markdown | Rendered text | Full size, can comment on a line |
+| Diagram | Rendered mermaid, auto-sized to fit | Full size |
+| Markdown | Rendered text, grows to fit full content (scrolls if resized) | Full size, can comment on a line |
 
 ---
 

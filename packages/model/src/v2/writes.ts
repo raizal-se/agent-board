@@ -3,6 +3,7 @@ import { shortHash } from '../hash';
 import {
   approvalKey,
   approvalsMap,
+  componentLayoutMap,
   componentsMap,
   epicMap,
   layoutMap,
@@ -26,6 +27,7 @@ import type {
   Approval,
   Claim,
   Component,
+  ComponentBox,
   ComponentType,
   Decision,
   Epic,
@@ -448,5 +450,25 @@ export function setTaskPlaces(doc: Y.Doc, places: Record<string, { x: number; y:
       if (place === null) layout.delete(task);
       else layout.set(task, { x: Math.round(place.x), y: Math.round(place.y) });
     }
+  });
+}
+
+/** Moves or resizes a component on its task board in one Yjs transaction. Rounds values; `null` clears the saved box. */
+export function setComponentBox(doc: Y.Doc, id: string, box: ComponentBox | null): void {
+  const layout = componentLayoutMap(doc);
+  doc.transact(() => {
+    if (box === null) {
+      layout.delete(id);
+      return;
+    }
+    const next: ComponentBox = {
+      x: Math.round(box.x),
+      y: Math.round(box.y),
+      w: Math.round(box.w),
+    };
+    if (typeof box.h === 'number' && Number.isFinite(box.h)) {
+      next.h = Math.round(box.h);
+    }
+    layout.set(id, next);
   });
 }

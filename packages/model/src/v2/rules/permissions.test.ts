@@ -155,4 +155,12 @@ describe('can: resolve, reopen, undo, set-question-for', () => {
   it('refuses agents', () => {
     expect(can('undo', { ...eng, isAgent: true }, s).ok).toBe(false);
   });
+
+  it('allows any person (including sales) to move or resize components, and refuses agents', () => {
+    expect(can('layout-component', dewi, s)).toEqual({ ok: true });
+    expect(can('layout-component', arif, s)).toEqual({ ok: true });
+    expect(can('layout-component', sari, s)).toEqual({ ok: true });
+    expect(can('layout-component', noAgentProduct, s)).toEqual({ ok: true });
+    expect(can('layout-component', agent, s)).toEqual({ ok: false, why: 'Only people can do this.' });
+  });
 });

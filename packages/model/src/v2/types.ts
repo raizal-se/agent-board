@@ -179,6 +179,14 @@ export interface Lease {
   sig?: string;
 }
 
+/** Place and size of a component on its task board. `h` is omitted for auto height. */
+export interface ComponentBox {
+  x: number;
+  y: number;
+  w: number;
+  h?: number;
+}
+
 /** A plain, frozen snapshot of every v2 map (`readEpic`). Lists are sorted; keyed maps are records. */
 export interface EpicState {
   meta: { schema: number | null; id: string | null };
@@ -205,6 +213,8 @@ export interface EpicState {
   seen: Record<string, Record<string, number>>;
   /** Task id -> place on the task map, once a person moved it. */
   layout: Record<string, { x: number; y: number }>;
+  /** Component id -> place and size on its task board, once a person moved or resized it. */
+  componentLayout: Record<string, ComponentBox>;
   /** The people on the board (members map), one per name. `agent`: one of their devices is a CLI. */
   people: (Person & { agent: boolean })[];
 }

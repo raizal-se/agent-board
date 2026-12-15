@@ -227,6 +227,7 @@ export function TaskBoard({
         <TaskCanvas
           doc={doc}
           taskId={taskId}
+          me={me}
           coverId={coverId}
           renderComponentOverlay={renderComponentOverlay}
           onComponentClick={onComponentClick}

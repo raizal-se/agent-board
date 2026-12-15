@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 import { shortHash } from '../hash';
 import { V2_MAPS, createEpicDoc, readEpic, schemaOf } from './maps';
+import { approvalValid } from './rules/approval';
 import {
   acceptSuggestion,
   addComponent,
@@ -18,6 +19,7 @@ import {
   rejectLink,
   renameComponent,
   setClaim,
+  setComponentBox,
   setCover,
   setCustomerVoice,
   setLease,
@@ -411,5 +413,41 @@ describe('snapshots and the caller\'s values are never shared with the document'
 
     expect(transactions(doc, () => setTaskPlaces(doc, { [t1]: { x: 50, y: 60 }, [t2]: null }))).toBe(1);
     expect(readEpic(doc).layout).toEqual({ [t1]: { x: 50, y: 60 } });
+  });
+
+  it('setComponentBox rounds values in one transaction, supports auto height (no h), and null clears it', () => {
+    const { doc, task } = epicWithTask();
+    const comp = addComponent(doc, { task, type: 'markdown', title: 'Notes', file: 'notes.md', text: '# Hi', by: 'Dewi', byAgent: true });
+
+    expect(transactions(doc, () => setComponentBox(doc, comp, { x: 10.4, y: 20.6, w: 320.2, h: 410.8 }))).toBe(1);
+    expect(readEpic(doc).componentLayout).toEqual({
+      [comp]: { x: 10, y: 21, w: 320, h: 411 },
+    });
+
+    // Omitting h keeps position and width while returning to auto height.
+    expect(transactions(doc, () => setComponentBox(doc, comp, { x: 12.2, y: 24.9, w: 360.4 }))).toBe(1);
+    expect(readEpic(doc).componentLayout).toEqual({
+      [comp]: { x: 12, y: 25, w: 360 },
+    });
+
+    // Clearing removes the saved box.
+    expect(transactions(doc, () => setComponentBox(doc, comp, null))).toBe(1);
+    expect(readEpic(doc).componentLayout).toEqual({});
+  });
+
+  it('componentLayout is not part of the summary hash and does not reset approvals', () => {
+    const { doc, task } = epicWithTask();
+    const comp = addComponent(doc, { task, type: 'markdown', title: 'Notes', file: 'notes.md', text: '# Hi', by: 'Dewi', byAgent: true });
+    setSummary(doc, { task, goal: 'Ship notes', decided: ['A'], open: [], doneWhen: ['Done'], size: 'S', by: 'Dewi' });
+    const approval = approve(doc, { task, side: 'engineering', person: 'Arif' });
+
+    const beforeHash = readEpic(doc).summaries[task]!.hash;
+    expect(approvalValid(readEpic(doc), approval)).toBe(true);
+
+    setComponentBox(doc, comp, { x: 420, y: 180, w: 500, h: 640 });
+
+    const after = readEpic(doc);
+    expect(after.summaries[task]!.hash).toBe(beforeHash);
+    expect(approvalValid(after, approval)).toBe(true);
   });
 });

@@ -558,4 +558,40 @@ describe('C2 onFileSaved, attribute, and leases', () => {
       thread: null,
     });
   });
+
+  it('mirrors componentLayout updates without rewriting files, creating versions, or triggering put-backs', () => {
+    const doc = modelV2.demoEpic();
+    const dir = tempDir();
+    mirrorEpic(doc, dir);
+
+    const beforeVersions = Object.keys(modelV2.readEpic(doc).versions).length;
+    const putBacks: unknown[] = [];
+    const tracker = new V2FileTracker(doc, dir, { person: 'Dewi', side: 'product' }, {
+      onPutBack: (ev) => putBacks.push(ev),
+    });
+
+    try {
+      // Simulate a person moving and resizing a component on the task board.
+      modelV2.setComponentBox(doc, modelV2.DEMO_IDS.validationRules, { x: 420, y: 120, w: 480, h: 360 });
+      const res = mirrorEpic(doc, dir);
+      expect(res.written).toEqual([]);
+      expect(res.removed).toEqual([]);
+      expect(res.skipped).toEqual([]);
+
+      // Saving the unchanged mirrored file after layout change creates no version and no put-back.
+      const diskText = readFileSync(join(dir, '02-card-form-ui/validation-rules.md'), 'utf8');
+      const saveRes = tracker.save('02-card-form-ui/validation-rules.md', diskText);
+      expect(saveRes.result).toBe('ignored');
+      expect(Object.keys(modelV2.readEpic(doc).versions)).toHaveLength(beforeVersions);
+      expect(putBacks).toEqual([]);
+      expect(modelV2.readEpic(doc).componentLayout[modelV2.DEMO_IDS.validationRules]).toEqual({
+        x: 420,
+        y: 120,
+        w: 480,
+        h: 360,
+      });
+    } finally {
+      tracker.dispose();
+    }
+  });
 });

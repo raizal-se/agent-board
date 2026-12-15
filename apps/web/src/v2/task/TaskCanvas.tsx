@@ -2,7 +2,18 @@ import { v2 } from '@agent-board/model';
 import { CaptureUpdateAction, Excalidraw, MainMenu } from '@excalidraw/excalidraw';
 import type { ExcalidrawElement, ExcalidrawEmbeddableElement, NonDeleted } from '@excalidraw/excalidraw/element/types';
 import type { AppState, ExcalidrawImperativeAPI, ExcalidrawInitialDataState, NormalizedZoomValue, Zoom } from '@excalidraw/excalidraw/types';
-import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  memo,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react';
 import type * as Y from 'yjs';
 import { HTML_SANDBOX } from '../../blocks/HtmlBlock';
 import { MarkdownBody } from '../../blocks/MarkdownBlock';
@@ -19,6 +30,7 @@ import {
   zoomCanvasAt,
   type CanvasView,
 } from '../canvasZoom';
+import { canActor } from '../epic/viewer';
 import { useEpic } from '../state';
 import { ZoomPill } from '../ZoomPill';
 import {
@@ -29,7 +41,14 @@ import {
 } from './ComponentEmbed';
 import { CheckIcon, CloseIcon, ComponentTypeIcon, DotsIcon, MinusIcon, QuestionIcon } from './icons';
 import { MermaidDiagram } from './MermaidDiagram';
-import { buildTaskScene, COMPONENT_EMBED_KIND, liveComponentsOf, type LiveComponent } from './scene';
+import {
+  buildTaskScene,
+  clampElementSize,
+  COMPONENT_EMBED_KIND,
+  liveComponentsOf,
+  sameSceneGeometry,
+  type LiveComponent,
+} from './scene';
 import './task.css';
 
 /** Below this zoom component cards are hard to read; then the view shows the pinned component alone. */
@@ -52,6 +71,8 @@ export interface CanvasOverlayContext {
 export interface TaskCanvasProps {
   doc: Y.Doc;
   taskId: string;
+  /** Current viewer (null when read-only / identity not yet known). Only people may move or resize components. */
+  me?: v2.Actor | null;
   /**
    * Optional override for the cover component id.
    * Defaults to `v2.coverOf(state, taskId)`.
@@ -98,10 +119,18 @@ export function insetView<V extends { scrollX: number; zoom: number; width: numb
 interface TaskEmbedsValue {
   items: ReadonlyMap<string, LiveComponent>;
   leases: Readonly<Record<string, v2.Lease>>;
+  componentLayout: Readonly<Record<string, v2.ComponentBox>>;
+  elementWidths: ReadonlyMap<string, number>;
+  canResize: boolean;
+  resizingId: string | null;
   coverId: string | null;
   manualCoverId: string | null;
   onSetCover: (componentId: string | null) => void;
   onOpen: (component: v2.Component) => void;
+  onMeasureHeight: (componentId: string, elementHeight: number) => void;
+  onStartResize: (componentId: string, event: ReactPointerEvent<HTMLDivElement>) => void;
+  onResetHeight: (componentId: string) => void;
+  shouldSuppressClick: () => boolean;
   renderComponentOverlay?: (ctx: ComponentOverlayContext) => ReactNode;
   onComponentClick?: (ctx: ComponentClickContext) => void;
 }
@@ -112,6 +141,7 @@ const TaskEmbedNode = memo(function TaskEmbedNode({ id }: { id: string }) {
   const ctx = useContext(TaskEmbedsContext);
   const item = ctx?.items.get(id);
   if (!ctx || !item) return null;
+  const savedBox = ctx.componentLayout[item.component.id];
   return (
     <ComponentEmbed
       component={item.component}
@@ -119,8 +149,16 @@ const TaskEmbedNode = memo(function TaskEmbedNode({ id }: { id: string }) {
       isCover={ctx.coverId === item.component.id}
       isManualCover={ctx.manualCoverId === item.component.id}
       lease={ctx.leases[item.component.id] ?? null}
+      hasSavedHeight={savedBox?.h !== undefined}
+      canResize={ctx.canResize}
+      isResizing={ctx.resizingId === item.component.id}
+      elementWidth={ctx.elementWidths.get(item.component.id)}
       onSetCover={ctx.onSetCover}
       onOpen={ctx.onOpen}
+      onMeasureHeight={ctx.onMeasureHeight}
+      onStartResize={ctx.onStartResize}
+      onResetHeight={ctx.onResetHeight}
+      shouldSuppressClick={ctx.shouldSuppressClick}
       renderOverlay={ctx.renderComponentOverlay}
       onSurfaceClick={ctx.onComponentClick}
     />
@@ -238,6 +276,16 @@ interface EmptyPan {
   origin: CanvasView;
 }
 
+interface ResizeDrag {
+  id: string;
+  pointerId: number;
+  startX: number;
+  startY: number;
+  startBox: { x: number; y: number; width: number; height: number };
+  currentBox: { x: number; y: number; width: number; height: number };
+  moved: boolean;
+}
+
 function applyFit(api: ExcalidrawImperativeAPI, fit: Fit) {
   api.updateScene({
     appState: { scrollX: fit.scrollX, scrollY: fit.scrollY, zoom: { value: fit.zoom as NormalizedZoomValue } },
@@ -265,6 +313,7 @@ function fitToChrome(api: ExcalidrawImperativeAPI, stage: HTMLElement | null, ch
 export function TaskCanvas({
   doc,
   taskId,
+  me = null,
   coverId,
   renderComponentOverlay,
   onComponentClick,
@@ -276,20 +325,43 @@ export function TaskCanvas({
   const task = state.tasks.find((t) => t.id === taskId) ?? null;
   const live = useMemo(() => liveComponentsOf(state, taskId), [state, taskId]);
   const byId = useMemo(() => new Map(live.map((item) => [item.component.id, item])), [live]);
+  const canLayout = useMemo(() => canActor('layout-component', me, state).ok, [me, state]);
 
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
+  const [measuredHeights, setMeasuredHeights] = useState<Record<string, number>>({});
+  const [resizingId, setResizingId] = useState<string | null>(null);
   const syncZoom = useCallback((next: number) => {
     setZoom((prev) => (Math.abs(prev - next) < 1e-6 ? prev : next));
   }, []);
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const canLayoutRef = useRef(canLayout);
+  canLayoutRef.current = canLayout;
+  const stateRef = useRef(state);
+  stateRef.current = state;
   const lastSelected = useRef<Record<string, true>>({});
   const fittedTask = useRef<string | null>(null);
   const lastValidView = useRef<CanvasView | null>(null);
   const panRef = useRef<EmptyPan | null>(null);
+  const resizeRef = useRef<ResizeDrag | null>(null);
+  const activeBoxesRef = useRef(new Map<string, Pick<El, 'x' | 'y' | 'width' | 'height'>>());
+  const lastSyncedBoxesRef = useRef(new Map<string, Pick<El, 'x' | 'y' | 'width' | 'height'>>());
+  const excalidrawDragIdsRef = useRef(new Set<string>());
+  const excalidrawWasResizeRef = useRef(false);
+  const suppressClickRef = useRef(false);
   const activePointers = useRef(new Set<number>());
+
+  const prevTaskIdRef = useRef(taskId);
+  useEffect(() => {
+    if (prevTaskIdRef.current === taskId) return;
+    prevTaskIdRef.current = taskId;
+    setMeasuredHeights({});
+    activeBoxesRef.current.clear();
+    excalidrawDragIdsRef.current.clear();
+    excalidrawWasResizeRef.current = false;
+  }, [taskId]);
 
   const overlayNode = task && renderOverlay ? renderOverlay({ task, state }) : null;
   const hasOverlay = overlayNode !== null;
@@ -308,9 +380,83 @@ export function TaskCanvas({
     setOpenId(component.id);
   }, []);
 
+  const onMeasureHeight = useCallback((componentId: string, elementHeight: number) => {
+    if (!Number.isFinite(elementHeight) || elementHeight <= 0) return;
+    const rounded = Math.round(elementHeight);
+    setMeasuredHeights((prev) => {
+      const existing = prev[componentId];
+      if (existing !== undefined && Math.abs(existing - rounded) <= 1) return prev;
+      return { ...prev, [componentId]: rounded };
+    });
+  }, []);
+
+  const shouldSuppressClick = useCallback(() => suppressClickRef.current, []);
+
+  const onStartResize = useCallback(
+    (componentId: string, event: ReactPointerEvent<HTMLDivElement>) => {
+      if (!canLayoutRef.current) return;
+      fittedTask.current = taskId;
+      const currentApi = apiRef.current;
+    const fromScene = (currentApi?.getSceneElements() as unknown as readonly El[] | undefined)?.find(
+      (e) => !e.isDeleted && e.id === componentId,
+    );
+    const src = fromScene ?? lastSyncedBoxesRef.current.get(componentId);
+    if (!src) return;
+    const startBox = { x: src.x, y: src.y, width: src.width, height: src.height };
+    resizeRef.current = {
+      id: componentId,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      startBox,
+      currentBox: startBox,
+      moved: false,
+    };
+    activeBoxesRef.current.set(componentId, startBox);
+    setResizingId(componentId);
+  }, [taskId]);
+
+  const onResetHeight = useCallback(
+    (componentId: string) => {
+      if (!canLayoutRef.current) return;
+      const currentApi = apiRef.current;
+      const fromScene = (currentApi?.getSceneElements() as unknown as readonly El[] | undefined)?.find(
+        (e) => !e.isDeleted && e.id === componentId,
+      );
+      const saved = stateRef.current.componentLayout[componentId];
+      const fallback = lastSyncedBoxesRef.current.get(componentId);
+      const x = fromScene?.x ?? saved?.x ?? fallback?.x;
+      const y = fromScene?.y ?? saved?.y ?? fallback?.y;
+      const w = fromScene?.width ?? saved?.w ?? fallback?.width;
+      if (x === undefined || y === undefined || w === undefined) return;
+      v2.setComponentBox(doc, componentId, { x, y, w });
+    },
+    [doc],
+  );
+
+  const plannedComponents = useMemo(
+    () =>
+      buildTaskScene(live, {
+        saved: state.componentLayout,
+        measuredHeights,
+        activeBoxes: activeBoxesRef.current,
+      }),
+    // Re-plan when live components, saved layout, measured heights, or active resize changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [live, state.componentLayout, measuredHeights, resizingId],
+  );
+
+  const elementWidths = useMemo(
+    () => new Map(plannedComponents.map((el) => [el.id, el.width])),
+    [plannedComponents],
+  );
+
   const initialData = useMemo<ExcalidrawInitialDataState>(
     () => ({
-      elements: buildTaskScene(live, new Map()) as unknown as ExcalidrawElement[],
+      elements: buildTaskScene(live, {
+        saved: state.componentLayout,
+        measuredHeights,
+      }) as unknown as ExcalidrawElement[],
       appState: {
         // Transparent: the board's CSS dot grid shows through, as in the design.
         viewBackgroundColor: 'transparent',
@@ -329,21 +475,34 @@ export function TaskCanvas({
     apiRef.current = api;
     if (!api) return;
     const current = api.getSceneElements() as unknown as readonly El[];
-    const existing = new Map<string, Pick<El, 'x' | 'y' | 'width' | 'height'>>();
+    const currentComponents: El[] = [];
     const freeDrawing: El[] = [];
     for (const el of current) {
       if (el.isDeleted) continue;
       if ((el.customData as { ab?: unknown } | undefined)?.ab === COMPONENT_EMBED_KIND) {
-        existing.set(el.id, { x: el.x, y: el.y, width: el.width, height: el.height });
+        currentComponents.push(el);
       } else {
         freeDrawing.push(el);
       }
     }
-    const next = [...buildTaskScene(live, existing), ...freeDrawing];
-    api.updateScene({
-      elements: next as unknown as ExcalidrawElement[],
-      captureUpdate: CaptureUpdateAction.NEVER,
+    const nextComponents = buildTaskScene(live, {
+      saved: state.componentLayout,
+      measuredHeights,
+      activeBoxes: activeBoxesRef.current,
     });
+    const nextBoxes = new Map<string, Pick<El, 'x' | 'y' | 'width' | 'height'>>();
+    for (const el of nextComponents) {
+      nextBoxes.set(el.id, { x: el.x, y: el.y, width: el.width, height: el.height });
+    }
+    lastSyncedBoxesRef.current = nextBoxes;
+
+    const next = [...nextComponents, ...freeDrawing];
+    if (!sameSceneGeometry(currentComponents, nextComponents)) {
+      api.updateScene({
+        elements: next as unknown as ExcalidrawElement[],
+        captureUpdate: CaptureUpdateAction.NEVER,
+      });
+    }
     if (fittedTask.current === taskId || next.length === 0) return;
     // The first view starts below the floating chrome. Excalidraw may not know its size yet, and
     // it sets its own scroll once its initial data has loaded, which can undo an early fit. So the
@@ -370,7 +529,78 @@ export function TaskCanvas({
     };
     tryFit();
     return () => cancelAnimationFrame(frame);
-  }, [api, live, taskId, chrome, syncZoom]);
+  }, [api, live, state.componentLayout, measuredHeights, taskId, chrome, syncZoom]);
+
+  // Live corner-handle resize drag: updates the Excalidraw element smoothly and commits once on release.
+  useEffect(() => {
+    const finishResize = (commit: boolean) => {
+      const r = resizeRef.current;
+      if (!r) return;
+      resizeRef.current = null;
+      activeBoxesRef.current.delete(r.id);
+      setResizingId(null);
+      if (commit && r.moved && canLayoutRef.current) {
+        suppressClickRef.current = true;
+        v2.setComponentBox(doc, r.id, {
+          x: r.currentBox.x,
+          y: r.currentBox.y,
+          w: r.currentBox.width,
+          h: r.currentBox.height,
+        });
+        window.setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 0);
+      }
+    };
+
+    const onMove = (e: PointerEvent) => {
+      const r = resizeRef.current;
+      if (!r || e.pointerId !== r.pointerId) return;
+      const currentApi = apiRef.current;
+      const zoomLevel = currentApi?.getAppState().zoom.value || 1;
+      const dx = (e.clientX - r.startX) / zoomLevel;
+      const dy = (e.clientY - r.startY) / zoomLevel;
+      const clamped = clampElementSize(r.startBox.width + dx, r.startBox.height + dy);
+      if (clamped.width === r.currentBox.width && clamped.height === r.currentBox.height) return;
+      const nextBox = { x: r.startBox.x, y: r.startBox.y, width: clamped.width, height: clamped.height };
+      r.currentBox = nextBox;
+      r.moved = true;
+      activeBoxesRef.current.set(r.id, nextBox);
+      if (currentApi) {
+        const current = currentApi.getSceneElements() as unknown as readonly El[];
+        const updated = current.map((el) =>
+          el.id === r.id ? { ...el, width: nextBox.width, height: nextBox.height } : el,
+        );
+        currentApi.updateScene({
+          elements: updated as unknown as ExcalidrawElement[],
+          captureUpdate: CaptureUpdateAction.NEVER,
+        });
+      }
+    };
+
+    const onUp = (e: PointerEvent) => {
+      if (resizeRef.current && e.pointerId === resizeRef.current.pointerId) {
+        finishResize(true);
+      }
+    };
+    const onCancel = (e: PointerEvent) => {
+      if (resizeRef.current && e.pointerId === resizeRef.current.pointerId) {
+        finishResize(false);
+      }
+    };
+    const onBlur = () => finishResize(false);
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [doc]);
 
   // When the thread panel opens, closes or moves to another component, the canvas stage changes
   // width. Excalidraw re-measures its container, then the view moves only if the pinned component
@@ -434,6 +664,7 @@ export function TaskCanvas({
       if (pointerDownState.hit.element) return;
       if (pointerDownState.resize.isResizing) return;
       if (pointerDownState.scrollbars.isOverEither) return;
+      if (resizeRef.current) return;
       if (activePointers.current.size > 1) return;
 
       const app = api.getAppState();
@@ -582,27 +813,112 @@ export function TaskCanvas({
     [syncZoom],
   );
 
-  const onChange = useCallback((_elements: readonly ExcalidrawElement[], appState: AppState) => {
-    const undo = undoActivation(appState as unknown as ActivationState, lastSelected.current);
-    if (undo && apiRef.current) {
-      apiRef.current.updateScene({ appState: undo, captureUpdate: CaptureUpdateAction.NEVER });
-      return;
-    }
-    lastSelected.current = selectedIds(appState as unknown as ActivationState);
-  }, []);
+  const onChange = useCallback(
+    (elements: readonly ExcalidrawElement[], appState: AppState) => {
+      const undo = undoActivation(appState as unknown as ActivationState, lastSelected.current);
+      if (undo && apiRef.current) {
+        apiRef.current.updateScene({ appState: undo, captureUpdate: CaptureUpdateAction.NEVER });
+        return;
+      }
+      lastSelected.current = selectedIds(appState as unknown as ActivationState);
+
+      const app = appState as unknown as {
+        draggingElement?: ExcalidrawElement | null;
+        resizingElement?: ExcalidrawElement | null;
+        selectedElementIds?: Record<string, boolean>;
+      };
+      const isDragging = !!app.draggingElement;
+      const isResizing = !!app.resizingElement;
+
+      if (isDragging || isResizing) {
+        if (isResizing) excalidrawWasResizeRef.current = true;
+        for (const el of elements) {
+          if (el.isDeleted) continue;
+          if ((el.customData as { ab?: unknown } | undefined)?.ab !== COMPONENT_EMBED_KIND) continue;
+          if (
+            el.id === app.draggingElement?.id ||
+            el.id === app.resizingElement?.id ||
+            !!app.selectedElementIds?.[el.id]
+          ) {
+            excalidrawDragIdsRef.current.add(el.id);
+            activeBoxesRef.current.set(el.id, { x: el.x, y: el.y, width: el.width, height: el.height });
+          }
+        }
+        return;
+      }
+
+      if (excalidrawDragIdsRef.current.size > 0) {
+        const movedIds = [...excalidrawDragIdsRef.current];
+        const wasResize = excalidrawWasResizeRef.current;
+        excalidrawDragIdsRef.current.clear();
+        excalidrawWasResizeRef.current = false;
+        for (const id of movedIds) activeBoxesRef.current.delete(id);
+
+        if (canLayoutRef.current) {
+          for (const id of movedIds) {
+            const el = elements.find((e) => !e.isDeleted && e.id === id);
+            if (!el) continue;
+            const prev = lastSyncedBoxesRef.current.get(id);
+            const changed =
+              !prev ||
+              Math.abs(el.x - prev.x) >= 0.5 ||
+              Math.abs(el.y - prev.y) >= 0.5 ||
+              Math.abs(el.width - prev.width) >= 0.5 ||
+              Math.abs(el.height - prev.height) >= 0.5;
+            if (!changed) continue;
+            const prevSaved = stateRef.current.componentLayout[id];
+            const clamped = clampElementSize(el.width, el.height);
+            if (wasResize) {
+              v2.setComponentBox(doc, id, { x: el.x, y: el.y, w: clamped.width, h: clamped.height });
+            } else if (prevSaved?.h !== undefined) {
+              v2.setComponentBox(doc, id, { x: el.x, y: el.y, w: clamped.width, h: prevSaved.h });
+            } else {
+              v2.setComponentBox(doc, id, { x: el.x, y: el.y, w: clamped.width });
+            }
+          }
+        }
+      }
+    },
+    [doc],
+  );
 
   const contextValue = useMemo<TaskEmbedsValue>(
     () => ({
       items: byId,
       leases: state.leases,
+      componentLayout: state.componentLayout,
+      elementWidths,
+      canResize: canLayout,
+      resizingId,
       coverId: resolvedCover,
       manualCoverId,
       onSetCover,
       onOpen,
+      onMeasureHeight,
+      onStartResize,
+      onResetHeight,
+      shouldSuppressClick,
       renderComponentOverlay,
       onComponentClick,
     }),
-    [byId, state.leases, resolvedCover, manualCoverId, onSetCover, onOpen, renderComponentOverlay, onComponentClick],
+    [
+      byId,
+      state.leases,
+      state.componentLayout,
+      elementWidths,
+      canLayout,
+      resizingId,
+      resolvedCover,
+      manualCoverId,
+      onSetCover,
+      onOpen,
+      onMeasureHeight,
+      onStartResize,
+      onResetHeight,
+      shouldSuppressClick,
+      renderComponentOverlay,
+      onComponentClick,
+    ],
   );
 
   const openItem = openId ? (byId.get(openId) ?? null) : null;
