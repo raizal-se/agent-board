@@ -1,8 +1,16 @@
 import { v2 } from '@agent-board/model';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import type * as Y from 'yjs';
-import { ArrowRightIcon } from './icons';
-import { buildMapArrows, layoutTaskMap, mapExtent, placeSuggestions, type Point } from './mapScene';
+import { ArrowRightIcon, QuestionIcon } from './icons';
+import {
+  arrangeTaskMap,
+  buildMapArrows,
+  layoutTaskMap,
+  mapExtent,
+  placeSuggestions,
+  SUGGESTION_W,
+  type Point,
+} from './mapScene';
 import {
   clampZoom,
   fitMapView,
@@ -19,10 +27,12 @@ import {
 } from './mapView';
 import { OrderStrip } from './OrderStrip';
 import { TASK_CARD_W, TaskCard } from './TaskCard';
-import { canActor } from './viewer';
+import { canActor, READ_ONLY_WHY } from './viewer';
 
 /** A press that moves less than this is a click (opens the task), not a drag. */
 const DRAG_SLOP = 4;
+/** How long the "Arranged · Undo" toast stays visible. */
+const ARRANGE_TOAST_MS = 6000;
 
 interface CardDrag {
   id: string;
@@ -118,7 +128,8 @@ export function TaskMapCanvas({
   onOpenTask: (taskId: string) => void;
 }) {
   const { heights, measure } = useCardHeights();
-  const basePlaces = useMemo(() => layoutTaskMap(state), [state]);
+  const arranged = useMemo(() => arrangeTaskMap(state, heights), [state, heights]);
+  const basePlaces = useMemo(() => layoutTaskMap(state, heights, arranged), [state, heights, arranged]);
 
   // While a card is dragged its place is local; it is written once, on release.
   const [dragPlace, setDragPlace] = useState<{ id: string; at: Point } | null>(null);
@@ -127,10 +138,49 @@ export function TaskMapCanvas({
     [basePlaces, dragPlace],
   );
 
-  const arrows = useMemo(() => buildMapArrows(state, places, heights), [state, places, heights]);
-  const suggestions = useMemo(() => placeSuggestions(state, places, heights), [state, places, heights]);
-  const extent = useMemo(() => mapExtent(basePlaces, placeSuggestions(state, basePlaces, heights), heights), [state, basePlaces, heights]);
+  const baseArrows = useMemo(() => buildMapArrows(state, basePlaces, heights, arranged), [state, basePlaces, heights, arranged]);
+  const arrows = useMemo(
+    () => (dragPlace ? buildMapArrows(state, places, heights, arranged) : baseArrows),
+    [dragPlace, state, places, heights, arranged, baseArrows],
+  );
+  const baseSuggestions = useMemo(
+    () => placeSuggestions(state, basePlaces, heights, baseArrows),
+    [state, basePlaces, heights, baseArrows],
+  );
+  const suggestions = useMemo(
+    () => (dragPlace ? placeSuggestions(state, places, heights, arrows) : baseSuggestions),
+    [dragPlace, state, places, heights, arrows, baseSuggestions],
+  );
+  const extent = useMemo(
+    () => mapExtent(basePlaces, baseSuggestions, heights, baseArrows),
+    [basePlaces, baseSuggestions, heights, baseArrows],
+  );
   const { viewRef, size } = useViewSize();
+
+  const [openSuggId, setOpenSuggId] = useState<string | null>(null);
+  const [undoPlaces, setUndoPlaces] = useState<Record<string, Point | null> | null>(null);
+  const undoTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (undoTimer.current !== null) window.clearTimeout(undoTimer.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!openSuggId) return;
+    const stillProposed = state.links.some((l) => l.id === openSuggId && l.state === 'proposed');
+    if (!stillProposed) setOpenSuggId(null);
+  }, [openSuggId, state.links]);
+
+  useEffect(() => {
+    if (!openSuggId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenSuggId(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [openSuggId]);
 
   // The map follows the fit (as the window or map changes) until a person zooms or pans it.
   const fit = useMemo(() => (size ? fitMapView(extent, size) : { x: 0, y: 0, zoom: 1 }), [extent, size]);
@@ -149,6 +199,36 @@ export function TaskMapCanvas({
   const zoomIn = useCallback(() => zoomTo(viewNow.current.zoom * MAP_ZOOM_STEP), [zoomTo]);
   const zoomOut = useCallback(() => zoomTo(viewNow.current.zoom / MAP_ZOOM_STEP), [zoomTo]);
   const zoomFit = useCallback(() => setUserView(null), []);
+
+  const handleArrange = useCallback(() => {
+    if (!actor || state.tasks.length === 0) return;
+    const prev: Record<string, Point | null> = {};
+    for (const t of state.tasks) {
+      const saved = state.layout[t.id];
+      prev[t.id] = saved ? { x: saved.x, y: saved.y } : null;
+    }
+    const next = arrangeTaskMap(state, heights);
+    v2.setTaskPlaces(doc, next.places);
+    setUserView(null);
+    setOpenSuggId(null);
+    setUndoPlaces(prev);
+    if (undoTimer.current !== null) window.clearTimeout(undoTimer.current);
+    undoTimer.current = window.setTimeout(() => {
+      undoTimer.current = null;
+      setUndoPlaces(null);
+    }, ARRANGE_TOAST_MS);
+  }, [actor, doc, heights, state]);
+
+  const handleUndoArrange = useCallback(() => {
+    if (!undoPlaces) return;
+    if (undoTimer.current !== null) {
+      window.clearTimeout(undoTimer.current);
+      undoTimer.current = null;
+    }
+    v2.setTaskPlaces(doc, undoPlaces);
+    setUndoPlaces(null);
+    setUserView(null);
+  }, [doc, undoPlaces]);
 
   const panRef = useRef<Pan | null>(null);
   const dragRef = useRef<CardDrag | null>(null);
@@ -210,8 +290,9 @@ export function TaskMapCanvas({
   const startPan = (e: PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     const target = e.target as HTMLElement;
-    if (target.closest('button, a, input, textarea, select, .ep-node, .ep-sugg, .ep-legend')) return;
+    if (target.closest('button, a, input, textarea, select, .ep-node, .ep-sugg, .ep-sugg-dot, .ep-legend, .ep-arrange-toast')) return;
     if (target.closest('.ep-zoom')) return;
+    if (openSuggId) setOpenSuggId(null);
     panRef.current = { pointer: e.pointerId, startX: e.clientX, startY: e.clientY, origin: viewNow.current };
   };
 
@@ -402,7 +483,8 @@ export function TaskMapCanvas({
             );
           })}
 
-          {suggestions.map(({ link, x, y }) => {
+          {suggestions.map((s) => {
+            const { link, mode, x, y, width, height } = s;
             const fromTitle = taskById.get(link.from)?.title ?? link.from;
             const toTitle = taskById.get(link.to)?.title ?? link.to;
             const suggester = link.byAgent ? `${link.by}'s agent` : link.by;
@@ -410,13 +492,10 @@ export function TaskMapCanvas({
             const confirmDisabled = !confirmPerm.ok || problem !== null;
             const confirmReason = !confirmPerm.ok ? confirmPerm.why : (problem ?? undefined);
             const rejectReason = confirmPerm.ok ? undefined : confirmPerm.why;
-            return (
-              <div
-                key={link.id}
-                className="ep-sugg"
-                style={{ left: x, top: y, width: TASK_CARD_W }}
-                data-testid={`proposed-link-${link.id}`}
-              >
+            const isOpen = mode === 'dot' && openSuggId === link.id;
+
+            const boxContent = (
+              <>
                 <span className="ep-sugg-text">
                   <b>Suggested link</b> by {suggester}: {fromTitle}{' '}
                   <ArrowRightIcon size={11} className="ep-inline-icon" />
@@ -428,7 +507,10 @@ export function TaskMapCanvas({
                     className="v2-btn v2-btn-sm v2-btn-primary"
                     disabled={confirmDisabled}
                     title={confirmReason}
-                    onClick={() => handleConfirmLink(link)}
+                    onClick={() => {
+                      handleConfirmLink(link);
+                      setOpenSuggId(null);
+                    }}
                   >
                     Confirm
                   </button>
@@ -437,17 +519,93 @@ export function TaskMapCanvas({
                     className="v2-btn v2-btn-sm"
                     disabled={!confirmPerm.ok}
                     title={rejectReason}
-                    onClick={() => handleRejectLink(link.id)}
+                    onClick={() => {
+                      handleRejectLink(link.id);
+                      setOpenSuggId(null);
+                    }}
                   >
                     No
                   </button>
                 </div>
+              </>
+            );
+
+            if (mode === 'dot') {
+              const popX = Math.max(4, Math.round(x + width / 2 - SUGGESTION_W / 2));
+              const popY = Math.round(y + height + 6);
+              return (
+                <div key={link.id}>
+                  <button
+                    type="button"
+                    className={`ep-sugg-dot${isOpen ? ' is-open' : ''}`}
+                    style={{ left: x, top: y, width, height }}
+                    data-testid={`proposed-link-dot-${link.id}`}
+                    aria-label={`Suggested link: ${fromTitle} before ${toTitle}`}
+                    aria-expanded={isOpen}
+                    title={`Suggested link: ${fromTitle} before ${toTitle}`}
+                    onClick={() => setOpenSuggId(isOpen ? null : link.id)}
+                  >
+                    <QuestionIcon size={13} />
+                  </button>
+                  {isOpen && (
+                    <div
+                      className="ep-sugg is-popover"
+                      style={{ left: popX, top: popY, width: SUGGESTION_W }}
+                      data-testid={`proposed-link-${link.id}`}
+                    >
+                      {boxContent}
+                    </div>
+                  )}
+                </div>
+              );
+            }
+
+            return (
+              <div
+                key={link.id}
+                className="ep-sugg"
+                style={{ left: x, top: y, width }}
+                data-testid={`proposed-link-${link.id}`}
+              >
+                {boxContent}
               </div>
             );
           })}
         </div>
 
-        <div className="ep-zoom" role="group" aria-label="Map zoom" data-testid="map-zoom">
+        {undoPlaces && (
+          <div className="ep-arrange-toast" role="status" aria-live="polite" data-testid="map-arrange-toast">
+            <span>Arranged</span>
+            <span className="ep-toast-dot" aria-hidden="true">·</span>
+            <button
+              type="button"
+              className="ep-toast-undo"
+              data-testid="map-arrange-undo"
+              onClick={handleUndoArrange}
+            >
+              Undo
+            </button>
+          </div>
+        )}
+
+        <div className="ep-zoom" role="group" aria-label="Map controls" data-testid="map-zoom">
+          <button
+            type="button"
+            className="ep-zoom-arrange"
+            data-testid="map-arrange"
+            disabled={!actor || state.tasks.length === 0}
+            title={!actor ? READ_ONLY_WHY : 'Arrange the map so the order reads left to right'}
+            onClick={handleArrange}
+          >
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="1.5" y="5.5" width="4" height="5" rx="1" />
+              <rect x="10.5" y="2" width="4" height="4.5" rx="1" />
+              <rect x="10.5" y="9.5" width="4" height="4.5" rx="1" />
+              <path d="M5.5 8h2.5M8 4.25v7.5M8 4.25h2.5M8 11.75h2.5" />
+            </svg>
+            <span>Arrange</span>
+          </button>
+          <span className="ep-zoom-sep" aria-hidden="true" />
           <button
             type="button"
             className="ep-zoom-btn"

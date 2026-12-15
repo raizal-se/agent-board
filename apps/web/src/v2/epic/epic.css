@@ -674,9 +674,84 @@
   outline-offset: 1px;
 }
 
-.ep-zoom-btn:disabled {
+.ep-zoom-btn:disabled,
+.ep-zoom-arrange:disabled {
   color: #b5b4ae;
   cursor: not-allowed;
+}
+
+.ep-zoom-arrange {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #1d1d1f;
+  font: 600 11.5px/1 var(--v2-font, inherit);
+  cursor: pointer;
+}
+
+.ep-zoom-arrange:hover:not(:disabled) {
+  background: #f3f2ee;
+}
+
+.ep-zoom-arrange:focus-visible {
+  outline: 2px solid #2f54c8;
+  outline-offset: 1px;
+}
+
+.ep-zoom-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: #e6e5df;
+}
+
+.ep-arrange-toast {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  background: #1d1d1f;
+  color: #fff;
+  border-radius: 999px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.ep-toast-dot {
+  opacity: 0.55;
+}
+
+.ep-toast-undo {
+  border: 0;
+  padding: 2px 4px;
+  margin: 0 -4px;
+  border-radius: 6px;
+  background: transparent;
+  color: #fff;
+  font: 700 12px/1 var(--v2-font, inherit);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.ep-toast-undo:hover {
+  opacity: 0.85;
+}
+
+.ep-toast-undo:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
 }
 
 .ep-map-arrows {
@@ -983,16 +1058,50 @@
   margin-left: 2px;
 }
 
-/* Suggested link box, under the card it starts from */
+/* Suggested link box, placed in empty space on its dashed edge */
 .ep-sugg {
   position: absolute;
+  z-index: 2;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 8px 10px;
+  padding: 7px 9px;
   background: #fff;
   border: 1.5px dashed #8a8983;
   border-radius: 9px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+}
+
+.ep-sugg.is-popover {
+  z-index: 5;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
+}
+
+.ep-sugg-dot {
+  position: absolute;
+  z-index: 2;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 1.5px dashed #8a8983;
+  border-radius: 999px;
+  background: #fff;
+  color: #5f5e58;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  cursor: pointer;
+}
+
+.ep-sugg-dot:hover,
+.ep-sugg-dot.is-open {
+  border-color: #1d1d1f;
+  color: #1d1d1f;
+  background: #f6f5f1;
+  z-index: 4;
+}
+
+.ep-sugg-dot:focus-visible {
+  outline: 2px solid #2f54c8;
+  outline-offset: 2px;
 }
 
 .ep-sugg-text {
