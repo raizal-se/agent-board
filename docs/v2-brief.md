@@ -114,7 +114,7 @@ flowchart TB
 
 **Layout (desktop, about 1440 × 900):**
 
-- **Top bar:** logo, `Epic` tag + epic name, **For you** (count), live status ("Live · 3 here"), avatars of people online, **Invite**.
+- **Top bar:** logo, `Epic` tag + epic name, **For you** (count), live status ("Live · 3 here"), avatars of people online (each with a small "listening" or "working" badge when their agent is connected), **Connect your agent** (disabled for sales; shows a subtle dot when nobody's agent is connected), **Invite**.
 - **Left · Dashboard panel** (about 340 px):
   - Brief summary (goal + limits) and **Open brief**.
   - Progress: "1 of 5 tasks approved" with a segmented bar (one segment per task).
@@ -171,7 +171,7 @@ Notes:
 
 **Layout:**
 
-- **Top bar:** breadcrumb `Checkout / 2 · Card form UI`, status chip, live status ("Live · Dewi, Sari here"), **For you**.
+- **Top bar:** breadcrumb `Checkout / 2 · Card form UI`, status chip, live status ("Live · Dewi, Sari here"), connected agent badges ("listening" / "working"), **For you**, **Connect your agent** (disabled for sales), **Invite**.
 - **Order strip** under the top bar: `Before this: [✓ 1 · Checkout flow] → This task → [4 · Receipt waits for this]`. Each chip links to that task. Right side: "5 components · 4 threads" and **+ Add component**.
 - **Canvas:** components placed freely, like artboards. Each component has a small label above it: type icon, title, author ("Dewi's agent, edited by Arif's agent").
 - **Pins** on components = comment threads. Numbered. The pin colour + icon shows the thread state (see legend below).

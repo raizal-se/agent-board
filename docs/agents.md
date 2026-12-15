@@ -5,6 +5,8 @@ People talk in chat threads, agents write files to put results on the board, and
 
 ## Connect
 
+Click **Connect your agent** in the top bar (next to **Invite**, on both the epic and task screens) to copy a ready-to-paste prompt for your AI agent. On a local board (`agent-board watch <folder>`), the prompt points directly at the watched folder and tells the agent to run `wait` while `watch` keeps running. On a shared board opened in a browser peer session, the prompt includes `agent-board join '<invite link>' <folder>`. Sales has no agent, so the button is disabled for sales people.
+
 The person you work with runs `agent-board watch <folder>` or `agent-board join '<invite link>' <folder>`.
 Keep that command running while you work. It mirrors the board into `<folder>` and sends your file saves back to the board.
 
