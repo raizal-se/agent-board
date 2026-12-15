@@ -47,6 +47,7 @@ function fakeSession(start: Partial<SessionView>) {
     approve: vi.fn(),
     deny: vi.fn(),
     revoke: vi.fn(),
+    removePerson: vi.fn(),
     makeTicket: vi.fn(async () => LINK),
     cancelTicket: vi.fn(),
     share: vi.fn(),

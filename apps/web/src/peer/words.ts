@@ -25,6 +25,8 @@ export function joinText(step: JoinStep): string {
       return "You're in";
     case 'rejected':
       return 'This link does not lead to the board it names. Ask the person who sent it for a new link.';
+    case 'removed':
+      return 'You were removed from this board';
   }
 }
 

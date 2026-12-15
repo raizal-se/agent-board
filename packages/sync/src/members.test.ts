@@ -101,6 +101,34 @@ describe('approved list', () => {
     expect(revokedMap(doc).size).toBe(2);
   });
 
+  it('ignores a revocation signed by a device revoked earlier, while keeping an older valid revocation', () => {
+    const { doc, raizal, list } = board();
+    const alice = newDeviceKey();
+    const bob = newDeviceKey();
+    const mallory = newDeviceKey();
+    approve(doc, raizal, { pk: devicePk(alice), name: 'Alice', side: 'product', kind: 'browser' }, 2);
+    approve(doc, raizal, { pk: devicePk(bob), name: 'Bob', side: 'engineering', kind: 'browser' }, 3);
+    approve(doc, raizal, { pk: devicePk(mallory), name: 'Mallory', side: 'product', kind: 'browser' }, 4);
+
+    // While approved, Bob revokes Mallory at t=10.
+    revoke(doc, bob, devicePk(mallory), 10);
+    expect(list.approved(devicePk(mallory))).toBe(false);
+
+    // Root revokes Bob at t=20.
+    revoke(doc, raizal, devicePk(bob), 20);
+    expect(list.approved(devicePk(bob))).toBe(false);
+
+    // Mallory's older valid revocation still holds even though Bob was revoked later.
+    expect(list.approved(devicePk(mallory))).toBe(false);
+    expect(list.wasRevoked(devicePk(mallory))).toBe(true);
+
+    // Revoked Bob attempts to revoke Alice at t=25: ignored.
+    revoke(doc, bob, devicePk(alice), 25);
+    expect(list.approved(devicePk(alice))).toBe(true);
+    expect(list.revoked(devicePk(alice))).toBe(false);
+    expect(list.wasRevoked(devicePk(alice))).toBe(false);
+  });
+
   it('the list tells listeners when it changes', () => {
     const { doc, raizal, list } = board();
     let n = 0;

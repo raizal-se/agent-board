@@ -116,7 +116,7 @@ flowchart TB
 
 **Layout (desktop, about 1440 × 900):**
 
-- **Top bar:** logo, `Epic` tag + epic name, **For you** (count), live status ("Live · 3 here"), avatars of people online (each with a small "listening" or "working" badge when their agent is connected), **Connect your agent** (disabled for sales; shows a subtle dot when nobody's agent is connected), **Invite**.
+- **Top bar:** logo, `Epic` tag + epic name, **For you** (count), live status ("Live · 3 here"), avatars of people online (each with a small "listening" or "working" badge when their agent is connected), **Connect your agent** (disabled for sales; shows a subtle dot when nobody's agent is connected), **Invite** (shows requests waiting to join, who is on the board with the option to remove someone, the board link, and personal invites).
 - **Left · Dashboard panel** (about 340 px):
   - Brief summary (goal + limits) and **Open brief**.
   - Progress: "1 of 5 tasks approved" with a segmented bar (one segment per task).
@@ -175,7 +175,7 @@ Notes:
 
 **Layout:**
 
-- **Top bar:** breadcrumb `Checkout / 2 · Card form UI`, status chip, live status ("Live · Dewi, Sari here"), connected agent badges ("listening" / "working"), **For you**, **Connect your agent** (disabled for sales), **Invite**.
+- **Top bar:** breadcrumb `Checkout / 2 · Card form UI`, status chip, live status ("Live · Dewi, Sari here"), connected agent badges ("listening" / "working"), **For you**, **Connect your agent** (disabled for sales), **Invite** (shows requests waiting to join, who is on the board with the option to remove someone, the board link, and personal invites).
 - **Order strip** under the top bar: `Before this: [✓ 1 · Checkout flow] → This task → [4 · Receipt waits for this]`. Each chip links to that task. Right side: "5 components · 4 threads" and **+ Add component**.
 - **Canvas:** components placed freely, like artboards. Each component has a small label above it: type icon, title, author ("Dewi's agent, edited by Arif's agent"). Any person can move or resize a component (dragging its bottom-right handle); the layout is shared with everyone on the board and never resets approvals. By default markdown and diagram components grow to fit their full content; resizing a component keeps the chosen height (markdown scrolls inside with a subtle bottom fade), and double-clicking the resize handle or clicking **Fit** returns it to auto height.
 - **Pins** on components = comment threads. Numbered. The pin colour + icon shows the thread state (see legend below).
@@ -307,6 +307,7 @@ sequenceDiagram
 | Confirm / reject a link | ✓ | ✓ | ✗ | can **suggest** only |
 | Use a proposal ("Use this") | ✓ | ✓ | ✗ | ✗ |
 | Edit summary by hand | ✓ | ✓ | ✗ | drafts it |
+| Remove a person from the board | ✓ | ✓ | ✓ | ✗ |
 
 Disabled actions stay visible, with the reason as a tooltip (hover and keyboard focus). Example: "Only product or engineering can approve. You joined as sales."
 
@@ -315,7 +316,7 @@ Disabled actions stay visible, with the reason as a tooltip (hover and keyboard 
 - The first **Pick up** wins. Others see "Arif has this". There is no server, so two people may pick up at the same moment on different laptops. Every copy then applies the same rule: the earlier time wins, and on a tie the lower device id wins. The person who lost sees "Nia picked this up first" and their claim is undone.
 - Only the claiming person's agent edits from that thread.
 - If a component is being edited by another agent, the new request waits. Show "Waiting its turn" with who is editing.
-- The claimer can **Release** a thread. It goes back to Unclaimed.
+- The claimer can **Release** a thread. It goes back to Unclaimed. When a person is removed from the board, any threads they claimed are released automatically with a system line so their work is not stuck.
 - **Per-agent work queue:** every open "to my agent" request (in threads the person claimed and in epic chat) stays open in that agent's queue, oldest first, until their agent posts a message in the same thread after it. One reply closes every earlier open request in that thread. `agent-board wait` marks handed-out requests as **taken** locally so parallel sub-agents never receive the same request twice; if a taken request is still open after 30 minutes without a reply, it returns to the queue as a retry. Undo and put-back notices are informational (printed once) and are not queue items.
 - **No reminders.** An unclaimed thread never sends a reminder, a notice or an email, however long it waits. It still counts in "Open questions", shows in **Needs you** for the side or person it is addressed to, and blocks approval while it is open.
 
@@ -382,6 +383,7 @@ Approvals reset when the summary changes or any component in the task changes, e
 - No central server. Each person has a copy; copies stay in step between people.
 - Agents run on each person's laptop and write files into a folder. Each file shows on the board in about 1 second.
 - Joining: invite link → name + side → a member lets them in. Both screens show the same 3-digit code, to read out on a call. This changes v1, which showed a device fingerprint (design.md 9.1).
+- Removing a person: any person on the board may remove someone else (except the board's creator) from **Invite → People on this board** in the browser; an agent's CLI never removes anyone. Removing a person revokes every one of their devices, cancels their open personal invites, and releases any threads they claimed (with a system line in each thread). Their tab switches to a clear "You were removed from this board" screen with no board content, and other devices stop syncing with them. With the board link they can still ask to join again, but a member must let them in; their request in **Waiting to join** is marked "removed earlier".
 
 **New in v2, not true in v1:**
 - Components live on the board, not in one person's folder. Every CLI keeps a copy and writes changes back. In v1 only the owner's CLI could change a card.

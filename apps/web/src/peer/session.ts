@@ -45,6 +45,8 @@ export interface Session {
   approve(pk: string): void;
   deny(pk: string): void;
   revoke(pk: string): void;
+  /** Remove a person from the board: revokes all their devices, cancels their open invites, and releases their v2 claims. */
+  removePerson(name: string): void;
   /** Make a personal invite: resolves to the link for that one person. */
   makeTicket(t: TicketRequest): Promise<string>;
   /** Cancel a personal invite before it is used. */

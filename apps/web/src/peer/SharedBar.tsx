@@ -45,6 +45,11 @@ export function Requests({ peer, session, approveLabel = 'Approve', denyLabel = 
         <div key={r.pk} className="join-request" data-testid="join-request" data-name={r.name}>
           <div>
             <strong>{requestText(r)}</strong>
+            {r.removedEarlier && (
+              <div className="hint warning" data-testid="removed-earlier">
+                removed earlier
+              </div>
+            )}
             {r.nameTaken && <div className="hint">Someone on this board already has this name.</div>}
             {r.handledBy && <div className="hint" data-testid="handled-by">{r.handledBy} is handling this</div>}
             <div className="fingerprint" data-testid="join-code" title="Read this 3-digit code out on a call to be sure it is them">

@@ -2,6 +2,7 @@ import { v2 } from '@agent-board/model';
 import '@fontsource-variable/inter';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { BoardConnection } from '../board/connection';
+import { RemovedScreen } from '../peer/JoinScreen';
 import { useSession } from '../peer/useSession';
 import { agentsOnBoard } from '../peer/words';
 import { EpicBoard } from './epic';
@@ -161,6 +162,10 @@ export function EpicApp({
     },
     [viewer, conn.doc, state.threads, navigateToTask],
   );
+
+  if (view.peer?.join.step === 'removed') {
+    return wrapRoot(<RemovedScreen />);
+  }
 
   if (openTaskId && state.tasks.some((t) => t.id === openTaskId)) {
     const focusedComponentId =

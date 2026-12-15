@@ -17,6 +17,7 @@ import {
   confirmLink,
   markSeen,
   rejectLink,
+  releaseClaimsOf,
   renameComponent,
   setClaim,
   setComponentBox,
@@ -449,5 +450,51 @@ describe('snapshots and the caller\'s values are never shared with the document'
     const after = readEpic(doc);
     expect(after.summaries[task]!.hash).toBe(beforeHash);
     expect(approvalValid(after, approval)).toBe(true);
+  });
+
+  it('releaseClaimsOf releases every thread claimed by the removed person in one transaction, adds system lines, and clears leases', () => {
+    const { doc, task } = epicWithTask();
+    const comp = addComponent(doc, { task, type: 'page', title: 'Pay', file: 'pay.html', text: '<p/>', by: 'Dewi', byAgent: true });
+    const tDewi1 = addThread(doc, { task, component: comp, anchor: null, by: 'Sari', text: 'Question 1', at: 10 });
+    const tDewi2 = addThread(doc, { task, component: null, anchor: null, by: 'Dewi', text: 'Question 2', at: 11 });
+    const tArif = addThread(doc, { task, component: comp, anchor: null, by: 'Arif', text: 'Arif thread', at: 12 });
+    const tResolved = addThread(doc, { task, component: comp, anchor: null, by: 'Dewi', text: 'Old', at: 13 });
+
+    setClaim(doc, tDewi1, { person: 'Dewi', device: 'd-dewi', at: 20 });
+    setClaim(doc, tDewi2, { person: 'Dewi', device: 'd-dewi', at: 21 });
+    setThreadState(doc, tDewi2, 'agent-working');
+    setClaim(doc, tArif, { person: 'Arif', device: 'd-arif', at: 22 });
+    setClaim(doc, tResolved, { person: 'Dewi', device: 'd-dewi', at: 23 });
+    setThreadState(doc, tResolved, 'resolved');
+    setLease(doc, { component: comp, thread: tDewi2, person: 'Dewi', at: 24 });
+
+    let released: string[] = [];
+    const txCount = transactions(doc, () => {
+      released = releaseClaimsOf(doc, 'Dewi', { by: 'Raizal', at: 50 });
+    });
+    expect(txCount).toBe(1);
+    expect(released.sort()).toEqual([tDewi1, tDewi2, tResolved].sort());
+
+    const after = readEpic(doc);
+    const byId = new Map(after.threads.map((t) => [t.id, t]));
+    expect(byId.get(tDewi1)).toMatchObject({ claim: null, state: 'unclaimed' });
+    expect(byId.get(tDewi2)).toMatchObject({ claim: null, state: 'unclaimed' });
+    expect(byId.get(tResolved)).toMatchObject({ claim: null, state: 'resolved' });
+    expect(byId.get(tArif)).toMatchObject({ claim: { person: 'Arif', device: 'd-arif', at: 22 }, state: 'claimed' });
+    expect(after.leases).toEqual({});
+
+    for (const id of [tDewi1, tDewi2, tResolved]) {
+      const sys = after.messages.filter((m) => m.thread === id && m.system);
+      expect(sys).toHaveLength(1);
+      expect(sys[0]).toMatchObject({
+        by: 'Raizal',
+        byAgent: false,
+        to: 'thread',
+        text: 'Dewi was removed from the board; the thread is free',
+        system: true,
+        at: 50,
+      });
+    }
+    expect(after.messages.filter((m) => m.thread === tArif && m.system)).toEqual([]);
   });
 });
