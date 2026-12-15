@@ -665,4 +665,188 @@ describe('EpicBoard (demoEpic)', () => {
     const p = el.querySelector('[data-testid="task-map"] path[data-link]')!;
     expect(p.getAttribute('stroke')).toBe(v2.fallbackTaskColor(p.getAttribute('data-from')!));
   });
+
+  it('resizes a task card via the bottom-right handle in one Yjs write, without moving or opening it', () => {
+    const pointer = (type: string, init: MouseEventInit & { pointerId?: number; pointerType?: string }) => {
+      const ev = new MouseEvent(type, { bubbles: true, cancelable: true, ...init });
+      Object.defineProperty(ev, 'pointerId', { value: init.pointerId ?? 1 });
+      Object.defineProperty(ev, 'pointerType', { value: init.pointerType ?? 'mouse' });
+      return ev;
+    };
+
+    const doc = v2.demoEpic();
+    const { ui } = v2.DEMO_IDS.tasks;
+    const onOpenTask = vi.fn();
+    const el = mount(<EpicBoard conn={fakeConn(doc)} me={ARIF} onOpenTask={onOpenTask} />);
+
+    const handle = el.querySelector(`[data-testid="task-resize-handle-${ui}"]`) as HTMLElement;
+    expect(handle).not.toBeNull();
+    expect(handle.getAttribute('tabindex')).toBe('0');
+
+    // Touch on a card selects it so the resize handle becomes visible on touch screens.
+    const card = el.querySelector(`[data-testid="task-card-${ui}"]`) as HTMLElement;
+    act(() => {
+      card.dispatchEvent(pointer('pointerdown', { pointerId: 2, pointerType: 'touch', clientX: 50, clientY: 50 }));
+      window.dispatchEvent(pointer('pointerup', { pointerId: 2, pointerType: 'touch', clientX: 50, clientY: 50 }));
+    });
+    const slot = el.querySelector(`[data-map-task="${ui}"]`) as HTMLElement;
+    expect(slot.dataset.selected).toBe('true');
+
+    const beforePlace = v2.readEpic(doc).layout[ui];
+    let txCount = 0;
+    const onTx = () => txCount++;
+    doc.on('afterTransaction', onTx);
+
+    act(() => {
+      handle.dispatchEvent(pointer('pointerdown', { pointerId: 7, button: 0, clientX: 200, clientY: 200 }));
+    });
+    act(() => {
+      window.dispatchEvent(pointer('pointermove', { pointerId: 7, clientX: 260, clientY: 205 }));
+      window.dispatchEvent(pointer('pointermove', { pointerId: 7, clientX: 340, clientY: 210 }));
+    });
+    // No Yjs writes while dragging; the slot width updates locally.
+    expect(txCount).toBe(0);
+    expect(parseFloat(slot.style.width)).toBeGreaterThan(200);
+
+    act(() => {
+      window.dispatchEvent(pointer('pointerup', { pointerId: 7, clientX: 340, clientY: 210 }));
+    });
+    doc.off('afterTransaction', onTx);
+
+    // Exactly one Yjs transaction on release, saved in taskSizes, card did not move or open.
+    expect(txCount).toBe(1);
+    expect(v2.readEpic(doc).taskSizes[ui]).toBe(340);
+    expect(v2.readEpic(doc).layout[ui]).toEqual(beforePlace);
+    expect(onOpenTask).not.toHaveBeenCalled();
+
+    // The page preview iframe updates its scale for the new card width (340 - 20 = 320).
+    const thumb = el.querySelector(`[data-testid="task-card-${ui}"] [data-testid="page-thumb"]`) as HTMLElement;
+    expect(thumb.getAttribute('data-preview-width')).toBe('320');
+    expect(thumb.getAttribute('data-scale')).toBe((320 / 420).toFixed(3));
+  });
+
+  it('supports keyboard arrow-key resizing on the handle and clamps to 160..480', () => {
+    const doc = v2.demoEpic();
+    const { ui } = v2.DEMO_IDS.tasks;
+    const onOpenTask = vi.fn();
+    const el = mount(<EpicBoard conn={fakeConn(doc)} me={SARI} onOpenTask={onOpenTask} />);
+    const handle = el.querySelector(`[data-testid="task-resize-handle-${ui}"]`) as HTMLElement;
+    expect(handle).not.toBeNull();
+
+    // Any known member (including sales) can resize.
+    act(() => {
+      handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    });
+    expect(v2.readEpic(doc).taskSizes[ui]).toBe(220);
+
+    act(() => {
+      handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', shiftKey: true, bubbles: true }));
+    });
+    expect(v2.readEpic(doc).taskSizes[ui]).toBe(180);
+
+    // Clamps at minimum 160.
+    act(() => {
+      handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', shiftKey: true, bubbles: true }));
+    });
+    expect(v2.readEpic(doc).taskSizes[ui]).toBe(v2.TASK_CARD_MIN_W);
+
+    // Enter on the handle does not open the task.
+    act(() => {
+      handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    });
+    expect(onOpenTask).not.toHaveBeenCalled();
+  });
+
+  it('resets card width on handle double-click and via the three-dot menu Reset size item (shown only when resized)', () => {
+    const doc = v2.demoEpic();
+    const { ui } = v2.DEMO_IDS.tasks;
+    const uiNumber = v2.readEpic(doc).tasks.find((t) => t.id === ui)!.number;
+    const el = mount(<EpicBoard conn={fakeConn(doc)} me={ARIF} />);
+
+    // Menu has no "Reset size" when the card is at default width.
+    const menuBtn = () => el.querySelector(`[data-testid="task-menu-${uiNumber}"]`) as HTMLButtonElement;
+    act(() => {
+      menuBtn().click();
+    });
+    expect(el.querySelector(`[data-testid="task-menu-reset-size-${uiNumber}"]`)).toBeNull();
+    act(() => {
+      menuBtn().click();
+    });
+
+    // Save a custom width: "Reset size" appears in the menu and clears it.
+    act(() => {
+      v2.setTaskSize(doc, ui, 360);
+    });
+    act(() => {
+      menuBtn().click();
+    });
+    const resetItem = el.querySelector(`[data-testid="task-menu-reset-size-${uiNumber}"]`) as HTMLButtonElement;
+    expect(resetItem).not.toBeNull();
+    act(() => {
+      resetItem.click();
+    });
+    expect(v2.readEpic(doc).taskSizes[ui]).toBeUndefined();
+
+    // Double-clicking the handle also resets a saved width.
+    act(() => {
+      v2.setTaskSize(doc, ui, 300);
+    });
+    expect(v2.readEpic(doc).taskSizes[ui]).toBe(300);
+    const handle = el.querySelector(`[data-testid="task-resize-handle-${ui}"]`) as HTMLElement;
+    act(() => {
+      handle.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    });
+    expect(v2.readEpic(doc).taskSizes[ui]).toBeUndefined();
+  });
+
+  it('keeps saved card sizes when Arrange runs, and scales the resize handle to ~20 px on screen across map zooms', () => {
+    const doc = v2.demoEpic();
+    const { flow, ui } = v2.DEMO_IDS.tasks;
+    v2.setTaskSize(doc, flow, 360);
+    const el = mount(<EpicBoard conn={fakeConn(doc)} me={ARIF} />);
+
+    const arrangeBtn = el.querySelector('[data-testid="map-arrange"]') as HTMLButtonElement;
+    act(() => {
+      arrangeBtn.click();
+    });
+    // Arrange keeps the saved size and positions ui past flow's wider right edge.
+    expect(v2.readEpic(doc).taskSizes[flow]).toBe(360);
+    const afterLayout = v2.readEpic(doc).layout;
+    expect(afterLayout[ui]!.x).toBeGreaterThanOrEqual(afterLayout[flow]!.x + 360 + 110);
+
+    // Zooming in shrinks the handle's CSS size inversely so zoom * size stays ~20 px on screen.
+    const zoomInBtn = el.querySelector('[data-testid="map-zoom-in"]') as HTMLButtonElement;
+    act(() => {
+      zoomInBtn.click();
+      zoomInBtn.click();
+    });
+    const zoom = Number(el.querySelector('[data-testid="task-map-view"]')?.getAttribute('data-zoom'));
+    const handle = el.querySelector(`[data-testid="task-resize-handle-${flow}"]`) as HTMLElement;
+    const screenSize = parseFloat(handle.style.width) * zoom;
+    expect(screenSize).toBeGreaterThanOrEqual(19);
+    expect(screenSize).toBeLessThanOrEqual(21);
+  });
+
+  it('does not show a resize handle on deprecated cards or for read-only viewers', () => {
+    const doc = v2.demoEpic();
+    const { refund, ui } = v2.DEMO_IDS.tasks;
+    v2.deprecateTask(doc, refund, { by: 'Dewi', reason: 'Replaced' });
+    const el = mount(<EpicBoard conn={fakeConn(doc)} me={ARIF} />);
+
+    // Show deprecated cards.
+    const toggle = el.querySelector('[data-testid="show-deprecated"] input') as HTMLInputElement;
+    act(() => {
+      toggle.click();
+    });
+    expect(el.querySelector(`[data-testid="task-card-${refund}"]`)).not.toBeNull();
+    expect(el.querySelector(`[data-testid="task-resize-handle-${refund}"]`)).toBeNull();
+    // Live card still has its handle.
+    expect(el.querySelector(`[data-testid="task-resize-handle-${ui}"]`)).not.toBeNull();
+
+    // Read-only viewer gets no resize handles at all.
+    cleanup?.();
+    cleanup = null;
+    const roEl = mount(<EpicBoard conn={fakeConn(doc)} />);
+    expect(roEl.querySelector(`[data-testid="task-resize-handle-${ui}"]`)).toBeNull();
+  });
 });

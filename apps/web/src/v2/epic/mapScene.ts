@@ -7,6 +7,7 @@ import {
   MAP_ORIGIN_Y,
   MAP_ROW_SPACE,
   MAP_SUGG_COL_SPACE,
+  taskCardWidth,
   type EdgeWaypoint,
   type MapLayoutResult,
   type Point,
@@ -21,6 +22,7 @@ export {
   MAP_ORIGIN_Y,
   MAP_ROW_SPACE,
   MAP_SUGG_COL_SPACE,
+  taskCardWidth,
 };
 export type { EdgeWaypoint, MapLayoutResult, Point };
 
@@ -171,8 +173,9 @@ export function layoutTaskMap(
   state: v2.EpicState,
   heights: Record<string, number> = {},
   arranged?: MapLayoutResult,
+  widths: Record<string, number> = {},
 ): Record<string, Point> {
-  const base = arranged ?? arrangeTaskMap(state, heights);
+  const base = arranged ?? arrangeTaskMap(state, heights, widths);
   const places: Record<string, Point> = {};
   for (const t of state.tasks) {
     const saved = state.layout[t.id];
@@ -213,7 +216,9 @@ function assignGutterLanes(hops: GutterHop[]): Map<string, number> {
   const byGutter = new Map<string, GutterHop[]>();
   for (const hop of hops) {
     if (Math.abs(hop.y2 - hop.y1) <= 2) continue;
-    const gKey = `${Math.round(hop.x1 / 16)}:${Math.round(hop.x2 / 16)}`;
+    // Group by the target column's left edge so wider source cards in the same column still share
+    // one gutter and lanes stay strictly right of the widest source card.
+    const gKey = `${Math.round(hop.x2 / 16)}`;
     let list = byGutter.get(gKey);
     if (!list) {
       list = [];
@@ -287,14 +292,16 @@ export function buildMapArrows(
   places: Record<string, Point>,
   heights: Record<string, number> = {},
   layout?: MapLayoutResult,
+  widths: Record<string, number> = {},
 ): MapArrow[] {
   const h = (id: string) => heights[id] ?? TASK_CARD_H;
+  const w = (id: string) => taskCardWidth(state, id, widths);
   const links = state.links.filter((l) => l.from !== l.to && places[l.from] && places[l.to]);
 
   const cardRects: Rect[] = Object.entries(places).map(([id, p]) => ({
     x: p.x,
     y: p.y,
-    w: TASK_CARD_W,
+    w: w(id),
     h: h(id),
   }));
 
@@ -310,7 +317,7 @@ export function buildMapArrows(
       if (!la || !lb) continue;
       if (Math.abs(a.x - la.x) > 24 || Math.abs(b.x - lb.x) > 24) continue;
       const allClear = wps.every((wp) =>
-        segmentClearOfCards(wp.colX - 10, wp.colX + TASK_CARD_W + 10, wp.y, cardRects),
+        segmentClearOfCards(wp.colX - 10, wp.colX + wp.colW + 10, wp.y, cardRects),
       );
       if (allClear) activeWaypoints.set(l.id, wps);
     }
@@ -345,9 +352,11 @@ export function buildMapArrows(
   for (const link of links) {
     const a = places[link.from]!;
     const b = places[link.to]!;
+    const wa = w(link.from);
+    const wb = w(link.to);
     const ha = h(link.from);
     const hb = h(link.to);
-    const sameColumn = Math.abs(a.x - b.x) < TASK_CARD_W / 2;
+    const sameColumn = Math.abs(a.x - b.x) < Math.min(wa, wb) / 2;
     if (sameColumn) continue;
 
     const outs = outgoing.get(link.from)!;
@@ -356,9 +365,9 @@ export function buildMapArrows(
     const y2 = Math.round(b.y + hb / 2 + spread(ins.indexOf(link), ins.length, hb));
     portY.set(link.id, { y1, y2 });
 
-    if (b.x < a.x + TASK_CARD_W) continue;
+    if (b.x < a.x + wa) continue;
 
-    const x1 = a.x + TASK_CARD_W;
+    const x1 = a.x + wa;
     const x2 = b.x - 2;
     const wps = activeWaypoints.get(link.id);
     if (wps && wps.length > 0) {
@@ -366,7 +375,7 @@ export function buildMapArrows(
       let py = y1;
       wps.forEach((wp, idx) => {
         gutterHops.push({ key: `${link.id}:wp:${idx}`, x1: px, y1: py, x2: wp.colX, y2: wp.y });
-        px = wp.colX + TASK_CARD_W;
+        px = wp.colX + wp.colW;
         py = wp.y;
       });
       gutterHops.push({ key: `${link.id}:end`, x1: px, y1: py, x2, y2 });
@@ -387,17 +396,19 @@ export function buildMapArrows(
   function route(link: v2.Link): Omit<MapArrow, 'from' | 'color'> {
     const a = places[link.from]!;
     const b = places[link.to]!;
+    const wa = w(link.from);
+    const wb = w(link.to);
     const ha = h(link.from);
     const hb = h(link.to);
-    const sameColumn = Math.abs(a.x - b.x) < TASK_CARD_W / 2;
+    const sameColumn = Math.abs(a.x - b.x) < Math.min(wa, wb) / 2;
 
     if (sameColumn) {
-      const x = a.x + TASK_CARD_W / 2;
+      const x = a.x + wa / 2;
       const down = b.y > a.y;
       const y1 = down ? a.y + ha : a.y;
       const y2 = down ? b.y - 2 : b.y + hb + 2;
       const p0 = { x, y: y1 };
-      const p1 = { x: b.x + TASK_CARD_W / 2, y: y2 };
+      const p1 = { x: b.x + wb / 2, y: y2 };
       return {
         id: link.id,
         state: link.state,
@@ -407,11 +418,11 @@ export function buildMapArrows(
     }
 
     const { y1, y2 } = portY.get(link.id)!;
-    const rightward = b.x >= a.x + TASK_CARD_W;
+    const rightward = b.x >= a.x + wa;
 
     if (!rightward) {
       // Reversed / cycle-broken edge: leave right side of `a`, loop below the lower card, enter left of `b`.
-      const x1 = a.x + TASK_CARD_W;
+      const x1 = a.x + wa;
       const x2 = b.x - 2;
       const loopY = Math.max(a.y + ha, b.y + hb) + 28;
       const p0 = { x: x1, y: y1 };
@@ -431,7 +442,7 @@ export function buildMapArrows(
       return { id: link.id, state: link.state, d, points };
     }
 
-    const x1 = a.x + TASK_CARD_W;
+    const x1 = a.x + wa;
     const x2 = b.x - 2;
     const wps = activeWaypoints.get(link.id);
 
@@ -448,7 +459,7 @@ export function buildMapArrows(
         parts.push(hop.svg);
         points.push(...(points.length === 0 ? hop.points : hop.points.slice(1)));
 
-        const exitX = wp.colX + TASK_CARD_W;
+        const exitX = wp.colX + wp.colW;
         parts.push(`L ${exitX} ${wp.y}`);
         points.push(...sampleLine({ x: wp.colX, y: wp.y }, { x: exitX, y: wp.y }, 4).slice(1));
         px = exitX;
@@ -490,17 +501,19 @@ export function placeSuggestions(
   places: Record<string, Point>,
   heights: Record<string, number> = {},
   arrows?: MapArrow[],
+  widths: Record<string, number> = {},
 ): MapSuggestion[] {
   const proposed = state.links.filter((l) => l.state === 'proposed' && places[l.from] && places[l.to]);
   if (proposed.length === 0) return [];
 
-  const arrowList = arrows ?? buildMapArrows(state, places, heights);
+  const w = (id: string) => taskCardWidth(state, id, widths);
+  const arrowList = arrows ?? buildMapArrows(state, places, heights, undefined, widths);
   const arrowById = new Map(arrowList.map((a) => [a.id, a]));
 
   const cardRects: Rect[] = Object.entries(places).map(([id, p]) => ({
     x: p.x,
     y: p.y,
-    w: TASK_CARD_W,
+    w: w(id),
     h: heights[id] ?? TASK_CARD_H,
   }));
   const placedBoxes: Rect[] = [];
@@ -532,7 +545,7 @@ export function placeSuggestions(
     const to = places[link.to]!;
     const fallbackPts: Point[] = [
       {
-        x: (from.x + TASK_CARD_W + to.x) / 2,
+        x: (from.x + w(link.from) + to.x) / 2,
         y: (from.y + (heights[link.from] ?? TASK_CARD_H) / 2 + to.y + (heights[link.to] ?? TASK_CARD_H) / 2) / 2,
       },
     ];
@@ -675,11 +688,12 @@ export function mapExtent(
   suggestions: MapSuggestion[],
   heights: Record<string, number> = {},
   arrows: MapArrow[] = [],
+  widths: Record<string, number> = {},
 ): { width: number; height: number } {
   let width = 0;
   let height = 0;
   for (const [id, p] of Object.entries(places)) {
-    width = Math.max(width, p.x + TASK_CARD_W);
+    width = Math.max(width, p.x + (widths[id] ?? TASK_CARD_W));
     height = Math.max(height, p.y + (heights[id] ?? TASK_CARD_H));
   }
   for (const s of suggestions) {

@@ -9,6 +9,7 @@ import {
   mapExtent,
   placeSuggestions,
   SUGGESTION_W,
+  taskCardWidth,
   type Point,
 } from './mapScene';
 import {
@@ -44,6 +45,15 @@ interface CardDrag {
   startX: number;
   startY: number;
   origin: Point;
+  moved: boolean;
+}
+
+interface CardResize {
+  id: string;
+  pointer: number;
+  startX: number;
+  startWidth: number;
+  currentWidth: number;
   moved: boolean;
 }
 
@@ -147,28 +157,42 @@ export function TaskMapCanvas({
   );
   const state = showDeprecated ? fullState : activeState;
   const { heights, measure } = useCardHeights();
-  const arranged = useMemo(() => arrangeTaskMap(state, heights), [state, heights]);
-  const basePlaces = useMemo(() => layoutTaskMap(state, heights, arranged), [state, heights, arranged]);
+  const baseWidths = useMemo(() => {
+    const out: Record<string, number> = {};
+    for (const t of state.tasks) out[t.id] = taskCardWidth(state, t.id);
+    return out;
+  }, [state]);
+  const arranged = useMemo(() => arrangeTaskMap(state, heights, baseWidths), [state, heights, baseWidths]);
+  const basePlaces = useMemo(() => layoutTaskMap(state, heights, arranged, baseWidths), [state, heights, arranged, baseWidths]);
 
-  // While a card is dragged its place is local; it is written once, on release.
+  // While a card is dragged or resized, its place/width is local; written once, on release.
   const [dragPlace, setDragPlace] = useState<{ id: string; at: Point } | null>(null);
+  const [resizeWidth, setResizeWidth] = useState<{ id: string; width: number } | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const places = useMemo(
     () => (dragPlace ? { ...basePlaces, [dragPlace.id]: dragPlace.at } : basePlaces),
     [basePlaces, dragPlace],
   );
+  const widths = useMemo(
+    () => (resizeWidth ? { ...baseWidths, [resizeWidth.id]: resizeWidth.width } : baseWidths),
+    [baseWidths, resizeWidth],
+  );
 
-  const baseArrows = useMemo(() => buildMapArrows(state, basePlaces, heights, arranged), [state, basePlaces, heights, arranged]);
+  const baseArrows = useMemo(
+    () => buildMapArrows(state, basePlaces, heights, arranged, baseWidths),
+    [state, basePlaces, heights, arranged, baseWidths],
+  );
   const arrows = useMemo(
-    () => (dragPlace ? buildMapArrows(state, places, heights, arranged) : baseArrows),
-    [dragPlace, state, places, heights, arranged, baseArrows],
+    () => (dragPlace || resizeWidth ? buildMapArrows(state, places, heights, arranged, widths) : baseArrows),
+    [dragPlace, resizeWidth, state, places, heights, arranged, widths, baseArrows],
   );
   const baseSuggestions = useMemo(
-    () => placeSuggestions(state, basePlaces, heights, baseArrows),
-    [state, basePlaces, heights, baseArrows],
+    () => placeSuggestions(state, basePlaces, heights, baseArrows, baseWidths),
+    [state, basePlaces, heights, baseArrows, baseWidths],
   );
   const suggestions = useMemo(
-    () => (dragPlace ? placeSuggestions(state, places, heights, arrows) : baseSuggestions),
-    [dragPlace, state, places, heights, arrows, baseSuggestions],
+    () => (dragPlace || resizeWidth ? placeSuggestions(state, places, heights, arrows, widths) : baseSuggestions),
+    [dragPlace, resizeWidth, state, places, heights, arrows, widths, baseSuggestions],
   );
   // One arrowhead marker per colour in use: an arrow's head matches its line.
   const arrowColors = useMemo(
@@ -185,8 +209,8 @@ export function TaskMapCanvas({
   }, [doc, missingColor]);
 
   const extent = useMemo(
-    () => mapExtent(basePlaces, baseSuggestions, heights, baseArrows),
-    [basePlaces, baseSuggestions, heights, baseArrows],
+    () => mapExtent(basePlaces, baseSuggestions, heights, baseArrows, baseWidths),
+    [basePlaces, baseSuggestions, heights, baseArrows, baseWidths],
   );
   const { viewRef, size } = useViewSize();
 
@@ -274,6 +298,7 @@ export function TaskMapCanvas({
 
   const panRef = useRef<Pan | null>(null);
   const dragRef = useRef<CardDrag | null>(null);
+  const resizeRef = useRef<CardResize | null>(null);
   const touchesRef = useRef(new Map<number, Point>());
   const pinchRef = useRef<PinchStart | null>(null);
   const suppressClick = useRef(false);
@@ -281,6 +306,10 @@ export function TaskMapCanvas({
   const deprecatingTask = deprecating ? (fullState.tasks.find((t) => t.id === deprecating && !t.deprecated) ?? null) : null;
   const deprecatePermWhy = (taskId: string): string | undefined => {
     const r = canActor('deprecate-task', actor, { ...fullState, task: taskId });
+    return r.ok ? undefined : r.why;
+  };
+  const layoutPermWhy = (taskId: string): string | undefined => {
+    const r = canActor('layout-task', actor, { ...fullState, task: taskId });
     return r.ok ? undefined : r.why;
   };
 
@@ -328,13 +357,50 @@ export function TaskMapCanvas({
 
   // Card drag (people may move cards: brief decision 9). Only a known viewer can move one.
   const startCardDrag = (id: string) => (e: PointerEvent<HTMLDivElement>) => {
-    if (!actor || e.button !== 0 || deprecatedIds.has(id)) return;
+    if (e.pointerType === 'touch') setSelectedId(id);
+    if (!actor || (e.button !== 0 && e.pointerType !== 'touch') || deprecatedIds.has(id) || resizeRef.current) return;
     const origin = places[id];
     if (!origin) return;
     e.stopPropagation();
     suppressClick.current = false;
     dragRef.current = { id, pointer: e.pointerId, startX: e.clientX, startY: e.clientY, origin, moved: false };
   };
+
+  // Card width resize from the bottom-right handle; commits one Yjs write on release.
+  const startCardResize = useCallback(
+    (taskId: string, e: PointerEvent<HTMLDivElement>) => {
+      if (!canActor('layout-task', actor, { ...fullState, task: taskId }).ok) return;
+      const startWidth = widths[taskId] ?? TASK_CARD_W;
+      suppressClick.current = false;
+      setSelectedId(taskId);
+      resizeRef.current = {
+        id: taskId,
+        pointer: e.pointerId,
+        startX: e.clientX,
+        startWidth,
+        currentWidth: startWidth,
+        moved: false,
+      };
+      setResizeWidth({ id: taskId, width: startWidth });
+    },
+    [actor, fullState, widths],
+  );
+
+  const handleResizeKey = useCallback(
+    (taskId: string, nextWidth: number) => {
+      if (!canActor('layout-task', actor, { ...fullState, task: taskId }).ok) return;
+      v2.setTaskSize(doc, taskId, nextWidth);
+    },
+    [actor, doc, fullState],
+  );
+
+  const handleResetSize = useCallback(
+    (taskId: string) => {
+      if (!canActor('layout-task', actor, { ...fullState, task: taskId }).ok) return;
+      v2.setTaskSize(doc, taskId, null);
+    },
+    [actor, doc, fullState],
+  );
 
   // Pan: drag the empty map (or two-finger touch pinch-zoom anywhere on the map).
   const startPan = (e: PointerEvent<HTMLDivElement>) => {
@@ -343,7 +409,9 @@ export function TaskMapCanvas({
       if (touchesRef.current.size === 2) {
         panRef.current = null;
         dragRef.current = null;
+        resizeRef.current = null;
         setDragPlace(null);
+        setResizeWidth(null);
         const pts = [...touchesRef.current.values()];
         const rect = viewRef.current?.getBoundingClientRect();
         const ox = rect?.left ?? 0;
@@ -356,11 +424,12 @@ export function TaskMapCanvas({
         return;
       }
     }
-    if (e.button !== 0) return;
+    if (e.button !== 0 && e.pointerType !== 'touch') return;
     const target = e.target as HTMLElement;
-    if (target.closest('button, a, input, textarea, select, .ep-node, .ep-sugg, .ep-sugg-dot, .ep-legend, .ep-arrange-toast')) return;
+    if (target.closest('button, a, input, textarea, select, .ep-node, .ep-resize-handle, .ep-sugg, .ep-sugg-dot, .ep-legend, .ep-arrange-toast')) return;
     if (target.closest('.ep-zoom')) return;
     if (openSuggId) setOpenSuggId(null);
+    setSelectedId(null);
     panRef.current = { pointer: e.pointerId, startX: e.clientX, startY: e.clientY, origin: viewNow.current };
   };
 
@@ -379,6 +448,18 @@ export function TaskMapCanvas({
           return;
         }
       }
+      const resize = resizeRef.current;
+      if (resize && e.pointerId === resize.pointer) {
+        const dx = e.clientX - resize.startX;
+        if (!resize.moved && Math.abs(dx) >= 1) resize.moved = true;
+        const zoom = viewNow.current.zoom;
+        const nextW = v2.clampTaskCardWidth(resize.startWidth + dx / zoom);
+        if (nextW !== resize.currentWidth) {
+          resize.currentWidth = nextW;
+          setResizeWidth({ id: resize.id, width: nextW });
+        }
+        return;
+      }
       const drag = dragRef.current;
       if (drag && e.pointerId === drag.pointer) {
         const dx = e.clientX - drag.startX;
@@ -394,19 +475,35 @@ export function TaskMapCanvas({
         setUserView(panMap(p.origin, e.clientX - p.startX, e.clientY - p.startY));
       }
     };
-    const onUp = (e: globalThis.PointerEvent) => {
+    const finishPointer = (e: globalThis.PointerEvent, commit: boolean) => {
       if (touchesRef.current.delete(e.pointerId) && touchesRef.current.size < 2) {
         pinchRef.current = null;
+      }
+      const resize = resizeRef.current;
+      if (resize && e.pointerId === resize.pointer) {
+        resizeRef.current = null;
+        setResizeWidth(null);
+        if (resize.moved) {
+          suppressClick.current = true;
+          if (commit && resize.currentWidth !== resize.startWidth) {
+            v2.setTaskSize(doc, resize.id, resize.currentWidth);
+          }
+          window.setTimeout(() => {
+            suppressClick.current = false;
+          }, 0);
+        }
       }
       const drag = dragRef.current;
       if (drag && e.pointerId === drag.pointer) {
         dragRef.current = null;
         if (drag.moved) {
           suppressClick.current = true;
-          const zoom = viewNow.current.zoom;
-          const x = drag.origin.x + (e.clientX - drag.startX) / zoom;
-          const y = drag.origin.y + (e.clientY - drag.startY) / zoom;
-          v2.setTaskPlace(doc, drag.id, Math.max(0, x), Math.max(0, y));
+          if (commit) {
+            const zoom = viewNow.current.zoom;
+            const x = drag.origin.x + (e.clientX - drag.startX) / zoom;
+            const y = drag.origin.y + (e.clientY - drag.startY) / zoom;
+            v2.setTaskPlace(doc, drag.id, Math.max(0, x), Math.max(0, y));
+          }
           // A click event follows pointerup on the same card; let it through on the next press.
           window.setTimeout(() => {
             suppressClick.current = false;
@@ -416,13 +513,15 @@ export function TaskMapCanvas({
       }
       if (panRef.current && e.pointerId === panRef.current.pointer) panRef.current = null;
     };
+    const onUp = (e: globalThis.PointerEvent) => finishPointer(e, true);
+    const onCancel = (e: globalThis.PointerEvent) => finishPointer(e, false);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
+    window.addEventListener('pointercancel', onCancel);
     return () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
+      window.removeEventListener('pointercancel', onCancel);
     };
   }, [doc, viewRef]);
 
@@ -553,14 +652,30 @@ export function TaskMapCanvas({
           {state.tasks.map((task) => {
             const p = places[task.id];
             if (!p) return null;
+            const cardW = widths[task.id] ?? TASK_CARD_W;
+            const isResizing = resizeWidth?.id === task.id;
+            const isSelected = selectedId === task.id;
+            const resizeWhy = layoutPermWhy(task.id);
+            const canResize = !task.deprecated && !resizeWhy;
+            const hasSavedSize = typeof fullState.taskSizes[task.id] === 'number';
+            const slotClass = [
+              'ep-node-slot',
+              task.deprecated ? 'is-deprecated' : '',
+              isSelected ? 'is-selected' : '',
+              isResizing ? 'is-resizing' : '',
+            ]
+              .filter(Boolean)
+              .join(' ');
             return (
               <div
                 key={task.id}
                 ref={measure(task.id)}
                 data-map-task={task.id}
                 data-deprecated={task.deprecated ? 'true' : undefined}
-                className={task.deprecated ? 'ep-node-slot is-deprecated' : 'ep-node-slot'}
-                style={{ left: p.x, top: p.y, width: TASK_CARD_W }}
+                data-selected={isSelected ? 'true' : undefined}
+                data-resizing={isResizing ? 'true' : undefined}
+                className={slotClass}
+                style={{ left: p.x, top: p.y, width: cardW }}
               >
                 <TaskCard
                   state={state}
@@ -568,12 +683,26 @@ export function TaskMapCanvas({
                   onOpen={openTask}
                   onPointerDown={startCardDrag(task.id)}
                   dragging={dragPlace?.id === task.id}
+                  resizing={isResizing}
                   thumbScale={thumbScale}
+                  cardWidth={cardW}
+                  canvasZoom={view.zoom}
+                  canResize={canResize}
+                  onStartResize={startCardResize}
+                  onResizeKey={handleResizeKey}
+                  onResetSize={handleResetSize}
                 />
                 {task.deprecated ? (
                   <DeprecatedCardNote doc={doc} state={fullState} task={task} actor={actor} onOpenTask={onOpenTask} />
                 ) : (
-                  <TaskCardMenu task={task} onDeprecate={() => setDeprecating(task.id)} disabledWhy={deprecatePermWhy(task.id)} />
+                  <TaskCardMenu
+                    task={task}
+                    onDeprecate={() => setDeprecating(task.id)}
+                    disabledWhy={deprecatePermWhy(task.id)}
+                    hasSavedSize={hasSavedSize}
+                    onResetSize={() => handleResetSize(task.id)}
+                    resetSizeDisabledWhy={resizeWhy}
+                  />
                 )}
               </div>
             );

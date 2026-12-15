@@ -7,9 +7,24 @@ import { Avatar } from './Avatar';
 import { BotIcon, CheckIcon, DiagramIcon, MarkdownIcon, PageIcon, QuestionIcon } from './icons';
 
 /** Card width on the map, as in the design. */
-export const TASK_CARD_W = 200;
+export const TASK_CARD_W = v2.TASK_CARD_DEFAULT_W;
 /** Height used for arrows before a card has been measured (a card with a two-line description). */
 export const TASK_CARD_H = 264;
+/** Horizontal padding inside a card (10 px left + 10 px right). */
+export const TASK_CARD_PAD_X = 20;
+/** Default preview box dimensions (aspect ratio 180:100 = 9:5). */
+const DEFAULT_PREVIEW_W = TASK_CARD_W - TASK_CARD_PAD_X;
+const DEFAULT_PREVIEW_H = 100;
+/** Keyboard resize step in map pixels (Shift doubles it). */
+export const RESIZE_KEY_STEP = 20;
+
+export function previewWidthFor(cardWidth: number): number {
+  return Math.max(1, cardWidth - TASK_CARD_PAD_X);
+}
+
+export function previewHeightFor(cardWidth: number): number {
+  return Math.round((previewWidthFor(cardWidth) * DEFAULT_PREVIEW_H) / DEFAULT_PREVIEW_W);
+}
 
 /**
  * The text under a card's title (brief §5): the summary's short summary in full, else the opening
@@ -30,8 +45,6 @@ export function taskCardDescription(
   return { text, full: goal.replace(/\s+/g, ' ').trim(), source: 'goal' };
 }
 
-/** The preview box width inside a card (card width minus padding). */
-const PREVIEW_W = TASK_CARD_W - 20;
 /**
  * A page cover renders at the size its box has on the task board, then scales to the preview's
  * width, top-aligned, so the preview shows what people see there. Box sizes are not stored in the
@@ -39,26 +52,44 @@ const PREVIEW_W = TASK_CARD_W - 20;
  * task/scene.ts), so the same size is used here.
  */
 export const PAGE_BOX = { width: 420, height: 360 };
-const PAGE_SCALE = PREVIEW_W / PAGE_BOX.width;
 
 /**
- * Style for the page preview's iframe at render scale `k` (see `thumbRenderScale`). CSS `zoom` on
- * the iframe makes the browser draw the page's content at that size (its layout stays 420 px wide),
- * and `scale(1 / k)` brings the box back to the preview's size, so the map's own scale shows a
- * picture drawn at about the size it is seen, not a stretched small one.
+ * Style for the page preview's iframe at render scale `k` (see `thumbRenderScale`) and preview
+ * width `previewW`. CSS `zoom` on the iframe makes the browser draw the page's content at that
+ * size (its layout stays 420 px wide), and `scale(1 / k)` brings the box back to the preview's
+ * size, so the map's own scale shows a picture drawn at about the size it is seen, not a stretched
+ * small one.
  */
-export function pageThumbStyle(k: number): CSSProperties {
+export function pageThumbStyle(k: number, previewW: number = DEFAULT_PREVIEW_W): CSSProperties {
+  const pageScale = previewW / PAGE_BOX.width;
   return {
     width: PAGE_BOX.width,
     height: PAGE_BOX.height,
-    zoom: PAGE_SCALE * k,
+    zoom: pageScale * k,
     transform: k === 1 ? undefined : `scale(${1 / k})`,
   };
 }
 
-const PageThumb = memo(function PageThumb({ title, html, renderScale }: { title: string; html: string; renderScale: number }) {
+const PageThumb = memo(function PageThumb({
+  title,
+  html,
+  renderScale,
+  previewWidth,
+}: {
+  title: string;
+  html: string;
+  renderScale: number;
+  previewWidth: number;
+}) {
+  const pageScale = previewWidth / PAGE_BOX.width;
   return (
-    <div className="ep-thumb-page" data-testid="page-thumb" data-scale={PAGE_SCALE.toFixed(3)} data-render-scale={renderScale}>
+    <div
+      className="ep-thumb-page"
+      data-testid="page-thumb"
+      data-preview-width={previewWidth}
+      data-scale={pageScale.toFixed(3)}
+      data-render-scale={renderScale}
+    >
       <iframe
         title={title}
         sandbox={HTML_SANDBOX}
@@ -66,7 +97,7 @@ const PageThumb = memo(function PageThumb({ title, html, renderScale }: { title:
         tabIndex={-1}
         aria-hidden="true"
         loading="lazy"
-        style={pageThumbStyle(renderScale)}
+        style={pageThumbStyle(renderScale, previewWidth)}
       />
     </div>
   );
@@ -127,7 +158,14 @@ export function TaskCard({
   onOpen,
   onPointerDown,
   dragging = false,
+  resizing = false,
   thumbScale = 1,
+  cardWidth = TASK_CARD_W,
+  canvasZoom = 1,
+  canResize = false,
+  onStartResize,
+  onResizeKey,
+  onResetSize,
 }: {
   state: v2.EpicState;
   task: v2.Task;
@@ -135,8 +173,21 @@ export function TaskCard({
   /** The map uses this to drag the card; a click without moving still opens the task. */
   onPointerDown?: (e: PointerEvent<HTMLDivElement>) => void;
   dragging?: boolean;
+  resizing?: boolean;
   /** The scale a page preview draws at, from the map's settled zoom (`thumbRenderScale`). */
   thumbScale?: number;
+  /** Current card width in map pixels (defaults to TASK_CARD_W). */
+  cardWidth?: number;
+  /** Current map zoom (0.4..4), used to keep the resize handle ~20 px on screen. */
+  canvasZoom?: number;
+  /** True when the viewer may resize this card (known member, live task). */
+  canResize?: boolean;
+  /** Starts a width resize drag from the bottom-right handle. */
+  onStartResize?: (taskId: string, e: PointerEvent<HTMLDivElement>) => void;
+  /** Resizes the card width in steps via keyboard arrow keys. */
+  onResizeKey?: (taskId: string, nextWidth: number) => void;
+  /** Resets the card to the default width (double-click on handle). */
+  onResetSize?: (taskId: string) => void;
 }) {
   const liveComponents = state.components.filter((c) => {
     if (c.task !== task.id) return false;
@@ -203,6 +254,37 @@ export function TaskCard({
   const classes = ['ep-node', `is-${status}`];
   if (isWaiting) classes.push('is-waiting');
   if (dragging) classes.push('is-dragging');
+  if (resizing) classes.push('is-resizing');
+
+  const previewW = previewWidthFor(cardWidth);
+  const previewH = previewHeightFor(cardWidth);
+
+  // Keep the resize handle about 20 px on screen (grip ~12 px) at any map zoom (40%..400%).
+  const handleScale = 1 / Math.max(0.4, Math.min(4, canvasZoom));
+  const handleSize = +(20 * handleScale).toFixed(2);
+  const handleIconSize = +(12 * handleScale).toFixed(2);
+  const handlePad = +(4 * handleScale).toFixed(2);
+
+  const onHandleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      e.stopPropagation();
+      const step = e.shiftKey ? RESIZE_KEY_STEP * 2 : RESIZE_KEY_STEP;
+      const delta = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? step : -step;
+      const next = v2.clampTaskCardWidth(cardWidth + delta);
+      if (next !== cardWidth) onResizeKey?.(task.id, next);
+      return;
+    }
+    if (e.key === 'Home') {
+      e.preventDefault();
+      e.stopPropagation();
+      onResetSize?.(task.id);
+      return;
+    }
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.stopPropagation();
+    }
+  };
 
   return (
     <div
@@ -212,14 +294,18 @@ export function TaskCard({
       data-testid={`task-card-${task.id}`}
       data-task-number={task.number}
       data-status={status}
+      data-card-width={cardWidth}
       aria-label={`${task.number} · ${task.title}. ${statusLabel}. Open its board.`}
       onClick={() => onOpen(task.id)}
       onKeyDown={onKeyDown}
       onPointerDown={onPointerDown}
     >
-      <div className={`ep-pv${cover?.type === 'page' || cover?.type === 'diagram' ? '' : ' is-empty'}`}>
+      <div
+        className={`ep-pv${cover?.type === 'page' || cover?.type === 'diagram' ? '' : ' is-empty'}`}
+        style={{ height: previewH }}
+      >
         {cover && cover.type === 'page' && coverVersion ? (
-          <PageThumb title={cover.title} html={coverVersion.text} renderScale={thumbScale} />
+          <PageThumb title={cover.title} html={coverVersion.text} renderScale={thumbScale} previewWidth={previewW} />
         ) : cover && cover.type === 'diagram' && coverVersion ? (
           <DiagramThumb text={coverVersion.text} />
         ) : (
@@ -307,6 +393,44 @@ export function TaskCard({
         </span>
       ) : (
         <span className="ep-note">{plural(taskThreads.length, 'thread', 'threads')}</span>
+      )}
+
+      {canResize && onStartResize && (
+        <div
+          className="ep-resize-handle"
+          data-testid={`task-resize-handle-${task.id}`}
+          data-task-id={task.id}
+          role="separator"
+          aria-orientation="vertical"
+          tabIndex={0}
+          aria-label={`Resize ${task.number} · ${task.title}`}
+          aria-valuemin={v2.TASK_CARD_MIN_W}
+          aria-valuemax={v2.TASK_CARD_MAX_W}
+          aria-valuenow={cardWidth}
+          title="Drag to resize · Arrow keys to adjust · Double-click to reset"
+          style={{ width: handleSize, height: handleSize, padding: handlePad }}
+          onPointerDown={(e) => {
+            if (e.button !== 0 && e.pointerType !== 'touch') return;
+            e.stopPropagation();
+            e.preventDefault();
+            onStartResize(task.id, e);
+          }}
+          onMouseDown={(e) => {
+            e.stopPropagation();
+            e.preventDefault();
+          }}
+          onClick={(e) => e.stopPropagation()}
+          onDoubleClick={(e) => {
+            e.stopPropagation();
+            e.preventDefault();
+            onResetSize?.(task.id);
+          }}
+          onKeyDown={onHandleKeyDown}
+        >
+          <svg width={handleIconSize} height={handleIconSize} viewBox="0 0 10 10" aria-hidden="true">
+            <path d="M9 1L1 9M9 5L5 9" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
+          </svg>
+        </div>
       )}
     </div>
   );

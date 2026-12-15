@@ -18,7 +18,7 @@ import { HostCli, startApp, type Proc } from './peers';
  * score; a ratio near 1 means the card is as sharp as it can be. The pixel guard covers the card's
  * own text, the diagram and the arrows, per CSS pixel (so a layer placed at a fraction of a device
  * pixel does not count as blur). The page preview (an iframe) is checked by its structure instead:
- * its render scale follows the zoom, it is drawn with CSS zoom (180/420)·k and scaled back by 1/k,
+ * its render scale follows the zoom, it is drawn with CSS zoom (previewW/420)·k and scaled back by 1/k,
  * and its page still lays out 420 px wide. Headless Chromium draws even a stretched iframe sharply,
  * so pixels cannot tell the two apart there; `CRISP_DIAG=1` still records both (`-stretched.png`)
  * and the page text drawn directly at the right size (`ideal`).
@@ -32,8 +32,6 @@ import { HostCli, startApp, type Proc } from './peers';
  */
 
 const DIAG = process.env.CRISP_DIAG === '1';
-/** The page preview's scale on the card (preview width / page box width, see TaskCard). */
-const PAGE_SCALE = 180 / 420;
 /** As `thumbRenderScale` in src/v2/epic/mapView.ts. */
 const renderScaleFor = (z: number) => (z <= 1 ? 1 : Math.min(4, Math.ceil(z * 2 - 1e-6) / 2));
 const SHOTS = process.env.CRISP_SHOTS_DIR || fileURLToPath(new URL('../test-results/v2-map-crisp', import.meta.url));
@@ -207,7 +205,7 @@ async function nativeStage(page: Page, on: boolean) {
  * The ideal for the page preview's text: the same HTML in a plain iframe whose content the browser
  * lays out at 420 px and draws directly at the size the map shows it (no stretched picture).
  */
-async function idealPageText(page: Page, html: string, zoom: number, clip: { width: number; height: number }) {
+async function idealPageText(page: Page, html: string, zoom: number, clip: { width: number; height: number }, pageScale: number) {
   const p = await page.context().newPage();
   try {
     await p.setViewportSize({ width: 1440, height: 900 });
@@ -215,7 +213,7 @@ async function idealPageText(page: Page, html: string, zoom: number, clip: { wid
     await p.locator('iframe').evaluate((f, a) => {
       (f as HTMLIFrameElement).style.zoom = String(a.z);
       (f as HTMLIFrameElement).srcdoc = a.html;
-    }, { z: PAGE_SCALE * zoom, html });
+    }, { z: pageScale * zoom, html });
     const label = p.frameLocator('iframe').locator('label').first();
     await expect(label).toBeVisible();
     await settle(p);
@@ -374,23 +372,26 @@ test('v2 epic map: cards stay sharp from 50% to 400% (device pixel ratio 2)', as
         let idealScore: Score | null = null;
         let frameInfo: Record<string, unknown> | null = null;
         if (r.key === 'page-text') {
-          const renderScale = Number(await uiCard.getByTestId('page-thumb').getAttribute('data-render-scale'));
+          const thumb = uiCard.getByTestId('page-thumb');
+          const previewW = Number(await thumb.getAttribute('data-preview-width'));
+          const pageScale = previewW / 420;
+          const renderScale = Number(await thumb.getAttribute('data-render-scale'));
           expect(renderScale, `page preview draws at ${renderScaleFor(zoom)}x at ${zoom * 100}%`).toBe(renderScaleFor(zoom));
           // The preview's page still lays out 420 px wide (CSS zoom changes its drawing size, not its layout).
           expect(await pageFrame.locator('html').evaluate(() => window.innerWidth)).toBe(420);
-          // The iframe is drawn at the render scale and scaled back: zoom (180/420)·k, scale(1/k), and on
-          // screen it is the preview's width times the map zoom.
+          // The iframe is drawn at the render scale and scaled back: zoom (previewW/420)·k, scale(1/k),
+          // and on screen it is the preview's width times the map zoom.
           const k = renderScaleFor(zoom);
           const f = await pageIframe.evaluate((el) => {
             const cs = getComputedStyle(el);
             return { zoom: Number(cs.zoom), transform: cs.transform, screenW: el.getBoundingClientRect().width };
           });
-          frameInfo = { ...f, frameDpr: await pageFrame.locator('html').evaluate(() => window.devicePixelRatio) };
-          expect(f.zoom).toBeCloseTo(PAGE_SCALE * k, 3);
+          frameInfo = { ...f, previewW, frameDpr: await pageFrame.locator('html').evaluate(() => window.devicePixelRatio) };
+          expect(f.zoom).toBeCloseTo(pageScale * k, 3);
           if (k === 1) expect(f.transform).toBe('none');
           else expect(Number(/^matrix\(([-\d.e]+)/.exec(f.transform)?.[1])).toBeCloseTo(1 / k, 3);
-          expect(Math.abs(f.screenW - 180 * zoom)).toBeLessThan(2);
-          if (DIAG) idealScore = await sc.score(await idealPageText(page, pageHtml, zoom, clip));
+          expect(Math.abs(f.screenW - previewW * zoom)).toBeLessThan(2);
+          if (DIAG) idealScore = await sc.score(await idealPageText(page, pageHtml, zoom, clip, pageScale));
         }
 
         // Page previews: also the old way (the iframe drawn at 420 x 360 and stretched by the map's
@@ -398,12 +399,13 @@ test('v2 epic map: cards stay sharp from 50% to 400% (device pixel ratio 2)', as
         let stretchedScore: Score | null = null;
         if (DIAG && r.key.startsWith('page-')) {
           const sel = `[data-testid="task-card-${T.ui}"] [data-testid="page-thumb"] iframe`;
-          await page.evaluate((q) => {
+          const previewW = Number(await uiCard.getByTestId('page-thumb').getAttribute('data-preview-width'));
+          await page.evaluate(({ q, scale }) => {
             const f = document.querySelector<HTMLIFrameElement>(q)!;
             f.dataset.crispSaved = f.getAttribute('style') ?? '';
             f.style.zoom = '';
-            f.style.transform = `scale(${180 / 420})`;
-          }, sel);
+            f.style.transform = `scale(${scale})`;
+          }, { q: sel, scale: previewW / 420 });
           await settle(page);
           stretchedScore = await sc.score(await page.screenshot({ clip, path: join(SHOTS, `${name}-stretched.png`) }));
           await page.evaluate((q) => {
@@ -476,6 +478,80 @@ test('v2 epic map: cards stay sharp from 50% to 400% (device pixel ratio 2)', as
     }
   } finally {
     await sc.close();
+    await ctx.close();
+    await host.stop();
+    await app.stop();
+    await relay.close();
+  }
+});
+
+test('v2 epic map: resizing a task card persists on reload and arrows meet its right edge', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const relay: LocalRelay = await startLocalNostrRelay();
+  const app: Proc & { url: string } = await startApp();
+  const host = new HostCli(relay.url, `${app.url}/`, 'product', 'Product lead');
+  seed(host.folder);
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+
+  try {
+    await host.start();
+    await page.goto(host.url);
+    await expect(page.getByTestId('task-map')).toBeVisible({ timeout: 20_000 });
+
+    const flowSlot = page.locator(`[data-map-task="${T.flow}"]`);
+    const flowCard = page.getByTestId(`task-card-${T.flow}`);
+    const handle = page.getByTestId(`task-resize-handle-${T.flow}`);
+    await expect(flowCard).toBeVisible();
+    await expect(flowCard).toHaveAttribute('data-card-width', '200');
+
+    // Drag the bottom-right resize handle to widen the card without opening the task.
+    await flowCard.hover();
+    const box = (await handle.boundingBox())!;
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx + 80, cy + 4, { steps: 4 });
+    await page.mouse.move(cx + 140, cy + 6, { steps: 4 });
+    await page.mouse.up();
+
+    // Still on the epic map (dragging the handle did not open the task).
+    await expect(page.getByTestId('task-map')).toBeVisible();
+    const resizedWidth = Number(await flowCard.getAttribute('data-card-width'));
+    expect(resizedWidth).toBeGreaterThan(260);
+
+    // Outgoing arrow from flow starts at flow's new right edge (left + width).
+    const checkArrowMeetsEdge = async () => {
+      const slotGeom = await flowSlot.evaluate((el) => ({
+        left: parseFloat((el as HTMLElement).style.left),
+        width: parseFloat((el as HTMLElement).style.width),
+      }));
+      const arrowStartX = await page
+        .locator(`.ep-map-arrows path[data-from="${T.flow}"]`)
+        .first()
+        .evaluate((el) => {
+          const d = el.getAttribute('d') ?? '';
+          const m = /^M([-\d.]+)/.exec(d);
+          return m ? Number(m[1]) : NaN;
+        });
+      expect(Math.abs(arrowStartX - (slotGeom.left + slotGeom.width))).toBeLessThanOrEqual(2);
+    };
+    await checkArrowMeetsEdge();
+
+    // Wait briefly for sync to flush to disk, then reload and verify persistence.
+    await page.waitForTimeout(500);
+    await page.reload();
+    await expect(flowCard).toBeVisible({ timeout: 20_000 });
+    expect(Number(await flowCard.getAttribute('data-card-width'))).toBe(resizedWidth);
+    await checkArrowMeetsEdge();
+
+    // Double-clicking the handle resets back to the default 200 px width.
+    await flowCard.hover();
+    await handle.dblclick();
+    await expect(flowCard).toHaveAttribute('data-card-width', '200');
+    await checkArrowMeetsEdge();
+  } finally {
     await ctx.close();
     await host.stop();
     await app.stop();
