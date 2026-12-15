@@ -338,7 +338,8 @@
    buttons, the clickable content surface, and Track F pin overlays. */
 .excalidraw__embeddable-container .v2-component-actions button,
 .excalidraw__embeddable-container .v2-component-surface,
-.excalidraw__embeddable-container .v2-component-overlay button {
+.excalidraw__embeddable-container .v2-component-overlay button,
+.excalidraw__embeddable-container .v2-resize-handle {
   pointer-events: auto;
 }
 
@@ -460,12 +461,62 @@
   border-color: #3f4b5c;
 }
 
+.v2-component-resizing .v2-component-surface {
+  border-color: #2f54c8;
+  box-shadow: 0 0 0 1px #2f54c8, 0 4px 12px rgba(47, 84, 200, 0.12);
+}
+
 .v2-component-content {
   position: absolute;
   inset: 0;
   z-index: 1;
   overflow: hidden;
   border-radius: 10px;
+}
+
+.v2-component-markdown.v2-component-fixed-height .v2-component-content {
+  overflow-y: auto;
+}
+
+.v2-scroll-fade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 28px;
+  z-index: 2;
+  pointer-events: none;
+  border-radius: 0 0 10px 10px;
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.94));
+}
+
+.v2-resize-handle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 4;
+  display: grid;
+  place-items: end;
+  width: 20px;
+  height: 20px;
+  padding: 4px;
+  color: #8a8983;
+  cursor: nwse-resize;
+  opacity: 0;
+  touch-action: none;
+  user-select: none;
+  transition: opacity 120ms ease, color 120ms ease;
+}
+
+.v2-component:hover .v2-resize-handle,
+.v2-component:focus-within .v2-resize-handle,
+.v2-component-resizing .v2-resize-handle {
+  opacity: 1;
+}
+
+.v2-resize-handle:hover,
+.v2-component-resizing .v2-resize-handle {
+  color: #2f54c8;
 }
 
 .v2-component-diagram .v2-component-content,
