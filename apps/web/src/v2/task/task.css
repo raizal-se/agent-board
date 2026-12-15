@@ -211,7 +211,7 @@
 /* ---------- Order strip ---------- */
 
 .v2-order-strip {
-  left: 16px;
+  left: 372px;
   top: 12px;
   right: 372px;
   height: 44px;
@@ -311,8 +311,8 @@
   opacity: 0;
 }
 
-/* The open thread panel docks on the right of the canvas; the summary panel and order strip
-   step aside for it (the design's thread view). */
+/* The open thread panel docks on the right of the canvas, in place of the threads rail; the order
+   strip steps aside for it. The summary panel stays on the left. */
 .v2-canvas-panel-slot {
   flex: 0 0 auto;
   display: flex;
@@ -645,7 +645,7 @@
 
 .v2-canvas-legend {
   position: absolute;
-  left: 16px;
+  left: 372px;
   bottom: 16px;
   z-index: 20;
   display: flex;
@@ -797,11 +797,31 @@
   overflow: hidden;
 }
 
-.v2-rail-tabs {
+/* Left panel: the task summary and approvals, in the place of the epic's brief panel. */
+.v2-left-rail {
+  top: 12px;
+  left: 16px;
+  bottom: 16px;
+  width: 340px;
   display: flex;
-  gap: 4px;
-  padding: 10px 12px;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.v2-rail-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 14px 16px 10px;
   border-bottom: 1px solid #e6e5df;
+  font-size: 13.5px;
+}
+
+.v2-right-rail .v2-threads-fallback {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 /* The rail scrolls as a whole, so a tall Still OK block never squeezes the summary. */

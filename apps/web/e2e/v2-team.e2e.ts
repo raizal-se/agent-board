@@ -294,6 +294,28 @@ test('v2 team e2e: comment pin, claim, scripted agent edit + reply, decision, ap
   await expect(page.getByTestId('order-task-5')).toBeVisible({ timeout: 15_000 });
   await shot(page, 'v2-01-epic-board', 'v2 · Epic board: dashboard + task map');
 
+  // The map zooms on its own: ⌘/Ctrl + = and Ctrl + wheel over the map change only the map, the
+  // dashboard and the chat keep their size; the percent button fits the map again.
+  {
+    const mapView = page.getByTestId('task-map-view');
+    const dashBefore = (await page.getByTestId('epic-dashboard').boundingBox())!;
+    const zoomBefore = Number(await mapView.getAttribute('data-zoom'));
+    const dprBefore = await page.evaluate(() => window.devicePixelRatio);
+    await page.keyboard.press('ControlOrMeta+Equal');
+    await expect.poll(async () => Number(await mapView.getAttribute('data-zoom'))).toBeGreaterThan(zoomBefore);
+    const mapBox = (await mapView.boundingBox())!;
+    await page.mouse.move(mapBox.x + mapBox.width / 2, mapBox.y + mapBox.height / 2);
+    await page.keyboard.down('Control');
+    await page.mouse.wheel(0, -200);
+    await page.keyboard.up('Control');
+    const dashAfter = (await page.getByTestId('epic-dashboard').boundingBox())!;
+    expect(dashAfter.width).toBeCloseTo(dashBefore.width, 0);
+    expect(dashAfter.x).toBeCloseTo(dashBefore.x, 0);
+    expect(await page.evaluate(() => window.devicePixelRatio)).toBe(dprBefore);
+    await page.getByTestId('map-zoom-fit').click();
+    await expect.poll(async () => Number(await mapView.getAttribute('data-zoom'))).toBeCloseTo(zoomBefore, 2);
+  }
+
   // Start Arif's scripted v2 agent once Arif's CLI has mirrored the folder.
   await expect
     .poll(() => {
@@ -314,7 +336,25 @@ test('v2 team e2e: comment pin, claim, scripted agent edit + reply, decision, ap
     await expect(p.getByTestId('v2-task-board')).toBeVisible({ timeout: 15_000 });
   }
   await expect(page.getByTestId('task-status-chip')).toBeVisible();
-  await shot(page, 'v2-02-task-board', 'v2 · Task board: components + summary');
+  // Summary and approvals in the left panel, threads on the right; the first view shows every
+  // component between them, with nothing covering it.
+  await expect(page.getByTestId('v2-left-rail').getByTestId('v2-summary-panel')).toBeVisible();
+  await expect(page.getByTestId('v2-right-rail').getByTestId('v2-threads-list')).toBeVisible();
+  {
+    const leftBox = (await page.getByTestId('v2-left-rail').boundingBox())!;
+    const rightBox = (await page.getByTestId('v2-right-rail').boundingBox())!;
+    const strip = (await page.getByTestId('v2-order-strip').boundingBox())!;
+    await expect.poll(async () => {
+      const boxes = await page.locator('[data-testid="v2-component"]').evaluateAll((els) =>
+        els.map((e) => {
+          const r = e.getBoundingClientRect();
+          return { left: r.left, right: r.right, top: r.top };
+        }),
+      );
+      return boxes.length > 0 && boxes.every((b) => b.left >= leftBox.x + leftBox.width && b.right <= rightBox.x && b.top >= strip.y + strip.height);
+    }, { timeout: 15_000 }).toBe(true);
+  }
+  await shot(page, 'v2-02-task-board', 'v2 · Task board: summary left, components, threads right');
 
   // --- 2. Brief §7: Sari (sales) clicks Pay screen, under the card fields at the right edge (where
   // the email field will go), to start a thread. The pin's point lands on that spot.

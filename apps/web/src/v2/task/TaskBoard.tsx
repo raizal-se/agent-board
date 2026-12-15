@@ -1,5 +1,5 @@
 import { v2 } from '@agent-board/model';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import type * as Y from 'yjs';
 import { useEpic } from '../state';
 import { CheckIcon, LogoMark, OrderArrow, QuestionIcon } from './icons';
@@ -8,12 +8,17 @@ import { SummaryPanel } from './SummaryPanel';
 import {
   TaskCanvas,
   type CanvasOverlayContext,
+  type Chrome,
 } from './TaskCanvas';
 import type { ComponentClickContext, ComponentOverlayContext } from './ComponentEmbed';
 import './task.css';
 
-/** Floating chrome over the canvas: order strip on top, summary panel on the right, legend below. */
-const BOARD_CHROME = { top: 84, right: 372, bottom: 64 };
+/**
+ * Floating chrome over the canvas: summary panel on the left (as the epic's brief panel), threads
+ * rail on the right, order strip on top between them, legend below. Each side panel is 340 px wide,
+ * 16 px from the edge, with 16 px to the canvas.
+ */
+export const BOARD_CHROME: Chrome = { top: 84, left: 372, right: 372, bottom: 64 };
 
 export interface TaskBoardProps {
   doc: Y.Doc;
@@ -30,7 +35,7 @@ export interface TaskBoardProps {
   renderOverlay?: (ctx: CanvasOverlayContext) => ReactNode;
   /** Component id to keep visible next to the open thread panel. */
   focusedComponentId?: string | null;
-  /** Optional custom content for the Threads tab in the right panel (Track F). */
+  /** Optional custom content for the threads list in the right rail (Track F). */
   renderThreadsTab?: (ctx: { task: v2.Task; state: v2.EpicState }) => ReactNode;
   /**
    * Names of the people online now, for the top bar's "Live · Dewi, Sari here" pill.
@@ -41,7 +46,8 @@ export interface TaskBoardProps {
 
 /**
  * Full Screen 2 · Task board (brief §6):
- * top bar + order strip + Excalidraw task canvas (E1) + right panel with Summary & Approvals (E2).
+ * top bar + order strip + Excalidraw task canvas (E1) + left panel with Summary & Approvals (E2) +
+ * right rail with the task's threads (the open thread panel takes its place).
  */
 export function TaskBoard({
   doc,
@@ -59,7 +65,6 @@ export function TaskBoard({
   onlinePeople,
 }: TaskBoardProps) {
   const state = useEpic(doc);
-  const [tab, setTab] = useState<'summary' | 'threads'>('summary');
   const task = state.tasks.find((t) => t.id === taskId) ?? null;
   const needs = useMemo(() => (me ? v2.needsYou(state, { person: me.person, side: me.side }) : []), [state, me]);
 
@@ -201,31 +206,16 @@ export function TaskBoard({
           chrome={BOARD_CHROME}
         />
 
-        <div className="v2-right-rail v2-float" aria-label="Task summary">
-          <div className="v2-rail-tabs" role="tablist">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'summary'}
-              className={`v2-tb-btn v2-tb-sm${tab === 'summary' ? ' v2-tb-on' : ''}`}
-              onClick={() => setTab('summary')}
-            >
-              Summary
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'threads'}
-              className={`v2-tb-btn v2-tb-sm${tab === 'threads' ? ' v2-tb-on' : ''}`}
-              onClick={() => setTab('threads')}
-            >
-              Threads · {taskThreads.length}
-            </button>
-          </div>
+        <aside className="v2-left-rail v2-float" aria-label="Task summary" data-testid="v2-left-rail">
+          <SummaryPanel doc={doc} taskId={taskId} me={me} onOpenThread={onOpenThread} />
+        </aside>
 
-          {tab === 'summary' ? (
-            <SummaryPanel doc={doc} taskId={taskId} me={me} onOpenThread={onOpenThread} />
-          ) : renderThreadsTab ? (
+        <aside className="v2-right-rail v2-float" aria-label="Threads" data-testid="v2-right-rail">
+          <div className="v2-rail-head">
+            <b>Threads</b>
+            <span className="v2-muted">{taskThreads.length}</span>
+          </div>
+          {renderThreadsTab ? (
             renderThreadsTab({ task, state })
           ) : (
             <div className="v2-threads-fallback" data-testid="v2-threads-list">
@@ -250,7 +240,7 @@ export function TaskBoard({
               )}
             </div>
           )}
-        </div>
+        </aside>
       </div>
     </div>
   );
