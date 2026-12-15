@@ -63,7 +63,10 @@ export function replacementsOf(s: Pick<EpicState, 'tasks'>, task: string | Task)
 export function deprecatedWhy(s: Pick<EpicState, 'tasks'>, task: string | Task): string {
   const t = typeof task === 'string' ? s.tasks.find((x) => x.id === task) : task;
   if (!t) return 'This task is deprecated.';
-  const reps = replacementsOf(s, t).map((r) => `${r.number} · ${r.title}`);
+  // A replacement deprecated later is not worth pointing to.
+  const reps = replacementsOf(s, t)
+    .filter((r) => !r.deprecated)
+    .map((r) => `${r.number} · ${r.title}`);
   const head = `Task ${t.number} · ${t.title} is deprecated.`;
   if (reps.length === 0) return `${head} It is read-only.`;
   const list = reps.length === 1 ? reps[0]! : `${reps.slice(0, -1).join(', ')} or ${reps[reps.length - 1]}`;

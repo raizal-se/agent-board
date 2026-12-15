@@ -171,6 +171,28 @@ describe('agents skip deprecated tasks', () => {
     expect(() => replyToFolder(dir, { thread: th, by: ENG, text: 'Done' })).toThrow(why);
     expect(() => workingForFolder(dir, { thread: th, owner: ENG })).toThrow(why);
   });
+
+  it('the running board drops a queued reply when the task was deprecated after it was queued', () => {
+    const { dir, file, old, th } = board();
+    writeBoardPid(dir);
+    try {
+      replyToFolder(dir, { thread: th, by: ENG, text: 'Done' });
+      const inbox = join(dir, STATE_DIR, INBOX_DIR);
+      expect(readdirSync(inbox)).toHaveLength(1);
+      // Deprecated in the browser before the board picked the reply up.
+      const doc = loadDoc(file);
+      modelV2.deprecateTask(doc, old, { by: PM });
+      const before = modelV2.readEpic(doc).messages.length;
+      const logs: string[] = [];
+      expect(applyInbox(doc, dir, (l) => logs.push(l))).toBe(0);
+      expect(modelV2.readEpic(doc).messages).toHaveLength(before);
+      expect(readdirSync(inbox)).toHaveLength(0);
+      expect(logs.join('\n')).toContain('Task 1 · Payment page is deprecated.');
+      doc.destroy();
+    } finally {
+      clearBoardPid(dir);
+    }
+  });
 });
 
 describe('folder mirror of a deprecated task', () => {

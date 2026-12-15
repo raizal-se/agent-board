@@ -420,6 +420,8 @@ export function TaskCanvas({
 
   const onSetCover = useCallback(
     (componentId: string | null) => {
+      // A deprecated task is read-only.
+      if (v2.isDeprecated(v2.readEpic(doc), taskId)) return;
       v2.setCover(doc, taskId, componentId);
     },
     [doc, taskId],

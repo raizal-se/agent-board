@@ -211,14 +211,15 @@ export function TaskMapCanvas({
   const zoomOut = useCallback(() => zoomTo(viewNow.current.zoom / MAP_ZOOM_STEP), [zoomTo]);
   const zoomFit = useCallback(() => setUserView(null), []);
 
+  // Arrange lays out live tasks only: deprecated cards keep their places.
   const handleArrange = useCallback(() => {
-    if (!actor || state.tasks.length === 0) return;
+    if (!actor || activeState.tasks.length === 0) return;
     const prev: Record<string, Point | null> = {};
-    for (const t of state.tasks) {
-      const saved = state.layout[t.id];
+    for (const t of activeState.tasks) {
+      const saved = activeState.layout[t.id];
       prev[t.id] = saved ? { x: saved.x, y: saved.y } : null;
     }
-    const next = arrangeTaskMap(state, heights);
+    const next = arrangeTaskMap(activeState, heights);
     v2.setTaskPlaces(doc, next.places);
     setUserView(null);
     setOpenSuggId(null);
@@ -228,7 +229,7 @@ export function TaskMapCanvas({
       undoTimer.current = null;
       setUndoPlaces(null);
     }, ARRANGE_TOAST_MS);
-  }, [actor, doc, heights, state]);
+  }, [actor, doc, heights, activeState]);
 
   const handleUndoArrange = useCallback(() => {
     if (!undoPlaces) return;
@@ -297,7 +298,7 @@ export function TaskMapCanvas({
 
   // Card drag (people may move cards: brief decision 9). Only a known viewer can move one.
   const startCardDrag = (id: string) => (e: PointerEvent<HTMLDivElement>) => {
-    if (!actor || e.button !== 0) return;
+    if (!actor || e.button !== 0 || deprecatedIds.has(id)) return;
     const origin = places[id];
     if (!origin) return;
     e.stopPropagation();

@@ -246,4 +246,11 @@ describe('permission', () => {
     deprecateTask(doc, old, { by: 'Product lead' });
     expect(deprecatedWhy(readEpic(doc), old)).toBe('Task 2 · Payment page is deprecated. It is read-only.');
   });
+
+  it('copy leaves out a replacement that was deprecated later', () => {
+    const { doc, old, a, b } = split();
+    deprecateTask(doc, old, { by: 'Product lead', replacedBy: [a, b] });
+    deprecateTask(doc, a, { by: 'Product lead' });
+    expect(deprecatedWhy(readEpic(doc), old)).toBe('Task 2 · Payment page is deprecated. Use 5 · Receipt instead.');
+  });
 });

@@ -131,11 +131,24 @@ export function applyTaskIntent(doc: Y.Doc, intent: DeprecateIntent | RestoreInt
 }
 
 /**
+ * Why the running board refuses a queued reply, or null. `reply` checked the file on disk;
+ * the board may have deprecated the task since.
+ */
+export function replyRefusal(state: modelV2.EpicState, intent: ReplyIntent): string | null {
+  if (intent.thread === 'epic') return null;
+  const task = state.threads.find((t) => t.id === intent.thread)?.task;
+  if (!task || !modelV2.isDeprecated(state, task)) return null;
+  return `Cannot reply in thread ${intent.thread}. ${modelV2.deprecatedWhy(state, task)}`;
+}
+
+/**
  * Applies a single reply intent to `doc` in a LOCAL Yjs transaction (`tr.local === true`),
  * so `autoSignV2` signs any records and lease removals.
  */
 export function applyReplyIntent(doc: Y.Doc, intent: ReplyIntent): string {
   const state = modelV2.readEpic(doc);
+  const refused = replyRefusal(state, intent);
+  if (refused) throw new Error(refused);
   let change = intent.change ? [...intent.change] : [];
 
   // Also pick up any unattached versions in the live doc that had not yet flushed to disk when `reply` ran.
@@ -202,8 +215,12 @@ export function applyInbox(doc: Y.Doc, folder: string, log?: (line: string) => v
     try {
       const parsed = JSON.parse(readFileSync(abs, 'utf8')) as unknown;
       if (isReplyIntent(parsed)) {
-        applyReplyIntent(doc, parsed);
-        applied++;
+        const refused = replyRefusal(modelV2.readEpic(doc), parsed);
+        if (refused) log?.(`inbox: ${refused}`);
+        else {
+          applyReplyIntent(doc, parsed);
+          applied++;
+        }
       } else if (isTaskIntent(parsed)) {
         if (applyTaskIntent(doc, parsed)) applied++;
       }
