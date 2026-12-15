@@ -3,8 +3,9 @@ import { useMemo, type ReactNode } from 'react';
 import type * as Y from 'yjs';
 import type { Session } from '../../peer/session';
 import { useSession } from '../../peer/useSession';
-import { agentsOnBoard } from '../../peer/words';
-import { AgentStatusBadge, ConnectAgentMenu } from '../epic/ConnectAgentMenu';
+import { agentsOnBoard, agentWorkByName } from '../../peer/words';
+import { AgentQueueBadge } from '../epic/AgentQueueBadge';
+import { ConnectAgentMenu } from '../epic/ConnectAgentMenu';
 import { InviteMenu } from '../epic/InviteMenu';
 import { useEpic } from '../state';
 import { CheckIcon, LogoMark, OrderArrow, QuestionIcon } from './icons';
@@ -51,6 +52,8 @@ export interface TaskBoardProps {
   session?: Session;
   connectAgentOpen?: boolean;
   onConnectAgentOpenChange?: (open: boolean) => void;
+  /** A row in an agent's queue (agent badge popover) was clicked: go to its task and thread, or epic chat. */
+  onOpenAgentRequest?: (item: v2.AgentQueueItem) => void;
 }
 
 /**
@@ -75,11 +78,21 @@ export function TaskBoard({
   session,
   connectAgentOpen,
   onConnectAgentOpenChange,
+  onOpenAgentRequest,
 }: TaskBoardProps) {
   const state = useEpic(doc);
   const sessionView = useSession(session);
   const agents = session ? agentsOnBoard(sessionView) : [];
+  const workByName = agentWorkByName(sessionView);
   const task = state.tasks.find((t) => t.id === taskId) ?? null;
+  // Without a host handler: a thread on this task opens here; another task opens; epic chat goes back to the epic.
+  const openAgentRequest =
+    onOpenAgentRequest ??
+    ((item: v2.AgentQueueItem) => {
+      if (item.task === taskId) onOpenThread?.(item.thread);
+      else if (item.task) onSelectTask?.(item.task);
+      else onBackToEpic?.();
+    });
   const needs = useMemo(() => (me ? v2.needsYou(state, { person: me.person, side: me.side }) : []), [state, me]);
 
   if (!task) {
@@ -148,7 +161,14 @@ export function TaskBoard({
         {agents.length > 0 && (
           <div className="v2-task-agents" aria-label="Connected agents">
             {agents.map((a) => (
-              <AgentStatusBadge key={a.name} agent={a} showName />
+              <AgentQueueBadge
+                key={a.name}
+                agent={a}
+                showName
+                state={state}
+                work={workByName.get(a.name)}
+                onOpenRequest={openAgentRequest}
+              />
             ))}
           </div>
         )}

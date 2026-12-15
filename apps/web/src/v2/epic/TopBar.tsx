@@ -3,7 +3,8 @@ import type { ConnectionStatus } from '@agent-board/sync';
 import { useEffect, useRef, useState } from 'react';
 import type { Session } from '../../peer/session';
 import { useSession } from '../../peer/useSession';
-import { agentsOnBoard } from '../../peer/words';
+import { agentsOnBoard, agentWorkByName, type AgentOnBoard } from '../../peer/words';
+import { AgentQueueBadge } from './AgentQueueBadge';
 import { Avatar } from './Avatar';
 import { AgentStatusBadge, ConnectAgentMenu } from './ConnectAgentMenu';
 import { LogoMark } from './icons';
@@ -25,6 +26,8 @@ export function TopBar({
   me,
   connectAgentOpen,
   onConnectAgentOpenChange,
+  state,
+  onOpenAgentRequest,
 }: {
   epicTitle: string;
   status: ConnectionStatus;
@@ -38,12 +41,23 @@ export function TopBar({
   me?: { person: string; side: v2.PersonSide } | null;
   connectAgentOpen?: boolean;
   onConnectAgentOpenChange?: (open: boolean) => void;
+  /** The epic: with it, each agent badge counts and lists that agent's open requests. */
+  state?: v2.EpicState;
+  /** A row in an agent's queue was clicked: go to its task and thread, or epic chat. */
+  onOpenAgentRequest?: (item: v2.AgentQueueItem) => void;
 }) {
   const sessionView = useSession(session);
   const agents = session ? agentsOnBoard(sessionView) : [];
   const agentByName = new Map(agents.map((a) => [a.name, a]));
   const onlineNames = new Set(onlinePeople.map((p) => p.name));
   const extraAgents = agents.filter((a) => !onlineNames.has(a.name));
+  const workByName = agentWorkByName(sessionView);
+  const badge = (a: AgentOnBoard) =>
+    state ? (
+      <AgentQueueBadge agent={a} state={state} work={workByName.get(a.name)} onOpenRequest={onOpenAgentRequest} />
+    ) : (
+      <AgentStatusBadge agent={a} />
+    );
 
   const isOnline = status === 'online';
   const liveText = isOnline
@@ -108,14 +122,14 @@ export function TopBar({
           return (
             <span key={p.name} className="ep-person-agent">
               <Avatar name={p.name} side={p.side} size={28} ring />
-              <AgentStatusBadge agent={agent} />
+              {badge(agent)}
             </span>
           );
         })}
         {extraAgents.map((a) => (
           <span key={a.name} className="ep-person-agent">
             <Avatar name={a.name} side={a.side} size={28} ring />
-            <AgentStatusBadge agent={a} />
+            {badge(a)}
           </span>
         ))}
       </div>
