@@ -442,4 +442,98 @@ describe('EpicBoard (demoEpic)', () => {
     });
     expect(onOpenTask).toHaveBeenCalledWith(v2.DEMO_IDS.tasks.ui);
   });
+
+  it('Arrange writes state.layout in one Yjs transaction, fits the view, and Undo restores previous places', () => {
+    const doc = v2.demoEpic();
+    const { flow, ui, receipt, refund } = v2.DEMO_IDS.tasks;
+    // Scatter one card manually before arranging; leave the rest unsaved.
+    v2.setTaskPlace(doc, ui, 900, 500);
+    const beforeLayout = v2.readEpic(doc).layout;
+    expect(beforeLayout).toEqual({ [ui]: { x: 900, y: 500 } });
+
+    const el = mount(<EpicBoard conn={fakeConn(doc)} me={DEWI} />);
+    const arrangeBtn = el.querySelector<HTMLButtonElement>('[data-testid="map-arrange"]')!;
+    expect(arrangeBtn).toBeTruthy();
+    expect(arrangeBtn.disabled).toBe(false);
+    expect(arrangeBtn.title).toBe('Arrange the map so the order reads left to right');
+
+    // Zoom in first so we can check that Arrange resets zoom to fit.
+    act(() => el.querySelector<HTMLButtonElement>('[data-testid="map-zoom-in"]')!.click());
+    const view = el.querySelector<HTMLElement>('[data-testid="task-map-view"]')!;
+    expect(Number(view.dataset.zoom)).toBeCloseTo(1.2);
+
+    let txCount = 0;
+    const onTx = () => txCount++;
+    doc.on('afterTransaction', onTx);
+    act(() => arrangeBtn.click());
+    doc.off('afterTransaction', onTx);
+
+    expect(txCount).toBe(1);
+    expect(Number(view.dataset.zoom)).toBe(1);
+
+    const arrangedLayout = v2.readEpic(doc).layout;
+    expect(Object.keys(arrangedLayout)).toHaveLength(5);
+    expect(arrangedLayout[ui]!.x).toBeGreaterThan(arrangedLayout[flow]!.x);
+    expect(arrangedLayout[receipt]!.x).toBeGreaterThan(arrangedLayout[ui]!.x);
+    expect(arrangedLayout[refund]!.x).toBeGreaterThan(arrangedLayout[receipt]!.x);
+
+    // Undo toast appears and restores the exact previous state.layout.
+    const toast = el.querySelector('[data-testid="map-arrange-toast"]');
+    expect(toast?.textContent).toContain('Arranged');
+    const undoBtn = el.querySelector<HTMLButtonElement>('[data-testid="map-arrange-undo"]')!;
+    act(() => undoBtn.click());
+
+    expect(v2.readEpic(doc).layout).toEqual({ [ui]: { x: 900, y: 500 } });
+    expect(el.querySelector('[data-testid="map-arrange-toast"]')).toBeNull();
+  });
+
+  it('disables Arrange for an unknown viewer with the connecting tooltip and allows sales to arrange', () => {
+    const doc = v2.demoEpic();
+    const elGuest = mount(<EpicBoard conn={fakeConn(doc)} />);
+    const guestBtn = elGuest.querySelector<HTMLButtonElement>('[data-testid="map-arrange"]')!;
+    expect(guestBtn.disabled).toBe(true);
+    expect(guestBtn.title).toBe('Connecting… you can look around, but not change anything yet.');
+
+    cleanup?.();
+    cleanup = null;
+
+    const elSales = mount(<EpicBoard conn={fakeConn(doc)} me={SARI} />);
+    const salesBtn = elSales.querySelector<HTMLButtonElement>('[data-testid="map-arrange"]')!;
+    expect(salesBtn.disabled).toBe(false);
+  });
+
+  it('shows a ? dot on crowded suggested links and opens its Confirm / No box on click', () => {
+    const doc = v2.createEpicDoc({
+      title: 'GSS file delivery',
+      problem: 'Deliver files.',
+      goal: 'Deliver files.',
+      limits: 'None.',
+      customerVoice: null,
+    });
+    const ids: string[] = [];
+    for (let i = 1; i <= 11; i++) {
+      ids.push(v2.addTask(doc, { id: `t${i}`, title: `Task ${i}`, goal: `Goal ${i}`, by: 'Dewi', at: i }));
+    }
+    const pairs: [number, number][] = [
+      [1, 7], [1, 8], [2, 7], [6, 7],
+      [7, 9], [7, 10], [8, 9],
+      [3, 11], [4, 11], [5, 11], [9, 11], [10, 11],
+    ];
+    pairs.forEach(([a, b], idx) => {
+      v2.addLink(doc, { id: `s${idx + 1}`, from: ids[a - 1]!, to: ids[b - 1]!, by: 'Dewi', byAgent: true, at: idx + 1 });
+    });
+
+    const el = mount(<EpicBoard conn={fakeConn(doc)} me={ARIF} />);
+    const dots = el.querySelectorAll<HTMLButtonElement>('[data-testid^="proposed-link-dot-"]');
+    expect(dots.length).toBeGreaterThan(0);
+
+    const firstDot = dots[0]!;
+    const linkId = firstDot.dataset.testid!.replace('proposed-link-dot-', '');
+    expect(el.querySelector(`[data-testid="proposed-link-${linkId}"]`)).toBeNull();
+
+    act(() => firstDot.click());
+    const popover = el.querySelector(`[data-testid="proposed-link-${linkId}"]`);
+    expect(popover).not.toBeNull();
+    expect(popover?.textContent).toContain('Confirm');
+  });
 });
