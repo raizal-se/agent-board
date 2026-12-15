@@ -21,22 +21,26 @@ export interface MapLayoutResult {
   reversedLinks: Set<string>;
   /** Real task ids per column (left to right), excluding isolated tasks. */
   columns: string[][];
+  /** Horizontal pitch (card width + gutter) used for this layout. */
+  colGap: number;
   /** Total edge crossings between adjacent columns in the layered graph. */
   crossings: number;
 }
 
 export const MAP_ORIGIN_X = 24;
 export const MAP_ORIGIN_Y = 24;
-/** Horizontal gap between adjacent columns of cards. */
+/** Horizontal gap between adjacent columns when there are no suggested links. */
 export const MAP_COL_SPACE = 110;
-/** Column pitch (card width + horizontal gap). */
+/** Wider horizontal gap when suggested links exist, so boxes fit on their edge's horizontal segment. */
+export const MAP_SUGG_COL_SPACE = 268;
+/** Default column pitch without suggested links. */
 export const MAP_COL_GAP = TASK_CARD_W + MAP_COL_SPACE;
 /** Minimum vertical gap between rows of cards. */
 export const MAP_ROW_SPACE = 36;
 /** Vertical lane height reserved per multi-column edge routed through a row gap. */
 const DUMMY_LANE_H = 22;
-/** Top and bottom clearance inside a row gap carrying multi-column edges. */
-const DUMMY_PAD = 14;
+/** Top and bottom clearance between a card and a dummy edge passing through a row gap. */
+const DUMMY_PAD = 16;
 /** Number of left-to-right / right-to-left barycenter sweeps. */
 const BARYCENTER_SWEEPS = 8;
 
@@ -45,6 +49,13 @@ interface LayeredNode {
   dummy: boolean;
   col: number;
   sortKey: number;
+}
+
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 1) return sorted[mid]!;
+  return (sorted[mid - 1]! + sorted[mid]!) / 2;
 }
 
 function canReach(adj: Map<string, Set<string>>, start: string, target: string): boolean {
@@ -110,7 +121,8 @@ function totalCrossings(columns: string[][], edgesFromLeft: Map<string, string[]
  * 3. Assigns columns with longest-path layering, then pulls nodes right only when it shortens edges.
  * 4. Inserts dummy nodes for multi-column edges so they route through gaps between rows.
  * 5. Minimizes crossings with barycenter sweeps (left→right and right→left) + adjacent swaps.
- * 6. Places cards on an aligned grid using real measured heights.
+ * 6. Places cards on an aligned column grid using real measured heights, aligning multi-predecessor
+ *    targets to the median y of their predecessors so vertical gutter segments stay short.
  */
 export function arrangeTaskMap(
   state: v2.EpicState,
@@ -128,6 +140,10 @@ export function arrangeTaskMap(
       const bConf = b.state === 'confirmed' ? 0 : 1;
       return aConf - bConf || a.at - b.at || a.id.localeCompare(b.id);
     });
+
+  const hasProposed = validLinks.some((l) => l.state === 'proposed');
+  const colSpace = hasProposed ? MAP_SUGG_COL_SPACE : MAP_COL_SPACE;
+  const colGap = TASK_CARD_W + colSpace;
 
   const dagAdj = new Map<string, Set<string>>();
   const dagPred = new Map<string, Set<string>>();
@@ -173,7 +189,6 @@ export function arrangeTaskMap(
         if (nextDeg === 0) ready.push(v);
       }
     }
-    // Safety net (DAG guarantees topo.length === linkedTasks.length).
     for (const t of linkedTasks) {
       if (!topo.includes(t.id)) topo.push(t.id);
     }
@@ -201,7 +216,6 @@ export function arrangeTaskMap(
       }
     }
 
-    // Compact occupied layer numbers to 0..numCols-1.
     const usedLayers = [...new Set(layer.values())].sort((a, b) => a - b);
     const layerRank = new Map(usedLayers.map((l, idx) => [l, idx]));
     for (const [id, l] of layer) layer.set(id, layerRank.get(l)!);
@@ -335,83 +349,75 @@ export function arrangeTaskMap(
 
     order = bestOrder;
     crossings = bestCrossings;
-
-    // 5. Grid coordinate assignment: top-aligned rows using real card heights, dummy nodes in row gaps.
     realColumns = order.map((col) => col.filter((id) => !nodes.get(id)!.dummy));
-    const maxRows = Math.max(0, ...realColumns.map((col) => col.length));
 
-    // Bucket dummy nodes in each column into gap slots: 0 = above row 0, r+1 = below row r.
-    const dummySlots: string[][][] = Array.from({ length: numCols }, () =>
-      Array.from({ length: maxRows + 1 }, () => []),
-    );
-    for (let c = 0; c < numCols; c++) {
-      let seenReal = 0;
-      for (const id of order[c]!) {
-        if (nodes.get(id)!.dummy) {
-          dummySlots[c]![seenReal]!.push(id);
-        } else {
-          seenReal++;
+    // 5. Y-coordinate assignment: pack each column top-to-bottom using real card heights,
+    // aligning nodes to the median vertical center of their predecessors so verticals stay short.
+    const itemHeight = (id: string) => (nodes.get(id)!.dummy ? 0 : heightOf(id));
+    const gapBetween = (aId: string, bId: string) => {
+      const aDummy = nodes.get(aId)!.dummy;
+      const bDummy = nodes.get(bId)!.dummy;
+      if (!aDummy && !bDummy) return MAP_ROW_SPACE;
+      if (aDummy && bDummy) return DUMMY_LANE_H;
+      return DUMMY_PAD;
+    };
+
+    const nodeTop = new Map<string, number>();
+    const nodeCenter = (id: string) => nodeTop.get(id)! + itemHeight(id) / 2;
+
+    const packColumn = (colIds: string[], desiredCenterOf: (id: string) => number | null) => {
+      let minTop = MAP_ORIGIN_Y;
+      for (let i = 0; i < colIds.length; i++) {
+        const id = colIds[i]!;
+        const h = itemHeight(id);
+        const desiredCenter = desiredCenterOf(id);
+        const desiredTop = desiredCenter !== null ? desiredCenter - h / 2 : minTop;
+        const top = Math.round(Math.max(minTop, desiredTop));
+        nodeTop.set(id, top);
+        if (i < colIds.length - 1) {
+          minTop = top + h + gapBetween(id, colIds[i + 1]!);
         }
       }
-    }
+    };
 
-    const rowHeights: number[] = Array.from({ length: maxRows }, (_, r) => {
-      let h = TASK_CARD_H;
-      for (let c = 0; c < numCols; c++) {
-        const id = realColumns[c]![r];
-        if (id) h = Math.max(h, heightOf(id));
-      }
-      return h;
-    });
-
-    const maxDummiesInSlot: number[] = Array.from({ length: maxRows + 1 }, (_, slot) =>
-      Math.max(0, ...dummySlots.map((cols) => cols[slot]!.length)),
-    );
-
-    const dummyY = new Map<string, number>();
-    const rowTops: number[] = [];
-    let cursorY = MAP_ORIGIN_Y;
-
-    // Slot 0: dummies above row 0.
-    if (maxDummiesInSlot[0]! > 0) {
-      const slotH = maxDummiesInSlot[0]! * DUMMY_LANE_H + DUMMY_PAD;
-      for (let c = 0; c < numCols; c++) {
-        const list = dummySlots[c]![0]!;
-        list.forEach((dId, idx) => {
-          dummyY.set(dId, Math.round(cursorY + DUMMY_PAD / 2 + (idx + 0.5) * DUMMY_LANE_H));
-        });
-      }
-      cursorY += slotH;
-    }
-
-    for (let r = 0; r < maxRows; r++) {
-      rowTops.push(Math.round(cursorY));
-      cursorY += rowHeights[r]!;
-      const slot = r + 1;
-      const dCount = maxDummiesInSlot[slot]!;
-      const hasMoreRows = r < maxRows - 1;
-      if (hasMoreRows || dCount > 0) {
-        const gapH = dCount > 0 ? Math.max(MAP_ROW_SPACE, dCount * DUMMY_LANE_H + 2 * DUMMY_PAD) : MAP_ROW_SPACE;
-        for (let c = 0; c < numCols; c++) {
-          const list = dummySlots[c]![slot]!;
-          if (list.length === 0) continue;
-          const blockH = list.length * DUMMY_LANE_H;
-          const startY = cursorY + (gapH - blockH) / 2;
-          list.forEach((dId, idx) => {
-            dummyY.set(dId, Math.round(startY + (idx + 0.5) * DUMMY_LANE_H));
-          });
-        }
-        cursorY += gapH;
-      }
-    }
-
-    linkedBottomY = cursorY;
-
+    // Left-to-right pass: align each node to the median center of its predecessors in the previous column.
     for (let c = 0; c < numCols; c++) {
-      const colX = MAP_ORIGIN_X + c * MAP_COL_GAP;
-      realColumns[c]!.forEach((id, r) => {
-        places[id] = { x: colX, y: rowTops[r]! };
+      packColumn(order[c]!, (id) => {
+        const preds = (layeredIn.get(id) ?? []).filter((p) => nodeTop.has(p));
+        if (preds.length === 0) return null;
+        return median(preds.map((p) => nodeCenter(p)));
       });
+    }
+
+    // Center a single-node source column (e.g. a lone root feeding a fan-out) against its successors.
+    for (let c = numCols - 2; c >= 0; c--) {
+      const colIds = order[c]!;
+      if (colIds.length !== 1) continue;
+      const id = colIds[0]!;
+      if ((layeredIn.get(id)?.length ?? 0) > 0) continue;
+      const succs = (layeredOut.get(id) ?? []).filter((s) => nodeTop.has(s));
+      if (succs.length < 2) continue;
+      const med = median(succs.map((s) => nodeCenter(s)));
+      nodeTop.set(id, Math.round(Math.max(MAP_ORIGIN_Y, med - itemHeight(id) / 2)));
+    }
+
+    // Normalize top edge to MAP_ORIGIN_Y and compute linkedBottomY.
+    let minY = Infinity;
+    for (const top of nodeTop.values()) minY = Math.min(minY, top);
+    const shiftY = Number.isFinite(minY) && minY !== MAP_ORIGIN_Y ? MAP_ORIGIN_Y - minY : 0;
+
+    linkedBottomY = MAP_ORIGIN_Y;
+    for (let c = 0; c < numCols; c++) {
+      const colX = MAP_ORIGIN_X + c * colGap;
+      for (const id of order[c]!) {
+        const y = Math.round(nodeTop.get(id)! + shiftY);
+        nodeTop.set(id, y);
+        const h = itemHeight(id);
+        linkedBottomY = Math.max(linkedBottomY, y + h);
+        if (!nodes.get(id)!.dummy) {
+          places[id] = { x: colX, y };
+        }
+      }
     }
 
     // Map each multi-column link to its ordered dummy waypoints.
@@ -423,8 +429,8 @@ export function arrangeTaskMap(
         const col = nodes.get(dId)!.col;
         return {
           col,
-          colX: MAP_ORIGIN_X + col * MAP_COL_GAP,
-          y: dummyY.get(dId)!,
+          colX: MAP_ORIGIN_X + col * colGap,
+          y: nodeTop.get(dId)!,
         };
       });
     }
@@ -443,7 +449,7 @@ export function arrangeTaskMap(
       let rowH = TASK_CARD_H;
       slice.forEach((t, col) => {
         places[t.id] = {
-          x: MAP_ORIGIN_X + col * MAP_COL_GAP,
+          x: MAP_ORIGIN_X + col * colGap,
           y: Math.round(rowY),
         };
         rowH = Math.max(rowH, heightOf(t.id));
@@ -457,6 +463,7 @@ export function arrangeTaskMap(
     waypoints,
     reversedLinks,
     columns: realColumns,
+    colGap,
     crossings,
   };
 }
