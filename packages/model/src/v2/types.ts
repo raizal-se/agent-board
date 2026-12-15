@@ -1,0 +1,205 @@
+import type { PersonSide, Side } from '../index';
+import type { Person } from '../native';
+
+/**
+ * The v2 epic document (docs/v2-brief.md section 3, docs/plan/v2.md task T0). One Yjs document per
+ * epic, `meta.schema = 2`. Every person and agent is named by the person: `by` is the person's name,
+ * and `byAgent: true` means "<by>'s agent" did it.
+ */
+
+export type { PersonSide, Side, Person };
+
+export type ComponentType = 'page' | 'diagram' | 'markdown';
+export type ThreadType = 'comment' | 'question' | 'decision';
+export type ThreadState = 'unclaimed' | 'claimed' | 'agent-working' | 'change-ready' | 'resolved';
+export type TaskStatus = 'drafting' | 'in-review' | 'approved';
+/** Who a question is for: a whole side, or one person. */
+export type Addressee = { side: PersonSide } | { person: string };
+
+export interface Epic {
+  id: string;
+  title: string;
+  problem: string;
+  goal: string;
+  limits: string;
+  customerVoice: { text: string; by: string; at: number } | null;
+}
+
+export interface Task {
+  id: string;
+  number: number;
+  title: string;
+  goal: string;
+  by: string;
+  at: number;
+  /** Component id a person chose; null = automatic. */
+  cover: string | null;
+}
+
+export interface Link {
+  id: string;
+  /** `from` must be done before `to`. Both are task ids. */
+  from: string;
+  to: string;
+  state: 'proposed' | 'confirmed';
+  by: string;
+  byAgent: boolean;
+  at: number;
+  confirmedBy: string | null;
+}
+
+export interface Component {
+  id: string;
+  task: string;
+  type: ComponentType;
+  title: string;
+  /** File name inside the task folder (`NN-task-slug/<file>`). */
+  file: string;
+  author: string;
+  byAgent: boolean;
+  /** Version id of the current content. */
+  head: string;
+  /** When the component was made. */
+  at: number;
+}
+
+export interface Version {
+  id: string;
+  component: string;
+  text: string;
+  /** `shortHash(text)`; '' text for a gone version. */
+  hash: string;
+  /** The component was deleted in this version. Undo brings it back. */
+  gone: boolean;
+  prev: string | null;
+  by: string;
+  byAgent: boolean;
+  /** The thread whose claim made this change, if any. */
+  thread: string | null;
+  /** The version this one undoes. */
+  undoOf: string | null;
+  at: number;
+  device?: string;
+  sig?: string;
+}
+
+export interface Claim {
+  person: string;
+  device: string;
+  at: number;
+  sig?: string;
+}
+
+/** What a person decided in a decision thread (the green Decision box). */
+export interface Decision {
+  text: string;
+  by: string;
+  at: number;
+}
+
+export interface Thread {
+  id: string;
+  task: string;
+  /** Pin number, 1.. per task. */
+  number: number;
+  component: string | null;
+  /** Spot on the component, in the component's own pixels, with a name ("Email field"). */
+  anchor: { x: number; y: number; label: string } | null;
+  type: ThreadType;
+  /** For a question: who must answer. */
+  to: Addressee | null;
+  state: ThreadState;
+  claim: Claim | null;
+  /** Set while `type` is 'decision'. */
+  decision: Decision | null;
+  by: string;
+  at: number;
+}
+
+export interface Message {
+  id: string;
+  /** Thread id, or 'epic' for the epic chat. */
+  thread: string;
+  by: string;
+  byAgent: boolean;
+  to: 'thread' | 'agent' | { person: string };
+  text: string;
+  at: number;
+  /** Version ids this message's change card shows. */
+  change: string[] | null;
+  /** Set when the message is a suggested answer (sales or an agent). */
+  suggestion: { accepted: { by: string; at: number; device?: string; sig?: string } | null } | null;
+  proposal: Proposal | null;
+}
+
+export interface Proposal {
+  tasks: { key: string; title: string; goal: string }[];
+  /** `from` and `to` are task keys of this proposal. */
+  links: { from: string; to: string }[];
+  /** The person who clicked Use this. */
+  usedBy: string | null;
+}
+
+export interface Summary {
+  task: string;
+  goal: string;
+  decided: string[];
+  open: string[];
+  doneWhen: string[];
+  size: 'S' | 'M' | 'L' | null;
+  /** 1 for the first summary, +1 on each change. */
+  version: number;
+  by: string;
+  at: number;
+}
+
+export interface Approval {
+  task: string;
+  side: Side;
+  person: string;
+  at: number;
+  summaryVersion: number;
+  /** Component id -> version id, at the time of the approval. */
+  heads: Record<string, string>;
+  device?: string;
+  sig?: string;
+}
+
+export interface Lease {
+  component: string;
+  thread: string;
+  person: string;
+  at: number;
+  device?: string;
+  sig?: string;
+}
+
+/** A plain snapshot of every v2 map (`readEpic`). Lists are sorted; keyed maps are records. */
+export interface EpicState {
+  meta: { schema: number | null; id: string | null };
+  epic: Epic | null;
+  /** By number. */
+  tasks: Task[];
+  /** By time. */
+  links: Link[];
+  /** By task, then time. */
+  components: Component[];
+  /** Version id -> version. */
+  versions: Record<string, Version>;
+  /** By task, then number. */
+  threads: Thread[];
+  /** Oldest first, all threads and the epic chat. */
+  messages: Message[];
+  /** Task id -> its summary. */
+  summaries: Record<string, Summary>;
+  /** By task, then side. */
+  approvals: Approval[];
+  /** Component id -> lease. */
+  leases: Record<string, Lease>;
+  /** Person -> item id -> when they last opened it. */
+  seen: Record<string, Record<string, number>>;
+  /** Task id -> place on the task map, once a person moved it. */
+  layout: Record<string, { x: number; y: number }>;
+  /** The people on the board (members map), one per name. */
+  people: Person[];
+}
