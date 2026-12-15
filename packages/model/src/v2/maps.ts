@@ -3,7 +3,7 @@ import { activeMembers, peopleOf } from '../people';
 import type { Approval, Component, ComponentBox, Epic, EpicState, Lease, Link, Message, Summary, Task, Thread, Version } from './types';
 
 /** Top-level maps of a v2 epic document. */
-export const V2_MAPS = ['meta', 'epic', 'tasks', 'links', 'components', 'versions', 'threads', 'messages', 'summaries', 'approvals', 'leases', 'seen', 'layout', 'componentLayout'] as const;
+export const V2_MAPS = ['meta', 'epic', 'tasks', 'links', 'components', 'versions', 'threads', 'messages', 'summaries', 'approvals', 'leases', 'seen', 'layout', 'taskSizes', 'componentLayout'] as const;
 export type V2MapName = (typeof V2_MAPS)[number];
 
 /** `meta.schema` of a v2 epic document. A v1 board has no schema. */
@@ -44,6 +44,7 @@ export const approvalsMap = (doc: Y.Doc) => doc.getMap<Approval>('approvals');
 export const leasesMap = (doc: Y.Doc) => doc.getMap<Lease>('leases');
 export const seenMap = (doc: Y.Doc) => doc.getMap<number>('seen');
 export const layoutMap = (doc: Y.Doc) => doc.getMap<{ x: number; y: number }>('layout');
+export const taskSizesMap = (doc: Y.Doc) => doc.getMap<number>('taskSizes');
 export const componentLayoutMap = (doc: Y.Doc) => doc.getMap<ComponentBox>('componentLayout');
 
 /** The schema of a document: 2 for a v2 epic, null for a v1 board (or one not loaded yet). */
@@ -136,6 +137,10 @@ export function readEpic(doc: Y.Doc): EpicState {
       return { ...t, number };
     })
     .sort((a, b) => taskOrder(a.task) - taskOrder(b.task) || a.task.localeCompare(b.task) || a.number - b.number);
+  const taskSizes: Record<string, number> = {};
+  for (const [k, v] of taskSizesMap(doc).entries()) {
+    if (typeof v === 'number' && Number.isFinite(v)) taskSizes[k] = v;
+  }
   return frozen({
     meta: { schema: typeof schema === 'number' ? schema : null, id: typeof id === 'string' ? id : null },
     epic: readEpicFields(doc),
@@ -150,6 +155,7 @@ export function readEpic(doc: Y.Doc): EpicState {
     leases: Object.fromEntries(leasesMap(doc).entries()),
     seen,
     layout: Object.fromEntries(layoutMap(doc).entries()),
+    taskSizes,
     componentLayout: Object.fromEntries(componentLayoutMap(doc).entries()),
     people: peopleWithAgents(doc),
   });

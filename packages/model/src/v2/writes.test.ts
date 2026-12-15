@@ -25,8 +25,12 @@ import {
   setCustomerVoice,
   setLease,
   setSummary,
+  setTaskPlace,
   setTaskPlaces,
+  setTaskSize,
   summaryHash,
+  TASK_CARD_MAX_W,
+  TASK_CARD_MIN_W,
   setThreadState,
   setThreadTo,
   setThreadType,
@@ -414,6 +418,47 @@ describe('snapshots and the caller\'s values are never shared with the document'
 
     expect(transactions(doc, () => setTaskPlaces(doc, { [t1]: { x: 50, y: 60 }, [t2]: null }))).toBe(1);
     expect(readEpic(doc).layout).toEqual({ [t1]: { x: 50, y: 60 } });
+  });
+
+  it('setTaskSize sets, rounds, clamps, and clears task card width in one transaction without touching places', () => {
+    const { doc, task } = epicWithTask();
+    setTaskPlace(doc, task, 120, 80);
+
+    expect(transactions(doc, () => setTaskSize(doc, task, 312.6))).toBe(1);
+    expect(readEpic(doc).taskSizes).toEqual({ [task]: 313 });
+    expect(readEpic(doc).layout).toEqual({ [task]: { x: 120, y: 80 } });
+
+    // Clamps to TASK_CARD_MIN_W..TASK_CARD_MAX_W.
+    setTaskSize(doc, task, 40);
+    expect(readEpic(doc).taskSizes[task]).toBe(TASK_CARD_MIN_W);
+    setTaskSize(doc, task, 999);
+    expect(readEpic(doc).taskSizes[task]).toBe(TASK_CARD_MAX_W);
+
+    // Moving or clearing places keeps the saved width.
+    setTaskPlaces(doc, { [task]: null });
+    expect(readEpic(doc).taskSizes).toEqual({ [task]: TASK_CARD_MAX_W });
+
+    // Clearing removes the saved width.
+    expect(transactions(doc, () => setTaskSize(doc, task, null))).toBe(1);
+    expect(readEpic(doc).taskSizes).toEqual({});
+  });
+
+  it('older docs without a taskSizes map load unchanged with empty taskSizes', () => {
+    const oldDoc = new Y.Doc();
+    oldDoc.getMap('meta').set('schema', 2);
+    oldDoc.getMap('meta').set('id', 'epic-old');
+    oldDoc.getMap('epic').set('id', 'epic-old');
+    oldDoc.getMap('epic').set('title', 'Legacy epic');
+    addTask(oldDoc, { id: 't-old', title: 'Old task', goal: 'g', by: 'Product lead', at: 1 });
+    setTaskPlace(oldDoc, 't-old', 40, 50);
+
+    // Encode and reload into a fresh Y.Doc that never touched taskSizes.
+    const reloaded = new Y.Doc();
+    Y.applyUpdate(reloaded, Y.encodeStateAsUpdate(oldDoc));
+    const state = readEpic(reloaded);
+    expect(state.tasks.map((t) => t.id)).toEqual(['t-old']);
+    expect(state.layout).toEqual({ 't-old': { x: 40, y: 50 } });
+    expect(state.taskSizes).toEqual({});
   });
 
   it('setComponentBox rounds values in one transaction, supports auto height (no h), and null clears it', () => {
