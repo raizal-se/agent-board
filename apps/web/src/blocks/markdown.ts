@@ -86,9 +86,13 @@ export function renderMarkdown(text: string): string {
     FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select'],
     ADD_ATTR: ['target'],
   });
-  return addLinkTargets(clean);
+  return wrapTables(addLinkTargets(clean));
 }
 
 function addLinkTargets(html: string): string {
   return html.replace(/<a\s/g, '<a target="_blank" rel="noopener noreferrer" ');
+}
+
+function wrapTables(html: string): string {
+  return html.replace(/<table(\s|>)/g, '<div class="md-table-wrap"><table$1').replace(/<\/table>/g, '</table></div>');
 }

@@ -8,9 +8,20 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadMermaid } from '../../blocks/markdown';
 import { PinLayer } from '../thread/Pin';
 import { ComponentEmbed } from './ComponentEmbed';
-import { buildTaskScene, changeChipText, liveComponentsOf, MIN_ELEMENT_H, MIN_ELEMENT_W, TITLE_ROW } from './scene';
+import {
+  buildTaskScene,
+  changeChipText,
+  defaultMarkdownWidth,
+  liveComponentsOf,
+  MARKDOWN_LONG_CONTENT_W,
+  MARKDOWN_TABLE_CONTENT_W,
+  MIN_ELEMENT_H,
+  MIN_ELEMENT_W,
+  PIN_ROOM,
+  TITLE_ROW,
+} from './scene';
 import { fitTop } from '../../canvas/fit';
-import { focusFit, insetFit, insetView, READABLE_FOCUS_ZOOM, TaskCanvas } from './TaskCanvas';
+import { fitTaskChrome, focusFit, insetFit, insetView, READABLE_FOCUS_ZOOM, READABLE_TASK_FIT_ZOOM, TaskCanvas } from './TaskCanvas';
 import { BOARD_CHROME } from './TaskBoard';
 import { inView } from '../../canvas/fit';
 
@@ -973,5 +984,42 @@ describe('Resizable components, shared componentLayout, and auto-height', () => 
       if (origScrollHeight) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', origScrollHeight);
       else delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight;
     }
+  });
+
+  it('uses wider default widths for long markdown and tables, wraps tables in scrollable containers, and keeps tall boards at readable zoom', () => {
+    expect(defaultMarkdownWidth('# Short\n\n- A\n- B')).toBe(300 + PIN_ROOM);
+    expect(defaultMarkdownWidth(`# Spec\n\n${'word '.repeat(120)}`)).toBe(MARKDOWN_LONG_CONTENT_W + PIN_ROOM);
+    expect(defaultMarkdownWidth('| A | B |\n| --- | --- |\n| 1 | 2 |')).toBe(MARKDOWN_TABLE_CONTENT_W + PIN_ROOM);
+
+    // Tall board (754x2900) in a 1600x1000 chrome space fits width and keeps zoom at READABLE_TASK_FIT_ZOOM (75%), not 40%.
+    const tallBounds = { minX: 40, minY: 40, maxX: 794, maxY: 2940 };
+    const space = { width: 1600 - 372 - 372, height: 948, top: 84, pad: 24, bottom: 64 };
+    const fit = fitTaskChrome(tallBounds, space);
+    expect(fit.zoom).toBeCloseTo(READABLE_TASK_FIT_ZOOM, 3);
+    // Top aligns right under the order strip (y = space.top).
+    expect((tallBounds.minY + fit.scrollY) * fit.zoom).toBeCloseTo(space.top, 1);
+
+    // Markdown table renders inside .md-table-wrap and resize handle scales up at 40% zoom.
+    const doc = v2.createEpicDoc({ title: 'T', problem: 'p', goal: 'g', limits: 'l', customerVoice: null });
+    const taskId = v2.addTask(doc, { title: 'Spec', goal: 'g', by: 'Dewi', at: 1 });
+    const mdId = v2.addComponent(doc, {
+      task: taskId,
+      type: 'markdown',
+      title: 'Matrix',
+      file: 'matrix.md',
+      text: '# Matrix\n\n| Col1 | Col2 | Col3 |\n| --- | --- | --- |\n| a | b | c |\n',
+      by: 'Dewi',
+      byAgent: true,
+      at: 2,
+    });
+    const el = mount(<TaskCanvas doc={doc} taskId={taskId} me={viewer} />);
+    expect(el.querySelector(`[data-component-id="${mdId}"] .md-table-wrap table`)).not.toBeNull();
+
+    // Zoom out to 40% and verify the resize handle grows in scene px to stay >= 20 screen px.
+    const outBtn = el.querySelector<HTMLButtonElement>('[data-testid="task-zoom-out"]')!;
+    for (let i = 0; i < 12; i++) act(() => outBtn.click());
+    const handle = el.querySelector<HTMLElement>(`[data-testid="component-resize-handle"][data-component-id="${mdId}"]`)!;
+    expect(Number.parseInt(handle.style.width, 10)).toBeGreaterThanOrEqual(48);
+    expect(Number.parseInt(handle.style.height, 10)).toBeGreaterThanOrEqual(48);
   });
 });
