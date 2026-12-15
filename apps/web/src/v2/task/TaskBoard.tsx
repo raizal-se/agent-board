@@ -25,6 +25,8 @@ export interface TaskBoardProps {
   renderComponentOverlay?: (ctx: ComponentOverlayContext) => ReactNode;
   onComponentClick?: (ctx: ComponentClickContext) => void;
   renderOverlay?: (ctx: CanvasOverlayContext) => ReactNode;
+  /** Component id to keep visible next to the open thread panel. */
+  focusedComponentId?: string | null;
   /** Optional custom content for the Threads tab in the right panel (Track F). */
   renderThreadsTab?: (ctx: { task: v2.Task; state: v2.EpicState }) => ReactNode;
 }
@@ -44,6 +46,7 @@ export function TaskBoard({
   renderComponentOverlay,
   onComponentClick,
   renderOverlay,
+  focusedComponentId,
   renderThreadsTab,
 }: TaskBoardProps) {
   const state = useEpic(doc);
@@ -142,6 +145,7 @@ export function TaskBoard({
           renderComponentOverlay={renderComponentOverlay}
           onComponentClick={onComponentClick}
           renderOverlay={renderOverlay}
+          focusedComponentId={focusedComponentId}
         />
 
         <div className="v2-right-rail">

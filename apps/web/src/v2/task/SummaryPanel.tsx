@@ -277,25 +277,42 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
                         {valid.person} · {formatClock(valid.at)}
                       </span>
                     </span>
-                  ) : (
+                  ) : canClick ? (
                     <button
                       type="button"
                       className={stale ? 'v2-btn-still-ok' : 'v2-btn-approve'}
                       data-action={stale ? 'still-ok' : 'approve'}
-                      disabled={!canClick}
-                      title={disabledReason ?? (stale ? 'Approve again with these changes' : `Approve for ${SIDE_LABEL[side].toLowerCase()}`)}
+                      title={stale ? 'Approve again with these changes' : `Approve for ${SIDE_LABEL[side].toLowerCase()}`}
                       onClick={() => {
-                        if (!me || !canClick) return;
+                        if (!me) return;
                         v2.approve(doc, { task: taskId, side, person: me.person });
                       }}
                     >
                       {stale ? 'Still OK' : 'Approve'}
                     </button>
+                  ) : (
+                    <span
+                      className="v2-disabled-tip"
+                      tabIndex={0}
+                      data-tooltip={disabledReason ?? undefined}
+                      aria-describedby={disabledReason ? `slot-reason-${taskId}-${side}` : undefined}
+                    >
+                      <button
+                        type="button"
+                        className={stale ? 'v2-btn-still-ok' : 'v2-btn-approve'}
+                        data-action={stale ? 'still-ok' : 'approve'}
+                        disabled
+                        title={disabledReason ?? undefined}
+                        aria-describedby={disabledReason ? `slot-reason-${taskId}-${side}` : undefined}
+                      >
+                        {stale ? 'Still OK' : 'Approve'}
+                      </button>
+                    </span>
                   )}
                 </div>
 
                 {!valid && disabledReason && (
-                  <p className="v2-slot-reason" data-testid={`slot-reason-${side}`}>
+                  <p id={`slot-reason-${taskId}-${side}`} className="v2-slot-reason" data-testid={`slot-reason-${side}`}>
                     {disabledReason}
                   </p>
                 )}

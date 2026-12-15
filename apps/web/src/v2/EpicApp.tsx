@@ -142,12 +142,16 @@ export function EpicApp({
   );
 
   if (openTaskId && state.tasks.some((t) => t.id === openTaskId)) {
+    const focusedComponentId =
+      draftPin?.componentId ??
+      (openThreadId ? (state.threads.find((t) => t.id === openThreadId)?.component ?? null) : null);
     return (
       <TaskBoard
         doc={conn.doc}
         taskId={openTaskId}
         me={actor ?? null}
         coverId={v2.coverOf(state, openTaskId)}
+        focusedComponentId={focusedComponentId}
         onBackToEpic={() => navigateToTask(null)}
         onSelectTask={(id) => navigateToTask(id)}
         onOpenThread={(threadId) => {
