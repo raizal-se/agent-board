@@ -3,10 +3,10 @@
  * origin at the top left, so a map point m shows on screen at m * zoom + (x, y).
  */
 
-export const MAP_MIN_ZOOM = 0.4;
-export const MAP_MAX_ZOOM = 2;
-/** One step of the − / + buttons and the ⌘= / ⌘- keys. */
-export const MAP_ZOOM_STEP = 1.2;
+import { clampZoom, isTypingTarget, MAP_MAX_ZOOM, MAP_MIN_ZOOM, MAP_ZOOM_STEP, mapZoomKey } from '../canvasZoom';
+
+export { clampZoom, isTypingTarget, MAP_MAX_ZOOM, MAP_MIN_ZOOM, MAP_ZOOM_STEP, mapZoomKey };
+
 /** Room kept free around the map when it is fitted. */
 export const MAP_FIT_PAD = 8;
 
@@ -21,9 +21,10 @@ export interface Size {
   height: number;
 }
 
-export function clampZoom(zoom: number): number {
-  if (!Number.isFinite(zoom)) return 1;
-  return Math.min(MAP_MAX_ZOOM, Math.max(MAP_MIN_ZOOM, zoom));
+export interface PinchStart {
+  origin: MapView;
+  center: { x: number; y: number };
+  distance: number;
 }
 
 /**
@@ -56,6 +57,13 @@ export function panMap(view: MapView, dx: number, dy: number): MapView {
   return { ...view, x: view.x + dx, y: view.y + dy };
 }
 
+/** Updates the map view for a two-finger touch pinch/pan from `start` to the current midpoint and distance. */
+export function pinchMapView(start: PinchStart, center: { x: number; y: number }, distance: number): MapView {
+  const scale = start.distance > 0 ? distance / start.distance : 1;
+  const zoomed = zoomMapAt(start.origin, start.origin.zoom * scale, start.center);
+  return panMap(zoomed, center.x - start.center.x, center.y - start.center.y);
+}
+
 /**
  * The zoom factor for one wheel event with Ctrl/⌘ held (or a trackpad pinch, which browsers send
  * as a wheel event with ctrlKey). Line and page deltas are turned into pixels first.
@@ -64,21 +72,4 @@ export function wheelZoomFactor(deltaY: number, deltaMode = 0): number {
   const px = deltaMode === 1 ? deltaY * 16 : deltaMode === 2 ? deltaY * 400 : deltaY;
   const step = Math.max(-50, Math.min(50, px));
   return Math.exp(-step * 0.01);
-}
-
-/** The map zoom shortcut for a key event: ⌘/Ctrl with = (or +), - and 0. */
-export function mapZoomKey(e: { key: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean }): 'in' | 'out' | 'fit' | null {
-  if (!(e.metaKey || e.ctrlKey) || e.altKey) return null;
-  if (e.key === '=' || e.key === '+') return 'in';
-  if (e.key === '-' || e.key === '_') return 'out';
-  if (e.key === '0') return 'fit';
-  return null;
-}
-
-/** True when keys typed now go into a text field (so shortcuts must leave them alone). */
-export function isTypingTarget(target: EventTarget | null): boolean {
-  const el = target as HTMLElement | null;
-  if (!el || typeof el.closest !== 'function') return false;
-  if (el.isContentEditable) return true;
-  return el.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]') !== null;
 }
