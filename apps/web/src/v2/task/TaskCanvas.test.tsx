@@ -15,6 +15,53 @@ import { inView } from '../../canvas/fit';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+interface MockAppState {
+  width: number;
+  height: number;
+  scrollX: number;
+  scrollY: number;
+  zoom: { value: number };
+  selectedElementIds: Record<string, true>;
+  selectionElement: unknown;
+}
+
+type MockPointerDownCb = (
+  activeTool: { type: string },
+  pointerDownState: {
+    hit: { element: unknown };
+    resize: { isResizing: boolean };
+    scrollbars: { isOverEither: boolean };
+  },
+  event: Partial<PointerEvent>,
+) => void;
+
+const mockExcalidraw = {
+  appState: {
+    width: 1200,
+    height: 800,
+    scrollX: 0,
+    scrollY: 0,
+    zoom: { value: 1 },
+    selectedElementIds: {},
+    selectionElement: null,
+  } as MockAppState,
+  pointerDownListeners: new Set<MockPointerDownCb>(),
+  onScrollChange: null as ((scrollX: number, scrollY: number, zoom: { value: number }) => void) | null,
+  reset() {
+    this.appState = {
+      width: 1200,
+      height: 800,
+      scrollX: 0,
+      scrollY: 0,
+      zoom: { value: 1 },
+      selectedElementIds: {},
+      selectionElement: null,
+    };
+    this.pointerDownListeners.clear();
+    this.onScrollChange = null;
+  },
+};
+
 // Mock Excalidraw in jsdom: render each embeddable element through renderEmbeddable so the full
 // TaskCanvas -> Excalidraw -> ComponentEmbed -> overlay pipeline is exercised in tests.
 vi.mock('@excalidraw/excalidraw', () => ({
@@ -28,19 +75,31 @@ vi.mock('@excalidraw/excalidraw', () => ({
     initialData,
     renderEmbeddable,
     validateEmbeddable,
+    onScrollChange,
   }: {
     excalidrawAPI?: (api: unknown) => void;
     initialData?: { elements?: readonly Record<string, unknown>[] };
     renderEmbeddable?: (el: Record<string, unknown>) => React.ReactNode;
     validateEmbeddable?: (link: string) => boolean;
+    onScrollChange?: (scrollX: number, scrollY: number, zoom: { value: number }) => void;
   }) => {
     const elements = (initialData?.elements ?? []) as Record<string, unknown>[];
+    mockExcalidraw.onScrollChange = onScrollChange ?? null;
     useEffect(() => {
       excalidrawAPI?.({
         getSceneElements: () => elements,
         getSceneElementsIncludingDeleted: () => elements,
-        getAppState: () => ({ width: 1200, height: 800, scrollX: 0, scrollY: 0, zoom: { value: 1 }, selectedElementIds: {} }),
-        updateScene: () => {},
+        getAppState: () => mockExcalidraw.appState,
+        updateScene: ({ appState }: { appState?: Partial<MockAppState> }) => {
+          if (appState) Object.assign(mockExcalidraw.appState, appState);
+        },
+        refresh: () => {},
+        setCursor: () => {},
+        resetCursor: () => {},
+        onPointerDown: (cb: MockPointerDownCb) => {
+          mockExcalidraw.pointerDownListeners.add(cb);
+          return () => mockExcalidraw.pointerDownListeners.delete(cb);
+        },
       });
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
@@ -78,6 +137,7 @@ let cleanup: (() => void) | null = null;
 afterEach(() => {
   cleanup?.();
   cleanup = null;
+  mockExcalidraw.reset();
 });
 
 function mount(node: React.ReactNode): HTMLElement {
@@ -324,5 +384,169 @@ describe('E1 · TaskCanvas and ComponentEmbed on demoEpic()', () => {
     const openBtn = el.querySelector('button[data-action="open"]') as HTMLButtonElement;
     act(() => openBtn.click());
     expect(opened).toEqual([v2.DEMO_IDS.payScreen]);
+  });
+
+  it('renders the shared zoom pill and clamps + / - between 40% and 200%', () => {
+    const doc = v2.demoEpic();
+    const el = mount(<TaskCanvas doc={doc} taskId={v2.DEMO_IDS.tasks.ui} />);
+
+    const pill = el.querySelector('[data-testid="task-zoom"]');
+    const outBtn = el.querySelector<HTMLButtonElement>('[data-testid="task-zoom-out"]')!;
+    const fitBtn = el.querySelector<HTMLButtonElement>('[data-testid="task-zoom-fit"]')!;
+    const inBtn = el.querySelector<HTMLButtonElement>('[data-testid="task-zoom-in"]')!;
+    expect(pill).not.toBeNull();
+    expect(el.querySelector('[data-testid="map-arrange"]')).toBeNull();
+
+    // Zoom all the way in -> clamps at 200% and disables +.
+    for (let i = 0; i < 12; i++) act(() => inBtn.click());
+    expect(fitBtn.textContent).toBe('200%');
+    expect(mockExcalidraw.appState.zoom.value).toBe(2);
+    expect(inBtn.disabled).toBe(true);
+    expect(outBtn.disabled).toBe(false);
+
+    // Zoom all the way out -> clamps at 40% and disables -.
+    for (let i = 0; i < 16; i++) act(() => outBtn.click());
+    expect(fitBtn.textContent).toBe('40%');
+    expect(mockExcalidraw.appState.zoom.value).toBe(0.4);
+    expect(outBtn.disabled).toBe(true);
+    expect(inBtn.disabled).toBe(false);
+
+    // Excalidraw scroll/pinch zoom outside 40%–200% is clamped back.
+    act(() => {
+      mockExcalidraw.appState.zoom = { value: 3.5 };
+      mockExcalidraw.onScrollChange?.(0, 0, { value: 3.5 });
+    });
+    expect(mockExcalidraw.appState.zoom.value).toBe(2);
+    expect(fitBtn.textContent).toBe('200%');
+  });
+
+  it('supports ⌘/Ctrl =, -, and 0 shortcuts (chrome-aware fit) and ignores typing targets', () => {
+    const doc = v2.demoEpic();
+    const el = mount(<TaskCanvas doc={doc} taskId={v2.DEMO_IDS.tasks.ui} chrome={BOARD_CHROME} />);
+    const fitBtn = el.querySelector<HTMLButtonElement>('[data-testid="task-zoom-fit"]')!;
+
+    const initialZoom = mockExcalidraw.appState.zoom.value;
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '=', metaKey: true, bubbles: true, cancelable: true }));
+    });
+    expect(mockExcalidraw.appState.zoom.value).toBeCloseTo(Math.min(2, initialZoom * 1.2));
+
+    const zoomedIn = mockExcalidraw.appState.zoom.value;
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '-', ctrlKey: true, bubbles: true, cancelable: true }));
+    });
+    expect(mockExcalidraw.appState.zoom.value).toBeCloseTo(zoomedIn / 1.2);
+
+    // Pan and zoom away, then press ⌘0 to fit to chrome.
+    mockExcalidraw.appState.scrollX = -500;
+    mockExcalidraw.appState.scrollY = -400;
+    mockExcalidraw.appState.zoom = { value: 2 };
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '0', metaKey: true, bubbles: true, cancelable: true }));
+    });
+    expect(mockExcalidraw.appState.zoom.value).toBeLessThan(2);
+    expect(mockExcalidraw.appState.zoom.value).toBeGreaterThanOrEqual(0.4);
+    expect(fitBtn.textContent).toBe(`${Math.round(mockExcalidraw.appState.zoom.value * 100)}%`);
+
+    // Typing in an input does not trigger shortcuts.
+    const input = document.createElement('input');
+    el.appendChild(input);
+    const before = mockExcalidraw.appState.zoom.value;
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: '=', metaKey: true, bubbles: true, cancelable: true }));
+    });
+    expect(mockExcalidraw.appState.zoom.value).toBe(before);
+  });
+
+  it('pans on empty-space drag, keeps Shift+drag and component hits untouched, and cancels pan on 2-finger touch', () => {
+    const doc = v2.demoEpic();
+    mount(<TaskCanvas doc={doc} taskId={v2.DEMO_IDS.tasks.ui} />);
+
+    mockExcalidraw.appState.scrollX = 20;
+    mockExcalidraw.appState.scrollY = 30;
+    mockExcalidraw.appState.zoom = { value: 0.5 };
+    mockExcalidraw.appState.selectionElement = { id: 'sel-1' };
+
+    const fireDown = (
+      opts: { shiftKey?: boolean; hitElement?: unknown; pointerId?: number; pointerType?: string; clientX?: number; clientY?: number },
+    ) => {
+      for (const cb of mockExcalidraw.pointerDownListeners) {
+        cb(
+          { type: 'selection' },
+          {
+            hit: { element: opts.hitElement ?? null },
+            resize: { isResizing: false },
+            scrollbars: { isOverEither: false },
+          },
+          {
+            button: 0,
+            shiftKey: opts.shiftKey ?? false,
+            pointerId: opts.pointerId ?? 1,
+            pointerType: opts.pointerType ?? 'mouse',
+            clientX: opts.clientX ?? 100,
+            clientY: opts.clientY ?? 100,
+          },
+        );
+      }
+    };
+
+    const pointerEvent = (
+      type: string,
+      opts: { pointerId: number; clientX?: number; clientY?: number; pointerType?: string },
+    ) => {
+      const ev = new MouseEvent(type, {
+        bubbles: true,
+        clientX: opts.clientX ?? 0,
+        clientY: opts.clientY ?? 0,
+      });
+      Object.defineProperty(ev, 'pointerId', { value: opts.pointerId });
+      Object.defineProperty(ev, 'pointerType', { value: opts.pointerType ?? 'mouse' });
+      return ev;
+    };
+
+    // 1. Plain drag on empty space clears selectionElement and pans scrollX/scrollY by delta / zoom.
+    act(() => {
+      window.dispatchEvent(pointerEvent('pointerdown', { pointerId: 1, clientX: 100, clientY: 100 }));
+      fireDown({ pointerId: 1, clientX: 100, clientY: 100 });
+    });
+    expect(mockExcalidraw.appState.selectionElement).toBeNull();
+    act(() => {
+      window.dispatchEvent(pointerEvent('pointermove', { pointerId: 1, clientX: 160, clientY: 120 }));
+      window.dispatchEvent(pointerEvent('pointerup', { pointerId: 1, clientX: 160, clientY: 120 }));
+    });
+    expect(mockExcalidraw.appState.scrollX).toBeCloseTo(20 + 60 / 0.5);
+    expect(mockExcalidraw.appState.scrollY).toBeCloseTo(30 + 20 / 0.5);
+
+    // 2. Shift+drag on empty space does NOT pan and leaves selectionElement intact.
+    const afterPanX = mockExcalidraw.appState.scrollX;
+    mockExcalidraw.appState.selectionElement = { id: 'sel-2' };
+    act(() => {
+      window.dispatchEvent(pointerEvent('pointerdown', { pointerId: 2, clientX: 100, clientY: 100 }));
+      fireDown({ pointerId: 2, shiftKey: true, clientX: 100, clientY: 100 });
+      window.dispatchEvent(pointerEvent('pointermove', { pointerId: 2, clientX: 200, clientY: 200 }));
+      window.dispatchEvent(pointerEvent('pointerup', { pointerId: 2, clientX: 200, clientY: 200 }));
+    });
+    expect(mockExcalidraw.appState.selectionElement).toEqual({ id: 'sel-2' });
+    expect(mockExcalidraw.appState.scrollX).toBe(afterPanX);
+
+    // 3. Drag starting on a component does NOT pan.
+    act(() => {
+      window.dispatchEvent(pointerEvent('pointerdown', { pointerId: 3, clientX: 100, clientY: 100 }));
+      fireDown({ pointerId: 3, hitElement: { id: 'c-pay' }, clientX: 100, clientY: 100 });
+      window.dispatchEvent(pointerEvent('pointermove', { pointerId: 3, clientX: 200, clientY: 200 }));
+      window.dispatchEvent(pointerEvent('pointerup', { pointerId: 3, clientX: 200, clientY: 200 }));
+    });
+    expect(mockExcalidraw.appState.scrollX).toBe(afterPanX);
+
+    // 4. Touch: 1 finger starts pan, 2nd finger down cancels pan so Excalidraw pinch can take over.
+    act(() => {
+      window.dispatchEvent(pointerEvent('pointerdown', { pointerId: 10, pointerType: 'touch', clientX: 100, clientY: 100 }));
+      fireDown({ pointerId: 10, pointerType: 'touch', clientX: 100, clientY: 100 });
+      window.dispatchEvent(pointerEvent('pointerdown', { pointerId: 11, pointerType: 'touch', clientX: 180, clientY: 100 }));
+      window.dispatchEvent(pointerEvent('pointermove', { pointerId: 10, pointerType: 'touch', clientX: 50, clientY: 100 }));
+      window.dispatchEvent(pointerEvent('pointerup', { pointerId: 10, pointerType: 'touch' }));
+      window.dispatchEvent(pointerEvent('pointerup', { pointerId: 11, pointerType: 'touch' }));
+    });
+    expect(mockExcalidraw.appState.scrollX).toBe(afterPanX);
   });
 });

@@ -1,7 +1,7 @@
 import { v2 } from '@agent-board/model';
 import { CaptureUpdateAction, Excalidraw, MainMenu } from '@excalidraw/excalidraw';
 import type { ExcalidrawElement, ExcalidrawEmbeddableElement, NonDeleted } from '@excalidraw/excalidraw/element/types';
-import type { AppState, ExcalidrawImperativeAPI, ExcalidrawInitialDataState, NormalizedZoomValue } from '@excalidraw/excalidraw/types';
+import type { AppState, ExcalidrawImperativeAPI, ExcalidrawInitialDataState, NormalizedZoomValue, Zoom } from '@excalidraw/excalidraw/types';
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type * as Y from 'yjs';
 import { HTML_SANDBOX } from '../../blocks/HtmlBlock';
@@ -9,7 +9,18 @@ import { MarkdownBody } from '../../blocks/MarkdownBlock';
 import { selectedIds, undoActivation, type ActivationState } from '../../canvas/activation';
 import { EMBED_SCHEME, FONT_HELVETICA, type El } from '../../canvas/elements';
 import { contentBounds, fitTop, inView, type Bounds, type Fit, type ViewSpace } from '../../canvas/fit';
+import {
+  clampCanvasView,
+  clampFit,
+  isTypingTarget,
+  MAP_ZOOM_STEP,
+  mapZoomKey,
+  panCanvas,
+  zoomCanvasAt,
+  type CanvasView,
+} from '../canvasZoom';
 import { useEpic } from '../state';
+import { ZoomPill } from '../ZoomPill';
 import {
   clickFraction,
   ComponentEmbed,
@@ -29,8 +40,8 @@ export const READABLE_FOCUS_ZOOM = 0.65;
  * all fit at a readable zoom, else the pinned component alone.
  */
 export function focusFit(all: Bounds | null, focus: Bounds, space: ViewSpace): Fit {
-  const allFit = all ? fitTop(all, space) : null;
-  return allFit && allFit.zoom >= READABLE_FOCUS_ZOOM ? allFit : fitTop(focus, space);
+  const allFit = all ? clampFit(fitTop(all, space), all, space) : null;
+  return allFit && allFit.zoom >= READABLE_FOCUS_ZOOM ? allFit : clampFit(fitTop(focus, space), focus, space);
 }
 
 export interface CanvasOverlayContext {
@@ -205,7 +216,24 @@ function chromeFit(api: ExcalidrawImperativeAPI, stage: HTMLElement | null, chro
   const height = rect && rect.height > 0 ? rect.height : app.height;
   if (width <= 0 || height <= 0) return null;
   const left = chrome.left ?? 0;
-  return insetFit(fitTop(bounds, { width: Math.max(1, width - left - chrome.right), height, top: chrome.top, pad: 24, bottom: chrome.bottom }), left);
+  const space = { width: Math.max(1, width - left - chrome.right), height, top: chrome.top, pad: 24, bottom: chrome.bottom };
+  return insetFit(clampFit(fitTop(bounds, space), bounds, space), left);
+}
+
+function stageSize(api: ExcalidrawImperativeAPI, stage: HTMLElement | null): { width: number; height: number } {
+  const app = api.getAppState();
+  const rect = stage?.getBoundingClientRect();
+  return {
+    width: rect && rect.width > 0 ? rect.width : app.width,
+    height: rect && rect.height > 0 ? rect.height : app.height,
+  };
+}
+
+interface EmptyPan {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  origin: CanvasView;
 }
 
 function applyFit(api: ExcalidrawImperativeAPI, fit: Fit) {
@@ -220,11 +248,11 @@ function showsFit(api: ExcalidrawImperativeAPI, fit: Fit): boolean {
   return Math.abs(app.scrollX - fit.scrollX) < 0.5 && Math.abs(app.scrollY - fit.scrollY) < 0.5 && Math.abs(app.zoom.value - fit.zoom) < 0.001;
 }
 
-/** Fits the view now; false when the stage has no size yet. */
-function fitToChrome(api: ExcalidrawImperativeAPI, stage: HTMLElement | null, chrome: Chrome): boolean {
+/** Fits the view now; null when the stage has no size yet. */
+function fitToChrome(api: ExcalidrawImperativeAPI, stage: HTMLElement | null, chrome: Chrome): Fit | null {
   const fit = chromeFit(api, stage, chrome);
   if (fit) applyFit(api, fit);
-  return fit !== null;
+  return fit;
 }
 
 /**
@@ -249,10 +277,14 @@ export function TaskCanvas({
 
   const [api, setApi] = useState<ExcalidrawImperativeAPI | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(1);
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
   const lastSelected = useRef<Record<string, true>>({});
   const fittedTask = useRef<string | null>(null);
+  const lastValidView = useRef<CanvasView | null>(null);
+  const panRef = useRef<EmptyPan | null>(null);
+  const activePointers = useRef(new Set<number>());
 
   const overlayNode = task && renderOverlay ? renderOverlay({ task, state }) : null;
   const hasOverlay = overlayNode !== null;
@@ -319,7 +351,11 @@ export function TaskCanvas({
       if (fit && showsFit(api, fit)) held += 1;
       else {
         held = 0;
-        if (fit) applyFit(api, fit);
+        if (fit) {
+          applyFit(api, fit);
+          lastValidView.current = fit;
+          setZoom(fit.zoom);
+        }
       }
       if (held >= 3) fittedTask.current = taskId;
       else if (++tries < 120) frame = requestAnimationFrame(tryFit);
@@ -352,7 +388,13 @@ export function TaskCanvas({
             { scrollX: app.scrollX, scrollY: app.scrollY, zoom: app.zoom.value, width: width - chrome.right, height, top: chrome.top, bottom: chrome.bottom },
             chrome.left ?? 0,
           );
-          if (all && !inView(all, board)) fitToChrome(api, stageRef.current, chrome);
+          if (all && !inView(all, board)) {
+            const fit = fitToChrome(api, stageRef.current, chrome);
+            if (fit) {
+              lastValidView.current = fit;
+              setZoom(fit.zoom);
+            }
+          }
         }
         return;
       }
@@ -361,13 +403,170 @@ export function TaskCanvas({
       const view = insetView({ scrollX: app.scrollX, scrollY: app.scrollY, zoom: app.zoom.value, width, height, top: 0 }, left);
       if (inView(focusBounds, view)) return;
       const fit = insetFit(focusFit(contentBounds(els), focusBounds, { width: Math.max(1, width - left), height, top: 24, pad: 24 }), left);
-      api.updateScene({
-        appState: { scrollX: fit.scrollX, scrollY: fit.scrollY, zoom: { value: fit.zoom as NormalizedZoomValue } },
-        captureUpdate: CaptureUpdateAction.NEVER,
-      });
+      applyFit(api, fit);
+      lastValidView.current = fit;
+      setZoom(fit.zoom);
     });
     return () => cancelAnimationFrame(frame);
   }, [api, hasOverlay, focusedComponentId, taskId, chrome]);
+
+  // Empty-space drag pans the view (like the epic map), leaving component clicks/drags,
+  // Shift+drag marquee selection, and two-finger touch pinch zoom intact.
+  useEffect(() => {
+    if (!api) return;
+    const stopPan = () => {
+      if (!panRef.current) return;
+      panRef.current = null;
+      api.resetCursor?.();
+    };
+    const unsubPointerDown = api.onPointerDown?.((activeTool, pointerDownState, event) => {
+      if (activeTool.type !== 'selection') return;
+      if (event.shiftKey) return;
+      if (event.button !== 0 && event.pointerType !== 'touch') return;
+      if (pointerDownState.hit.element) return;
+      if (pointerDownState.resize.isResizing) return;
+      if (pointerDownState.scrollbars.isOverEither) return;
+      if (activePointers.current.size > 1) return;
+
+      const app = api.getAppState();
+      // Cancel Excalidraw's marquee box so dragging over components never selects them.
+      api.updateScene({
+        appState: { selectionElement: null },
+        captureUpdate: CaptureUpdateAction.NEVER,
+      });
+      api.setCursor?.('grabbing');
+      panRef.current = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        origin: { scrollX: app.scrollX, scrollY: app.scrollY, zoom: app.zoom.value },
+      };
+    });
+
+    const onWindowPointerDown = (e: PointerEvent) => {
+      activePointers.current.add(e.pointerId);
+      // Two fingers down: abort single-finger pan so Excalidraw's native pinch zoom takes over.
+      if (activePointers.current.size > 1) stopPan();
+    };
+    const onWindowPointerMove = (e: PointerEvent) => {
+      const pan = panRef.current;
+      if (!pan || e.pointerId !== pan.pointerId) return;
+      const next = panCanvas(pan.origin, e.clientX - pan.startX, e.clientY - pan.startY);
+      lastValidView.current = next;
+      api.updateScene({
+        appState: { scrollX: next.scrollX, scrollY: next.scrollY },
+        captureUpdate: CaptureUpdateAction.NEVER,
+      });
+    };
+    const onWindowPointerUp = (e: PointerEvent) => {
+      activePointers.current.delete(e.pointerId);
+      if (panRef.current && e.pointerId === panRef.current.pointerId) stopPan();
+    };
+    const onWindowBlur = () => {
+      activePointers.current.clear();
+      stopPan();
+    };
+
+    window.addEventListener('pointerdown', onWindowPointerDown, { capture: true });
+    window.addEventListener('pointermove', onWindowPointerMove);
+    window.addEventListener('pointerup', onWindowPointerUp);
+    window.addEventListener('pointercancel', onWindowPointerUp);
+    window.addEventListener('blur', onWindowBlur);
+    return () => {
+      unsubPointerDown?.();
+      stopPan();
+      window.removeEventListener('pointerdown', onWindowPointerDown, { capture: true });
+      window.removeEventListener('pointermove', onWindowPointerMove);
+      window.removeEventListener('pointerup', onWindowPointerUp);
+      window.removeEventListener('pointercancel', onWindowPointerUp);
+      window.removeEventListener('blur', onWindowBlur);
+    };
+  }, [api]);
+
+  const zoomTo = useCallback((nextZoom: number) => {
+    const currentApi = apiRef.current;
+    if (!currentApi) return;
+    const app = currentApi.getAppState();
+    const { width, height } = stageSize(currentApi, stageRef.current);
+    const next = zoomCanvasAt(
+      { scrollX: app.scrollX, scrollY: app.scrollY, zoom: app.zoom.value },
+      nextZoom,
+      { x: width / 2, y: height / 2 },
+    );
+    lastValidView.current = next;
+    setZoom(next.zoom);
+    currentApi.updateScene({
+      appState: {
+        scrollX: next.scrollX,
+        scrollY: next.scrollY,
+        zoom: { value: next.zoom as NormalizedZoomValue },
+      },
+      captureUpdate: CaptureUpdateAction.NEVER,
+    });
+  }, []);
+
+  const zoomIn = useCallback(() => {
+    const current = apiRef.current?.getAppState().zoom.value ?? zoom;
+    zoomTo(current * MAP_ZOOM_STEP);
+  }, [zoom, zoomTo]);
+
+  const zoomOut = useCallback(() => {
+    const current = apiRef.current?.getAppState().zoom.value ?? zoom;
+    zoomTo(current / MAP_ZOOM_STEP);
+  }, [zoom, zoomTo]);
+
+  const zoomFit = useCallback(() => {
+    const currentApi = apiRef.current;
+    if (!currentApi) return;
+    const effectiveChrome = hasOverlay ? { ...chrome, top: 24, right: 0 } : chrome;
+    const fit = fitToChrome(currentApi, stageRef.current, effectiveChrome);
+    if (!fit) return;
+    lastValidView.current = fit;
+    setZoom(fit.zoom);
+  }, [chrome, hasOverlay]);
+
+  // ⌘/Ctrl + = / - / 0 zoom and fit the task canvas (matching the epic map), in capture phase
+  // so Excalidraw's own shortcuts (100% reset on ⌘0, 10% steps) do not also fire.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const action = mapZoomKey(e);
+      if (!action || isTypingTarget(e.target)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (action === 'in') zoomIn();
+      else if (action === 'out') zoomOut();
+      else zoomFit();
+    };
+    window.addEventListener('keydown', onKey, { capture: true });
+    return () => window.removeEventListener('keydown', onKey, { capture: true });
+  }, [zoomIn, zoomOut, zoomFit]);
+
+  const onScrollChange = useCallback((scrollX: number, scrollY: number, nextZoom: Zoom) => {
+    const currentApi = apiRef.current;
+    const current: CanvasView = { scrollX, scrollY, zoom: nextZoom.value };
+    const center = currentApi
+      ? (() => {
+          const { width, height } = stageSize(currentApi, stageRef.current);
+          return { x: width / 2, y: height / 2 };
+        })()
+      : { x: 0, y: 0 };
+    const corrected = clampCanvasView(current, lastValidView.current, center);
+    if (corrected && currentApi) {
+      lastValidView.current = corrected;
+      setZoom(corrected.zoom);
+      currentApi.updateScene({
+        appState: {
+          scrollX: corrected.scrollX,
+          scrollY: corrected.scrollY,
+          zoom: { value: corrected.zoom as NormalizedZoomValue },
+        },
+        captureUpdate: CaptureUpdateAction.NEVER,
+      });
+      return;
+    }
+    lastValidView.current = current;
+    setZoom(nextZoom.value);
+  }, []);
 
   const onChange = useCallback((_elements: readonly ExcalidrawElement[], appState: AppState) => {
     const undo = undoActivation(appState as unknown as ActivationState, lastSelected.current);
@@ -408,6 +607,7 @@ export function TaskCanvas({
             excalidrawAPI={setApi}
             initialData={initialData}
             onChange={onChange}
+            onScrollChange={onScrollChange}
             UIOptions={UI_OPTIONS}
             validateEmbeddable={validateEmbeddable}
             renderEmbeddable={renderEmbeddable}
@@ -419,31 +619,50 @@ export function TaskCanvas({
             </MainMenu>
           </Excalidraw>
 
-          <div className="v2-canvas-legend" data-testid="v2-canvas-legend" aria-label="Pin legend">
-            <span className="v2-legend-item v2-legend-question">
-              <span className="v2-legend-pin">
-                <QuestionIcon size={9} />
+          <div
+            className="v2-canvas-footer"
+            style={{
+              left: Math.max(16, chrome.left ?? 0),
+              right: hasOverlay ? 16 : Math.max(16, chrome.right),
+            }}
+          >
+            <div className="v2-canvas-legend" data-testid="v2-canvas-legend" aria-label="Pin legend">
+              <span className="v2-legend-item v2-legend-question">
+                <span className="v2-legend-pin">
+                  <QuestionIcon size={9} />
+                </span>
+                <span>Open question</span>
               </span>
-              <span>Open question</span>
-            </span>
-            <span className="v2-legend-item v2-legend-working">
-              <span className="v2-legend-pin">
-                <DotsIcon size={9} />
+              <span className="v2-legend-item v2-legend-working">
+                <span className="v2-legend-pin">
+                  <DotsIcon size={9} />
+                </span>
+                <span>Agent working</span>
               </span>
-              <span>Agent working</span>
-            </span>
-            <span className="v2-legend-item v2-legend-decided">
-              <span className="v2-legend-pin">
-                <CheckIcon size={9} />
+              <span className="v2-legend-item v2-legend-decided">
+                <span className="v2-legend-pin">
+                  <CheckIcon size={9} />
+                </span>
+                <span>Decided</span>
               </span>
-              <span>Decided</span>
-            </span>
-            <span className="v2-legend-item v2-legend-resolved">
-              <span className="v2-legend-pin">
-                <MinusIcon size={9} />
+              <span className="v2-legend-item v2-legend-resolved">
+                <span className="v2-legend-pin">
+                  <MinusIcon size={9} />
+                </span>
+                <span>Resolved</span>
               </span>
-              <span>Resolved</span>
-            </span>
+            </div>
+
+            <ZoomPill
+              className="v2-task-zoom"
+              zoom={zoom}
+              onZoomIn={zoomIn}
+              onZoomOut={zoomOut}
+              onFit={zoomFit}
+              ariaLabel="Canvas zoom controls"
+              fitLabel="Fit the board"
+              testIdPrefix="task-zoom"
+            />
           </div>
         </div>
 

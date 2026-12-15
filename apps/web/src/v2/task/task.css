@@ -647,13 +647,22 @@
   background: #f3f2ee;
 }
 
-/* ---------- Legend pill ---------- */
+/* ---------- Bottom bar: legend pill (left) + zoom pill (right) ---------- */
 
-.v2-canvas-legend {
+.v2-canvas-footer {
   position: absolute;
-  left: 372px;
   bottom: 16px;
   z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap-reverse;
+  pointer-events: none;
+}
+
+.v2-canvas-legend {
+  pointer-events: auto;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -664,6 +673,11 @@
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
   font-size: 11.5px;
   color: #1d1d1f;
+}
+
+.v2-task-zoom {
+  pointer-events: auto;
+  margin-left: auto;
 }
 
 .v2-legend-item {
