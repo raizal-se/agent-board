@@ -50,6 +50,11 @@ describe('EpicBoard (demoEpic)', () => {
     expect(chip(v2.DEMO_IDS.tasks.flow)).toBe('Approved');
     expect(chip(v2.DEMO_IDS.tasks.receipt)).toBe('Waiting on 2 tasks');
     expect(chip(v2.DEMO_IDS.tasks.refund)).toBe('Waiting on Receipt');
+    // Card form UI has only Dewi's optional product approval: it still needs the one engineering approval.
+    expect(chip(v2.DEMO_IDS.tasks.ui)).toBe('In review · 0 of 1');
+    expect(
+      el.querySelector(`[data-testid="task-card-${v2.DEMO_IDS.tasks.ui}"] [data-testid="task-approvals-needed"]`)?.textContent,
+    ).toBe('Engineering to approve');
 
     // The task order lives in the legend (the brief dropped the design's "Longest path").
     const legend = el.querySelector('[data-testid="map-legend"]')!;

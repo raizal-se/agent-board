@@ -981,6 +981,17 @@
   gap: 4px;
 }
 
+.v2-slot-need {
+  font-size: 11px;
+  font-weight: 600;
+  color: #5f5e58;
+}
+
+.v2-tb-slot[data-required='false'] .v2-slot-need {
+  font-weight: 500;
+  color: #8a8983;
+}
+
 .v2-approved-bar {
   display: flex;
   align-items: center;
@@ -1153,4 +1164,25 @@
   .v2-tb-btn {
     min-height: 44px;
   }
+}
+
+/* Threads list: where a thread lives, a component name or "Task" for a task-level thread. */
+.v2-thread-where {
+  flex: 0 0 auto;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #f1f0eb;
+  color: #5f5e58;
+  font-size: 11px;
+  font-weight: 600;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The right panel's composer for a task-level thread stays at the bottom. */
+.v2-right-rail .v2-task-composer {
+  flex: 0 0 auto;
+  font-size: 13px;
 }

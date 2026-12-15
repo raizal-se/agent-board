@@ -15,7 +15,7 @@ agent-board is a shared planning space for a product team and their AI agents. T
 - An **epic** is the brief for one feature (example: "Checkout").
 - The epic is split into **tasks**. Each task has its own board.
 - A task board holds **components**: a page (HTML), a diagram (mermaid) or a markdown file.
-- Anyone can comment on a component. A comment opens a **chat thread**. In the thread, people talk, and anyone can ask their agent to do the work.
+- Anyone can comment on a component, or start a thread about the whole task. A comment opens a **chat thread**. In the thread, people talk, and anyone can ask their agent to do the work.
 - People **approve** each task by approving its **task summary**.
 - The epic board shows the **big picture**: a dashboard plus a map of all tasks, with arrows for "must be done before".
 
@@ -46,7 +46,7 @@ flowchart TB
   C1["Component: page"]
   C2["Component: diagram"]
   C3["Component: markdown"]
-  TH["Comment thread<br/>chat on one spot of a component"]
+  TH["Comment thread<br/>chat on one spot of a component,<br/>or on the whole task"]
   S["Task summary<br/>drafted by an agent, approved by people"]
 
   E --> T1
@@ -60,7 +60,7 @@ flowchart TB
   C1 --> TH
   TH -- "decisions" --> S
   C1 & C2 & C3 -- "content" --> S
-  S -- "approved by 2 people" --> T1
+  S -- "approved by 1 engineer<br/>(product optional)" --> T1
 ```
 
 ### Objects
@@ -71,7 +71,7 @@ flowchart TB
 | **Task** | number, title, status, components, threads, summary, approvals, cover | Has its own board. A task can be a feature ("Receipt") or one discipline ("Card form UI", "Payments API"). Links set the order. No owner role. |
 | **Link** | from task, to task, state (suggested / confirmed), suggested by | "From" must be done before "to". |
 | **Component** | type (page / diagram / markdown), file, title, author, last editor, position on the board | A file written by an agent or a person. The board holds its content. Every person's CLI keeps a copy, so any claimer's agent can edit it. |
-| **Thread** | component, anchor (spot on the component), type (comment / question / decision), to (for a question: product / engineering / a person), state, claimed by, messages | Shown as a numbered pin. |
+| **Thread** | component and anchor (spot on the component), or none for a task-level thread, type (comment / question / decision), to (for a question: product / engineering / a person), state, claimed by, messages | Shown as a numbered pin. A task-level thread has no pin; the threads list labels it "Task". |
 | **Message** | author (person or agent), to (thread / an agent / @person), text, attached change | |
 | **Change** | components changed, before/after, by agent, thread | Can be undone. |
 | **Summary** | goal, decided, open questions, done when, size, drafted by, version | The thing people approve. |
@@ -98,7 +98,7 @@ flowchart TB
   I -- "Question" --> K["Blocks approval until answered"]
   K --> G
   J --> L["Agent drafts / updates the task summary"]
-  L --> M{"1 product + 1 engineering approve?<br/>no open questions?<br/>blockers approved?"}
+  L --> M{"1 engineering approves?<br/>no open questions?<br/>blockers approved?"}
   M -- "not yet" --> G
   M -- "yes" --> N["Task approved"]
   N --> O{"All tasks approved?"}
@@ -119,7 +119,7 @@ flowchart TB
   - Brief summary (goal + limits) and **Open brief**.
   - Progress: "1 of 5 tasks approved" with a segmented bar (one segment per task).
   - 4 stats: In review, Drafting, Waiting on another task, Open questions (red).
-  - **Needs you:** max 3 items for the viewer (approve a task, confirm a link, answer a question). Each has **Go**. Show the next step the viewer can take now: if a task can't be approved yet because of a question for them, show "Answer 1 question in Card form UI", not "Approve".
+  - **Needs you:** max 3 items for the viewer (approve a task, confirm a link, answer a question). Only engineering people are asked to approve; product approval is optional and never asked for. Each has **Go**. Show the next step the viewer can take now: if a task can't be approved yet because of a question for them, show "Answer 1 question in Card form UI", not "Approve".
   - **Live activity:** newest first, short lines ("Arif's agent is changing Payments API").
 - **Centre · Task map:** an Excalidraw canvas with task cards and arrows. The board lays the cards out from the links at first. After that, people may move cards, and the arrows follow.
 - **Right · Epic chat** (about 340 px): chat with the team or with your own agent. A **To** picker (My agent / @person / everyone).
@@ -136,7 +136,7 @@ Each card shows, from top to bottom:
 2. **Status chip** (+ open question count if > 0). The counts on the cards must add up to the "Open questions" stat.
 3. **Number + title.**
 4. **Component counts** with icons (page, diagram, markdown).
-5. **People:** one approval slot for product and one for engineering (approved = filled, waiting = dashed), or the agent working, or "Nobody working on this yet".
+5. **People:** the engineering approval slot (approved = filled, waiting = dashed) with "Needs 1 approval", plus the product person's avatar when product approved too (optional), or the agent working, or "Nobody working on this yet".
 
 Click a card to open its task board.
 
@@ -156,14 +156,14 @@ stateDiagram-v2
   WaitingOnTasks --> Drafting: blockers approved
   Drafting --> InReview: summary exists
   InReview --> Drafting: summary removed or big rework
-  InReview --> Approved: 1 product + 1 engineering approved + 0 open questions + blockers approved
+  InReview --> Approved: 1 engineering approved + 0 open questions + blockers approved
   Approved --> InReview: component or summary changed (approvals reset)
   Approved --> [*]
 ```
 
 Notes:
 - "Waiting on N tasks" does **not** stop drafting. It only stops approval. Say so on the card: "Approve after 2 and 3".
-- "In review · 1 of 2" shows how many approvals are given.
+- "In review · 0 of 1" counts only the required approval: one engineering person. A product approval is optional and is not counted.
 
 ---
 
@@ -176,7 +176,8 @@ Notes:
 - **Canvas:** components placed freely, like artboards. Each component has a small label above it: type icon, title, author ("Dewi's agent, edited by Arif's agent").
 - **Pins** on components = comment threads. Numbered. The pin colour + icon shows the thread state (see legend below).
 - **Legend** (bottom left): Open question · Agent working · Decided · Resolved.
-- **Right panel** (about 340 px), with 3 tabs: **Summary** (default), **Chat** (task-level chat), **Threads · N** (list of all threads).
+- **Left panel** (about 340 px): the task summary and the approve area.
+- **Right panel** (about 340 px): **Threads · N**, the list of all threads. Each row says where the thread is: the component name, or **Task** for a thread about the whole task. At the bottom, a composer, "Start a thread about this task…", with the same To choices as a thread (The thread / My agent / A person). Sending creates a task-level thread with no component and opens it in the right panel. My agent also picks the new thread up.
 
 ### Summary tab
 
@@ -191,7 +192,7 @@ Sections:
 6. **Edit summary** (people can edit by hand).
 
 **Approve area** (bottom of the panel):
-- One slot for product, one for engineering: "Approve · 1 product + 1 engineering". Any person on that side may fill the slot.
+- Heading "Approve · 1 engineer". The engineering slot comes first and is marked "required"; the product slot is marked "optional". Any person on that side may fill the slot.
 - Given approval: filled chip with a check icon, "Dewi · 10:31".
 - Not possible yet: disabled button with the next step: "Arif · Next: answer 1 question".
 - Note: "If the summary changes, approvals reset."
@@ -209,7 +210,7 @@ Sections:
 
 ## 7. Screen 3 · Comment opens a chat
 
-When someone clicks a spot on a component, a pin is created and a thread panel opens next to the component.
+When someone clicks a spot on a component, a pin is created and a thread panel opens next to the component. A thread started from the right panel's composer is about the whole task: it has no pin, its header says "Task" instead of a component name, and it works like any other thread (claim, Question / Decision, resolve, the claimer's agent).
 
 **Thread panel:**
 
@@ -324,7 +325,7 @@ A task can be approved when **all** of these are true:
 1. A summary exists.
 2. 0 open questions in the task.
 3. All tasks linked before it ("must be done before") are approved.
-4. One product person and one engineering person clicked Approve.
+4. One engineering person clicked Approve. Product approval is optional: a product person may approve, and it shows, but it does not block.
 
 Approvals reset when the summary changes or any component in the task changes, even a typo. Show what changed (before / after) with a one-click **Still OK**, so people can approve again fast.
 
@@ -394,7 +395,7 @@ Approvals reset when the summary changes or any component in the task changes, e
 | 2 | Who can change a component? | **The agent of whoever claims the thread**, on any component in the task. The board holds the content. |
 | 3 | Who can ask the claimer's agent? | **Only the claimer.** Others reply in the thread. |
 | 4 | How is an epic split? | **Both** feature tasks and discipline tasks. Links set the order (e.g. Flow → UI/UX and Engineering). |
-| 5 | Approvers | **1 product + 1 engineering**, anyone on that side. |
+| 5 | Approvers | **1 engineering**, anyone on that side. Product may approve too, but it is optional (see 15). |
 | 6 | Does a typo reset approvals? | **Yes, with Still OK:** approvers see before / after and re-approve in one click. |
 | 7 | How do people check a joining device? | **3-digit code** that both screens show (a change from v1). |
 | 8 | What can sales do? | Comment and reply, **write the customer voice** on the brief, **suggest answers**. No pick-up, no approval. |
@@ -404,6 +405,8 @@ Approvals reset when the summary changes or any component in the task changes, e
 | 12 | First tracker | **Linear**, later. |
 | 13 | Who is reminded about an unclaimed question? | **No one.** No reminders. The thread stays in the counts and in Needs you. |
 | 14 | An agent edits a component another agent wrote | **Allowed, without asking.** The author gets a "Changed by Arif's agent" notice with Show change and Undo. |
+| 15 | Does every task need product approval? | **No.** One engineering approval is required; product approval is optional and does not block. |
+| 16 | Must a thread be on a component? | **No.** A thread can be about the whole task, started from the right panel's composer. The claimer's agent gets the task folder and all its component files. |
 
 ### Changes to the reference screens
 

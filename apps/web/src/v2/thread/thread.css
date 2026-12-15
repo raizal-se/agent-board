@@ -457,7 +457,7 @@
 @media (max-width: 640px) {
   .v2-btn,
   .v2-pill-btn,
-  .v2-thread-panel .v2-th-btn {
+  :is(.v2-thread-panel, .v2-task-composer) .v2-th-btn {
     min-height: 44px;
     min-width: 44px;
   }
@@ -483,7 +483,7 @@
   overflow: hidden;
 }
 
-.v2-thread-panel .v2-th-head {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-head {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -491,7 +491,7 @@
   border-bottom: 1px solid #e6e5df;
 }
 
-.v2-thread-panel .v2-th-row {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-row {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -499,41 +499,41 @@
   min-width: 0;
 }
 
-.v2-thread-panel .v2-th-head > .v2-th-row:first-child {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-head > .v2-th-row:first-child {
   gap: 8px;
   flex-wrap: nowrap;
 }
 
-.v2-thread-panel .v2-th-fill {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-fill {
   flex: 1 1 auto;
 }
 
-.v2-thread-panel .v2-th-mu {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-mu {
   color: #5f5e58;
 }
 
-.v2-thread-panel .v2-th-ink {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-ink {
   color: #1d1d1f;
 }
 
-.v2-thread-panel .v2-th-small {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-small {
   font-size: 11.5px;
 }
 
-.v2-thread-panel .v2-th-anchor {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-anchor {
   font-size: 14px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.v2-thread-panel .v2-th-component {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-component {
   font-size: 12px;
   white-space: nowrap;
 }
 
 /* Pin in the header and in state cards (thread.html .pin) */
-.v2-thread-panel .v2-th-pin {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-pin {
   display: grid;
   place-items: center;
   flex: none;
@@ -547,34 +547,34 @@
   line-height: 1;
 }
 
-.v2-thread-panel .v2-th-pin-small {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-pin-small {
   width: 16px;
   height: 16px;
   font-size: 9px;
 }
 
-.v2-thread-panel .v2-th-pin-question {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-pin-question {
   background: #a11d34;
 }
 
-.v2-thread-panel .v2-th-pin-decision {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-pin-decision {
   background: #17803d;
 }
 
-.v2-thread-panel .v2-th-pin-waiting,
-.v2-thread-panel .v2-th-pin-agent-working,
-.v2-thread-panel .v2-th-pin-change-ready,
-.v2-thread-panel .v2-th-pin-claimed {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-pin-waiting,
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-pin-agent-working,
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-pin-change-ready,
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-pin-claimed {
   background: #3f4b5c;
 }
 
-.v2-thread-panel .v2-th-pin-resolved,
-.v2-thread-panel .v2-th-pin-unclaimed {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-pin-resolved,
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-pin-unclaimed {
   background: #a8a7a0;
 }
 
 /* Buttons (thread.html .btn / .btn.sm / .btn.pri) */
-.v2-thread-panel .v2-th-btn {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -593,81 +593,81 @@
   cursor: pointer;
 }
 
-.v2-thread-panel .v2-th-btn.v2-th-sm {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-btn.v2-th-sm {
   height: 24px;
   padding: 0 8px;
   border-radius: 6px;
   font-size: 11.5px;
 }
 
-.v2-thread-panel .v2-th-btn:hover:not(:disabled):not([aria-disabled='true']) {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-btn:hover:not(:disabled):not([aria-disabled='true']) {
   background: #f3f2ee;
 }
 
-.v2-thread-panel .v2-th-btn.v2-th-pri,
-.v2-thread-panel .v2-th-btn.v2-th-on {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-btn.v2-th-pri,
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-btn.v2-th-on {
   background: #1d1d1f;
   border-color: #1d1d1f;
   color: #ffffff;
 }
 
-.v2-thread-panel .v2-th-btn.v2-th-on-question {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-btn.v2-th-on-question {
   background: #a11d34;
   border-color: #a11d34;
 }
 
-.v2-thread-panel .v2-th-btn.v2-th-on-decision {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-btn.v2-th-on-decision {
   background: #17803d;
   border-color: #17803d;
 }
 
-.v2-thread-panel .v2-th-btn.v2-th-pri:hover:not(:disabled):not([aria-disabled='true']),
-.v2-thread-panel .v2-th-btn.v2-th-on:hover:not(:disabled):not([aria-disabled='true']) {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-btn.v2-th-pri:hover:not(:disabled):not([aria-disabled='true']),
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-btn.v2-th-on:hover:not(:disabled):not([aria-disabled='true']) {
   background: #000000;
 }
 
-.v2-thread-panel .v2-th-btn.v2-th-on-question:hover:not(:disabled):not([aria-disabled='true']) {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-btn.v2-th-on-question:hover:not(:disabled):not([aria-disabled='true']) {
   background: #8a1a2d;
 }
 
-.v2-thread-panel .v2-th-btn.v2-th-on-decision:hover:not(:disabled):not([aria-disabled='true']) {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-btn.v2-th-on-decision:hover:not(:disabled):not([aria-disabled='true']) {
   background: #136b33;
 }
 
-.v2-thread-panel .v2-th-btn:disabled,
-.v2-thread-panel .v2-th-btn[aria-disabled='true'] {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-btn:disabled,
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-btn[aria-disabled='true'] {
   background: #f3f2ee;
   border-color: #e6e5df;
   color: #77766f;
   cursor: not-allowed;
 }
 
-.v2-thread-panel .v2-th-btn.v2-th-on[aria-disabled='true'] {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-btn.v2-th-on[aria-disabled='true'] {
   background: #5f5e58;
   border-color: #5f5e58;
   color: #ffffff;
 }
 
-.v2-thread-panel .v2-th-btn.v2-th-on-question[aria-disabled='true'] {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-btn.v2-th-on-question[aria-disabled='true'] {
   background: #a11d34;
   border-color: #a11d34;
   opacity: 0.75;
 }
 
-.v2-thread-panel .v2-th-btn.v2-th-on-decision[aria-disabled='true'] {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-btn.v2-th-on-decision[aria-disabled='true'] {
   background: #17803d;
   border-color: #17803d;
   opacity: 0.75;
 }
 
-.v2-thread-panel .v2-th-btn:focus-visible,
-.v2-thread-panel .v2-th-select:focus-visible,
-.v2-thread-panel .v2-th-input:focus-visible {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-btn:focus-visible,
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-select:focus-visible,
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-input:focus-visible {
   outline: 2px solid #2f54c8;
   outline-offset: 1px;
 }
 
-.v2-thread-panel .v2-th-select {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-select {
   height: 24px;
   padding: 0 6px;
   border: 1px solid #d6d5cf;
@@ -679,19 +679,19 @@
   font-weight: 600;
 }
 
-.v2-thread-panel .v2-th-select[aria-disabled='true'] {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-select[aria-disabled='true'] {
   background: #f3f2ee;
   color: #77766f;
   cursor: not-allowed;
 }
 
-.v2-thread-panel .v2-th-input-row {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-input-row {
   display: flex;
   align-items: flex-end;
   gap: 6px;
 }
 
-.v2-thread-panel .v2-th-input {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-input {
   flex: 1 1 auto;
   min-width: 0;
   box-sizing: border-box;
@@ -713,31 +713,31 @@
   max-height: 140px;
 }
 
-.v2-thread-panel .v2-th-input::placeholder {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-input::placeholder {
   color: #8a8983;
 }
 
-.v2-thread-panel .v2-th-input-row > .v2-th-btn {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-input-row > .v2-th-btn {
   height: 36px;
 }
 
-.v2-thread-panel .v2-th-decision-form {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-decision-form {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
-.v2-thread-panel .v2-th-decision-form .v2-th-input {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-decision-form .v2-th-input {
   height: 30px;
   min-height: 30px;
   padding: 0 10px;
 }
 
-.v2-thread-panel .v2-th-decision-form .v2-th-btn {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-decision-form .v2-th-btn {
   height: 30px;
 }
 
-.v2-thread-panel .v2-th-lost {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-lost {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -749,7 +749,7 @@
 }
 
 /* Body: messages, decision, state card */
-.v2-thread-panel .v2-th-body {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-body {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
@@ -759,7 +759,7 @@
   padding: 14px 16px;
 }
 
-.v2-thread-panel .v2-th-messages {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-messages {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -768,13 +768,13 @@
   gap: 12px;
 }
 
-.v2-thread-panel .v2-th-msg {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-msg {
   display: flex;
   align-items: flex-start;
   gap: 9px;
 }
 
-.v2-thread-panel .v2-th-mb {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-mb {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -784,22 +784,22 @@
   line-height: 1.45;
 }
 
-.v2-thread-panel .v2-th-who {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-who {
   font-size: 11.5px;
 }
 
-.v2-thread-panel .v2-th-sales {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-sales {
   color: #5e2bae;
 }
 
-.v2-thread-panel .v2-th-text {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-text {
   margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 /* Avatars (thread.html .avP / .avE / .avS / .bot) */
-.v2-thread-panel .v2-th-av {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-av {
   display: grid;
   place-items: center;
   flex: none;
@@ -811,46 +811,46 @@
   line-height: 1;
 }
 
-.v2-thread-panel .v2-th-av-product {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-av-product {
   border-radius: 50%;
   background: #2f54c8;
 }
 
-.v2-thread-panel .v2-th-av-engineering {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-av-engineering {
   border-radius: 5px;
   background: #b4480d;
 }
 
-.v2-thread-panel .v2-th-av-sales {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-av-sales {
   width: 24px;
   height: 24px;
   clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
   background: #7a3cd6;
 }
 
-.v2-thread-panel .v2-th-av-bot {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-av-bot {
   border-radius: 6px;
   background: #fdeee3;
   color: #8f3a0a;
 }
 
-.v2-thread-panel .v2-th-av-small {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-av-small {
   width: 16px;
   height: 16px;
   font-size: 8px;
 }
 
-.v2-thread-panel .v2-th-av-small.v2-th-av-engineering {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-av-small.v2-th-av-engineering {
   border-radius: 4px;
 }
 
-.v2-thread-panel .v2-th-av-small.v2-th-av-sales {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-av-small.v2-th-av-sales {
   width: 18px;
   height: 18px;
 }
 
 /* System line (thread.html .sys) */
-.v2-thread-panel .v2-th-sys {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-sys {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -859,12 +859,12 @@
   font-size: 11.5px;
 }
 
-.v2-thread-panel .v2-th-waiting {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-waiting {
   align-items: flex-start;
 }
 
 /* Change card inside an agent message */
-.v2-thread-panel .v2-th-change {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-change {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -874,13 +874,13 @@
   background: #fafaf7;
 }
 
-.v2-thread-panel .v2-th-change-row {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-change-row {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.v2-thread-panel .v2-th-change-list {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-change-list {
   flex: 1 1 auto;
   min-width: 0;
   margin: 0;
@@ -890,25 +890,25 @@
   line-height: 1.45;
 }
 
-.v2-thread-panel .v2-th-change-undone {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-change-undone {
   color: #5f5e58;
   font-size: 11.5px;
   font-weight: 600;
 }
 
-.v2-thread-panel .v2-th-change .v2-diff {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-change .v2-diff {
   margin: 0;
   background: #ffffff;
 }
 
-.v2-thread-panel .v2-th-suggestion {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-suggestion {
   display: flex;
   align-items: center;
   gap: 8px;
   font-size: 11.5px;
 }
 
-.v2-thread-panel .v2-th-suggestion-ok {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-suggestion-ok {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -917,7 +917,7 @@
 }
 
 /* Decision box */
-.v2-thread-panel .v2-th-decision {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-decision {
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -927,7 +927,7 @@
   background: #ecf6ef;
 }
 
-.v2-thread-panel .v2-th-decision-head {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-decision-head {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -935,14 +935,14 @@
   font-size: 12.5px;
 }
 
-.v2-thread-panel .v2-th-decision-text {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-decision-text {
   margin: 0;
   font-size: 13px;
   line-height: 1.45;
 }
 
 /* "Nobody has it yet" (thread.html .st / .sh) */
-.v2-thread-panel .v2-th-state {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-state {
   display: flex;
   flex-direction: column;
   gap: 7px;
@@ -952,7 +952,7 @@
   background: #ffffff;
 }
 
-.v2-thread-panel .v2-th-state-head {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-state-head {
   display: flex;
   align-items: center;
   gap: 7px;
@@ -960,17 +960,17 @@
   font-weight: 700;
 }
 
-.v2-thread-panel .v2-th-state-text {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-state-text {
   font-size: 12.5px;
   line-height: 1.45;
 }
 
-.v2-thread-panel .v2-th-draft-note {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-draft-note {
   margin: 0;
 }
 
 /* Composer */
-.v2-thread-panel .v2-th-composer {
+:is(.v2-thread-panel, .v2-task-composer) .v2-th-composer {
   display: flex;
   flex-direction: column;
   gap: 8px;

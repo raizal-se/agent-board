@@ -17,7 +17,8 @@ export interface SummaryPanelProps {
   onOpenThread?: (threadId: string) => void;
 }
 
-const SIDES: readonly v2.Side[] = ['product', 'engineering'];
+/** Engineering first: its approval is required. Product's is optional (brief §8). */
+const SIDES: readonly v2.Side[] = ['engineering', 'product'];
 
 const SIDE_LABEL: Record<v2.Side, string> = {
   product: 'Product',
@@ -45,7 +46,7 @@ function linesToList(text: string): string[] {
  * Summary tab and approval area for a v2 task board (E2, brief §6 & §8):
  * - Goal / Decided / Open (blocking) / Done when / Size
  * - Edit summary by hand (checked with `v2.can('edit-summary', ...)`)
- * - Two approval slots ("Product" and "Engineering") with reasons from `v2.can` & `v2.canApproveTask`
+ * - Two approval slots: "Engineering" (required) and "Product" (optional), with reasons from `v2.can` & `v2.canApproveTask`
  * - Before/after diff from `v2.stillOkDiff` and one-click **Still OK** after an approval reset
  */
 export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProps) {
@@ -250,7 +251,7 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
       </div>
 
       <section className="v2-approve-area" data-testid="v2-approve-area" data-status={status.status}>
-        <h3 className="v2-k">Approve · 2 people</h3>
+        <h3 className="v2-k">Approve · 1 engineer</h3>
 
         {SIDES.map((side) => {
           const valid = status.approvals[side];
@@ -274,7 +275,11 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
               className={`v2-tb-slot v2-slot-${slotState}`}
               data-approval-slot={side}
               data-slot-state={slotState}
+              data-required={v2.approvalRequired(side) ? 'true' : 'false'}
             >
+              <span className="v2-slot-need" data-testid={`slot-need-${side}`}>
+                {SIDE_LABEL[side]} · {v2.approvalRequired(side) ? 'required' : 'optional'}
+              </span>
               {valid ? (
                 <div className="v2-approved-bar">
                   <CheckIcon size={11} />

@@ -61,15 +61,37 @@ describe('taskStatus', () => {
     expect(canApproveTask(s2, t4)).toEqual({ ok: false, why: 'Approve after 2 and 3' });
   });
 
-  it('shows "In review · 1 of 2" when one side approved and nothing else blocks', () => {
+  it('a product approval is optional: it shows but does not count, "In review · 0 of 1"', () => {
     const doc = createEpicDoc(brief);
     const task = addTask(doc, { title: 'T1', goal: 'g', by: 'Dewi', at: 1 });
     setSummary(doc, { task, goal: 'g', decided: [], open: [], doneWhen: [], size: 'S', by: 'Dewi', at: 2 });
     approve(doc, { task, side: 'product', person: 'Dewi', at: 3 });
     const res = taskStatus(readEpic(doc), task);
     expect(res.status).toBe('in-review');
-    expect(res.next).toBe('In review · 1 of 2');
+    expect(res.approvals.product?.person).toBe('Dewi');
+    expect(res.next).toBe('In review · 0 of 1');
     expect(canApproveTask(readEpic(doc), task)).toEqual({ ok: true });
+  });
+
+  it('one engineering approval alone approves the task', () => {
+    const doc = createEpicDoc(brief);
+    const task = addTask(doc, { title: 'T1', goal: 'g', by: 'Dewi', at: 1 });
+    setSummary(doc, { task, goal: 'g', decided: [], open: [], doneWhen: [], size: 'S', by: 'Dewi', at: 2 });
+    expect(taskStatus(readEpic(doc), task).next).toBe('In review · 0 of 1');
+    approve(doc, { task, side: 'engineering', person: 'Arif', at: 3 });
+    const res = taskStatus(readEpic(doc), task);
+    expect(res.status).toBe('approved');
+    expect(res.approvals).toMatchObject({ product: null, engineering: { person: 'Arif' } });
+    expect(res.next).toBe('Approved');
+  });
+
+  it('an engineering approval does not approve a task with an open question', () => {
+    const doc = createEpicDoc(brief);
+    const task = addTask(doc, { title: 'T1', goal: 'g', by: 'Dewi', at: 1 });
+    setSummary(doc, { task, goal: 'g', decided: [], open: [], doneWhen: [], size: 'S', by: 'Dewi', at: 2 });
+    approve(doc, { task, side: 'engineering', person: 'Arif', at: 3 });
+    addThread(doc, { task, component: null, anchor: null, type: 'question', by: 'Dewi', at: 4 });
+    expect(taskStatus(readEpic(doc), task).status).toBe('in-review');
   });
 
   it('moves from approved back to in-review after a typo version', () => {
@@ -80,7 +102,7 @@ describe('taskStatus', () => {
     const after = taskStatus(readEpic(doc), DEMO_IDS.tasks.flow);
     expect(after.status).toBe('in-review');
     expect(after.approvals).toEqual({ product: null, engineering: null });
-    expect(after.next).toBe('In review · 0 of 2');
+    expect(after.next).toBe('In review · 0 of 1');
   });
 
   it('does not approve if a blocker has not been approved even if both sides wrote approvals', () => {

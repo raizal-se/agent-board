@@ -197,6 +197,60 @@ describe('EpicApp (I0-web integration)', () => {
     expect(el.querySelector('[data-testid="v2-left-rail"] [data-testid="v2-summary-panel"]')).not.toBeNull();
   });
 
+  it('starts a task-level thread from the Threads panel composer, labelled "Task", and opens it on the right', () => {
+    const doc = v2.demoEpic();
+    const el = mount(<EpicApp conn={fakeConn(doc)} me={ARIF} />);
+    act(() => {
+      el.querySelector<HTMLButtonElement>(`[data-testid="task-card-${v2.DEMO_IDS.tasks.ui}"]`)!.click();
+    });
+    const before = new Set(v2.readEpic(doc).threads.map((t) => t.id));
+    const typeAndSend = (text: string) => {
+      const input = el.querySelector<HTMLTextAreaElement>('[data-testid="v2-right-rail"] [data-testid="task-composer-input"]')!;
+      expect(input.placeholder).toMatch(/about this task/);
+      act(() => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+        setter.call(input, text);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      act(() => el.querySelector<HTMLButtonElement>('[data-testid="task-composer-send"]')!.click());
+    };
+
+    // To: The thread (the default).
+    typeAndSend('Should the card form remember the last card?');
+    let s = v2.readEpic(doc);
+    const created = s.threads.find((t) => !before.has(t.id))!;
+    expect(created).toMatchObject({ task: v2.DEMO_IDS.tasks.ui, component: null, anchor: null, state: 'unclaimed' });
+    expect(s.messages.find((m) => m.thread === created.id)).toMatchObject({ to: 'thread', by: 'Arif', text: 'Should the card form remember the last card?' });
+    const panel = el.querySelector('[data-testid="v2-canvas-panel-slot"] [data-testid="thread-panel"]');
+    expect(panel?.getAttribute('data-thread-id')).toBe(created.id);
+    expect(panel?.querySelector('[data-testid="thread-where"]')?.textContent).toContain('Task');
+
+    // Back in the list, the row says "Task" where pinned threads name their component.
+    act(() => el.querySelector<HTMLButtonElement>('[data-testid="thread-close"]')!.click());
+    expect(el.querySelector(`[data-testid="threads-tab-where-${created.id}"]`)?.textContent).toBe('Task');
+    expect(el.querySelector(`[data-testid="threads-tab-where-${v2.DEMO_IDS.thread2}"]`)?.textContent).not.toBe('Task');
+
+    // To: My agent picks up the new thread and hands the request to Arif's agent.
+    act(() => el.querySelector<HTMLButtonElement>('[data-testid="task-to-agent"]')!.click());
+    typeAndSend('Add a saved-card option across the task.');
+    s = v2.readEpic(doc);
+    const asked = s.threads.find((t) => !before.has(t.id) && t.id !== created.id)!;
+    expect(asked).toMatchObject({ component: null, state: 'agent-working' });
+    expect(asked.claim?.person).toBe('Arif');
+    expect(s.messages.find((m) => m.thread === asked.id)?.to).toBe('agent');
+    expect(el.querySelector('[data-testid="thread-panel"]')?.getAttribute('data-thread-id')).toBe(asked.id);
+  });
+
+  it('a person without an agent cannot send a task-level thread to My agent', () => {
+    const doc = v2.demoEpic();
+    const el = mount(<EpicApp conn={fakeConn(doc)} me={{ person: 'Sari', side: 'sales', hasAgent: false, device: 'demo-sari' }} />);
+    act(() => {
+      el.querySelector<HTMLButtonElement>(`[data-testid="task-card-${v2.DEMO_IDS.tasks.ui}"]`)!.click();
+    });
+    const agentBtn = el.querySelector<HTMLButtonElement>('[data-testid="task-to-agent"]')!;
+    expect(agentBtn.getAttribute('aria-disabled') === 'true' || agentBtn.disabled).toBe(true);
+  });
+
   it('has Invite with its popover on the epic and the task top bar when the page has a session', () => {
     const doc = v2.demoEpic();
     const share = vi.fn();

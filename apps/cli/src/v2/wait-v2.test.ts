@@ -145,6 +145,50 @@ describe('C3 v2AgentEvents', () => {
   });
 });
 
+describe('C3 task-level threads (no component)', () => {
+  it('names the task folder and lists every component file in wait, and reply attaches versions on any component', () => {
+    const doc = modelV2.createEpicDoc({ title: 'Checkout', problem: 'Slow', goal: 'Fast', limits: 'None', customerVoice: null });
+    const taskId = modelV2.addTask(doc, { title: 'Card form UI', goal: 'Pay by card', by: 'Dewi', at: 1 });
+    const payId = modelV2.addComponent(doc, {
+      task: taskId, type: 'page', title: 'Pay screen', file: 'pay-screen.html', text: '<main>v1</main>', by: 'Dewi', byAgent: true, at: 2,
+    });
+    const rulesId = modelV2.addComponent(doc, {
+      task: taskId, type: 'markdown', title: 'Validation rules', file: 'validation-rules.md', text: '# Rules\n', by: 'Dewi', byAgent: true, at: 3,
+    });
+    const thId = modelV2.addThread(doc, { task: taskId, component: null, anchor: null, by: 'Arif', text: 'Can guests pay?', at: 4 });
+    modelV2.setClaim(doc, thId, { person: 'Arif', device: 'd-arif', at: 5 });
+    const reqId = modelV2.addMessage(doc, {
+      thread: thId, by: 'Arif', byAgent: false, to: 'agent', text: 'Add a guest email across the task.', at: 6,
+    });
+
+    const events = v2AgentEvents(modelV2.readEpic(doc), 'Arif');
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      id: `message-for-agent:${reqId}`,
+      kind: 'message-for-agent',
+      thread: thId,
+      component: null,
+      taskDir: '01-card-form-ui',
+      files: ['01-card-form-ui/pay-screen.html', '01-card-form-ui/validation-rules.md'],
+    });
+    const out = formatV2Events(events, 'Arif', 'agent-board wait', '/tmp/board');
+    expect(out).toContain('About: the whole task, folder 01-card-form-ui/ (not one component)');
+    expect(out).toContain('Files: 01-card-form-ui/pay-screen.html, 01-card-form-ui/validation-rules.md');
+    expect(out).toContain(`agent-board reply /tmp/board --thread ${thId}`);
+
+    modelV2.setThreadState(doc, thId, 'agent-working');
+    const vPay = modelV2.addVersion(doc, { component: payId, text: '<main>v2</main>', by: 'Arif', byAgent: true, thread: thId, at: 7 })!;
+    const vRules = modelV2.addVersion(doc, { component: rulesId, text: '# Rules\n- Email\n', by: 'Arif', byAgent: true, thread: thId, at: 8 })!;
+    modelV2.setLease(doc, { component: payId, thread: thId, person: 'Arif', at: 7 });
+    const r = replyInDoc(doc, { thread: '1', by: 'Arif', text: 'Added the email to the screen and the rules.', at: 9 });
+    expect(r.threadId).toBe(thId);
+    expect(r.change).toEqual([vPay, vRules]);
+    const state = modelV2.readEpic(doc);
+    expect(state.threads[0]!.state).toBe('change-ready');
+    expect(state.leases).toEqual({});
+  });
+});
+
 describe('C3 reply and inbox delivery', () => {
   it('requires thread claimed by caller and agent-working, attaches unattached versions even with clock skew', () => {
     const doc = modelV2.createEpicDoc({

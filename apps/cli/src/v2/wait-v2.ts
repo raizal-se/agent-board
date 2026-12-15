@@ -198,9 +198,12 @@ export function v2AgentEvents(
 function printV2Event(e: V2AgentEvent, folder: string): string[] {
   if (e.kind === 'message-for-agent') {
     const files = e.files.length ? e.files.join(', ') : '(no component files yet)';
+    // A task-level thread has no component: the agent may need any file in the task folder.
+    const about = e.component === null ? [`  About: the whole task, folder ${e.taskDir}/ (not one component)`] : [];
     return [
       `MESSAGE FOR AGENT in task ${e.taskNumber} ("${e.taskTitle}"), thread #${e.threadNumber} (${e.thread})`,
       `  ${e.who}: ${e.text}`,
+      ...about,
       `  Files: ${files}`,
       `  Next: edit files in ${e.taskDir}/, then run: agent-board reply ${folder} --thread ${e.thread} "<what you changed>"`,
     ];
