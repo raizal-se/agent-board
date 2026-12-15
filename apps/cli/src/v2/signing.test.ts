@@ -16,6 +16,7 @@ import {
 } from '@agent-board/sync/peer';
 import { newShare, saveNetwork, sealOwnV2Records } from '../network';
 import { startBoard } from '../board';
+import { seedV1Board } from '../test-helpers';
 import { DOC_FILE, loadDoc, saveDoc, STATE_DIR } from '../store';
 import { writeOwner } from '../agent-wait';
 import { applyInbox, clearBoardPid, writeBoardPid } from './inbox';
@@ -300,6 +301,8 @@ describe('I0-cli v2 signing and JSON inbox integration', () => {
 
   it('startBoard switches to watchV2Folder and mirrors files when a v2 doc arrives on an empty joined folder', async () => {
     const dir = tempDir('ab-v2-join-switch-');
+    // An existing v1 board: a new folder would start as a v2 epic and not need the switch.
+    seedV1Board(dir);
     const webDir = tempDir('ab-v2-web-');
     writeFileSync(join(webDir, 'index.html'), '<!doctype html>');
     const board = await startBoard({

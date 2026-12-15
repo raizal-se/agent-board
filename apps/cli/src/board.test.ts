@@ -1,17 +1,19 @@
-import { existsSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   addComment,
   addSticky,
+  boardIdOf,
   fileEdgesOf,
   itemsMap,
   layoutMap,
+  v2 as modelV2,
   type BoardExport,
 } from '@agent-board/model';
 import { afterEach, describe, expect, it } from 'vitest';
 import { startBoard, type RunningBoard } from './board';
 import { DOC_FILE, EXPORT_FILE, loadDoc, STATE_DIR } from './store';
-import { connectTab, fakeWebDir, itemAt, tempDir, until, write } from './test-helpers';
+import { connectTab, fakeWebDir, itemAt, seedV1Board, tempDir, until, write } from './test-helpers';
 
 const identity = { name: 'dewi', side: 'product' as const };
 const cleanup: (() => Promise<unknown> | unknown)[] = [];
@@ -20,6 +22,7 @@ afterEach(async () => {
 });
 
 async function board(folder: string): Promise<RunningBoard> {
+  seedV1Board(folder);
   // Polling: native FSEvents watching fails with EMFILE inside the agent sandbox.
   const b = await startBoard({ folder, identity, port: 0, webDir: fakeWebDir(), poll: true });
   cleanup.push(() => b.stop());
@@ -33,6 +36,40 @@ async function tab(port: number) {
   await until(() => t.transport.status === 'online', 3000, 'tab online');
   return t;
 }
+
+describe('agent-board watch: which board a folder opens', () => {
+  async function watchOnly(folder: string): Promise<RunningBoard> {
+    const b = await startBoard({ folder, identity, port: 0, webDir: fakeWebDir(), poll: true, agentCheckMs: 0, shareCheckMs: 0 });
+    cleanup.push(() => b.stop());
+    await b.ready;
+    return b;
+  }
+
+  it('a new folder gets a v2 epic named after the folder, and keeps it after a restart', async () => {
+    const folder = join(tempDir('ab-new-'), 'checkout');
+    mkdirSync(folder);
+    const b = await startBoard({ folder, identity, port: 0, webDir: fakeWebDir(), poll: true, agentCheckMs: 0, shareCheckMs: 0 });
+    await b.ready;
+    expect(modelV2.schemaOf(b.doc)).toBe(modelV2.V2_SCHEMA);
+    const epic = modelV2.readEpic(b.doc).epic!;
+    expect(epic.title).toBe('checkout');
+    expect(boardIdOf(b.doc)).toBe(epic.id);
+    expect(existsSync(join(folder, 'epic.md'))).toBe(true);
+    await b.stop();
+    const again = await watchOnly(folder);
+    expect(modelV2.schemaOf(again.doc)).toBe(modelV2.V2_SCHEMA);
+    expect(modelV2.readEpic(again.doc).epic?.id).toBe(epic.id);
+  });
+
+  it('a folder with a v1 board keeps opening it as v1', async () => {
+    const folder = tempDir('ab-old-');
+    write(folder, 'api.md', '# API');
+    seedV1Board(folder);
+    const b = await watchOnly(folder);
+    expect(modelV2.schemaOf(b.doc)).toBeNull();
+    await until(() => itemAt(b.doc, 'api.md'), 3000, 'the v1 file card');
+  });
+});
 
 describe('agent-board watch (real folder, real WebSocket)', () => {
   it('streams files to a tab, live, with frames from subfolders', async () => {

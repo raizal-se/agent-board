@@ -15,7 +15,7 @@ import { startBoard, type RunningBoard } from './board';
 import { inviteFolder } from './commands';
 import { inviteTicket } from './tickets';
 import { STATE_DIR } from './store';
-import { fakeWebDir, tempDir, until, write } from './test-helpers';
+import { fakeWebDir, seedV1Board, tempDir, until, write } from './test-helpers';
 
 const tsx = createRequire(import.meta.url).resolve('tsx');
 const bin = fileURLToPath(new URL('../bin/agent-board.mjs', import.meta.url));
@@ -55,6 +55,7 @@ beforeAll(async () => {
   relay = await startLocalNostrRelay();
   hostFolder = tempDir('ab-host-');
   write(hostFolder, 'spec/login.md', '# Login');
+  seedV1Board(hostFolder);
   const device = newDeviceKey();
   hostDevice = device;
   link = inviteFolder(hostFolder, { appUrl: 'http://127.0.0.1:4748/', device: () => device }).link;

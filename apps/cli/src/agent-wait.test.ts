@@ -30,7 +30,7 @@ import {
 import { startBoard } from './board';
 import { BoardWriter } from './board-writer';
 import { EXPORT_FILE, STATE_DIR, writeExport } from './store';
-import { fakeWebDir, tempDir, until, write } from './test-helpers';
+import { fakeWebDir, seedV1Board, tempDir, until, write } from './test-helpers';
 
 const dewi = { name: 'dewi', side: 'product' as const };
 const arif = { name: 'arif', side: 'engineering' as const };
@@ -187,6 +187,7 @@ describe('the agent state the board shows', () => {
   it('watch reads the heartbeat and shows it to the page, and says whose folder it is', async () => {
     const folder = tempDir('ab-wait-watch-');
     write(folder, 'api.md', '# API');
+    seedV1Board(folder);
     const b = await startBoard({ folder, identity: arif, port: 0, webDir: fakeWebDir(), poll: true, agentCheckMs: 30, shareCheckMs: 0 });
     cleanup.push(() => b.stop());
     await b.ready;

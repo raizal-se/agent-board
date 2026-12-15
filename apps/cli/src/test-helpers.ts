@@ -1,13 +1,28 @@
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { boardIdOf, createBoardDoc, fileItems, type FileItem } from '@agent-board/model';
+import { boardIdOf, createBoardDoc, ensureBoardId, fileItems, type FileItem } from '@agent-board/model';
 import { boardSocketUrl, WebSocketClientTransport, YjsSync, type SocketLike } from '@agent-board/sync';
 import { WebSocket } from 'ws';
-import type * as Y from 'yjs';
+import * as Y from 'yjs';
+import { DOC_FILE, STATE_DIR } from './store';
 
 export function tempDir(prefix: string): string {
   return realpathSync(mkdtempSync(join(tmpdir(), prefix)));
+}
+
+/**
+ * An existing v1 board in this folder, for tests of the v1 file board: `watch` and `invite` make a
+ * new folder a v2 epic. A folder that already has a saved board keeps it.
+ */
+export function seedV1Board(folder: string): void {
+  const file = join(folder, STATE_DIR, DOC_FILE);
+  if (existsSync(file)) return;
+  const doc = createBoardDoc();
+  ensureBoardId(doc);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, Y.encodeStateAsUpdate(doc));
+  doc.destroy();
 }
 
 /** A stand-in for apps/web/dist, so server tests do not need a build. */
