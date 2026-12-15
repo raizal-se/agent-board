@@ -229,12 +229,12 @@ describe('C3 reply and inbox delivery', () => {
     });
     expect(inboxRes.delivery).toBe('inbox');
     const inboxDir = join(dir, STATE_DIR, INBOX_DIR);
-    expect(readdirSync(inboxDir).filter((f) => f.endsWith('.yupdate'))).toHaveLength(1);
+    expect(readdirSync(inboxDir).filter((f) => f.endsWith('.json'))).toHaveLength(1);
 
-    // Running board applies inbox update and deletes the file
+    // Running board applies inbox intent and deletes the file
     const applied = applyInbox(doc, dir);
     expect(applied).toBe(1);
-    expect(readdirSync(inboxDir).filter((f) => f.endsWith('.yupdate'))).toHaveLength(0);
+    expect(readdirSync(inboxDir).filter((f) => f.endsWith('.json'))).toHaveLength(0);
     const stateAfterInbox = modelV2.readEpic(doc);
     expect(stateAfterInbox.threads.find((t) => t.id === 'th-api-2')!.state).toBe('change-ready');
     expect(stateAfterInbox.messages.some((m) => m.text === 'Added timeout via inbox.')).toBe(true);
