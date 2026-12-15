@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { boardIdOf, boardMap, ensureBoardId, fileItems, type AgentState, type Device } from '@agent-board/model';
+import { boardIdOf, boardMap, ensureBoardId, fileItems, v2 as modelV2, type AgentState, type Device } from '@agent-board/model';
 import type { Side as PersonSide } from '@agent-board/sync/peer';
 import { devicePk, inviteUrl, parseDuration, type DeviceKey } from '@agent-board/sync/peer';
 import type * as Y from 'yjs';
@@ -25,6 +25,7 @@ import { applyOutbox } from './tickets';
 import { autoExport, autoSave, DOC_FILE, writeExport, EXPORT_FILE, loadDoc, STATE_DIR, type AutoSave } from './store';
 import { fileExists, watchFolder } from './watcher';
 import { startTrace } from './trace';
+import { watchV2Folder, type V2Seal } from './v2';
 
 /** The built web app, next to this package in the monorepo (AGENT_BOARD_WEB_DIR for tests). */
 export const DEFAULT_WEB_DIR = process.env.AGENT_BOARD_WEB_DIR || fileURLToPath(new URL('../../web/dist', import.meta.url));
@@ -49,6 +50,8 @@ export interface BoardOptions {
   onRejected?: () => void;
   /** Read the heartbeat of `agent-board wait` this often. Default 1000 ms; 0 is off. */
   agentCheckMs?: number;
+  /** Optional v2 signer (Track B's `signV2` / `autoSignV2` wired by parent). */
+  sealV2?: V2Seal;
 }
 
 export interface RunningBoard {
@@ -111,6 +114,7 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
 
   let net: BoardNetwork | undefined;
   let starting: Promise<void> | undefined;
+  const isV2 = modelV2.schemaOf(doc) === modelV2.V2_SCHEMA;
   const sealer = () => (net && device ? writerSeal(doc, device) : undefined);
   const writer = new BoardWriter(doc, {
     owner: name,
@@ -122,16 +126,30 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
   });
   const online = () => (net ? [name, ...net.state().online.map((o) => o.name)] : undefined);
   const exportFile = join(folder, STATE_DIR, EXPORT_FILE);
-  const exporter = autoExport(doc, exportFile, 300, online);
-  const watcher = watchFolder(writer, folder, { poll: opts.poll, log });
-  const stopTrace = startTrace(doc, log);
+  const exporter = isV2 ? undefined : autoExport(doc, exportFile, 300, online);
+  const v2Watcher = isV2
+    ? watchV2Folder(
+        doc,
+        folder,
+        { person: name, side, device: device ? devicePk(device) : undefined },
+        { poll: opts.poll, renameWindowMs: opts.renameWindowMs, seal: opts.sealV2, log },
+      )
+    : undefined;
+  const watcher = isV2 ? undefined : watchFolder(writer, folder, { poll: opts.poll, log });
+  const stopTrace = isV2 ? () => {} : startTrace(doc, log);
 
   const listeners = new Set<() => void>();
   const changed = () => listeners.forEach((l) => l());
 
   // The agent's state: listening while a `wait` runs, working from its event to the next file change.
   let agent: AgentState | null = null;
-  const lastChange = () => fileItems(doc).reduce((t, f) => (f.owner === name && f.updatedAt > t ? f.updatedAt : t), 0);
+  const lastChange = () =>
+    isV2
+      ? Object.values(modelV2.readEpic(doc).versions).reduce(
+          (t, v) => (v.by === name && v.byAgent && v.at > t ? v.at : t),
+          0,
+        )
+      : fileItems(doc).reduce((t, f) => (f.owner === name && f.updatedAt > t ? f.updatedAt : t), 0);
   const checkAgent = () => {
     const next = agentStateOf(readHeartbeat(folder), lastChange(), Date.now());
     if (next === agent) return;
@@ -166,7 +184,7 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
       const names = online()?.join('|') ?? '';
       if (names !== lastOnline) {
         lastOnline = names;
-        writeExport(doc, exportFile, online); // board.json says who is online
+        if (!isV2) writeExport(doc, exportFile, online); // board.json says who is online
       }
       changed();
     });
@@ -215,9 +233,10 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
   } catch (err) {
     clearInterval(agentCheck);
     stopTrace();
-    await watcher.close();
+    await v2Watcher?.close();
+    await watcher?.close();
     writer.dispose();
-    exporter.close();
+    exporter?.close();
     saver.close();
     throw err;
   }
@@ -291,7 +310,7 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
     doc,
     server,
     writer,
-    ready: watcher.ready,
+    ready: v2Watcher ? v2Watcher.ready : watcher!.ready,
     network: () => net,
     agent: () => agent,
     share,
@@ -299,7 +318,8 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
       clearInterval(shareCheck);
       clearInterval(agentCheck);
       stopTrace();
-      await watcher.close();
+      await v2Watcher?.close();
+      await watcher?.close();
       // Pending deletes stay undecided: if one was half of a rename, the next start still sees
       // the moved file and keeps its block. The first scan then marks the rest gone.
       writer.dispose();
@@ -307,7 +327,7 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
       netOff?.();
       await net?.stop();
       await server.close();
-      exporter.close();
+      exporter?.close();
       saver.close();
       doc.destroy();
     },

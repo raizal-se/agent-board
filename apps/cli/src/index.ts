@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { DEFAULT_TIMEOUT_MS, durationOf, ownerOf, waitForEvents } from './agent-wait';
+import { isV2Folder, replyToFolder, waitForV2Events } from './v2';
 import { DEFAULT_WEB_DIR, startBoard } from './board';
 import { inviteFolder, joinFolder, setupIdentity } from './commands';
 import { cancelTicketCli, inviteTicket, listTickets, ticketLine } from './tickets';
@@ -22,10 +23,9 @@ Commands:
   invite <folder> --cancel <id>       cancel a personal invite before it is used
   join <invite link> <folder>         join a shared board into the folder, then watch it
   wait <folder>                       for agents: wait for the next event on the board for this
-                                      folder's agent (a comment, the brief is ready, the slices,
-                                      a question or an answer, the customer voice, a slice changed
-                                      or agreed), print
-                                      it with the next step, and exit
+                                      folder's agent, print it with the next step, and exit
+  reply <folder> --thread <n> "text"  for agents (v2): post a reply, attach a change card with
+                                      your new versions, and move the thread to change-ready
   app                                 serve the web app alone (the page an invite link opens)
 
 Options for watch and join:
@@ -173,15 +173,39 @@ async function waitCommand(args: string[]) {
   const stop = new AbortController();
   process.on('SIGINT', () => stop.abort());
   process.on('SIGTERM', () => stop.abort());
-  const r = await waitForEvents({
-    folder,
-    owner,
-    timeoutMs: values.timeout ? durationOf(values.timeout) : DEFAULT_TIMEOUT_MS,
-    again: `agent-board wait ${positionals[0]}`,
-    signal: stop.signal,
-  });
+  const timeoutMs = values.timeout ? durationOf(values.timeout) : DEFAULT_TIMEOUT_MS;
+  const again = `agent-board wait ${positionals[0]}`;
+  const r = isV2Folder(folder)
+    ? await waitForV2Events({ folder, owner, timeoutMs, again, signal: stop.signal })
+    : await waitForEvents({ folder, owner, timeoutMs, again, signal: stop.signal });
   process.stdout.write(r.text);
   process.exit(r.code);
+}
+
+function replyCommand(args: string[]) {
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      thread: { type: 'string' },
+      task: { type: 'string' },
+      name: { type: 'string' },
+    },
+  });
+  if (positionals.length < 2 || !values.thread) {
+    throw new Error(`reply takes a folder, --thread <n|id|epic>, and message text.\n\n${USAGE}`);
+  }
+  const folder = here(positionals[0]!);
+  if (!existsSync(folder)) throw new Error(`Folder not found: ${folder}`);
+  const text = positionals.slice(1).join(' ').trim();
+  const by = values.name?.trim() || ownerOf(folder) || resolveIdentity({}).name;
+  const res = replyToFolder(folder, { thread: values.thread, task: values.task, by, text });
+  const n = res.change?.length ?? 0;
+  out(
+    n > 0
+      ? `Replied in ${res.threadId} with ${n} ${n === 1 ? 'change' : 'changes'}.`
+      : `Replied in ${res.threadId}.`,
+  );
 }
 
 function setupCommand(args: string[]) {
@@ -216,6 +240,7 @@ async function main(argv: string[]) {
   if (command === 'setup') return setupCommand(rest);
   if (command === 'app') return appCommand(rest);
   if (command === 'wait') return waitCommand(rest);
+  if (command === 'reply') return replyCommand(rest);
   throw new Error(`Unknown command: ${command}\n\n${USAGE}`);
 }
 
