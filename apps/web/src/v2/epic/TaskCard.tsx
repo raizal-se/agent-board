@@ -1,18 +1,102 @@
 import { v2 } from '@agent-board/model';
+import DOMPurify from 'dompurify';
+import { memo, useEffect, useMemo, useState, type KeyboardEvent, type PointerEvent, type ReactElement } from 'react';
 import { HTML_SANDBOX } from '../../blocks/HtmlBlock';
+import { loadMermaid, mermaidReady, renderMermaidFence } from '../../blocks/markdown';
+import { Avatar } from './Avatar';
 import { BotIcon, CheckIcon, DiagramIcon, MarkdownIcon, PageIcon, QuestionIcon } from './icons';
 
-export const TASK_CARD_W = 280;
-export const TASK_CARD_H = 268;
+/** Card width on the map, as in the design. */
+export const TASK_CARD_W = 200;
+/** Height used for arrows before a card has been measured. */
+export const TASK_CARD_H = 232;
+
+/** The preview box inside a card (card width minus padding, design `.pv` height). */
+const PREVIEW_W = TASK_CARD_W - 20;
+const PREVIEW_H = 100;
+/** A page cover renders at desktop width, then scales down so the whole screen shows. */
+const PAGE_W = 1280;
+const PAGE_H = 800;
+const PAGE_SCALE = Math.min(PREVIEW_W / PAGE_W, PREVIEW_H / PAGE_H);
+
+const PageThumb = memo(function PageThumb({ title, html }: { title: string; html: string }) {
+  return (
+    <div className="ep-thumb-page" style={{ width: PAGE_W * PAGE_SCALE, height: PAGE_H * PAGE_SCALE }}>
+      <iframe
+        title={title}
+        sandbox={HTML_SANDBOX}
+        srcDoc={html}
+        tabIndex={-1}
+        aria-hidden="true"
+        loading="lazy"
+        style={{ width: PAGE_W, height: PAGE_H, transform: `scale(${PAGE_SCALE})` }}
+      />
+    </div>
+  );
+});
+
+const DiagramThumb = memo(function DiagramThumb({ text }: { text: string }) {
+  const [ready, setReady] = useState(mermaidReady);
+  useEffect(() => {
+    if (!ready) void loadMermaid().then(() => setReady(true));
+  }, [ready]);
+  const html = useMemo(
+    () =>
+      DOMPurify.sanitize(renderMermaidFence(text), {
+        USE_PROFILES: { html: true, svg: true, svgFilters: true },
+        FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select'],
+      }),
+    [text, ready],
+  );
+  return <div className="ep-thumb-diagram" aria-hidden="true" dangerouslySetInnerHTML={{ __html: html }} />;
+});
+
+function plural(n: number, one: string, many: string) {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/** Product or engineering slot: the approver's avatar, or a dashed shape while it waits. */
+function ApprovalSlot({
+  side,
+  approval,
+  people,
+}: {
+  side: 'product' | 'engineering';
+  approval: v2.Approval | null | undefined;
+  people: v2.Person[];
+}) {
+  const sideName = side === 'product' ? 'Product' : 'Engineering';
+  if (approval) {
+    return (
+      <span className="ep-slot is-filled" data-testid={`slot-${side}`} title={`${approval.person} approved`}>
+        <Avatar name={approval.person} side={side} size={20} />
+        <span className="v2-sr-only">{approval.person} approved</span>
+      </span>
+    );
+  }
+  const onSide = people.filter((p) => p.side === side);
+  const letterName = onSide.length === 1 ? onSide[0]!.name : sideName;
+  return (
+    <span className="ep-slot" data-testid={`slot-${side}`} title={`${sideName} to approve`}>
+      <Avatar name={letterName} side={side} size={20} waiting />
+      <span className="v2-sr-only">{sideName} to approve</span>
+    </span>
+  );
+}
 
 export function TaskCard({
   state,
   task,
   onOpen,
+  onPointerDown,
+  dragging = false,
 }: {
   state: v2.EpicState;
   task: v2.Task;
   onOpen: (taskId: string) => void;
+  /** The map uses this to drag the card; a click without moving still opens the task. */
+  onPointerDown?: (e: PointerEvent<HTMLDivElement>) => void;
+  dragging?: boolean;
 }) {
   const liveComponents = state.components.filter((c) => {
     if (c.task !== task.id) return false;
@@ -40,136 +124,143 @@ export function TaskCard({
   const prodApproval = statusInfo.approvals.product;
   const engApproval = statusInfo.approvals.engineering;
   const status = statusInfo.status;
-  const waitingOn = statusInfo.waitingOn;
+  const waitingOn = status === 'approved' ? [] : statusInfo.waitingOn;
+  const isWaiting = waitingOn.length > 0;
   const approvalCount = (prodApproval ? 1 : 0) + (engApproval ? 1 : 0);
 
-  const statusLabel =
-    status === 'approved'
-      ? 'Approved'
-      : status === 'in-review'
-        ? approvalCount > 0
-          ? `In review · ${approvalCount} of 2`
-          : 'In review'
-        : 'Drafting';
+  let statusLabel: string;
+  if (isWaiting) {
+    const only = waitingOn.length === 1 ? state.tasks.find((t) => t.number === waitingOn[0]) : undefined;
+    statusLabel = only ? `Waiting on ${only.title}` : `Waiting on ${waitingOn.length} tasks`;
+  } else if (status === 'approved') statusLabel = 'Approved';
+  else if (status === 'in-review') statusLabel = `In review · ${approvalCount} of 2`;
+  else statusLabel = 'Drafting';
 
   const hasSummary = !!state.summaries[task.id];
-  const hasAnyActivity = workingPerson !== null || hasSummary || approvalCount > 0 || taskThreads.length > 0;
+  const showSlots = hasSummary || approvalCount > 0;
+  const hasAnyActivity = workingPerson !== null || showSlots || taskThreads.length > 0;
+
+  // Counts row: the first kind gets its noun ("1 page"), as in the design.
+  const allCounts: { key: string; icon: ReactElement; n: number; one: string; many: string }[] = [
+    { key: 'page', icon: <PageIcon size={12} />, n: pageCount, one: 'page', many: 'pages' },
+    { key: 'diagram', icon: <DiagramIcon size={12} />, n: diagramCount, one: 'diagram', many: 'diagrams' },
+    { key: 'markdown', icon: <MarkdownIcon size={12} />, n: markdownCount, one: 'doc', many: 'docs' },
+  ];
+  const counts = allCounts.filter((c) => c.n > 0);
+
+  const draftName = cover?.type === 'markdown' ? cover.title : liveComponents.find((c) => c.type === 'markdown')?.title;
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      onOpen(task.id);
+    }
+  };
+
+  const classes = ['ep-node', `is-${status}`];
+  if (isWaiting) classes.push('is-waiting');
+  if (dragging) classes.push('is-dragging');
 
   return (
-    <button
-      type="button"
-      className={`v2-task-card is-${status}${waitingOn.length > 0 && status !== 'approved' ? ' is-waiting' : ''}`}
+    <div
+      role="button"
+      tabIndex={0}
+      className={classes.join(' ')}
       data-testid={`task-card-${task.id}`}
       data-task-number={task.number}
       data-status={status}
+      aria-label={`${task.number} · ${task.title}. ${statusLabel}. Open its board.`}
       onClick={() => onOpen(task.id)}
+      onKeyDown={onKeyDown}
+      onPointerDown={onPointerDown}
     >
-      <div className="v2-task-preview">
+      <div className={`ep-pv${cover?.type === 'page' || cover?.type === 'diagram' ? '' : ' is-empty'}`}>
         {cover && cover.type === 'page' && coverVersion ? (
-          <iframe
-            className="v2-task-preview-html"
-            title={cover.title}
-            sandbox={HTML_SANDBOX}
-            srcDoc={coverVersion.text}
-            tabIndex={-1}
-          />
+          <PageThumb title={cover.title} html={coverVersion.text} />
         ) : cover && cover.type === 'diagram' && coverVersion ? (
-          <div className="v2-task-preview-text">{coverVersion.text}</div>
+          <DiagramThumb text={coverVersion.text} />
         ) : (
           <>
-            <div className="v2-task-preview-text is-faded">{coverVersion?.text ?? task.goal}</div>
-            <span className="v2-no-page-tag">No page yet</span>
+            <div className="ep-pg-draft" aria-hidden="true">
+              <b>{draftName ? `${draftName} · draft` : task.title}</b>
+              <i />
+              <i style={{ width: '80%' }} />
+              <i style={{ width: '60%' }} />
+            </div>
+            <span className="ep-no-page">No page yet</span>
           </>
         )}
 
-        {moreCount > 0 && <span className="v2-more-badge">+{moreCount}</span>}
+        {moreCount > 0 && <span className="ep-more">+{moreCount}</span>}
 
         {workingPerson && (
           <>
-            <span className="v2-writing-shine" aria-hidden="true" />
-            <span className="v2-writing-tag" data-testid="writing-tag">
-              <BotIcon size={12} />
-              <span>writing…</span>
+            <span className="ep-shine" aria-hidden="true" />
+            <span className="ep-writing" data-testid="writing-tag">
+              writing…
             </span>
           </>
         )}
       </div>
 
-      <div className="v2-task-card-body">
-        <div className="v2-task-chips">
-          <span className={`v2-status-chip is-${status}`} data-testid="task-status-chip">
-            {status === 'approved' && <CheckIcon size={12} />}
-            <span>{statusLabel}</span>
+      <div className="ep-chips">
+        <span className={`ep-chip ep-status is-${isWaiting ? 'waiting' : status}`} data-testid="task-status-chip">
+          {status === 'approved' && <CheckIcon size={11} />}
+          <span>{statusLabel}</span>
+        </span>
+        {openCount > 0 && (
+          <span className="ep-chip ep-chip-question" data-testid="task-open-questions" title={plural(openCount, 'open question', 'open questions')}>
+            <QuestionIcon size={11} />
+            <span>{openCount}</span>
+            <span className="v2-sr-only"> {openCount === 1 ? 'open question' : 'open questions'}</span>
           </span>
-          {openCount > 0 && (
-            <span className="v2-question-chip" data-testid="task-open-questions">
-              <QuestionIcon size={12} />
-              <span>
-                {openCount} {openCount === 1 ? 'open question' : 'open questions'}
-              </span>
-            </span>
-          )}
-        </div>
-
-        <h3 className="v2-task-title">
-          {task.number} · {task.title}
-        </h3>
-
-        {waitingOn.length > 0 && status !== 'approved' && (
-          <p className="v2-task-waiting-note" data-testid="task-waiting-on">
-            {v2.formatApproveAfter(waitingOn)}
-          </p>
         )}
-
-        <div className="v2-component-counts" aria-label="Components">
-          {pageCount > 0 && (
-            <span className="v2-component-count">
-              <PageIcon size={13} />
-              <span>{pageCount}</span>
-            </span>
-          )}
-          {diagramCount > 0 && (
-            <span className="v2-component-count">
-              <DiagramIcon size={13} />
-              <span>{diagramCount}</span>
-            </span>
-          )}
-          {markdownCount > 0 && (
-            <span className="v2-component-count">
-              <MarkdownIcon size={13} />
-              <span>{markdownCount}</span>
-            </span>
-          )}
-        </div>
-
-        <div className="v2-task-footer">
-          {workingPerson ? (
-            <span className="v2-agent-working" data-testid="task-agent-working">
-              <BotIcon size={13} />
-              <span>{workingPerson}&apos;s agent is working</span>
-            </span>
-          ) : hasSummary || approvalCount > 0 ? (
-            <>
-              <span className={`v2-approval-slot${prodApproval ? ' is-filled' : ''}`} data-testid="slot-product">
-                {prodApproval && <CheckIcon size={12} />}
-                <span>{prodApproval ? prodApproval.person : 'Product'}</span>
-              </span>
-              <span className={`v2-approval-slot${engApproval ? ' is-filled' : ''}`} data-testid="slot-engineering">
-                {engApproval && <CheckIcon size={12} />}
-                <span>{engApproval ? engApproval.person : 'Engineering'}</span>
-              </span>
-            </>
-          ) : !hasAnyActivity ? (
-            <span className="v2-nobody-working" data-testid="task-nobody-working">
-              Nobody working on this yet
-            </span>
-          ) : (
-            <span className="v2-muted">
-              {taskThreads.length} {taskThreads.length === 1 ? 'thread' : 'threads'}
-            </span>
-          )}
-        </div>
       </div>
-    </button>
+
+      <span className="ep-nt">
+        {task.number} · {task.title}
+      </span>
+
+      {counts.length > 0 && (
+        <div className="ep-ic" aria-label="Components">
+          {counts.map((c, i) => (
+            <span key={c.key}>
+              {c.icon} {i === 0 ? plural(c.n, c.one, c.many) : c.n}
+            </span>
+          ))}
+        </div>
+      )}
+
+      {isWaiting && (
+        <span className="ep-note" data-testid="task-waiting-on">
+          {v2.formatApproveAfter(waitingOn)}
+        </span>
+      )}
+
+      {workingPerson ? (
+        <span className="ep-working" data-testid="task-agent-working">
+          <BotIcon size={12} />
+          <span>{workingPerson}&apos;s agent is working</span>
+        </span>
+      ) : showSlots ? (
+        <div className="ep-slots">
+          <ApprovalSlot side="product" approval={prodApproval} people={state.people} />
+          {prodApproval && !engApproval && <CheckIcon size={11} className="ep-slot-check" />}
+          <ApprovalSlot side="engineering" approval={engApproval} people={state.people} />
+          {approvalCount < 2 && (
+            <span className="ep-mu ep-slot-note">
+              {approvalCount === 0 ? 'Needs 2 approvals' : prodApproval ? 'Engineering to approve' : 'Product to approve'}
+            </span>
+          )}
+        </div>
+      ) : !hasAnyActivity ? (
+        <span className="ep-note" data-testid="task-nobody-working">
+          Nobody working on this yet
+        </span>
+      ) : (
+        <span className="ep-note">{plural(taskThreads.length, 'thread', 'threads')}</span>
+      )}
+    </div>
   );
 }

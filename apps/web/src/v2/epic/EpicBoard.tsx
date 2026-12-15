@@ -6,9 +6,9 @@ import { useSession } from '../../peer/useSession';
 import { useEpic } from '../state';
 import { BriefPanel } from './BriefPanel';
 import { DashboardPanel } from './DashboardPanel';
+import './shared.css';
 import './epic.css';
 import { EpicChatPanel } from './EpicChatPanel';
-import { OrderStrip } from './OrderStrip';
 import { TaskMapCanvas } from './TaskMapCanvas';
 import { TopBar, type OnlinePerson } from './TopBar';
 
@@ -100,7 +100,7 @@ export function EpicBoard({
   }, [needs, handleGoNeed]);
 
   return (
-    <main className="v2-epic-root" data-testid="epic" data-selected-task={selectedTaskId ?? undefined}>
+    <main className="ep-root" data-testid="epic" data-selected-task={selectedTaskId ?? undefined}>
       <TopBar
         epicTitle={state.epic?.title || 'agent-board'}
         status={status}
@@ -110,9 +110,7 @@ export function EpicBoard({
         onForYou={handleForYou}
       />
 
-      <OrderStrip state={state} onOpenTask={handleOpenTask} />
-
-      <div className="v2-epic-body">
+      <div className="ep-body">
         <DashboardPanel
           state={state}
           me={viewer}

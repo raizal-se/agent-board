@@ -25,8 +25,8 @@ function Icon({ size = 16, children, ...rest }: IconProps) {
 /** Check mark for approved tasks and filled approval slots. */
 export function CheckIcon(props: IconProps) {
   return (
-    <Icon {...props}>
-      <path d="M3.2 8.4L6.5 11.6L12.8 4.6" />
+    <Icon strokeWidth={2.4} {...props}>
+      <path d="M3 8.5l3.2 3L13 4.5" />
     </Icon>
   );
 }
@@ -35,8 +35,7 @@ export function CheckIcon(props: IconProps) {
 export function ArrowRightIcon(props: IconProps) {
   return (
     <Icon {...props}>
-      <path d="M3 8H13" />
-      <path d="M9.5 4.5L13 8L9.5 11.5" />
+      <path d="M2 8h11M9 4l4 4-4 4" />
     </Icon>
   );
 }
@@ -44,10 +43,9 @@ export function ArrowRightIcon(props: IconProps) {
 /** Question mark for open questions. */
 export function QuestionIcon(props: IconProps) {
   return (
-    <Icon {...props}>
-      <circle cx="8" cy="8" r="6.2" />
-      <path d="M6.2 6.3a1.9 1.9 0 0 1 3.6.7c0 1.2-1.8 1.4-1.8 2.6" />
-      <circle cx="8" cy="11.8" r="0.6" fill="currentColor" stroke="none" />
+    <Icon strokeWidth={2} {...props}>
+      <path d="M5.8 5.8a2.3 2.3 0 1 1 3.2 2.1c-.6.3-1 .8-1 1.5v.4" />
+      <circle cx="8" cy="12.6" r=".7" fill="currentColor" />
     </Icon>
   );
 }
@@ -66,11 +64,9 @@ export function TriangleIcon(props: IconProps) {
 /** Bot icon for agent messages and working status. */
 export function BotIcon(props: IconProps) {
   return (
-    <Icon {...props}>
-      <rect x="2.5" y="4.5" width="11" height="8.5" rx="2.2" />
-      <path d="M8 2v2.5" />
-      <circle cx="6" cy="8.7" r="0.9" fill="currentColor" stroke="none" />
-      <circle cx="10" cy="8.7" r="0.9" fill="currentColor" stroke="none" />
+    <Icon strokeWidth={1.5} {...props}>
+      <rect x="2.5" y="5" width="11" height="8" rx="2" />
+      <path d="M8 2v3" />
     </Icon>
   );
 }
@@ -78,9 +74,9 @@ export function BotIcon(props: IconProps) {
 /** Page component icon (HTML). */
 export function PageIcon(props: IconProps) {
   return (
-    <Icon {...props}>
-      <rect x="2.2" y="2.8" width="11.6" height="10.4" rx="1.6" />
-      <path d="M2.2 5.8H13.8" />
+    <Icon strokeWidth={1.5} {...props}>
+      <rect x="2.5" y="2.5" width="11" height="11" rx="1.5" />
+      <path d="M2.5 6h11" />
     </Icon>
   );
 }
@@ -88,10 +84,10 @@ export function PageIcon(props: IconProps) {
 /** Diagram component icon (Mermaid). */
 export function DiagramIcon(props: IconProps) {
   return (
-    <Icon {...props}>
-      <rect x="2" y="2.5" width="4.5" height="3.6" rx="0.8" />
-      <rect x="9.5" y="9.9" width="4.5" height="3.6" rx="0.8" />
-      <path d="M6.5 4.3H10.5V9.9" />
+    <Icon strokeWidth={1.5} {...props}>
+      <rect x="1.5" y="2" width="5.5" height="4" rx="1" />
+      <rect x="9" y="10" width="5.5" height="4" rx="1" />
+      <path d="M4.2 6v3a1 1 0 0 0 1 1H9" />
     </Icon>
   );
 }
@@ -99,10 +95,9 @@ export function DiagramIcon(props: IconProps) {
 /** Markdown component icon. */
 export function MarkdownIcon(props: IconProps) {
   return (
-    <Icon {...props}>
-      <path d="M3 3.2H10.2L13 6V12.8H3V3.2Z" />
-      <path d="M5.2 8.2H10.8" />
-      <path d="M5.2 10.6H9" />
+    <Icon strokeWidth={1.5} {...props}>
+      <path d="M4 1.5h5.5l3 3v10H4z" />
+      <path d="M6 8h4.5M6 11h4.5" />
     </Icon>
   );
 }
@@ -146,6 +141,34 @@ export function BriefIcon(props: IconProps) {
       <path d="M5.5 8.2H10.5" />
       <path d="M5.5 11H8.5" />
     </Icon>
+  );
+}
+
+/** Chevron for pickers. */
+export function ChevronDownIcon(props: IconProps) {
+  return (
+    <Icon strokeWidth={2} {...props}>
+      <path d="M4 6l4 4 4-4" />
+    </Icon>
+  );
+}
+
+/** Turn-down arrow used in flow previews. */
+export function ReturnArrowIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 2v6a2 2 0 0 0 2 2h7M10 7l3 3-3 3" />
+    </Icon>
+  );
+}
+
+/** The agent-board logo mark: two columns of cards. */
+export function LogoMark({ size = 14 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="#fff" strokeWidth={1.6} aria-hidden="true">
+      <rect x="2" y="2" width="5" height="12" rx="1" />
+      <rect x="9" y="2" width="5" height="7" rx="1" />
+    </svg>
   );
 }
 

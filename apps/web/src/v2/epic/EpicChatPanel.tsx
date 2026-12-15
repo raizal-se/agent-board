@@ -2,14 +2,15 @@ import { v2 } from '@agent-board/model';
 import { useEffect, useMemo, useState } from 'react';
 import type * as Y from 'yjs';
 import { Avatar } from './Avatar';
-import { formatTime } from './formatTime';
-import { BotIcon, SendIcon } from './icons';
+import { formatAgo } from './formatTime';
+import { BotIcon, ChevronDownIcon } from './icons';
 import { ProposalCard } from './ProposalCard';
 import { canActor } from './viewer';
 
-function formatToLabel(to: v2.Message['to'], by: string): string | null {
+/** Never guess pronouns: a message to the sender's own agent says "to their agent". */
+function formatToLabel(to: v2.Message['to']): string | null {
   if (to === 'thread') return null;
-  if (to === 'agent') return `to ${by}'s agent`;
+  if (to === 'agent') return 'to their agent';
   return `to @${to.person}`;
 }
 
@@ -78,94 +79,112 @@ export function EpicChatPanel({
     setText('');
   };
 
+  const now = Date.now();
+  const epicTitle = state.epic?.title?.trim();
+
   return (
-    <aside className="v2-chat-panel" aria-label="Epic chat" data-testid="epic-chat">
-      <div className="v2-chat-head">
-        <h2>Epic chat</h2>
+    <aside className="ep-panel ep-chat" aria-label="Epic chat" data-testid="epic-chat">
+      <div className="ep-chat-head">
+        <b>Chat · {epicTitle ? `${epicTitle} epic` : 'Epic'}</b>
+        <span className="ep-mu">Talk to the team or to your agent. Agents put the results on the board.</span>
       </div>
 
-      <div className="v2-chat-messages" data-testid="epic-chat-messages">
+      <div className="ep-chat-msgs" data-testid="epic-chat-messages">
         {epicMessages.length === 0 ? (
-          <p className="v2-muted">Ask your agent to split the brief into tasks, or talk with the team here.</p>
+          <p className="ep-empty">Ask your agent to split the brief into tasks, or talk with the team here.</p>
         ) : (
           epicMessages.map((msg, idx) => {
             const side = sideByName.get(msg.by) ?? 'product';
-            const toLabel = formatToLabel(msg.to, msg.by);
+            const toLabel = formatToLabel(msg.to);
             const isNewest = idx === newestProposalIdx;
             const isRevision = firstUsedIdx >= 0 && idx > firstUsedIdx;
             return (
-              <article key={msg.id} className="v2-msg" data-testid={`epic-msg-${msg.id}`}>
-                <div className="v2-msg-meta">
-                  {msg.byAgent ? (
-                    <span className="v2-agent-avatar" aria-hidden="true">
-                      <BotIcon size={14} />
-                    </span>
-                  ) : (
-                    <Avatar name={msg.by} side={side} size={22} />
-                  )}
-                  <span className="v2-msg-author">{msg.byAgent ? `${msg.by}'s agent` : msg.by}</span>
-                  {toLabel && <span className="v2-msg-to">{toLabel}</span>}
-                  <time className="v2-msg-time">{formatTime(msg.at)}</time>
-                </div>
-                <p className="v2-msg-text">{msg.text}</p>
-                {msg.proposal && (
-                  <ProposalCard
-                    doc={doc}
-                    state={state}
-                    message={msg}
-                    actor={actor}
-                    isNewest={isNewest}
-                    isRevision={isRevision}
-                  />
+              <article key={msg.id} className="ep-msg" data-testid={`epic-msg-${msg.id}`}>
+                {msg.byAgent ? (
+                  <span className={`ep-agent-av is-${side}`} aria-hidden="true">
+                    <BotIcon size={12} />
+                  </span>
+                ) : (
+                  <Avatar name={msg.by} side={side} size={20} />
                 )}
+                <div className="ep-mb">
+                  <span className="ep-msg-meta">
+                    <b>{msg.byAgent ? `${msg.by}'s agent` : msg.by}</b>{' '}
+                    <span className="ep-mu">
+                      {toLabel ? `· ${toLabel} ` : ''}·{' '}
+                      <time dateTime={new Date(msg.at).toISOString()} title={new Date(msg.at).toLocaleString()}>
+                        {formatAgo(msg.at, now)}
+                      </time>
+                    </span>
+                  </span>
+                  <span className="ep-msg-text">{msg.text}</span>
+                  {msg.proposal && (
+                    <ProposalCard
+                      doc={doc}
+                      state={state}
+                      message={msg}
+                      actor={actor}
+                      isNewest={isNewest}
+                      isRevision={isRevision}
+                    />
+                  )}
+                </div>
               </article>
             );
           })
         )}
       </div>
 
-      <form className="v2-composer" onSubmit={handleSend} data-testid="epic-chat-composer">
-        <div className="v2-composer-to">
-          <label htmlFor="v2-epic-chat-to">To</label>
-          <select
-            id="v2-epic-chat-to"
-            data-testid="epic-chat-to"
-            value={target}
-            disabled={!commentPerm.ok}
-            onChange={(e) => setTarget(e.target.value)}
-            title={!commentPerm.ok ? commentPerm.why : !askAgentPerm.ok && target === 'agent' ? askAgentPerm.why : undefined}
-          >
-            <option value="thread">Everyone</option>
-            <option value="agent" disabled={!askAgentPerm.ok} title={askAgentPerm.ok ? undefined : askAgentPerm.why}>
-              My agent{!askAgentPerm.ok ? ' (unavailable)' : ''}
-            </option>
-            {otherPeople.map((p) => (
-              <option key={p.name} value={`person:${p.name}`}>
-                @{p.name}
+      <form className="ep-composer" onSubmit={handleSend} data-testid="epic-chat-composer">
+        <div className="ep-composer-to">
+          <label htmlFor="v2-epic-chat-to" className="ep-mu">
+            To
+          </label>
+          <span className="ep-to-select">
+            <select
+              id="v2-epic-chat-to"
+              data-testid="epic-chat-to"
+              value={target}
+              disabled={!commentPerm.ok}
+              onChange={(e) => setTarget(e.target.value)}
+              title={!commentPerm.ok ? commentPerm.why : !askAgentPerm.ok && target === 'agent' ? askAgentPerm.why : undefined}
+            >
+              <option value="agent" disabled={!askAgentPerm.ok} title={askAgentPerm.ok ? undefined : askAgentPerm.why}>
+                My agent{!askAgentPerm.ok ? ' (unavailable)' : ''}
               </option>
-            ))}
-          </select>
+              <option value="thread">Everyone</option>
+              {otherPeople.map((p) => (
+                <option key={p.name} value={`person:${p.name}`}>
+                  @{p.name}
+                </option>
+              ))}
+            </select>
+            <ChevronDownIcon size={11} aria-hidden="true" />
+          </span>
         </div>
 
-        <div className="v2-composer-row">
-          <textarea
-            rows={2}
+        <div className="ep-composer-row">
+          <label htmlFor="v2-epic-chat-input" className="v2-sr-only">
+            Message
+          </label>
+          <input
+            id="v2-epic-chat-input"
             data-testid="epic-chat-input"
             value={text}
             disabled={!commentPerm.ok}
             title={!commentPerm.ok ? commentPerm.why : undefined}
             onChange={(e) => setText(e.target.value)}
-            placeholder={commentPerm.ok ? 'Write a message…' : commentPerm.why}
+            placeholder={commentPerm.ok ? 'Ask your agent or the team…' : commentPerm.why}
+            autoComplete="off"
           />
           <button
             type="submit"
-            className="v2-btn v2-btn-primary"
+            className="v2-btn v2-btn-primary ep-send"
             data-testid="epic-chat-send"
             disabled={!commentPerm.ok || !text.trim()}
             title={!commentPerm.ok ? commentPerm.why : undefined}
           >
-            <SendIcon size={14} />
-            <span>Send</span>
+            Send
           </button>
         </div>
       </form>

@@ -1,44 +1,10 @@
 // @vitest-environment jsdom
 import { v2 } from '@agent-board/model';
-import { act, useEffect, useState } from 'react';
+import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type * as Y from 'yjs';
 import type { BoardConnection } from '../../board/connection';
-
-vi.mock('@excalidraw/excalidraw', () => {
-  return {
-    CaptureUpdateAction: { NEVER: 'NEVER' },
-    Excalidraw: ({
-      excalidrawAPI,
-      renderEmbeddable,
-    }: {
-      excalidrawAPI?: (api: unknown) => void;
-      renderEmbeddable?: (el: unknown) => React.ReactNode;
-    }) => {
-      const [elements, setElements] = useState<Array<{ id: string; type: string; customData?: Record<string, unknown> }>>([]);
-      useEffect(() => {
-        excalidrawAPI?.({
-          updateScene: ({ elements: next }: { elements?: typeof elements }) => {
-            if (next) setElements(next);
-          },
-          getSceneElements: () => elements,
-          onPointerDown: () => () => {},
-          onPointerUp: () => () => {},
-        });
-      }, [excalidrawAPI]);
-      return (
-        <div data-testid="mock-excalidraw">
-          {elements
-            .filter((el) => el.type === 'embeddable')
-            .map((el) => (
-              <div key={el.id}>{renderEmbeddable?.(el)}</div>
-            ))}
-        </div>
-      );
-    },
-  };
-});
 
 import { EpicBoard } from './EpicBoard';
 
@@ -75,6 +41,31 @@ const ARIF: v2.Actor = { person: 'Arif', side: 'engineering', hasAgent: true };
 const SARI: v2.Actor = { person: 'Sari', side: 'sales', hasAgent: false };
 
 describe('EpicBoard (demoEpic)', () => {
+  it('matches the design: waiting chips, order numbers in the map legend, and "to their agent" in chat', () => {
+    const doc = v2.demoEpic();
+    const el = mount(<EpicBoard conn={fakeConn(doc)} me={ARIF} />);
+    const chip = (task: string) =>
+      el.querySelector(`[data-testid="task-card-${task}"] [data-testid="task-status-chip"]`)?.textContent;
+
+    expect(chip(v2.DEMO_IDS.tasks.flow)).toBe('Approved');
+    expect(chip(v2.DEMO_IDS.tasks.receipt)).toBe('Waiting on 2 tasks');
+    expect(chip(v2.DEMO_IDS.tasks.refund)).toBe('Waiting on Receipt');
+
+    // The task order lives in the legend (the brief dropped the design's "Longest path").
+    const legend = el.querySelector('[data-testid="map-legend"]')!;
+    expect(legend.querySelector('[data-testid="order-task-1"]')).not.toBeNull();
+    expect(legend.textContent).not.toContain('Longest path');
+
+    // One arrow per link; the suggested one is dashed.
+    const arrows = el.querySelectorAll('[data-testid="task-map"] path[data-link]');
+    expect(arrows).toHaveLength(5);
+    expect(el.querySelectorAll('path[data-state="proposed"][stroke-dasharray]')).toHaveLength(1);
+
+    // Never guess pronouns.
+    const chat = el.querySelector('[data-testid="epic-chat-messages"]')?.textContent ?? '';
+    expect(chat).not.toMatch(/\b(her|his) agent\b/);
+  });
+
   it('shows Card form UI with 1 open question, Refund with nobody working, Receipt waiting on 2 and 3, and no check/arrow glyphs', () => {
     const doc = v2.demoEpic();
     const el = mount(<EpicBoard conn={fakeConn(doc)} me={ARIF} />);
