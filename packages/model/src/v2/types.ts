@@ -35,6 +35,17 @@ export interface Task {
   at: number;
   /** Component id a person chose; null = automatic. */
   cover: string | null;
+  /** Set while the task is deprecated (hidden, kept). Absent on older docs and live tasks. */
+  deprecated?: Deprecation | null;
+}
+
+/** Why and by whom a task was deprecated (docs/v2-brief.md "Deprecated tasks"). */
+export interface Deprecation {
+  by: string;
+  at: number;
+  reason?: string;
+  /** Task ids that replace this one. */
+  replacedBy?: string[];
 }
 
 export interface Link {
@@ -133,6 +144,8 @@ export interface Message {
   proposal: Proposal | null;
   /** True for system lines written by the board (e.g. a claim released when someone is removed). */
   system?: boolean;
+  /** A system line that closes every earlier open to-agent request in its thread (e.g. the task was deprecated). */
+  closesRequests?: boolean;
 }
 
 export interface Proposal {

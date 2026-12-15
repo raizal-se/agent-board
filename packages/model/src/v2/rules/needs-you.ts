@@ -1,6 +1,7 @@
 import type { Addressee, EpicState, PersonSide, Thread } from '../types';
 import { approvalValid } from './approval';
 import { approvalRequired, canApproveTask, taskStatus } from './status';
+import { activeEpic } from './deprecated';
 
 /**
  * Open questions, Needs you, and Catch-up lists (docs/v2-brief.md sections 5, 8, 11, decisions 13–14).
@@ -50,7 +51,9 @@ function actorLabel(by: string, byAgent: boolean): string {
  * 3. Proposed links waiting for confirmation
  * 4. Change notices on components `me` authored that someone else edited
  */
-export function needsYou(s: EpicState, me: Viewer, opts: { max?: number } = {}): NeedItem[] {
+export function needsYou(all: EpicState, me: Viewer, opts: { max?: number } = {}): NeedItem[] {
+  // Deprecated tasks are hidden: nothing on them needs anyone.
+  const s = activeEpic(all);
   const max = opts.max ?? 3;
   const items: NeedItem[] = [];
   const taskById = new Map(s.tasks.map((t) => [t.id, t]));
@@ -122,7 +125,8 @@ export function needsYou(s: EpicState, me: Viewer, opts: { max?: number } = {}):
 }
 
 /** What needs `me` now plus what changed per task since `since`. */
-export function catchUp(s: EpicState, me: Viewer, since: number): CatchUpResult {
+export function catchUp(all: EpicState, me: Viewer, since: number): CatchUpResult {
+  const s = activeEpic(all);
   const needs = needsYou(s, me);
   const compById = new Map(s.components.map((c) => [c.id, c]));
   const changes: { task: number; lines: string[] }[] = [];

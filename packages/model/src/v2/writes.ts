@@ -1,5 +1,7 @@
 import * as Y from 'yjs';
 import { shortHash } from '../hash';
+import { threadsWithOpenRequests } from './rules/agent-working';
+import { linkMovePlan, type LinkMovePlan } from './rules/deprecated';
 import {
   approvalKey,
   approvalsMap,
@@ -10,6 +12,7 @@ import {
   leasesMap,
   linksMap,
   messagesMap,
+  readEpic,
   recordMap,
   recordOf,
   type RecordMap,
@@ -30,6 +33,7 @@ import type {
   ComponentBox,
   ComponentType,
   Decision,
+  Deprecation,
   Epic,
   Lease,
   Link,
@@ -321,6 +325,8 @@ export function addMessage(
     suggestion?: boolean;
     proposal?: Omit<Proposal, 'usedBy'> | null;
     system?: boolean;
+    /** With `system`: closes every earlier open to-agent request in the thread. */
+    closesRequests?: boolean;
     at?: number;
     id?: string;
   },
@@ -338,6 +344,7 @@ export function addMessage(
     suggestion: o.suggestion ? { accepted: null } : null,
     proposal: o.proposal ? { tasks: copy(o.proposal.tasks), links: copy(o.proposal.links), usedBy: null } : null,
     ...(o.system ? { system: true } : {}),
+    ...(o.system && o.closesRequests ? { closesRequests: true } : {}),
   };
   messagesMap(doc).set(id, msg);
   return id;
@@ -383,6 +390,71 @@ export function useProposal(
     messages.set(message, { ...m, proposal: { ...proposal, usedBy: o.by } });
   });
   return ids;
+}
+
+// --- deprecated tasks ---
+
+/** The system line posted in each thread whose open agent requests close when its task is deprecated. */
+export const DEPRECATED_REQUESTS_NOTE = 'This task was deprecated. Open requests to agents are closed.';
+
+export interface DeprecateResult {
+  /** Threads whose open to-agent requests were closed with a system line. */
+  closedThreads: string[];
+  /** The link move that was applied (empty unless `moveLinks`). */
+  links: LinkMovePlan & { added: string[] };
+}
+
+/**
+ * Deprecate a task: hide it and keep its data (docs/v2-brief.md "Deprecated tasks"). In one transaction:
+ * - stores `deprecated: { by, at, reason?, replacedBy? }` on the task;
+ * - closes open to-agent requests in its threads with a short system line, moves agent-working
+ *   threads back to claimed, and clears the leases on its components;
+ * - with `moveLinks` and replacements: moves its links to them (`linkMovePlan`), as proposed links
+ *   by `by`, so a person still confirms them.
+ * Returns null when the task does not exist or is already deprecated. Checks no permission.
+ */
+export function deprecateTask(
+  doc: Y.Doc,
+  task: string,
+  o: { by: string; at?: number; reason?: string; replacedBy?: readonly string[]; moveLinks?: boolean; idOf?: (n: number) => string },
+): DeprecateResult | null {
+  const t = recordIn(tasksMap(doc), task);
+  if (!t || t.get('deprecated')) return null;
+  const state = readEpic(doc);
+  const at = o.at ?? Date.now();
+  const reason = o.reason?.trim();
+  const replacedBy = [...new Set(o.replacedBy ?? [])].filter((id) => id !== task && state.tasks.some((x) => x.id === id));
+  const record: Deprecation = { by: o.by, at, ...(reason ? { reason } : {}), ...(replacedBy.length ? { replacedBy } : {}) };
+  const open = threadsWithOpenRequests(state);
+  const plan: LinkMovePlan = o.moveLinks && replacedBy.length ? linkMovePlan(state, task, replacedBy) : { remove: [], add: [], skipped: [] };
+  const result: DeprecateResult = { closedThreads: [], links: { ...plan, added: [] } };
+  doc.transact(() => {
+    t.set('deprecated', record);
+    for (const th of state.threads) {
+      if (th.task !== task) continue;
+      if (open.has(th.id)) {
+        addMessage(doc, { thread: th.id, by: o.by, byAgent: false, to: 'thread', text: DEPRECATED_REQUESTS_NOTE, system: true, closesRequests: true, at });
+        result.closedThreads.push(th.id);
+      }
+      if (th.state === 'agent-working') setThreadState(doc, th.id, 'claimed');
+    }
+    for (const c of state.components) if (c.task === task && state.leases[c.id]) clearLease(doc, c.id);
+    const links = linksMap(doc);
+    for (const id of plan.remove) links.delete(id);
+    for (const [i, l] of plan.add.entries()) {
+      result.links.added.push(addLink(doc, { from: l.from, to: l.to, by: o.by, byAgent: false, at, id: o.idOf?.(i) }));
+    }
+  });
+  return result;
+}
+
+/** Restore a deprecated task: clears the flag. Links that were not moved show again. False when it was not deprecated. */
+export function restoreTask(doc: Y.Doc, task: string, o: { by: string; at?: number }): boolean {
+  void o;
+  const t = recordIn(tasksMap(doc), task);
+  if (!t || !t.get('deprecated')) return false;
+  t.set('deprecated', null);
+  return true;
 }
 
 // --- summary and approvals ---

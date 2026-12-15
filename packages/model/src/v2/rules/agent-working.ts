@@ -60,14 +60,18 @@ function openRequests(state: EpicState, owner?: string): Omit<AgentQueueItem, 'p
   const ordered = [...state.messages].sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
   const lastAgentReplyIdx = new Map<string, number>();
 
+  // A system line with `closesRequests` (e.g. the task was deprecated) closes every earlier request in its thread.
+  const lastCloseIdx = new Map<string, number>();
   for (let i = 0; i < ordered.length; i++) {
     const m = ordered[i]!;
+    if (m.system && m.closesRequests) lastCloseIdx.set(m.thread, i);
     if (!m.byAgent) continue;
     if (owner !== undefined && m.by !== owner) continue;
     lastAgentReplyIdx.set(`${m.thread}\0${m.by}`, i);
   }
 
-  const taskIds = new Set(state.tasks.map((t) => t.id));
+  // Deprecated tasks are hidden from every agent's queue.
+  const taskIds = new Set(state.tasks.filter((t) => !t.deprecated).map((t) => t.id));
   const threadById = new Map(state.threads.map((t) => [t.id, t]));
   const open: Omit<AgentQueueItem, 'position'>[] = [];
 
@@ -78,6 +82,7 @@ function openRequests(state: EpicState, owner?: string): Omit<AgentQueueItem, 'p
 
     const lastReply = lastAgentReplyIdx.get(`${m.thread}\0${m.by}`) ?? -1;
     if (i <= lastReply) continue;
+    if (i <= (lastCloseIdx.get(m.thread) ?? -1)) continue;
 
     if (m.thread === 'epic') {
       open.push({
@@ -111,6 +116,11 @@ function openRequests(state: EpicState, owner?: string): Omit<AgentQueueItem, 'p
   }
 
   return open;
+}
+
+/** Ids of the threads (and 'epic') with at least one open to-agent request, for any agent. */
+export function threadsWithOpenRequests(state: EpicState): Set<string> {
+  return new Set(openRequests(state).map((q) => q.thread));
 }
 
 /**

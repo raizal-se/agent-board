@@ -1,5 +1,6 @@
 import type { Approval, EpicState, PersonSide, TaskStatus } from '../types';
 import { approvalValid } from './approval';
+import { deprecatedTaskIds } from './deprecated';
 import type { PermissionResult } from './permissions';
 
 /**
@@ -55,9 +56,12 @@ function deriveStatus(s: EpicState, task: string, visiting: Set<string>): TaskSt
 
   const taskById = new Map(s.tasks.map((t) => [t.id, t]));
   const waitingSet = new Set<number>();
+  // A deprecated task is hidden: its links neither block nor wait (docs/v2-brief.md "Deprecated tasks").
+  const gone = deprecatedTaskIds(s);
   visiting.add(task);
   for (const l of s.links) {
     if (l.state !== 'confirmed' || l.to !== task) continue;
+    if (gone.has(l.from) || gone.has(l.to)) continue;
     const blocker = taskById.get(l.from);
     if (!blocker) continue;
     if (visiting.has(blocker.id)) {
