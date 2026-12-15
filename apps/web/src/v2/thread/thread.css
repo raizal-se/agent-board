@@ -1,6 +1,6 @@
 /* Track F · v2 threads, in the look of the Claude Design sample (thread.html / task.html). */
 
-/* ---------- Pins: teardrops on the right edge of a component ---------- */
+/* ---------- Pins: teardrops whose tip sits on the clicked spot ---------- */
 
 .v2-pin-layer {
   position: absolute;
@@ -9,13 +9,11 @@
   font-family: inherit;
 }
 
-/* The design pins every thread on the component's right edge at its height; the x anchor
-   stays in the data (and inline style) but is not used for placement. */
+/* The anchor (fx, fy of the content box) is the inline left/top. The teardrop's point is its
+   bottom-left corner, so the pin is lifted by its own height to put the point on the spot. */
 .v2-pin {
   position: absolute;
-  left: auto !important;
-  right: -13px;
-  transform: translateY(-50%);
+  transform: translateY(-100%);
   pointer-events: auto;
   display: grid;
   place-items: center;
@@ -65,7 +63,6 @@
 .v2-pin-selected {
   width: 28px;
   height: 28px;
-  right: -14px;
   font-size: 12px;
   box-shadow: 0 0 0 4px rgba(29, 29, 31, 0.15);
   z-index: 3;
@@ -265,15 +262,13 @@
 }
 
 .v2-diff {
-  border-top: 1px solid #e2e8f0;
-  padding-top: 8px;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
 .v2-diff-file {
-  border: 1px solid #e2e8f0;
+  border: 1px solid #e6e5df;
   border-radius: 6px;
   overflow: hidden;
   background: #ffffff;
@@ -281,39 +276,93 @@
 
 .v2-diff-title {
   padding: 4px 8px;
-  background: #f1f5f9;
-  font-size: 12px;
+  border-bottom: 1px solid #e6e5df;
+  background: #faf9f6;
+  font-size: 11.5px;
   font-weight: 600;
-  color: #1e293b;
+  color: #1d1d1f;
 }
 
-.v2-diff-lines {
+/* Compact diff: changed lines with a line of context, changed words marked. */
+.v2-cd {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 11px;
+  font-size: 10.5px;
   line-height: 1.45;
-  overflow-x: auto;
+  color: #1d1d1f;
 }
 
-.v2-diff-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  border-top: 1px solid #f1f5f9;
+.v2-cd-none {
+  padding: 4px 8px;
+  font-family: inherit;
+  font-size: 11px;
+  color: #5f5e58;
 }
 
-.v2-diff-cell {
-  padding: 2px 6px;
+.v2-cd-line {
+  display: flex;
+  gap: 6px;
+  padding: 1px 8px 1px 4px;
+  min-width: 0;
+}
+
+.v2-cd-line code {
+  flex: 1 1 auto;
+  min-width: 0;
+  font: inherit;
   white-space: pre-wrap;
   word-break: break-word;
 }
 
-.v2-diff-del {
-  background: #fee2e2;
-  color: #7f1d1d;
+.v2-cd-same code {
+  color: #77766f;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.v2-diff-add {
-  background: #dcfce7;
-  color: #14532d;
+.v2-cd-sign {
+  flex: none;
+  width: 8px;
+  text-align: center;
+  color: #77766f;
+}
+
+.v2-cd-del {
+  background: #fdecef;
+}
+
+.v2-cd-del .v2-cd-sign {
+  color: #a11d34;
+}
+
+.v2-cd-add {
+  background: #e9f6ee;
+}
+
+.v2-cd-add .v2-cd-sign {
+  color: #17803d;
+}
+
+.v2-cd del {
+  text-decoration: none;
+  background: #f6c4ce;
+  color: #8a1529;
+  border-radius: 2px;
+}
+
+.v2-cd ins {
+  text-decoration: none;
+  background: #b9e4c8;
+  color: #0f5c2b;
+  border-radius: 2px;
+}
+
+.v2-cd-gap {
+  padding: 1px 8px 1px 18px;
+  background: #f6f5f1;
+  font-family: inherit;
+  font-size: 10.5px;
+  color: #77766f;
 }
 
 .v2-composer {

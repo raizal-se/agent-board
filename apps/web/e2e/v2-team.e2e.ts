@@ -50,8 +50,9 @@ function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-/** A clean moment: no focus ring, no hover, nothing animating. */
+/** A clean moment: no toast, no focus ring, no hover, nothing animating. */
 async function settle(page: Page) {
+  await expect(page.getByTestId('toast')).toHaveCount(0, { timeout: 15_000 });
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.());
   await page.mouse.move(SIZE.width - 2, SIZE.height - 2);
   await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
@@ -315,11 +316,12 @@ test('v2 team e2e: comment pin, claim, scripted agent edit + reply, decision, ap
   await expect(page.getByTestId('task-status-chip')).toBeVisible();
   await shot(page, 'v2-02-task-board', 'v2 · Task board: components + summary');
 
-  // --- 2. Brief §7: Sari (sales) clicks Pay screen, under the card fields, to start a thread.
+  // --- 2. Brief §7: Sari (sales) clicks Pay screen, under the card fields at the right edge (where
+  // the email field will go), to start a thread. The pin's point lands on that spot.
   const sariPaySurface = sariPage.locator(`[data-testid="v2-component"][data-component-id="${COMP_PAY}"] [data-testid="component-surface"]`);
   await expect(sariPaySurface).toBeVisible({ timeout: 15_000 });
   const box = (await sariPaySurface.boundingBox())!;
-  await sariPaySurface.click({ position: { x: box.width / 2, y: Math.round(box.height * 0.5) } });
+  await sariPaySurface.click({ position: { x: Math.round(box.width * 0.95), y: Math.round(box.height * 0.5) } });
   await expect(sariPage.getByTestId('draft-thread-panel')).toBeVisible();
   await sariPage.getByTestId('draft-composer-input').fill('Customers ask this a lot: can guests get the receipt by email?');
   await sariPage.getByTestId('draft-composer-send').click();

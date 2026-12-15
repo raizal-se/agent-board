@@ -545,10 +545,18 @@
   justify-content: center;
 }
 
+/* The whole diagram fits the box: the SVG fills it and its viewBox scales to fit, centred
+   (preserveAspectRatio's default). Pele's inline height:auto is overridden. */
+.v2-diagram-body .mermaid-block {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
 .v2-diagram-body .mermaid-block svg {
-  max-width: 100%;
-  max-height: 100%;
-  height: auto;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
   display: block;
   font-family: inherit !important;
 }
@@ -794,17 +802,17 @@
   border-bottom: 1px solid #e6e5df;
 }
 
+/* The rail scrolls as a whole, so a tall Still OK block never squeezes the summary. */
 .v2-summary-panel {
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
   min-height: 0;
+  overflow-y: auto;
 }
 
 .v2-summary-scroll {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: auto;
+  flex: 1 0 auto;
   padding: 14px 16px;
   display: flex;
   flex-direction: column;
@@ -936,6 +944,7 @@
 }
 
 .v2-approve-area {
+  flex: none;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -943,10 +952,11 @@
   border-top: 1px solid #e6e5df;
 }
 
-.v2-approval-slot {
+/* Not .v2-approval-slot: epic/shared.css styles that name as a dashed pill. */
+.v2-tb-slot {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 .v2-approved-bar {
@@ -964,13 +974,6 @@
 
 .v2-approved-bar svg {
   flex: none;
-}
-
-.v2-approved-bar .v2-slot-side {
-  margin-left: auto;
-  font-size: 11px;
-  font-weight: 500;
-  opacity: 0.8;
 }
 
 .v2-slot-tip {
@@ -1071,52 +1074,11 @@
   overflow: hidden;
 }
 
-.v2-diff-title {
+.v2-stale-title {
   padding: 4px 8px;
   border-bottom: 1px solid #e6e5df;
   font-size: 11px;
   font-weight: 600;
-}
-
-.v2-diff-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1px;
-  background: #e6e5df;
-}
-
-.v2-diff-pane {
-  padding: 6px 8px;
-  background: #ffffff;
-  min-width: 0;
-  max-height: 140px;
-  overflow: auto;
-}
-
-.v2-diff-label {
-  display: block;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: #5f5e58;
-  margin-bottom: 3px;
-}
-
-.v2-diff-pane pre {
-  margin: 0;
-  white-space: pre-wrap;
-  word-break: break-word;
-  font-size: 10.5px;
-  line-height: 1.4;
-}
-
-.v2-diff-before {
-  background: #fdecef;
-}
-
-.v2-diff-after {
-  background: #e9f6ee;
 }
 
 .v2-approve-note {
