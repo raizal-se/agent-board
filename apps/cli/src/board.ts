@@ -25,7 +25,7 @@ import { applyOutbox } from './tickets';
 import { autoExport, autoSave, DOC_FILE, writeExport, EXPORT_FILE, loadDoc, STATE_DIR, type AutoSave } from './store';
 import { fileExists, watchFolder } from './watcher';
 import { startTrace } from './trace';
-import { watchV2Folder, type V2Seal } from './v2';
+import { watchV2Folder } from './v2';
 
 /** The built web app, next to this package in the monorepo (AGENT_BOARD_WEB_DIR for tests). */
 export const DEFAULT_WEB_DIR = process.env.AGENT_BOARD_WEB_DIR || fileURLToPath(new URL('../../web/dist', import.meta.url));
@@ -50,8 +50,6 @@ export interface BoardOptions {
   onRejected?: () => void;
   /** Read the heartbeat of `agent-board wait` this often. Default 1000 ms; 0 is off. */
   agentCheckMs?: number;
-  /** Optional v2 signer (Track B's `signV2` / `autoSignV2` wired by parent). */
-  sealV2?: V2Seal;
 }
 
 export interface RunningBoard {
@@ -132,7 +130,7 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
         doc,
         folder,
         { person: name, side, device: device ? devicePk(device) : undefined },
-        { poll: opts.poll, renameWindowMs: opts.renameWindowMs, seal: opts.sealV2, log },
+        { poll: opts.poll, renameWindowMs: opts.renameWindowMs, log },
       )
     : undefined;
   const watcher = isV2 ? undefined : watchFolder(writer, folder, { poll: opts.poll, log });

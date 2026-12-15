@@ -1,11 +1,12 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import { boardIdOf, fileItems, settleSliceAgreements, type FileItem } from '@agent-board/model';
+import { boardIdOf, fileItems, settleSliceAgreements, v2 as modelV2, type FileItem } from '@agent-board/model';
 import { RemoteOrigin } from '@agent-board/sync';
 import {
   BoardPeer,
   checkItem,
+  checkV2,
   devicePk,
   deviceFromJson,
   deviceToJson,
@@ -18,13 +19,16 @@ import {
   rootOf,
   signItem,
   signRetired,
+  signV2,
   retiredMap,
+  V2_SIGN,
   type DeviceKey,
   type Invite,
+  type MemberList,
   type PeerState,
 } from '@agent-board/sync/peer';
 import { trysteroCompatibleRtc } from '@agent-board/sync/node-rtc';
-import type * as Y from 'yjs';
+import * as Y from 'yjs';
 import { CONFIG_DIR, type Identity } from './config';
 import { STATE_DIR } from './store';
 
@@ -134,6 +138,57 @@ export function sealOwnItems(doc: Y.Doc, device: DeviceKey, owner: string, check
   });
 }
 
+/**
+ * Sign this person's own unsigned v2 records (versions, claims, approvals, leases, accepted
+ * suggestions) when a solo v2 board starts sharing, so peers' `guardV2` accepts them.
+ */
+export function sealOwnV2Records(doc: Y.Doc, device: DeviceKey, owner: string, list?: MemberList) {
+  if (modelV2.schemaOf(doc) !== modelV2.V2_SCHEMA) return;
+  if (!boardIdOf(doc)) return;
+  const pk = devicePk(device);
+  const ownedByThisDevice = (d?: string) => !d || d === pk;
+
+  doc.transact(() => {
+    const versions = modelV2.versionsMap(doc);
+    for (const [id, v] of versions.entries()) {
+      if (v.by !== owner || !ownedByThisDevice(v.device)) continue;
+      if (v.sig && list && checkV2(doc, list, 'version', v) === true) continue;
+      versions.set(id, signV2(doc, device, 'version', v));
+    }
+
+    const threads = modelV2.threadsMap(doc);
+    for (const [id, th] of threads.entries()) {
+      if (!(th instanceof Y.Map)) continue;
+      const claim = th.get('claim') as modelV2.Claim | null | undefined;
+      if (!claim || claim.person !== owner || !ownedByThisDevice(claim.device)) continue;
+      if (claim.sig && list && checkV2(doc, list, 'claim', claim, { thread: id }) === true) continue;
+      th.set('claim', signV2(doc, device, 'claim', claim, { thread: id }));
+    }
+
+    const approvals = modelV2.approvalsMap(doc);
+    for (const [key, a] of approvals.entries()) {
+      if (a.person !== owner || !ownedByThisDevice(a.device)) continue;
+      if (a.sig && list && checkV2(doc, list, 'approval', a) === true) continue;
+      approvals.set(key, signV2(doc, device, 'approval', a));
+    }
+
+    const leases = modelV2.leasesMap(doc);
+    for (const [key, l] of leases.entries()) {
+      if (l.person !== owner || !ownedByThisDevice(l.device)) continue;
+      if (l.sig && list && checkV2(doc, list, 'lease', l) === true) continue;
+      leases.set(key, signV2(doc, device, 'lease', l));
+    }
+
+    const messages = modelV2.messagesMap(doc);
+    for (const [id, m] of messages.entries()) {
+      const acc = m.suggestion?.accepted;
+      if (!acc || acc.by !== owner || !ownedByThisDevice(acc.device)) continue;
+      if (acc.sig && list && checkV2(doc, list, 'suggestion-accepted', acc, { message: id }) === true) continue;
+      messages.set(id, { ...m, suggestion: { accepted: signV2(doc, device, 'suggestion-accepted', acc, { message: id }) } });
+    }
+  }, V2_SIGN);
+}
+
 /** Start the peer for a shared folder. The creator's device also makes itself the root. */
 export async function startNetwork(o: NetworkOptions): Promise<BoardNetwork> {
   const log = o.log ?? (() => {});
@@ -146,6 +201,7 @@ export async function startNetwork(o: NetworkOptions): Promise<BoardNetwork> {
     if (known && known !== pk) throw new Error('This board was shared from another device.');
     o.doc.transact(() => {
       sealOwnItems(o.doc, o.device, me.name, () => undefined);
+      sealOwnV2Records(o.doc, o.device, me.name);
       makeRoot(o.doc, o.device, me);
     });
   }
@@ -165,7 +221,10 @@ export async function startNetwork(o: NetworkOptions): Promise<BoardNetwork> {
   });
   // Seal own items once this device is on the list (a joined CLI wrote them before approval).
   const sealIfMember = () => {
-    if (peer.member) sealOwnItems(o.doc, o.device, me.name, (f) => checkItem(o.doc, peer.list, f));
+    if (peer.member) {
+      sealOwnItems(o.doc, o.device, me.name, (f) => checkItem(o.doc, peer.list, f));
+      sealOwnV2Records(o.doc, o.device, me.name, peer.list);
+    }
   };
   const offList = peer.list.onChange(sealIfMember);
   sealIfMember();

@@ -1,9 +1,11 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import * as Y from 'yjs';
 import { v2 as modelV2 } from '@agent-board/model';
+import { autoSignV2, type DeviceKey } from '@agent-board/sync/peer';
+import type * as Y from 'yjs';
+import { loadDevice, loadNetwork } from '../network';
 import { DOC_FILE, loadDoc, saveDoc, STATE_DIR } from '../store';
-import { enqueueInboxUpdate, isBoardRunning } from './inbox';
+import { applyReplyIntent, enqueueInboxIntent, isBoardRunning, type ReplyIntent } from './inbox';
 
 export interface ReplyInput {
   /** Thread id, thread number (e.g. "1"), or "epic" for epic chat. */
@@ -17,11 +19,16 @@ export interface ReplyInput {
   at?: number;
 }
 
+export interface ReplyFolderOptions {
+  /** Optional device key override for signing in the direct (no-board-running) fallback. */
+  device?: DeviceKey;
+}
+
 export interface ReplyResult {
   messageId: string;
   threadId: string;
   change: string[] | null;
-  /** How the update was persisted: queued to a running board's inbox, or saved directly to board.ydoc. */
+  /** How the reply was persisted: queued as a JSON intent to a running board, or saved directly to board.ydoc. */
   delivery?: 'inbox' | 'direct';
 }
 
@@ -56,32 +63,27 @@ function resolveThread(state: modelV2.EpicState, ref: string, by: string, taskRe
   throw new Error(`More than one task has thread #${num}. Pass --task <n> or the thread id.`);
 }
 
-/**
- * Posts an agent reply into a v2 document:
- * - For epic chat (`thread: 'epic'`): posts an agent message to `'epic'`.
- * - For a task thread: requires the thread to be claimed by `by` and in `agent-working`,
- *   attaches a change card with all versions this agent made for the thread that are not yet
- *   attached to an earlier message, moves the thread to `change-ready`, and clears this agent's
- *   leases for that thread.
- */
-export function replyInDoc(doc: Y.Doc, input: ReplyInput): ReplyResult {
+/** Builds a validated `ReplyIntent` from `state` and `input`. */
+export function buildReplyIntent(state: modelV2.EpicState, input: ReplyInput): ReplyIntent {
   const text = input.text.trim();
   if (!text) throw new Error('Reply text cannot be empty.');
   const at = input.at ?? Date.now();
+  const messageId = modelV2.newId('m');
 
   if (input.thread === 'epic') {
-    const messageId = modelV2.addMessage(doc, {
+    return {
+      kind: 'reply',
       thread: 'epic',
-      by: input.by,
-      byAgent: true,
-      to: 'thread',
       text,
+      by: input.by,
       at,
-    });
-    return { messageId, threadId: 'epic', change: null };
+      change: null,
+      nextState: null,
+      clearLeases: [],
+      messageId,
+    };
   }
 
-  const state = modelV2.readEpic(doc);
   const thread = resolveThread(state, input.thread, input.by, input.task);
 
   if (thread.claim?.person !== input.by) {
@@ -97,7 +99,6 @@ export function replyInDoc(doc: Y.Doc, input: ReplyInput): ReplyResult {
     for (const vid of m.change ?? []) alreadyAttached.add(vid);
   }
 
-  // Rely on alreadyAttached (no clock-skew `v.at >= since` filter).
   const newVersions = Object.values(state.versions)
     .filter(
       (v) =>
@@ -109,35 +110,49 @@ export function replyInDoc(doc: Y.Doc, input: ReplyInput): ReplyResult {
     .sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
 
   const change = newVersions.length > 0 ? newVersions.map((v) => v.id) : null;
+  const clearLeases = Object.values(state.leases)
+    .filter((l) => l.thread === thread.id && l.person === input.by)
+    .map((l) => l.component);
 
-  let messageId = '';
-  doc.transact(() => {
-    messageId = modelV2.addMessage(doc, {
-      thread: thread.id,
-      by: input.by,
-      byAgent: true,
-      to: 'thread',
-      text,
-      change,
-      at,
-    });
-    modelV2.setThreadState(doc, thread.id, 'change-ready');
-    for (const lease of Object.values(state.leases)) {
-      if (lease.thread === thread.id && lease.person === input.by) {
-        modelV2.clearLease(doc, lease.component);
-      }
-    }
-  });
-
-  return { messageId, threadId: thread.id, change };
+  return {
+    kind: 'reply',
+    thread: thread.id,
+    text,
+    by: input.by,
+    at,
+    change,
+    nextState: 'change-ready',
+    clearLeases,
+    messageId,
+  };
 }
 
 /**
- * Loads `<folder>/.agent-board/board.ydoc` and posts the agent reply.
- * When a board process is running for `folder`, writes a Yjs delta into `.agent-board/inbox/`
- * so the running board applies it without autosave clobbering. Otherwise saves `board.ydoc` directly.
+ * Posts an agent reply into a v2 document in a local transaction:
+ * - For epic chat (`thread: 'epic'`): posts an agent message to `'epic'`.
+ * - For a task thread: requires the thread to be claimed by `by` and in `agent-working`,
+ *   attaches a change card with all unattached versions this agent made for the thread,
+ *   moves the thread to `change-ready`, and clears this agent's leases for that thread.
  */
-export function replyToFolder(folder: string, input: ReplyInput): ReplyResult {
+export function replyInDoc(doc: Y.Doc, input: ReplyInput): ReplyResult {
+  const intent = buildReplyIntent(modelV2.readEpic(doc), input);
+  const messageId = applyReplyIntent(doc, intent);
+  return { messageId, threadId: intent.thread, change: intent.change };
+}
+
+/**
+ * Posts an agent reply for `folder`.
+ * - When a board process is running for `folder`: writes a JSON `ReplyIntent` into
+ *   `.agent-board/inbox/` so the running board applies it in a local transaction and `autoSignV2`
+ *   signs it.
+ * - When no board process is running: applies directly to `board.ydoc`, attaching `autoSignV2`
+ *   with this device's key if the folder is shared.
+ */
+export function replyToFolder(
+  folder: string,
+  input: ReplyInput,
+  opts: ReplyFolderOptions = {},
+): ReplyResult {
   const docFile = join(folder, STATE_DIR, DOC_FILE);
   if (!existsSync(docFile)) {
     throw new Error(`No board found in ${folder} (${docFile}).`);
@@ -147,15 +162,22 @@ export function replyToFolder(folder: string, input: ReplyInput): ReplyResult {
     if (modelV2.schemaOf(doc) !== modelV2.V2_SCHEMA) {
       throw new Error('This board was made with agent-board 1. `reply` works on v2 boards only.');
     }
-    const before = Y.encodeStateVector(doc);
-    const result = replyInDoc(doc, input);
+    const intent = buildReplyIntent(modelV2.readEpic(doc), input);
     if (isBoardRunning(folder)) {
-      const delta = Y.encodeStateAsUpdate(doc, before);
-      enqueueInboxUpdate(folder, delta);
-      return { ...result, delivery: 'inbox' };
+      enqueueInboxIntent(folder, intent);
+      return { messageId: intent.messageId!, threadId: intent.thread, change: intent.change, delivery: 'inbox' };
     }
-    saveDoc(doc, docFile);
-    return { ...result, delivery: 'direct' };
+
+    const shared = !!loadNetwork(folder);
+    const device = shared ? (opts.device ?? loadDevice()) : undefined;
+    const stopSign = device ? autoSignV2(doc, { device, name: input.by }) : undefined;
+    try {
+      const messageId = applyReplyIntent(doc, intent);
+      saveDoc(doc, docFile);
+      return { messageId, threadId: intent.thread, change: intent.change, delivery: 'direct' };
+    } finally {
+      stopSign?.();
+    }
   } finally {
     doc.destroy();
   }
