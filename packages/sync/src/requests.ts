@@ -1,6 +1,7 @@
 import type * as Y from 'yjs';
 import { isSide, type DeviceKind, type Side } from './board-maps';
-import { normalizeName, type DeviceKey } from './device';
+import { newNonce, normalizeName, type DeviceKey } from './device';
+import { joinCode } from './join-code';
 import type { GatedTransport } from './gate';
 import { approve as approveDevice, type MemberList } from './members';
 import { checkTicket, decodeTicket, spendTicket, ticketOfDevice } from './tickets';
@@ -31,12 +32,14 @@ export const REQUEST_TTL_MS = 5 * 60_000;
 export const DENIED_MS = 10 * 60_000;
 
 type Ask = { t: 'ask'; rid: string; name: string; side: Side; kind: DeviceKind; ticket?: string };
-type Reply = { t: 'wait'; by: string } | { t: 'ok'; by: string; byPk: string; invitedBy?: string } | { t: 'no'; by: string };
+type Reply = { t: 'wait'; by: string; nonce?: string } | { t: 'ok'; by: string; byPk: string; invitedBy?: string } | { t: 'no'; by: string };
 type Desk = { t: 'claim'; pk: string; by: string } | { t: 'close'; pk: string; by: string; result: 'approved' | 'denied'; invitedBy?: string };
 
 export interface JoinRequest {
   pk: string;
   rid: string;
+  /** Random nonce contributed by this member so a guest cannot grind a chosen join code. */
+  memberNonce?: string;
   name: string;
   side: Side;
   kind: DeviceKind;
@@ -153,8 +156,9 @@ export class MemberDesk {
     const nameTaken = this.o.list.list().some((x) => x.name.toLocaleLowerCase() === name.toLocaleLowerCase());
     const links = known?.links ?? new Set<string>();
     links.add(from);
-    this.requests.set(pk, { pk, rid: m.rid, name, side: m.side, kind: m.kind, at: known?.rid === m.rid ? known.at : now, nameTaken, links, handledBy: known?.handledBy });
-    this.reply(from, { t: 'wait', by: this.me });
+    const memberNonce = known?.rid === m.rid && known.memberNonce ? known.memberNonce : newNonce();
+    this.requests.set(pk, { pk, rid: m.rid, memberNonce, name, side: m.side, kind: m.kind, at: known?.rid === m.rid ? known.at : now, nameTaken, links, handledBy: known?.handledBy });
+    this.reply(from, { t: 'wait', by: this.me, nonce: memberNonce });
     this.emit();
   }
 
@@ -294,7 +298,7 @@ export interface GuestDeskOptions {
 /** The guest's side: ask every linked device, wait, and let in the member that approved. */
 export class GuestDesk {
   status: GuestStatus = { step: 'looking' };
-  private readonly waiting = new Map<string, string>();
+  private readonly waiting = new Map<string, { by: string; memberNonce: string }>();
   private readonly listeners = new Set<() => void>();
   private readonly offs: Unsubscribe[] = [];
   private readonly join;
@@ -302,9 +306,14 @@ export class GuestDesk {
   private timer: ReturnType<typeof setInterval> | undefined;
 
   constructor(private readonly o: GuestDeskOptions) {
-    this.rid = o.rid ?? Math.random().toString(36).slice(2, 12);
+    this.rid = o.rid ?? newNonce();
     this.join = o.gate.raw('jn');
-    this.offs.push(o.gate.onProven((id) => this.ask(id)));
+    this.offs.push(
+      o.gate.onProven((id) => {
+        if (this.waiting.has(id)) this.emit();
+        this.ask(id);
+      }),
+    );
     this.offs.push(this.join.onMessage((d, from) => this.onReply(decode<Reply>(d), from)));
     this.offs.push(
       o.gate.inner.onPeerLeave((id) => {
@@ -331,7 +340,8 @@ export class GuestDesk {
     if (!m || typeof m.by !== 'string' || this.status.step === 'approved') return;
     const by = normalizeName(m.by) || 'someone';
     if (m.t === 'wait') {
-      this.waiting.set(from, by);
+      const memberNonce = typeof m.nonce === 'string' ? m.nonce : '';
+      this.waiting.set(from, { by, memberNonce });
       if (this.status.step === 'looking' || this.status.step === 'waiting') this.setWaiting();
     } else if (m.t === 'ok') {
       // The member's key must be the one it proved on this link.
@@ -347,9 +357,21 @@ export class GuestDesk {
   }
 
   private setWaiting() {
-    const by = [...new Set(this.waiting.values())];
+    const by = [...new Set([...this.waiting.values()].map((e) => e.by))];
     this.status = by.length ? { step: 'waiting', by } : { step: 'looking' };
     this.emit();
+  }
+
+  /** 3-digit join codes for each member currently showing this guest's request. */
+  codes(): { by: string; code: string }[] {
+    const out: { by: string; code: string }[] = [];
+    for (const [peerId, entry] of this.waiting.entries()) {
+      const memberPk = this.o.gate.provenPk(peerId);
+      if (!memberPk) continue;
+      const nonce = entry.memberNonce ? `${this.rid}:${entry.memberNonce}` : this.rid;
+      out.push({ by: entry.by, code: joinCode(this.o.gate.pk, memberPk, nonce) });
+    }
+    return out;
   }
 
   onChange(h: () => void): Unsubscribe {

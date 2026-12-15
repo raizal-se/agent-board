@@ -47,8 +47,8 @@ function Requests({ peer, session }: { peer: PeerState; session: Session }) {
             <strong>{requestText(r)}</strong>
             {r.nameTaken && <div className="hint">Someone on this board already has this name.</div>}
             {r.handledBy && <div className="hint" data-testid="handled-by">{r.handledBy} is handling this</div>}
-            <div className="fingerprint" title="Ask them which code their screen shows, if you want to be sure">
-              {r.fingerprint}
+            <div className="fingerprint" data-testid="join-code" title="Read this 3-digit code out on a call to be sure it is them">
+              Code: {r.code}
             </div>
           </div>
           <div className="join-request-actions">

@@ -1,10 +1,13 @@
+import { v2 } from '@agent-board/model';
 import type * as Y from 'yjs';
 import { Presence } from './awareness';
 import { boardIdOf, membersMap, type DeviceKind, type Member, type Side } from './board-maps';
 import { devicePk, fingerprint, type DeviceKey } from './device';
+import { joinCode } from './join-code';
 import { GatedTransport } from './gate';
 import { MemberList, revoke as revokeDevice, rootOf } from './members';
 import { OwnerGuard } from './owner';
+import { autoSignV2, guardV2 } from './v2-guard';
 import { GuestDesk, MemberDesk, type ClosedRequest, type GuestStatus, type JoinRequest } from './requests';
 import { cancelTicket, encodeTicket, infoOf, makeTicket, openTickets, recordTicket, ticketCancelsMap, ticketsMap, ticketUsesMap, type OpenTicket, type TicketAsk } from './tickets';
 import type { Transport, Unsubscribe } from './transport';
@@ -64,7 +67,9 @@ export interface PeerState {
   join: JoinStep;
   online: OnlinePeer[];
   members: (Member & { fingerprint: string })[];
-  requests: (JoinRequest & { fingerprint: string })[];
+  requests: (JoinRequest & { fingerprint: string; code: string })[];
+  /** 3-digit join codes for each member currently showing this guest's request. */
+  joinCodes?: { by: string; code: string }[];
   closed: ClosedRequest[];
   /** Names of people we see only through others even after a rejoin: their network blocks a direct link. */
   blocked: string[];
@@ -89,6 +94,8 @@ export class BoardPeer {
   readonly list: MemberList;
   readonly guard: OwnerGuard;
   readonly pk: string;
+  private stopV2Guard: (() => void) | undefined;
+  private stopV2Sign: (() => void) | undefined;
   private layers: Layers | undefined;
   private readonly listeners = new Set<() => void>();
   private readonly offs: Unsubscribe[] = [];
@@ -108,6 +115,16 @@ export class BoardPeer {
     this.pk = devicePk(o.device);
     this.list = new MemberList(o.doc, () => o.root);
     this.guard = new OwnerGuard(o.doc, this.list);
+    const ensureV2Guard = () => {
+      if (!this.stopV2Guard && v2.schemaOf(o.doc) === v2.V2_SCHEMA) {
+        this.stopV2Sign = autoSignV2(o.doc, { device: o.device, name: o.me.name });
+        this.stopV2Guard = guardV2(o.doc, this.list);
+      }
+    };
+    ensureV2Guard();
+    const meta = o.doc.getMap('meta');
+    meta.observe(ensureV2Guard);
+    this.offs.push(() => meta.unobserve(ensureV2Guard));
     this.joinStep = this.list.approved(this.pk) ? { step: 'in' } : { step: 'looking' };
     // Tickets made, used or cancelled on any device: the open list changes.
     const ticketChange = () => this.emit();
@@ -367,7 +384,12 @@ export class BoardPeer {
       join: this.joinStep,
       online: online.filter((p) => p.pk !== this.pk),
       members: this.list.list().map((m) => ({ ...m, fingerprint: fingerprint(m.pk) })),
-      requests: (this.member ? (l?.desk.list() ?? []) : []).map((r) => ({ ...r, fingerprint: fingerprint(r.pk) })),
+      requests: (this.member ? (l?.desk.list() ?? []) : []).map((r) => ({
+        ...r,
+        fingerprint: fingerprint(r.pk),
+        code: joinCode(r.pk, this.pk, r.memberNonce ? `${r.rid}:${r.memberNonce}` : r.rid),
+      })),
+      joinCodes: l?.guest?.codes() ?? [],
       closed: l?.desk.recentlyClosed() ?? [],
       blocked: [...this.blocked],
       linked: memberLinks,
@@ -395,6 +417,10 @@ export class BoardPeer {
   destroy() {
     void this.stop();
     for (const off of this.offs.splice(0)) off();
+    this.stopV2Guard?.();
+    this.stopV2Guard = undefined;
+    this.stopV2Sign?.();
+    this.stopV2Sign = undefined;
     this.guard.destroy();
     this.list.destroy();
     this.listeners.clear();
