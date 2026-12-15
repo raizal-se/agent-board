@@ -15,7 +15,10 @@ import { HostCli, startApp, type Proc } from './peers';
  * region's edge sharpness (gradient-weighted mean gradient, per device pixel) and compares it with
  * the same region drawn natively at that size (the stage re-laid out with CSS `zoom` instead of a
  * scale transform). A blurry raster (drawn small, then stretched) has wide, soft edges and a low
- * score; a ratio near 1 means the card is as sharp as it can be.
+ * score; a ratio near 1 means the card is as sharp as it can be. The assertion compares scores per
+ * CSS pixel, so a composited layer placed at a fraction of a device pixel does not count as blur.
+ * The page preview is also drawn the old way (stretched from 420 x 360) as a baseline, and the page
+ * text is drawn directly at the right size in a plain iframe (`ideal`, reported only).
  *
  * `CRISP_DIAG=1` only measures (no assertions) and also records the compositor layers and a
  * "forced repaint" score, to find the cause. Screenshots and `results.json` go to `CRISP_SHOTS_DIR`
@@ -81,7 +84,10 @@ async function settle(page: Page) {
 }
 
 interface Score {
+  /** Per device pixel. */
   sharp: number;
+  /** Per CSS pixel (2 x 2 device pixels averaged): ignores a resample shift under one device pixel. */
+  css: number;
   edges: number;
 }
 
@@ -104,21 +110,34 @@ async function scorer(page: Page) {
         const { data, width, height } = g.getImageData(0, 0, img.width, img.height);
         const L = new Float32Array(width * height);
         for (let i = 0; i < width * height; i++) L[i] = 0.299 * data[i * 4]! + 0.587 * data[i * 4 + 1]! + 0.114 * data[i * 4 + 2]!;
-        let s1 = 0;
-        let s2 = 0;
-        let edges = 0;
-        for (let y = 0; y < height - 1; y++) {
-          for (let x = 0; x < width - 1; x++) {
-            const i = y * width + x;
-            for (const d of [Math.abs(L[i + 1]! - L[i]!), Math.abs(L[i + width]! - L[i]!)]) {
-              if (d < 6) continue;
-              s1 += d;
-              s2 += d * d;
-              edges++;
+        const sharpness = (Y: Float32Array, w: number, h: number) => {
+          let s1 = 0;
+          let s2 = 0;
+          let n = 0;
+          for (let y = 0; y < h - 1; y++) {
+            for (let x = 0; x < w - 1; x++) {
+              const i = y * w + x;
+              for (const d of [Math.abs(Y[i + 1]! - Y[i]!), Math.abs(Y[i + w]! - Y[i]!)]) {
+                if (d < 6) continue;
+                s1 += d;
+                s2 += d * d;
+                n++;
+              }
             }
           }
+          return { sharp: s1 > 0 ? s2 / s1 : 0, n };
+        };
+        const full = sharpness(L, width, height);
+        const hw = Math.floor(width / 2);
+        const hh = Math.floor(height / 2);
+        const H = new Float32Array(hw * hh);
+        for (let y = 0; y < hh; y++) {
+          for (let x = 0; x < hw; x++) {
+            const i = 2 * y * width + 2 * x;
+            H[y * hw + x] = (L[i]! + L[i + 1]! + L[i + width]! + L[i + width + 1]!) / 4;
+          }
         }
-        return { sharp: s1 > 0 ? s2 / s1 : 0, edges };
+        return { sharp: full.sharp, css: sharpness(H, hw, hh).sharp, edges: full.n };
       }, png.toString('base64'));
     },
     close: () => ctx.close(),
@@ -358,6 +377,26 @@ test('v2 epic map: cards stay sharp from 50% to 400% (device pixel ratio 2)', as
           idealScore = await sc.score(await idealPageText(page, pageHtml, zoom, clip));
         }
 
+        // Page previews: also the old way (the iframe drawn at 420 x 360 and stretched by the map's
+        // scale), to check the fix makes a real difference where stretching would show.
+        let stretchedScore: Score | null = null;
+        if (r.key.startsWith('page-')) {
+          const sel = `[data-testid="task-card-${T.ui}"] [data-testid="page-thumb"] iframe`;
+          await page.evaluate((q) => {
+            const f = document.querySelector<HTMLIFrameElement>(q)!;
+            f.dataset.crispSaved = f.getAttribute('style') ?? '';
+            f.style.zoom = '';
+            f.style.transform = `scale(${180 / 420})`;
+          }, sel);
+          await settle(page);
+          stretchedScore = await sc.score(await page.screenshot({ clip, path: join(SHOTS, `${name}-stretched.png`) }));
+          await page.evaluate((q) => {
+            const f = document.querySelector<HTMLIFrameElement>(q)!;
+            f.setAttribute('style', f.dataset.crispSaved ?? '');
+          }, sel);
+          await settle(page);
+        }
+
         let repaintScore: Score | null = null;
         if (DIAG) {
           await forceRepaint(page);
@@ -374,8 +413,13 @@ test('v2 epic map: cards stay sharp from 50% to 400% (device pixel ratio 2)', as
           region: r.key,
           shipped: +shippedScore.sharp.toFixed(2),
           native: +nativeScore.sharp.toFixed(2),
-          ratio: +(shippedScore.sharp / Math.max(1e-6, (idealScore ?? nativeScore).sharp)).toFixed(3),
-          ...(idealScore ? { ideal: +idealScore.sharp.toFixed(2) } : {}),
+          nativeCss: +nativeScore.css.toFixed(2),
+          shippedCss: +shippedScore.css.toFixed(2),
+          ratio: +(shippedScore.sharp / Math.max(1e-6, nativeScore.sharp)).toFixed(3),
+          // The same, per CSS pixel: what the assertion uses (a stretched picture loses here too).
+          ratioCss: +(shippedScore.css / Math.max(1e-6, nativeScore.css)).toFixed(3),
+          ...(idealScore ? { ideal: +idealScore.sharp.toFixed(2), idealCss: +idealScore.css.toFixed(2) } : {}),
+          ...(stretchedScore ? { stretched: +stretchedScore.sharp.toFixed(2), stretchedCss: +stretchedScore.css.toFixed(2) } : {}),
           ...(repaintScore ? { afterRepaint: +repaintScore.sharp.toFixed(2) } : {}),
           edges: shippedScore.edges,
           stage: stageStyle,
@@ -405,8 +449,13 @@ test('v2 epic map: cards stay sharp from 50% to 400% (device pixel ratio 2)', as
 
     if (!DIAG) {
       for (const row of results) {
-        if (typeof row.ratio !== 'number') continue;
-        expect.soft(row.ratio, `${row.region} at ${Math.round((row.zoom as number) * 100)}% is as sharp as drawn natively`).toBeGreaterThan(0.85);
+        if (typeof row.ratioCss !== 'number') continue;
+        const at = `${row.region} at ${Math.round((row.zoom as number) * 100)}%`;
+        expect.soft(row.ratioCss, `${at} is as sharp as drawn natively`).toBeGreaterThan(0.85);
+        // From 300% a stretched page preview is visibly soft: the shipped one must beat it clearly.
+        if (typeof row.stretchedCss === 'number' && (row.zoom as number) >= 3) {
+          expect.soft(row.shippedCss as number, `${at} is sharper than the stretched preview`).toBeGreaterThan(1.1 * (row.stretchedCss as number));
+        }
       }
     }
   } finally {
