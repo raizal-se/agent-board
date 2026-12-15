@@ -4,6 +4,8 @@ You are building the **chat-first planning board** for agent-board. This brief d
 
 **Base:** both boards (the epic map and each task board) are **Excalidraw canvases**. Our product UI sits on top of them (panels, bars, pins) and inside them (task cards, components).
 
+**Canvas gestures:** both canvases move and zoom the same way. Drag empty space (or one finger on touch) to pan; Shift+drag on the task board draws a selection box. Wheel or two-finger swipe pans; ⌘/Ctrl + wheel or two-finger pinch zooms around the pointer, clamped to 40%–200%. ⌘/Ctrl `=`, `−`, and `0` zoom in, zoom out, and fit the board, and both canvases show the same `− % +` zoom pill in the bottom-right corner.
+
 **Revised on 2026-12-15:** the decisions in section 14 are applied throughout this brief. Where the reference screens still differ, section 14 lists what to change.
 
 ---
