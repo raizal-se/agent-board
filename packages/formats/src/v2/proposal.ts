@@ -1,4 +1,4 @@
-import { slugify } from '../flow';
+import { slugify } from '../slug';
 import { stripFrontMatter } from '../links';
 
 export interface ParsedProposalTask {

@@ -1,4 +1,6 @@
-import { AGENT_BOARD_CLI, AGENT_BOARD_DIR, AGENT_BOARD_REPO } from '../agent-prompt';
+export const AGENT_BOARD_REPO = 'https://github.com/raizal-se/agent-board.git';
+export const AGENT_BOARD_DIR = '~/agent-board';
+export const AGENT_BOARD_CLI = `node ${AGENT_BOARD_DIR}/apps/cli/bin/agent-board.mjs`;
 import type { Side } from './types';
 
 export interface AgentPromptV2Input {
