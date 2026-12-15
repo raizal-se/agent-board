@@ -524,4 +524,50 @@ describe('Agent queue state badges on open requests', () => {
     // Avoid unused variable warning
     expect(m2).toBeTruthy();
   });
+
+  it('shows the working heartbeat note and elapsed time from agentWorking under the request', () => {
+    vi.useFakeTimers();
+    const baseTime = new Date('2026-12-15T10:00:00Z').getTime();
+    vi.setSystemTime(baseTime + 3 * 60_000);
+
+    const doc = v2.createEpicDoc({ title: 'Checkout', problem: '', goal: '', limits: '', customerVoice: null });
+    const taskId = v2.addTask(doc, { title: 'Card form UI', goal: 'Pay', by: 'Dewi', at: 1_000 });
+    const c1 = v2.addComponent(doc, {
+      task: taskId,
+      type: 'page',
+      title: 'Pay screen',
+      file: 'pay.html',
+      text: '<p>Pay</p>',
+      by: 'Dewi',
+      byAgent: true,
+      at: 1_100,
+    });
+    const th1 = v2.addThread(doc, {
+      task: taskId,
+      component: c1,
+      anchor: { x: 0.5, y: 0.5, label: 'Email' },
+      by: 'Sari',
+      text: 'Add email?',
+      at: 2_000,
+    });
+    v2.setClaim(doc, th1, { person: 'Arif', device: ARIF.device, at: 2_100 });
+    v2.setThreadState(doc, th1, 'agent-working');
+    const m1 = v2.addMessage(doc, { thread: th1, by: 'Arif', byAgent: false, to: 'agent', text: 'Build form', at: 3_000 });
+
+    const reqId = `message-for-agent:${m1}`;
+    const { el } = mount(
+      <ThreadPanel
+        doc={doc}
+        threadId={th1}
+        viewer={ARIF}
+        agents={[{ name: 'Arif', state: 'working' }]}
+        agentTaken={[reqId]}
+        agentWorking={{ [reqId]: { at: baseTime, note: 'Running unit tests' } }}
+      />,
+    );
+
+    const badge = el.querySelector<HTMLElement>('[data-testid="agent-queue-state"]')!;
+    expect(badge.dataset.state).toBe('working');
+    expect(badge.textContent).toBe('Working · Running unit tests · 3m ago');
+  });
 });

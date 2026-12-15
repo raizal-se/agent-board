@@ -25,7 +25,7 @@ import { applyOutbox } from './tickets';
 import { autoExport, autoSave, DOC_FILE, writeExport, EXPORT_FILE, loadDoc, startEpicIfNew, STATE_DIR, type AutoSave } from './store';
 import { fileExists, watchFolder } from './watcher';
 import { startTrace } from './trace';
-import { activeTakenIds, watchV2Folder } from './v2';
+import { activeWorkingMap, watchV2Folder, type AgentWorkingInfo } from './v2';
 
 /** The built web app, next to this package in the monorepo (AGENT_BOARD_WEB_DIR for tests). */
 export const DEFAULT_WEB_DIR = process.env.AGENT_BOARD_WEB_DIR || fileURLToPath(new URL('../../web/dist', import.meta.url));
@@ -169,6 +169,7 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
   // The agent's state: listening while a `wait` runs, working from its event to the next file change.
   let agent: AgentState | null = null;
   let agentTaken: string[] = [];
+  let agentWorking: Record<string, AgentWorkingInfo> = {};
   const lastChange = () =>
     isV2
       ? Object.values(modelV2.readEpic(doc).versions).reduce(
@@ -179,12 +180,20 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
   const checkAgent = () => {
     const now = Date.now();
     const next = agentStateOf(readHeartbeat(folder), lastChange(), now);
-    const nextTaken = isV2 ? activeTakenIds(folder, modelV2.readEpic(doc), name, now) : [];
-    const takenChanged =
-      nextTaken.length !== agentTaken.length || nextTaken.some((id, i) => id !== agentTaken[i]);
-    if (next === agent && !takenChanged) return;
+    const nextWorking = isV2 ? activeWorkingMap(folder, modelV2.readEpic(doc), name, now) : {};
+    const nextTaken = Object.keys(nextWorking);
+    const workingChanged =
+      nextTaken.length !== agentTaken.length ||
+      nextTaken.some((id, i) => {
+        if (id !== agentTaken[i]) return true;
+        const prev = agentWorking[id];
+        const cur = nextWorking[id];
+        return prev?.at !== cur?.at || prev?.note !== cur?.note;
+      });
+    if (next === agent && !workingChanged) return;
     agent = next;
     agentTaken = nextTaken;
+    agentWorking = nextWorking;
     net?.peer.setAgent(agent);
     changed();
   };
@@ -255,6 +264,7 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
             ticketLink,
             agent,
             agentTaken,
+            agentWorking,
           };
         },
         onChange: (h) => {

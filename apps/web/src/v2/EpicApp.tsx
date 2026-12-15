@@ -229,6 +229,7 @@ export function EpicApp({
                 viewer={viewer}
                 agents={agents}
                 agentTaken={view.agentTaken}
+                agentWorking={view.agentWorking}
                 onConnectAgent={() => setConnectAgentOpen(true)}
                 onClose={() => setOpenThreadId(null)}
                 onOpenThread={(threadId) => {

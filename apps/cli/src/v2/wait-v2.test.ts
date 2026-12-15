@@ -8,15 +8,18 @@ import { DOC_FILE, STATE_DIR, loadDoc, saveDoc } from '../store';
 import { saveCursor, WORKING_MS, writeOwner } from '../agent-wait';
 import {
   activeTakenIds,
+  activeWorkingMap,
   formatV2Events,
   isV2Folder,
   MAX_PUT_BACKS,
+  MAX_WORKING_NOTE,
   QUEUE_FILE,
   queueForFolder,
   readPutBacks,
   recordPutBack,
   v2AgentEvents,
   waitForV2Events,
+  workingForFolder,
 } from './wait-v2';
 import { replyInDoc, replyToFolder } from './reply';
 import { applyInbox, INBOX_DIR, writeBoardPid, clearBoardPid } from './inbox';
@@ -532,7 +535,7 @@ describe('v2 agent queue, wait taken/retry, queue command, and multi-request rep
       { id: `message-for-agent:${r3}`, status: 'queued' },
     ]);
     expect(q.text).toContain('Open requests for Arif\'s agent: 3 (1 queued, 2 taken).');
-    expect(q.text).toContain('taken 2m ago');
+    expect(q.text).toContain('last heartbeat 2m ago');
     expect(q.text).toContain('queued · requested 1m ago');
 
     // Run the CLI binary for `queue` and `--help`.
@@ -573,5 +576,83 @@ describe('v2 agent queue, wait taken/retry, queue command, and multi-request rep
     } finally {
       reloaded.destroy();
     }
+  });
+
+  it('working heartbeat keeps a request alive past 30 minutes, exposes note in snapshot/queue, and fails on threads with no open taken request', async () => {
+    const { dir, doc, th1, r1, r2 } = setupFolderWithRequests();
+    const r1Id = `message-for-agent:${r1}`;
+    const r2Id = `split-request:${r2}`;
+
+    // Before wait takes them, `working` fails clearly because nothing is taken yet.
+    expect(() => workingForFolder(dir, { thread: th1, owner: 'Arif', now: 10_000 })).toThrow(/No active taken request/);
+
+    // Take both r1 (th1) and r2 (epic) at t = 10_000.
+    const first = await waitForV2Events({
+      folder: dir,
+      owner: 'Arif',
+      timeoutMs: 500,
+      pollMs: 15,
+      settleMs: 0,
+      now: () => 10_000,
+    });
+    expect(first.code).toBe(0);
+    expect(first.text).toContain('agent-board working');
+
+    // At t = 10_000 + 20m, refresh ONLY th1 with a note (long note is trimmed to MAX_WORKING_NOTE).
+    const t20m = 10_000 + 20 * 60_000;
+    const longNote = 'Running integration tests on card form validation and checking all edge cases in detail';
+    const hb = workingForFolder(dir, { thread: th1, owner: 'Arif', note: longNote, now: t20m });
+    expect(hb.threadId).toBe(th1);
+    expect(hb.refreshedIds).toEqual([r1Id]);
+    expect(hb.note).not.toBeNull();
+    expect(hb.note!.length).toBeLessThanOrEqual(MAX_WORKING_NOTE);
+
+    // Hub snapshot map (`activeWorkingMap`) and `queue` both carry the note and last heartbeat time.
+    const t23m = t20m + 3 * 60_000;
+    const snap = activeWorkingMap(dir, modelV2.readEpic(doc), 'Arif', t23m);
+    expect(snap[r1Id]).toEqual({ at: t20m, note: hb.note! });
+    expect(snap[r2Id]).toEqual({ at: 10_000 });
+
+    const q = queueForFolder(dir, 'Arif', t23m);
+    expect(q.items[0]!.note).toBe(hb.note);
+    expect(q.text).toContain('last heartbeat 3m ago');
+    expect(q.text).toContain(`Status: ${hb.note}`);
+
+    // At t = 10_000 + 35m: r2 (no heartbeat) has expired (> 30m) and retries, while r1 (refreshed at 20m) stays active!
+    const t35m = 10_000 + 35 * 60_000;
+    const retried = await waitForV2Events({
+      folder: dir,
+      owner: 'Arif',
+      timeoutMs: 500,
+      pollMs: 15,
+      settleMs: 0,
+      now: () => t35m,
+    });
+    expect(retried.code).toBe(0);
+    expect(retried.events.map((e) => ({ id: e.id, retry: e.retry }))).toEqual([{ id: r2Id, retry: true }]);
+    expect(retried.text).toContain('Still in progress (taken): 1.');
+
+    // CLI binary `working` refreshes th1 with a short note (using a fresh real-time take), and `--help` documents `working`.
+    await waitForV2Events({
+      folder: dir,
+      owner: 'Arif',
+      timeoutMs: 500,
+      pollMs: 15,
+      settleMs: 0,
+    });
+    const cliWorking = execFileSync(
+      process.execPath,
+      [BIN, 'working', dir, '--thread', th1, '--note', 'Updating pay screen'],
+      { encoding: 'utf8' },
+    );
+    expect(cliWorking).toContain(`Working heartbeat recorded for ${th1}`);
+    expect(cliWorking).toContain('Updating pay screen');
+
+    const helpOut = execFileSync(process.execPath, [BIN, '--help'], { encoding: 'utf8' });
+    expect(helpOut).toContain('working <folder> --thread <id>');
+
+    // After replying in th1, th1 has no open request so `working` fails clearly.
+    replyToFolder(dir, { thread: th1, by: 'Arif', text: 'Done.' });
+    expect(() => workingForFolder(dir, { thread: th1, owner: 'Arif' })).toThrow(/No open taken request/);
   });
 });
