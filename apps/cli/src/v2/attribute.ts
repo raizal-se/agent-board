@@ -1,14 +1,22 @@
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import type * as Y from 'yjs';
 import { v2 as formatsV2 } from '@agent-board/formats';
 import { v2 as modelV2 } from '@agent-board/model';
-import { nodeMirrorFs, taskDirName, type MirrorFs } from './mirror';
+import {
+  isSafeComponentFile,
+  mirrorDigest,
+  nodeMirrorFs,
+  readMirrorManifest,
+  resolveWithinRoot,
+  taskDirName,
+  type MirrorFs,
+} from './mirror';
 
-export type V2SealKind = 'version' | 'lease';
+export type V2SealKind = 'version' | 'lease' | 'rename';
 
 /**
  * Injected signer matching Track B's `signV2(doc, device, kind, record)`.
- * Parent wires the real `signV2` after Track B merges.
+ * Parent wires the real `signV2` / `autoSignV2` after Track B merges.
  */
 export type V2Seal = <T extends object>(kind: V2SealKind, record: T) => T;
 
@@ -33,8 +41,7 @@ export type EditPermission =
   | { ok: false; why: string };
 
 /**
- * Swappable claim and lease check (Defaults 4 and 5 in docs/plan/v2.md).
- * Kept behind this function so it can be swapped for Track A's rules once A1 merges.
+ * Claim and lease check (Defaults 4 and 5 in docs/plan/v2.md), backed by Track A's `v2.can`.
  */
 export type EditPermissionCheck = (
   state: modelV2.EpicState,
@@ -60,6 +67,7 @@ export interface SaveOutcome {
   problems?: string[];
   renamed?: boolean;
   gone?: boolean;
+  unchanged?: boolean;
 }
 
 /** Same 32-bit FNV-1a hash as `packages/model/src/hash.ts` (`shortHash`). */
@@ -77,15 +85,15 @@ function normalizeRel(path: string): string {
 }
 
 function componentTypeOf(file: string): modelV2.ComponentType | null {
-  if (/\.html?$/i.test(file)) return 'page';
+  if (/\.html$/i.test(file)) return 'page';
   if (/\.mmd$/i.test(file)) return 'diagram';
-  if (/\.(md|markdown)$/i.test(file)) return 'markdown';
+  if (/\.md$/i.test(file)) return 'markdown';
   return null;
 }
 
 function titleFromContent(file: string, type: modelV2.ComponentType, text: string): string {
   if (type === 'markdown') {
-    const h = /^#[ \t]+(.+?)[ \t]*#*[ \t]*$/m.exec(text);
+    const h = /^#[ \t]+(.+?)[ \t]*$/m.exec(text);
     if (h) return h[1]!.trim();
   } else if (type === 'page') {
     const h1 = /<h1\b[^>]*>([\s\S]*?)<\/h1>/i.exec(text);
@@ -97,22 +105,32 @@ function titleFromContent(file: string, type: modelV2.ComponentType, text: strin
   return stem ? stem[0]!.toUpperCase() + stem.slice(1) : file;
 }
 
+/** Exact canonical folder match (`NN-slug`). */
 function findTaskForDir(state: modelV2.EpicState, dir: string): modelV2.Task | undefined {
-  const exact = state.tasks.find((t) => taskDirName(t) === dir);
-  if (exact) return exact;
-  const numMatch = /^(\d+)-/.exec(dir);
-  if (numMatch) {
-    const num = Number(numMatch[1]);
-    return state.tasks.find((t) => t.number === num);
-  }
-  return undefined;
+  return state.tasks.find((t) => taskDirName(t) === dir);
+}
+
+function personActorFor(state: modelV2.EpicState, me: V2Actor): modelV2.Actor {
+  const known = state.people.find((p) => p.name === me.person);
+  const side: modelV2.PersonSide = me.side ?? known?.side ?? 'product';
+  const hasAgent = known ? known.agent : side !== 'sales';
+  return { person: me.person, side, hasAgent, isAgent: false };
+}
+
+/** True only while the lease's thread is still `agent-working` and claimed by `lease.person`. */
+export function isLeaseActive(state: modelV2.EpicState, lease: modelV2.Lease): boolean {
+  const thread = state.threads.find((t) => t.id === lease.thread);
+  return !!thread && thread.state === 'agent-working' && thread.claim?.person === lease.person;
 }
 
 /**
- * Default claim and lease rules (docs/plan/v2.md Defaults 4 and 5):
- * - If another person holds a lease on the component: refuse with "Waiting its turn: <person>'s agent is changing <title>".
- * - If `me.person` has an `agent-working` thread on this task: allowed on any component in the task, attributed to that thread.
- * - Without a claim: allowed for new components, or on components authored by `me.person`'s agent while nobody else holds an active claim touching them.
+ * Claim and lease rules (docs/plan/v2.md Defaults 4 and 5), using Track A's `v2.can`:
+ * - Sales has no agent (`v2.can('ask-agent', ...)` fails) and cannot edit components.
+ * - If another person holds an active lease on the component: refuse with
+ *   "Waiting its turn: <person>'s agent is changing <title>".
+ * - If `me.person` has an `agent-working` thread on this task: allowed on any component in the task.
+ * - Without a claim: allowed for new components, or on components authored by `me.person`'s agent
+ *   while nobody else holds an active claim touching them.
  */
 export function checkEditPermission(
   state: modelV2.EpicState,
@@ -120,9 +138,15 @@ export function checkEditPermission(
   me: V2Actor,
   taskId: string,
 ): EditPermission {
+  const actor = personActorFor(state, me);
+  const agentCheck = modelV2.can('ask-agent', actor, state);
+  if (!agentCheck.ok) {
+    return agentCheck;
+  }
+
   if (component) {
     const lease = state.leases[component.id];
-    if (lease && lease.person !== me.person) {
+    if (lease && lease.person !== me.person && isLeaseActive(state, lease)) {
       return { ok: false, why: `Waiting its turn: ${lease.person}'s agent is changing ${component.title}` };
     }
   }
@@ -167,19 +191,24 @@ export function checkEditPermission(
   return { ok: true, thread: null };
 }
 
+function restoreTextFile(fs: MirrorFs, root: string, relPath: string, text: string | null): void {
+  const abs = resolveWithinRoot(root, relPath);
+  if (!abs) return;
+  if (text === null) {
+    if (fs.existsSync(abs)) fs.rmSync(abs, { force: true });
+    return;
+  }
+  fs.mkdirSync(dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, text, 'utf8');
+}
+
 function restoreComponentFile(
   fs: MirrorFs,
   root: string,
   relPath: string,
   head: modelV2.Version | undefined,
 ): void {
-  const abs = join(root, relPath);
-  if (!head || head.gone) {
-    if (fs.existsSync(abs)) fs.rmSync(abs, { force: true });
-    return;
-  }
-  fs.mkdirSync(dirname(abs), { recursive: true });
-  fs.writeFileSync(abs, head.text, 'utf8');
+  restoreTextFile(fs, root, relPath, head && !head.gone ? head.text : null);
 }
 
 function takeLeaseIfNeeded(
@@ -193,7 +222,9 @@ function takeLeaseIfNeeded(
 ): void {
   if (!threadId) return;
   const existing = state.leases[componentId];
-  if (existing && existing.person === me.person && existing.thread === threadId) return;
+  if (existing && existing.person === me.person && existing.thread === threadId && isLeaseActive(state, existing)) {
+    return;
+  }
   const baseLease: modelV2.Lease = {
     component: componentId,
     thread: threadId,
@@ -205,10 +236,15 @@ function takeLeaseIfNeeded(
   modelV2.setLease(doc, sealed);
 }
 
+function isEchoFromMirror(root: string, rel: string, text: string, fs: MirrorFs): boolean {
+  const manifest = readMirrorManifest(root, fs);
+  return manifest.files[rel] === mirrorDigest(text);
+}
+
 /**
  * Turns a file save inside `root` into the matching v2 document write (`brief`, `proposal`,
- * `summary`, `version`, or `new-component`), or puts the file back from the board if blocked
- * by lease or claim rules (`put-back`).
+ * `summary`, `version`, or `new-component`), or puts the file back from the board if refused
+ * by `v2.can`, lease, or claim rules (`put-back`).
  */
 export function onFileSaved(
   doc: Y.Doc,
@@ -225,30 +261,55 @@ export function onFileSaved(
   const at = now();
   const byAgent = me.byAgent ?? true;
 
+  // Never echo back text that the mirror just wrote.
+  if (isEchoFromMirror(root, rel, text, fs)) {
+    return { result: 'ignored', unchanged: true };
+  }
+
+  const state = modelV2.readEpic(doc);
+  const personActor = personActorFor(state, me);
+
   if (rel === 'epic.md') {
+    const perm = modelV2.can('edit-summary', personActor, state);
+    if (!perm.ok) {
+      restoreTextFile(fs, root, rel, state.epic ? formatsV2.formatEpicFile(state.epic) : null);
+      opts.onPutBack?.({ path: rel, component: null, title: 'Epic brief', why: perm.why, at });
+      return { result: 'put-back', why: perm.why };
+    }
     const parsed = formatsV2.parseEpicFile(text);
-    const current = modelV2.readEpic(doc).epic;
+    const current = state.epic;
+    const nextTitle = parsed.present.title ? parsed.title : (current?.title ?? '');
+    const nextProblem = parsed.present.problem ? parsed.problem : (current?.problem ?? '');
+    const nextGoal = parsed.present.goal ? parsed.goal : (current?.goal ?? '');
+    const nextLimits = parsed.present.limits ? parsed.limits : (current?.limits ?? '');
+
     if (
       !current ||
-      current.title !== parsed.title ||
-      current.problem !== parsed.problem ||
-      current.goal !== parsed.goal ||
-      current.limits !== parsed.limits
+      current.title !== nextTitle ||
+      current.problem !== nextProblem ||
+      current.goal !== nextGoal ||
+      current.limits !== nextLimits
     ) {
       doc.transact(() => {
         const e = modelV2.epicMap(doc);
-        if (parsed.title) e.set('title', parsed.title);
-        e.set('problem', parsed.problem);
-        e.set('goal', parsed.goal);
-        e.set('limits', parsed.limits);
+        if (parsed.present.title) e.set('title', nextTitle);
+        if (parsed.present.problem) e.set('problem', nextProblem);
+        if (parsed.present.goal) e.set('goal', nextGoal);
+        if (parsed.present.limits) e.set('limits', nextLimits);
       });
     }
     return { result: 'brief', ...(parsed.problems.length ? { problems: parsed.problems } : {}) };
   }
 
   if (rel === 'proposal.md') {
+    const perm = modelV2.can('ask-agent', personActor, state);
+    if (!perm.ok) {
+      const latestProp = [...state.messages].reverse().find((m) => m.thread === 'epic' && m.proposal)?.proposal;
+      restoreTextFile(fs, root, rel, latestProp ? formatsV2.formatProposal(latestProp) : null);
+      opts.onPutBack?.({ path: rel, component: null, title: 'Proposal', why: perm.why, at });
+      return { result: 'put-back', why: perm.why };
+    }
     const parsed = formatsV2.parseProposal(text);
-    const state = modelV2.readEpic(doc);
     const latestFromMe = [...state.messages]
       .reverse()
       .find((m) => m.thread === 'epic' && m.by === me.person && m.byAgent === byAgent && m.proposal);
@@ -288,22 +349,31 @@ export function onFileSaved(
   }
   const dir = rel.slice(0, slash);
   const file = rel.slice(slash + 1);
-  const state = modelV2.readEpic(doc);
   const task = findTaskForDir(state, dir);
   if (!task) return { result: 'ignored' };
 
   if (file === 'summary.md') {
+    const perm = modelV2.can('edit-summary', personActor, state);
+    if (!perm.ok) {
+      const existing = state.summaries[task.id];
+      restoreTextFile(fs, root, rel, existing ? formatsV2.formatSummary(existing, task.title) : null);
+      opts.onPutBack?.({ path: rel, component: null, title: `${task.title} summary`, why: perm.why, at });
+      return { result: 'put-back', why: perm.why };
+    }
     const parsed = formatsV2.parseSummary(text);
     const existing = state.summaries[task.id];
-    const nextHash = modelV2.summaryHash(parsed);
+    const nextSummary = {
+      goal: parsed.present.goal ? parsed.goal : (existing?.goal ?? ''),
+      decided: parsed.present.decided ? parsed.decided : [...(existing?.decided ?? [])],
+      open: parsed.present.open ? parsed.open : [...(existing?.open ?? [])],
+      doneWhen: parsed.present.doneWhen ? parsed.doneWhen : [...(existing?.doneWhen ?? [])],
+      size: parsed.present.size ? parsed.size : (existing?.size ?? null),
+    };
+    const nextHash = modelV2.summaryHash(nextSummary);
     if (!existing || existing.hash !== nextHash) {
       modelV2.setSummary(doc, {
         task: task.id,
-        goal: parsed.goal,
-        decided: parsed.decided,
-        open: parsed.open,
-        doneWhen: parsed.doneWhen,
-        size: parsed.size,
+        ...nextSummary,
         by: me.person,
         at,
       });
@@ -311,6 +381,7 @@ export function onFileSaved(
     return { result: 'summary', ...(parsed.problems.length ? { problems: parsed.problems } : {}) };
   }
 
+  if (!isSafeComponentFile(file)) return { result: 'ignored' };
   const type = componentTypeOf(file);
   if (!type) return { result: 'ignored' };
 
@@ -319,7 +390,7 @@ export function onFileSaved(
   if (existing) {
     const head = state.versions[existing.head];
     if (head && !head.gone && head.text === text) {
-      return { result: 'version', componentId: existing.id, versionId: existing.head };
+      return { result: 'version', componentId: existing.id, versionId: existing.head, unchanged: true };
     }
     const perm = check(state, existing, me, task.id);
     if (!perm.ok) {
@@ -362,8 +433,7 @@ export function onFileSaved(
   // New component
   const perm = check(state, null, me, task.id);
   if (!perm.ok) {
-    const abs = join(root, rel);
-    if (fs.existsSync(abs)) fs.rmSync(abs, { force: true });
+    restoreTextFile(fs, root, rel, null);
     opts.onPutBack?.({ path: rel, component: null, title: file, why: perm.why, at });
     return { result: 'put-back', why: perm.why };
   }
@@ -426,7 +496,7 @@ export function onFileDeleted(
   if (slash <= 0 || rel.indexOf('/', slash + 1) !== -1) return { result: 'ignored' };
   const dir = rel.slice(0, slash);
   const file = rel.slice(slash + 1);
-  if (file === 'summary.md' || !componentTypeOf(file)) return { result: 'ignored' };
+  if (!isSafeComponentFile(file) || !componentTypeOf(file)) return { result: 'ignored' };
 
   const state = modelV2.readEpic(doc);
   const task = findTaskForDir(state, dir);
@@ -485,14 +555,23 @@ interface PendingDelete {
   timer: ReturnType<typeof setTimeout>;
 }
 
+interface PendingAdd {
+  relPath: string;
+  file: string;
+  taskId: string;
+  text: string;
+  hash: string;
+  timer: ReturnType<typeof setTimeout>;
+}
+
 /**
  * Stateful file event tracker for a watched v2 folder.
- * Holds unlinks for `renameWindowMs` (default 1000 ms): if a new file with the same content hash
- * appears in the same task within that window, it renames the existing component instead of
- * creating a `gone` version + new component.
+ * Buffers both `unlink` and potential-rename `add` events for `renameWindowMs` (default 1000 ms),
+ * so renames are detected whether chokidar emits `unlink` before `add` or `add` before `unlink`.
  */
 export class V2FileTracker {
-  private readonly pending = new Map<string, PendingDelete>();
+  private readonly pendingDeletes = new Map<string, PendingDelete>();
+  private readonly pendingAdds = new Map<string, PendingAdd>();
   private readonly windowMs: number;
 
   constructor(
@@ -504,44 +583,92 @@ export class V2FileTracker {
     this.windowMs = opts.renameWindowMs ?? 1000;
   }
 
+  private performRename(
+    state: modelV2.EpicState,
+    comp: modelV2.Component,
+    oldRel: string,
+    newRel: string,
+    newFile: string,
+  ): SaveOutcome {
+    const check = this.opts.canEdit ?? checkEditPermission;
+    const perm = check(state, comp, this.me, comp.task);
+    const at = (this.opts.now ?? Date.now)();
+    if (!perm.ok) {
+      const fs = this.opts.fs ?? nodeMirrorFs;
+      restoreTextFile(fs, this.root, newRel, null);
+      restoreComponentFile(fs, this.root, oldRel, state.versions[comp.head]);
+      this.opts.onPutBack?.({
+        path: newRel,
+        component: comp.id,
+        title: comp.title,
+        why: perm.why,
+        at,
+      });
+      return { result: 'put-back', why: perm.why, componentId: comp.id };
+    }
+    const renameRecord = {
+      component: comp.id,
+      file: newFile,
+      by: this.me.person,
+      at,
+      ...(this.me.device !== undefined ? { device: this.me.device } : {}),
+    };
+    if (this.opts.seal) this.opts.seal('rename', renameRecord);
+    modelV2.renameComponent(this.doc, comp.id, { file: newFile, by: this.me.person, at });
+    return { result: 'version', componentId: comp.id, versionId: comp.head, renamed: true };
+  }
+
   save(path: string, text: string): SaveOutcome {
     const rel = normalizeRel(path);
+    const fs = this.opts.fs ?? nodeMirrorFs;
+    if (isEchoFromMirror(this.root, rel, text, fs)) {
+      return { result: 'ignored', unchanged: true };
+    }
+
+    // Cancel any earlier buffered add for the same path.
+    const existingAdd = this.pendingAdds.get(rel);
+    if (existingAdd) {
+      clearTimeout(existingAdd.timer);
+      this.pendingAdds.delete(rel);
+    }
+
     const slash = rel.indexOf('/');
     if (slash > 0 && rel.indexOf('/', slash + 1) === -1) {
       const dir = rel.slice(0, slash);
       const file = rel.slice(slash + 1);
-      const type = componentTypeOf(file);
-      if (file !== 'summary.md' && type) {
+      if (isSafeComponentFile(file) && componentTypeOf(file)) {
         const state = modelV2.readEpic(this.doc);
         const task = findTaskForDir(state, dir);
         if (task && !state.components.some((c) => c.task === task.id && c.file === file)) {
           const hash = shortHash(text);
-          const match = [...this.pending.values()].find((p) => p.taskId === task.id && p.hash === hash);
-          if (match) {
-            clearTimeout(match.timer);
-            this.pending.delete(match.componentId);
-            const comp = state.components.find((c) => c.id === match.componentId);
+
+          // 1. Unlink arrived first -> rename immediately.
+          const delMatch = [...this.pendingDeletes.values()].find(
+            (p) => p.taskId === task.id && p.hash === hash,
+          );
+          if (delMatch) {
+            clearTimeout(delMatch.timer);
+            this.pendingDeletes.delete(delMatch.componentId);
+            const comp = state.components.find((c) => c.id === delMatch.componentId);
             if (comp) {
-              const check = this.opts.canEdit ?? checkEditPermission;
-              const perm = check(state, comp, this.me, task.id);
-              const at = (this.opts.now ?? Date.now)();
-              if (!perm.ok) {
-                const fs = this.opts.fs ?? nodeMirrorFs;
-                const newAbs = join(this.root, rel);
-                if (fs.existsSync(newAbs)) fs.rmSync(newAbs, { force: true });
-                restoreComponentFile(fs, this.root, match.relPath, state.versions[comp.head]);
-                this.opts.onPutBack?.({
-                  path: rel,
-                  component: comp.id,
-                  title: comp.title,
-                  why: perm.why,
-                  at,
-                });
-                return { result: 'put-back', why: perm.why, componentId: comp.id };
-              }
-              modelV2.renameComponent(this.doc, comp.id, { file, by: this.me.person, at });
-              return { result: 'version', componentId: comp.id, versionId: comp.head, renamed: true };
+              return this.performRename(state, comp, delMatch.relPath, rel, file);
             }
+          }
+
+          // 2. Add arrived before unlink: if a live component in this task has the same hash,
+          // buffer briefly so a following unlink can pair into a rename.
+          const sameHashComp = state.components.find((c) => {
+            if (c.task !== task.id) return false;
+            const head = state.versions[c.head];
+            return !!head && !head.gone && head.hash === hash;
+          });
+          if (sameHashComp && this.windowMs > 0) {
+            const timer = setTimeout(() => {
+              this.pendingAdds.delete(rel);
+              onFileSaved(this.doc, this.root, rel, text, this.me, this.opts);
+            }, this.windowMs);
+            this.pendingAdds.set(rel, { relPath: rel, file, taskId: task.id, text, hash, timer });
+            return { result: 'ignored' };
           }
         }
       }
@@ -555,22 +682,33 @@ export class V2FileTracker {
     if (slash <= 0 || rel.indexOf('/', slash + 1) !== -1) return;
     const dir = rel.slice(0, slash);
     const file = rel.slice(slash + 1);
-    if (file === 'summary.md' || !componentTypeOf(file)) return;
+    if (!isSafeComponentFile(file) || !componentTypeOf(file)) return;
 
     const state = modelV2.readEpic(this.doc);
     const task = findTaskForDir(state, dir);
     if (!task) return;
     const comp = state.components.find((c) => c.task === task.id && c.file === file);
-    if (!comp || this.pending.has(comp.id)) return;
+    if (!comp || this.pendingDeletes.has(comp.id)) return;
     const head = state.versions[comp.head];
     if (!head || head.gone) return;
 
+    // If a matching add was buffered first (add-before-unlink), pair it into a rename now.
+    const addMatch = [...this.pendingAdds.values()].find(
+      (a) => a.taskId === task.id && a.hash === head.hash,
+    );
+    if (addMatch) {
+      clearTimeout(addMatch.timer);
+      this.pendingAdds.delete(addMatch.relPath);
+      this.performRename(state, comp, rel, addMatch.relPath, addMatch.file);
+      return;
+    }
+
     const timer = setTimeout(() => {
-      this.pending.delete(comp.id);
+      this.pendingDeletes.delete(comp.id);
       onFileDeleted(this.doc, this.root, rel, this.me, this.opts);
     }, this.windowMs);
 
-    this.pending.set(comp.id, {
+    this.pendingDeletes.set(comp.id, {
       relPath: rel,
       taskId: task.id,
       componentId: comp.id,
@@ -580,7 +718,9 @@ export class V2FileTracker {
   }
 
   dispose(): void {
-    for (const p of this.pending.values()) clearTimeout(p.timer);
-    this.pending.clear();
+    for (const p of this.pendingDeletes.values()) clearTimeout(p.timer);
+    this.pendingDeletes.clear();
+    for (const a of this.pendingAdds.values()) clearTimeout(a.timer);
+    this.pendingAdds.clear();
   }
 }

@@ -1,10 +1,10 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { v2 as modelV2 } from '@agent-board/model';
 import { mirrorEpic, nodeMirrorFs, taskDirName, type MirrorFs } from './mirror';
-import { checkEditPermission, onFileDeleted, onFileSaved, V2FileTracker } from './attribute';
+import { checkEditPermission, isLeaseActive, onFileDeleted, onFileSaved, V2FileTracker } from './attribute';
 
 const temps: string[] = [];
 function tempDir(prefix = 'ab-v2-c2-'): string {
@@ -17,10 +17,11 @@ afterEach(() => {
   while (temps.length) rmSync(temps.pop()!, { recursive: true, force: true });
 });
 
-/** Recursively collect relative file paths and their contents for comparing two mirrored folders. */
+/** Recursively collect relative file paths (excluding .agent-board) and their contents. */
 function snapshotFolder(root: string, base = ''): Record<string, string> {
   const out: Record<string, string> = {};
   for (const name of readdirSync(join(root, base)).sort()) {
+    if (name === '.agent-board') continue;
     const rel = base ? `${base}/${name}` : name;
     const abs = join(root, rel);
     if (statSync(abs).isDirectory()) Object.assign(out, snapshotFolder(root, rel));
@@ -30,12 +31,13 @@ function snapshotFolder(root: string, base = ''): Record<string, string> {
 }
 
 describe('C2 mirrorEpic', () => {
-  it('writes epic.md, NN-slug task folders, summaries, and component heads; deletes gone heads', () => {
+  it('writes epic.md, proposal.md, NN-slug task folders, summaries, and component heads; deletes gone heads', () => {
     const doc = modelV2.demoEpic();
     const dir = tempDir();
 
     const first = mirrorEpic(doc, dir);
     expect(first.written).toContain('epic.md');
+    expect(first.written).toContain('proposal.md');
     expect(first.written).toContain('01-checkout-flow/summary.md');
     expect(first.written).toContain('02-card-form-ui/pay-screen.html');
     expect(first.written).toContain('03-payments-api/payment-sequence.mmd');
@@ -43,7 +45,13 @@ describe('C2 mirrorEpic', () => {
 
     // Second mirror writes nothing (no watch loop)
     const writeSpy = vi.fn(nodeMirrorFs.writeFileSync);
-    const spyFs: MirrorFs = { ...nodeMirrorFs, writeFileSync: writeSpy };
+    const spyFs: MirrorFs = {
+      ...nodeMirrorFs,
+      writeFileSync: (p, data, enc) => {
+        if (!p.endsWith('mirror.json')) writeSpy(p, data, enc);
+        else nodeMirrorFs.writeFileSync(p, data, enc);
+      },
+    };
     const second = mirrorEpic(doc, dir, spyFs);
     expect(second.written).toEqual([]);
     expect(writeSpy).not.toHaveBeenCalled();
@@ -61,6 +69,112 @@ describe('C2 mirrorEpic', () => {
     expect(snapshotFolder(dir)['02-card-form-ui/validation-rules.md']).toBeUndefined();
   });
 
+  it('removes stale files after a remote rename', () => {
+    const doc = modelV2.demoEpic();
+    const dir = tempDir();
+    mirrorEpic(doc, dir);
+    expect(existsSync(join(dir, '05-refund-in-one-tap/refund.md'))).toBe(true);
+
+    modelV2.renameComponent(doc, 'c-refund-draft', { file: 'refund-spec.md', by: 'Dewi' });
+    const res = mirrorEpic(doc, dir);
+    expect(res.written).toContain('05-refund-in-one-tap/refund-spec.md');
+    expect(res.removed).toContain('05-refund-in-one-tap/refund.md');
+    expect(existsSync(join(dir, '05-refund-in-one-tap/refund.md'))).toBe(false);
+    expect(existsSync(join(dir, '05-refund-in-one-tap/refund-spec.md'))).toBe(true);
+  });
+
+  it('blocks path traversal (live and gone), reserved file names, and resolves duplicate file collisions deterministically', () => {
+    const parentDir = tempDir('ab-v2-parent-');
+    const dir = join(parentDir, 'epic');
+    const victimFile = join(parentDir, 'victim.md');
+    writeFileSync(victimFile, 'DO NOT TOUCH\n', 'utf8');
+
+    const doc = modelV2.createEpicDoc({
+      title: 'Security test',
+      problem: 'p',
+      goal: 'g',
+      limits: 'l',
+      customerVoice: null,
+    });
+    const taskId = modelV2.addTask(doc, { title: 'Core', goal: 'Core', by: 'Dewi', at: 1 });
+
+    // 1. Live path traversal
+    modelV2.addComponent(doc, {
+      id: 'c-escape',
+      task: taskId,
+      type: 'markdown',
+      title: 'Escape',
+      file: '../../escape.md',
+      text: 'pwned',
+      by: 'Dewi',
+      byAgent: true,
+      at: 2,
+    });
+    // 2. Gone path traversal targeting victim.md
+    const goneEscape = modelV2.addComponent(doc, {
+      id: 'c-gone-escape',
+      task: taskId,
+      type: 'markdown',
+      title: 'Gone escape',
+      file: '../../victim.md',
+      text: 'x',
+      by: 'Dewi',
+      byAgent: true,
+      at: 3,
+    });
+    modelV2.addVersion(doc, { component: goneEscape, text: '', gone: true, by: 'Dewi', byAgent: true, at: 4 });
+    // 3. Reserved names
+    for (const reserved of ['summary.md', 'epic.md', 'proposal.md']) {
+      modelV2.addComponent(doc, {
+        task: taskId,
+        type: 'markdown',
+        title: reserved,
+        file: reserved,
+        text: 'bad',
+        by: 'Dewi',
+        byAgent: true,
+        at: 5,
+      });
+    }
+    // 4. Duplicate file names: earliest `at` (then `id`) wins
+    modelV2.addComponent(doc, {
+      id: 'c-dup-b',
+      task: taskId,
+      type: 'markdown',
+      title: 'Later',
+      file: 'notes.md',
+      text: 'later content',
+      by: 'Dewi',
+      byAgent: true,
+      at: 20,
+    });
+    modelV2.addComponent(doc, {
+      id: 'c-dup-a',
+      task: taskId,
+      type: 'markdown',
+      title: 'Earlier',
+      file: 'notes.md',
+      text: 'earlier content',
+      by: 'Dewi',
+      byAgent: true,
+      at: 10,
+    });
+
+    const logs: string[] = [];
+    const res = mirrorEpic(doc, dir, { log: (l) => logs.push(l) });
+
+    expect(existsSync(join(parentDir, 'escape.md'))).toBe(false);
+    expect(readFileSync(victimFile, 'utf8')).toBe('DO NOT TOUCH\n');
+    expect(readFileSync(join(dir, '01-core/notes.md'), 'utf8')).toBe('earlier content');
+    expect(res.skipped).toContain('../../escape.md');
+    expect(res.skipped).toContain('../../victim.md');
+    expect(res.skipped).toContain('summary.md');
+    expect(res.skipped).toContain('epic.md');
+    expect(res.skipped).toContain('proposal.md');
+    expect(res.skipped).toContain('01-core/notes.md');
+    expect(logs.some((l) => l.includes('duplicate'))).toBe(true);
+  });
+
   it('two CLIs mirroring the same doc produce identical folders', () => {
     const doc = modelV2.demoEpic();
     const dirA = tempDir('ab-cli-a-');
@@ -76,11 +190,10 @@ describe('C2 mirrorEpic', () => {
 describe('C2 onFileSaved, attribute, and leases', () => {
   it('Review Focus 2: leased by another agent -> put-back, file restored, no version made', () => {
     const doc = modelV2.demoEpic();
-    // Arif's agent holds a lease on c-pay-screen via an agent-working thread
     const th = modelV2.addThread(doc, {
       task: modelV2.DEMO_IDS.tasks.ui,
       component: modelV2.DEMO_IDS.payScreen,
-      anchor: { x: 10, y: 10, label: 'Pay' },
+      anchor: { x: 0.5, y: 0.5, label: 'Pay' },
       by: 'Dewi',
       text: 'Tweak button',
     });
@@ -102,7 +215,6 @@ describe('C2 onFileSaved, attribute, and leases', () => {
     const relPath = '02-card-form-ui/pay-screen.html';
     const absPath = join(dir, relPath);
 
-    // Nia's agent overwrites the file on disk and saves
     writeFileSync(absPath, '<main>Nia tried to overwrite</main>\n', 'utf8');
     const putBacks: { path: string; why: string }[] = [];
     const outcome = onFileSaved(
@@ -116,12 +228,49 @@ describe('C2 onFileSaved, attribute, and leases', () => {
 
     expect(outcome.result).toBe('put-back');
     expect(outcome.why).toBe("Waiting its turn: Arif's agent is changing Pay screen");
-    // File restored on disk
     expect(readFileSync(absPath, 'utf8')).toBe(originalText);
-    // No new version made
     const afterState = modelV2.readEpic(doc);
     expect(afterState.components.find((c) => c.id === modelV2.DEMO_IDS.payScreen)!.head).toBe(originalHead);
     expect(putBacks).toEqual([{ path: relPath, why: "Waiting its turn: Arif's agent is changing Pay screen" }]);
+  });
+
+  it('expires leases when the lease thread is released or resolved', () => {
+    const doc = modelV2.demoEpic();
+    const th = modelV2.addThread(doc, {
+      task: modelV2.DEMO_IDS.tasks.ui,
+      component: modelV2.DEMO_IDS.payScreen,
+      anchor: { x: 0.5, y: 0.5, label: 'Pay' },
+      by: 'Dewi',
+      text: 'Tweak button',
+    });
+    modelV2.setClaim(doc, th, { person: 'Arif', device: 'd-arif', at: 100 });
+    modelV2.setThreadState(doc, th, 'agent-working');
+    const lease: modelV2.Lease = {
+      component: modelV2.DEMO_IDS.payScreen,
+      thread: th,
+      person: 'Arif',
+      at: 101,
+    };
+    modelV2.setLease(doc, lease);
+    expect(isLeaseActive(modelV2.readEpic(doc), lease)).toBe(true);
+
+    // Released thread -> lease is expired
+    modelV2.setClaim(doc, th, null);
+    expect(isLeaseActive(modelV2.readEpic(doc), lease)).toBe(false);
+
+    // Re-claim and resolve -> lease is expired
+    modelV2.setClaim(doc, th, { person: 'Arif', device: 'd-arif', at: 102 });
+    modelV2.setThreadState(doc, th, 'resolved');
+    expect(isLeaseActive(modelV2.readEpic(doc), lease)).toBe(false);
+
+    // Dewi (original author) can now edit Pay screen despite stale lease record
+    const dir = tempDir();
+    mirrorEpic(doc, dir);
+    const res = onFileSaved(doc, dir, '02-card-form-ui/pay-screen.html', '<main>Updated</main>\n', {
+      person: 'Dewi',
+      side: 'product',
+    });
+    expect(res.result).toBe('version');
   });
 
   it('Default 4: editing another author component without a claim is put back; drafting own component is allowed', () => {
@@ -129,7 +278,6 @@ describe('C2 onFileSaved, attribute, and leases', () => {
     const dir = tempDir();
     mirrorEpic(doc, dir);
 
-    // Pay screen was authored by Dewi's agent; Nia has no claim on Card form UI
     const relPay = '02-card-form-ui/pay-screen.html';
     const originalPay = readFileSync(join(dir, relPay), 'utf8');
     writeFileSync(join(dir, relPay), '<main>Unauthorized</main>', 'utf8');
@@ -142,7 +290,7 @@ describe('C2 onFileSaved, attribute, and leases', () => {
     expect(denied.why).toBeTruthy();
     expect(readFileSync(join(dir, relPay), 'utf8')).toBe(originalPay);
 
-    // Dewi's agent can draft on her own component (refund.md) when nobody holds a claim on it
+    // Dewi's agent can draft on their own component (refund.md) when nobody holds a claim on it
     const relRefund = '05-refund-in-one-tap/refund.md';
     const nextRefund = '# Refund in one tap\n\nUpdated draft.\n';
     const allowed = onFileSaved(doc, dir, relRefund, nextRefund, {
@@ -156,16 +304,67 @@ describe('C2 onFileSaved, attribute, and leases', () => {
     expect(state.versions[comp.head]!.text).toBe(nextRefund);
   });
 
-  it('signs versions and leases with injected seal and records the agent-working thread', () => {
+  it('checks brief and summary edits through v2.can (sales refused and put back) and preserves missing epic headings', () => {
     const doc = modelV2.demoEpic();
     const dir = tempDir();
     mirrorEpic(doc, dir);
 
-    // Nia claims a thread on Card form UI and enters agent-working
+    const origEpic = readFileSync(join(dir, 'epic.md'), 'utf8');
+    const origSummary = readFileSync(join(dir, '01-checkout-flow/summary.md'), 'utf8');
+    const sales = { person: 'Sari', side: 'sales' as const };
+
+    // Sales cannot edit epic.md
+    writeFileSync(join(dir, 'epic.md'), '# Hacked\n', 'utf8');
+    const briefDenied = onFileSaved(doc, dir, 'epic.md', '# Hacked\n', sales);
+    expect(briefDenied.result).toBe('put-back');
+    expect(readFileSync(join(dir, 'epic.md'), 'utf8')).toBe(origEpic);
+    expect(modelV2.readEpic(doc).epic?.title).toBe('Checkout');
+
+    // Sales cannot edit summary.md
+    writeFileSync(join(dir, '01-checkout-flow/summary.md'), '## Goal\nHacked\n', 'utf8');
+    const sumDenied = onFileSaved(doc, dir, '01-checkout-flow/summary.md', '## Goal\nHacked\n', sales);
+    expect(sumDenied.result).toBe('put-back');
+    expect(sumDenied.why).toContain('sales');
+    expect(readFileSync(join(dir, '01-checkout-flow/summary.md'), 'utf8')).toBe(origSummary);
+
+    // Missing headings in epic.md do NOT blank existing problem/limits
+    const partial = onFileSaved(doc, dir, 'epic.md', '# Checkout\n\n## Goal\nNew goal only.\n', {
+      person: 'Dewi',
+      side: 'product',
+    });
+    expect(partial.result).toBe('brief');
+    const epicAfter = modelV2.readEpic(doc).epic!;
+    expect(epicAfter.goal).toBe('New goal only.');
+    expect(epicAfter.problem).toBe('Paying takes three pages, and guests get no receipt. Many buyers leave at the card step.');
+    expect(epicAfter.limits).toBe('No new payment provider.');
+  });
+
+  it('skips echo writes matching the mirror manifest and ignores non-canonical task folders', () => {
+    const doc = modelV2.demoEpic();
+    const dir = tempDir();
+    mirrorEpic(doc, dir);
+
+    const mirroredEpic = readFileSync(join(dir, 'epic.md'), 'utf8');
+    const echo = onFileSaved(doc, dir, 'epic.md', mirroredEpic, { person: 'Dewi', side: 'product' });
+    expect(echo).toEqual({ result: 'ignored', unchanged: true });
+
+    // Non-canonical folder name "05-wrong-slug" does not match task 5
+    const wrongFolder = onFileSaved(doc, dir, '05-wrong-slug/extra.md', '# Extra\n', {
+      person: 'Dewi',
+      side: 'product',
+    });
+    expect(wrongFolder.result).toBe('ignored');
+  });
+
+  it('signs versions, leases, and renames with injected seal and records the agent-working thread', () => {
+    const doc = modelV2.demoEpic();
+    const dir = tempDir();
+    mirrorEpic(doc, dir);
+
     const th = modelV2.addThread(doc, {
       task: modelV2.DEMO_IDS.tasks.ui,
       component: modelV2.DEMO_IDS.payScreen,
-      anchor: { x: 20, y: 20, label: 'Button' },
+      anchor: { x: 0.2, y: 0.2, label: 'Button' },
       by: 'Nia',
       text: 'Update label',
     });
@@ -173,7 +372,7 @@ describe('C2 onFileSaved, attribute, and leases', () => {
     modelV2.setThreadState(doc, th, 'agent-working');
 
     const sealedKinds: string[] = [];
-    const seal = <T extends object>(kind: 'version' | 'lease', record: T): T => {
+    const seal = <T extends object>(kind: 'version' | 'lease' | 'rename', record: T): T => {
       sealedKinds.push(kind);
       return { ...record, device: 'd-nia', sig: `sig-${kind}` };
     };
@@ -209,17 +408,24 @@ describe('C2 onFileSaved, attribute, and leases', () => {
     });
   });
 
-  it('Review Focus 3: delete creates a gone version (undo brings it back); rename within 1s keeps the same component', async () => {
+  it('Review Focus 3: delete creates a gone version; rename works for both unlink->add and add->unlink and calls seal', () => {
     vi.useFakeTimers();
     try {
       const doc = modelV2.demoEpic();
       const dir = tempDir();
       mirrorEpic(doc, dir);
 
+      const sealedKinds: string[] = [];
       const me = { person: 'Dewi', side: 'product' as const, device: 'd-dewi' };
-      const tracker = new V2FileTracker(doc, dir, me, { renameWindowMs: 1000 });
+      const tracker = new V2FileTracker(doc, dir, me, {
+        renameWindowMs: 1000,
+        seal: (kind, rec) => {
+          sealedKinds.push(kind);
+          return rec;
+        },
+      });
 
-      // 1. Rename refund.md -> refund-flow.md within 1 second
+      // 1. Rename unlink -> add within 1 s
       const oldRel = '05-refund-in-one-tap/refund.md';
       const newRel = '05-refund-in-one-tap/refund-flow.md';
       const refundText = readFileSync(join(dir, oldRel), 'utf8');
@@ -230,15 +436,25 @@ describe('C2 onFileSaved, attribute, and leases', () => {
       const renamed = tracker.save(newRel, refundText);
       expect(renamed.result).toBe('version');
       expect(renamed.componentId).toBe(refundId);
+      expect(sealedKinds).toContain('rename');
 
-      // Advance past rename window: old component must NOT become gone
       vi.advanceTimersByTime(1000);
-      const afterRename = modelV2.readEpic(doc);
-      const comp = afterRename.components.find((c) => c.id === refundId)!;
-      expect(comp.file).toBe('refund-flow.md');
-      expect(afterRename.versions[comp.head]!.gone).toBe(false);
+      expect(modelV2.readEpic(doc).components.find((c) => c.id === refundId)!.file).toBe('refund-flow.md');
 
-      // 2. Delete checkout-steps.html (task 1, which is approved) -> gone version after 1s
+      // 2. Rename add -> unlink within 1 s (chokidar add-before-unlink order)
+      const thirdRel = '05-refund-in-one-tap/refund-v2.md';
+      tracker.save(thirdRel, refundText);
+      vi.advanceTimersByTime(300);
+      tracker.unlink(newRel);
+      vi.advanceTimersByTime(1000);
+      const afterAddFirst = modelV2.readEpic(doc);
+      const compAfterAddFirst = afterAddFirst.components.find((c) => c.id === refundId)!;
+      expect(compAfterAddFirst.file).toBe('refund-v2.md');
+      expect(afterAddFirst.versions[compAfterAddFirst.head]!.gone).toBe(false);
+      // No duplicate component created
+      expect(afterAddFirst.components.filter((c) => c.task === modelV2.DEMO_IDS.tasks.refund)).toHaveLength(1);
+
+      // 3. Delete checkout-steps.html -> gone version after 1 s
       const delRel = '01-checkout-flow/checkout-steps.html';
       const delCompBefore = modelV2.readEpic(doc).components.find((c) => c.file === 'checkout-steps.html')!;
       const delHeadBefore = delCompBefore.head;
@@ -251,7 +467,6 @@ describe('C2 onFileSaved, attribute, and leases', () => {
       const goneVer = afterDelete.versions[delCompAfter.head]!;
       expect(goneVer.gone).toBe(true);
       expect(goneVer.prev).toBe(delHeadBefore);
-      // Approval heads no longer match -> approval is invalidated
       const productApproval = afterDelete.approvals.find(
         (a) => a.task === modelV2.DEMO_IDS.tasks.flow && a.side === 'product',
       )!;
@@ -275,14 +490,13 @@ describe('C2 onFileSaved, attribute, and leases', () => {
     }
   });
 
-  it('handles brief, proposal, summary, and new component saves', () => {
+  it('handles brief, proposal, summary, new component, and direct delete', () => {
     const doc = modelV2.demoEpic();
     const dir = tempDir();
     mirrorEpic(doc, dir);
 
     const me = { person: 'Dewi', side: 'product' as const };
 
-    // Brief
     const briefRes = onFileSaved(
       doc,
       dir,
@@ -293,7 +507,6 @@ describe('C2 onFileSaved, attribute, and leases', () => {
     expect(briefRes.result).toBe('brief');
     expect(modelV2.readEpic(doc).epic?.title).toBe('Checkout v2');
 
-    // Proposal
     const propRes = onFileSaved(
       doc,
       dir,
@@ -306,7 +519,6 @@ describe('C2 onFileSaved, attribute, and leases', () => {
     expect(propMsg?.thread).toBe('epic');
     expect(propMsg?.proposal?.tasks).toHaveLength(2);
 
-    // Summary
     const sumRes = onFileSaved(
       doc,
       dir,
@@ -320,7 +532,6 @@ describe('C2 onFileSaved, attribute, and leases', () => {
       size: 'S',
     });
 
-    // New component
     const newRes = onFileSaved(
       doc,
       dir,
@@ -338,7 +549,6 @@ describe('C2 onFileSaved, attribute, and leases', () => {
       byAgent: true,
     });
 
-    // Direct delete helper works too
     const delRes = onFileDeleted(doc, dir, '05-refund-in-one-tap/refund-flow.mmd', me);
     expect(delRes.result).toBe('version');
     expect(modelV2.readEpic(doc).versions[delRes.versionId!]!.gone).toBe(true);

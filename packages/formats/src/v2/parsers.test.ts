@@ -53,20 +53,28 @@ describe('v2 parsers', () => {
       expect(parsed.limits).toBe(DEMO_EPIC.limits);
     });
 
-    it('accepts # Epic: and # Brief: prefixes in the title heading', () => {
-      const parsed = parseEpicFile(
-        '# Epic: Checkout\n\n## Problem\nToo slow.\n\n## Goal\nFast.\n\n## Limits\nNo new vendor.\n',
-      );
+    it('preserves trailing #, "Epic:" prefixes, leading spaces, and heading-like lines inside sections', () => {
+      const tricky = {
+        title: 'Epic: Pay in C#',
+        problem: '  indented line\n## Goal\nnot a real heading\n\\## escaped heading',
+        goal: 'Fast checkout\n## Limits\ndo not overwrite limits',
+        limits: 'No new vendor',
+      };
+      const md1 = formatEpicFile(tricky);
+      const parsed = parseEpicFile(md1);
       expect(parsed.problems).toEqual([]);
-      expect(parsed.title).toBe('Checkout');
+      expect(parsed.title).toBe(tricky.title);
+      expect(parsed.problem).toBe(tricky.problem);
+      expect(parsed.goal).toBe(tricky.goal);
+      expect(parsed.limits).toBe(tricky.limits);
+      expect(formatEpicFile(parsed)).toBe(md1);
     });
 
-    it('reports missing headings in plain words', () => {
+    it('reports missing headings in plain words and records present flags', () => {
       const parsed = parseEpicFile('# Checkout\n\n## Goal\nOne screen.\n');
       expect(parsed.title).toBe('Checkout');
       expect(parsed.goal).toBe('One screen.');
-      expect(parsed.problem).toBe('');
-      expect(parsed.limits).toBe('');
+      expect(parsed.present).toEqual({ title: true, problem: false, goal: true, limits: false });
       expect(parsed.problems).toContain('Missing "## Problem" heading.');
       expect(parsed.problems).toContain('Missing "## Limits" heading.');
     });
@@ -74,6 +82,7 @@ describe('v2 parsers', () => {
     it('reports a missing title heading', () => {
       const parsed = parseEpicFile('## Problem\nSlow.\n\n## Goal\nFast.\n\n## Limits\nNone.\n');
       expect(parsed.title).toBe('');
+      expect(parsed.present.title).toBe(false);
       expect(parsed.problems).toContain('Missing title heading (# Title).');
     });
   });
@@ -86,6 +95,27 @@ describe('v2 parsers', () => {
       expect(parsed.usedBy).toBeNull();
       expect(parsed.tasks).toEqual(DEMO_PROPOSAL.tasks);
       expect(parsed.links).toEqual(DEMO_PROPOSAL.links);
+      expect(formatProposal(parsed)).toBe(md);
+    });
+
+    it('prevents goals from injecting ## N. tasks or Before lines and preserves trailing # in titles', () => {
+      const tricky = {
+        tasks: [
+          {
+            key: '1',
+            title: 'SDK in C#',
+            goal: 'First line\n## 2. Injected task\nBefore: 99\nGoal: literal goal line',
+          },
+          { key: '2', title: 'Checkout', goal: 'Ship it.' },
+        ],
+        links: [{ from: '1', to: '2' }],
+      };
+      const md1 = formatProposal(tricky);
+      const parsed = parseProposal(md1);
+      expect(parsed.problems).toEqual([]);
+      expect(parsed.tasks).toEqual(tricky.tasks);
+      expect(parsed.links).toEqual(tricky.links);
+      expect(formatProposal(parsed)).toBe(md1);
     });
 
     it('parses multiple Before targets on one line', () => {
@@ -132,6 +162,26 @@ describe('v2 parsers', () => {
       expect(parsed.open).toEqual(DEMO_SUMMARY.open);
       expect(parsed.doneWhen).toEqual(DEMO_SUMMARY.doneWhen);
       expect(parsed.size).toBe(DEMO_SUMMARY.size);
+      expect(formatSummary(parsed, 'Card form UI')).toBe(md);
+    });
+
+    it('preserves multi-line items, literal "none" items, and heading-like lines', () => {
+      const tricky = {
+        goal: 'Pay fast\n## Size\nnot the size heading',
+        decided: ['none', 'Line 1\nLine 2\n## Open'],
+        open: ['None'],
+        doneWhen: ['All checks pass\nincluding C# SDK'],
+        size: 'L' as const,
+      };
+      const md1 = formatSummary(tricky, 'Pay in C#');
+      const parsed = parseSummary(md1);
+      expect(parsed.problems).toEqual([]);
+      expect(parsed.goal).toBe(tricky.goal);
+      expect(parsed.decided).toEqual(tricky.decided);
+      expect(parsed.open).toEqual(tricky.open);
+      expect(parsed.doneWhen).toEqual(tricky.doneWhen);
+      expect(parsed.size).toBe('L');
+      expect(formatSummary(parsed, 'Pay in C#')).toBe(md1);
     });
 
     it('handles empty lists and empty size cleanly', () => {
@@ -146,12 +196,20 @@ describe('v2 parsers', () => {
       expect(parsed.problems).toEqual([]);
       expect(parsed.open).toEqual([]);
       expect(parsed.size).toBeNull();
+      expect(formatSummary(parsed)).toBe(md);
     });
 
     it('reports missing headings and invalid size in plain words', () => {
       const parsed = parseSummary('## Goal\nShip it.\n\n## Size\nXL\n');
       expect(parsed.goal).toBe('Ship it.');
       expect(parsed.size).toBeNull();
+      expect(parsed.present).toEqual({
+        goal: true,
+        decided: false,
+        open: false,
+        doneWhen: false,
+        size: true,
+      });
       expect(parsed.problems).toContain('Missing "## Decided" heading.');
       expect(parsed.problems).toContain('Missing "## Open" heading.');
       expect(parsed.problems).toContain('Missing "## Done when" heading.');

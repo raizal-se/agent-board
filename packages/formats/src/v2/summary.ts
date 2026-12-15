@@ -8,14 +8,42 @@ export interface ParsedSummary {
   open: string[];
   doneWhen: string[];
   size: ParsedSummarySize;
+  present: {
+    goal: boolean;
+    decided: boolean;
+    open: boolean;
+    doneWhen: boolean;
+    size: boolean;
+  };
   problems: string[];
+}
+
+function escapeHeadingLine(line: string): string {
+  return /^\\*##/.test(line) ? `\\${line}` : line;
+}
+
+function unescapeHeadingLine(line: string): string {
+  return /^\\+##/.test(line) ? line.slice(1) : line;
+}
+
+function escapeBody(text: string): string {
+  if (!text) return '';
+  return text.split(/\r?\n/).map(escapeHeadingLine).join('\n');
+}
+
+function unescapeBody(lines: string[]): string {
+  let start = 0;
+  let end = lines.length;
+  while (start < end && lines[start] === '') start++;
+  while (end > start && lines[end - 1] === '') end--;
+  return lines.slice(start, end).map(unescapeHeadingLine).join('\n');
 }
 
 function h2Sections(body: string): { heading: string; lines: string[] }[] {
   const out: { heading: string; lines: string[] }[] = [];
   for (const line of body.split(/\r?\n/)) {
-    const m = /^##[ \t]+(.*?)[ \t]*#*[ \t]*$/.exec(line);
-    if (m && !line.startsWith('###')) out.push({ heading: m[1]!.trim(), lines: [] });
+    const m = /^##[ \t]+(.+?)[ \t]*$/.exec(line);
+    if (m && !line.startsWith('###')) out.push({ heading: m[1]!, lines: [] });
     else out.at(-1)?.lines.push(line);
   }
   return out;
@@ -24,13 +52,32 @@ function h2Sections(body: string): { heading: string; lines: string[] }[] {
 function parseList(lines: string[]): string[] {
   const items: string[] = [];
   for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    const stripped = trimmed.replace(/^(?:[-*+]|\d+[.)])[ \t]+/, '').trim();
-    if (!stripped || /^(?:\(none\)|none|-)$/i.test(stripped)) continue;
-    items.push(stripped);
+    if (!line.trim()) continue;
+    const bullet = /^(?:[-*+]|\d+[.)])[ \t]+(.*)$/.exec(line);
+    if (bullet) {
+      items.push(unescapeHeadingLine(bullet[1]!));
+      continue;
+    }
+    // Indented continuation line belongs to the current bullet item.
+    if (/^[ \t]{2}/.test(line) && items.length > 0) {
+      items[items.length - 1] += `\n${unescapeHeadingLine(line.slice(2))}`;
+      continue;
+    }
+    items.push(unescapeHeadingLine(line.trim()));
   }
   return items;
+}
+
+function formatList(items: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const item of items) {
+    const lines = item.split(/\r?\n/).map(escapeHeadingLine);
+    out.push(`- ${lines[0] ?? ''}`);
+    for (let i = 1; i < lines.length; i++) {
+      out.push(`  ${lines[i]}`);
+    }
+  }
+  return out;
 }
 
 /**
@@ -51,13 +98,19 @@ export function parseSummary(text: string): ParsedSummary {
     else if (key === 'size') found.set('size', s.lines);
   }
 
-  if (!found.has('goal')) problems.push('Missing "## Goal" heading.');
-  if (!found.has('decided')) problems.push('Missing "## Decided" heading.');
-  if (!found.has('open')) problems.push('Missing "## Open" heading.');
-  if (!found.has('doneWhen')) problems.push('Missing "## Done when" heading.');
-  if (!found.has('size')) problems.push('Missing "## Size" heading.');
+  const hasGoal = found.has('goal');
+  const hasDecided = found.has('decided');
+  const hasOpen = found.has('open');
+  const hasDoneWhen = found.has('doneWhen');
+  const hasSize = found.has('size');
 
-  const goal = (found.get('goal') ?? []).join('\n').trim();
+  if (!hasGoal) problems.push('Missing "## Goal" heading.');
+  if (!hasDecided) problems.push('Missing "## Decided" heading.');
+  if (!hasOpen) problems.push('Missing "## Open" heading.');
+  if (!hasDoneWhen) problems.push('Missing "## Done when" heading.');
+  if (!hasSize) problems.push('Missing "## Size" heading.');
+
+  const goal = unescapeBody(found.get('goal') ?? []);
   const decided = parseList(found.get('decided') ?? []);
   const open = parseList(found.get('open') ?? []);
   const doneWhen = parseList(found.get('doneWhen') ?? []);
@@ -73,10 +126,24 @@ export function parseSummary(text: string): ParsedSummary {
     }
   }
 
-  return { goal, decided, open, doneWhen, size, problems };
+  return {
+    goal,
+    decided,
+    open,
+    doneWhen,
+    size,
+    present: {
+      goal: hasGoal,
+      decided: hasDecided,
+      open: hasOpen,
+      doneWhen: hasDoneWhen,
+      size: hasSize,
+    },
+    problems,
+  };
 }
 
-/** Formats a task summary as `summary.md`, matching `parseSummary`. */
+/** Formats a task summary as `summary.md`, round-tripping stably with `parseSummary`. */
 export function formatSummary(
   summary: {
     goal: string;
@@ -87,15 +154,14 @@ export function formatSummary(
   },
   title?: string,
 ): string {
-  const list = (items: readonly string[]) => (items.length ? items.map((i) => `- ${i}`) : []);
   const lines: string[] = [];
   if (title) {
-    lines.push(`# ${title}`, '');
+    lines.push(`# ${title.replace(/\r?\n/g, ' ').trim()}`, '');
   }
-  lines.push('## Goal', summary.goal, '');
-  lines.push('## Decided', ...list(summary.decided), '');
-  lines.push('## Open', ...list(summary.open), '');
-  lines.push('## Done when', ...list(summary.doneWhen), '');
+  lines.push('## Goal', escapeBody(summary.goal), '');
+  lines.push('## Decided', ...formatList(summary.decided), '');
+  lines.push('## Open', ...formatList(summary.open), '');
+  lines.push('## Done when', ...formatList(summary.doneWhen), '');
   lines.push('## Size');
   if (summary.size) lines.push(summary.size);
   lines.push('');

@@ -14,11 +14,26 @@ export interface ParsedProposal {
   problems: string[];
 }
 
+const PROPOSAL_META_LINE = /^\\*(?:##|(?:[-*][ \t]+)?(?:before|goal)[ \t]*:)/i;
+const PROPOSAL_ESCAPED_LINE = /^\\+(?:##|(?:[-*][ \t]+)?(?:before|goal)[ \t]*:)/i;
+
+function escapeProposalGoal(text: string): string {
+  if (!text) return '';
+  return text
+    .split(/\r?\n/)
+    .map((line) => (PROPOSAL_META_LINE.test(line) ? `\\${line}` : line))
+    .join('\n');
+}
+
+function unescapeProposalLine(line: string): string {
+  return PROPOSAL_ESCAPED_LINE.test(line) ? line.slice(1) : line;
+}
+
 function h2Sections(body: string): { heading: string; lines: string[] }[] {
   const out: { heading: string; lines: string[] }[] = [];
   for (const line of body.split(/\r?\n/)) {
-    const m = /^##[ \t]+(.*?)[ \t]*#*[ \t]*$/.exec(line);
-    if (m && !line.startsWith('###')) out.push({ heading: m[1]!.trim(), lines: [] });
+    const m = /^##[ \t]+(.+?)[ \t]*$/.exec(line);
+    if (m && !line.startsWith('###')) out.push({ heading: m[1]!, lines: [] });
     else out.at(-1)?.lines.push(line);
   }
   return out;
@@ -64,9 +79,8 @@ export function parseProposal(text: string): ParsedProposal {
     const goalLines: string[] = [];
     for (const line of s.lines) {
       const trimmed = line.trim();
-      if (!trimmed) continue;
       const beforeMatch = /^(?:[-*][ \t]+)?before[ \t]*:[ \t]*(.*)$/i.exec(trimmed);
-      if (beforeMatch) {
+      if (beforeMatch && !line.startsWith('\\')) {
         const targets = beforeMatch[1]!
           .split(/[,\s]+/)
           .map((t) => t.trim())
@@ -75,11 +89,19 @@ export function parseProposal(text: string): ParsedProposal {
         continue;
       }
       const goalMatch = /^(?:[-*][ \t]+)?goal[ \t]*:[ \t]*(.*)$/i.exec(trimmed);
-      goalLines.push(goalMatch ? goalMatch[1]!.trim() : trimmed);
+      if (goalMatch && !line.startsWith('\\')) {
+        goalLines.push(goalMatch[1]!.trim());
+        continue;
+      }
+      goalLines.push(unescapeProposalLine(line));
     }
 
-    const goal = goalLines.join(' ').trim();
-    if (!goal) problems.push(`Task ${key} ("${title}") has no goal.`);
+    let start = 0;
+    let end = goalLines.length;
+    while (start < end && goalLines[start] === '') start++;
+    while (end > start && goalLines[end - 1] === '') end--;
+    const goal = goalLines.slice(start, end).join('\n');
+    if (!goal.trim()) problems.push(`Task ${key} ("${title}") has no goal.`);
     tasks.push({ key, title, goal });
   }
 
@@ -105,7 +127,7 @@ export function parseProposal(text: string): ParsedProposal {
   return { tasks, links, usedBy: null, problems };
 }
 
-/** Formats a proposal as `proposal.md`, matching `parseProposal`. */
+/** Formats a proposal as `proposal.md`, round-tripping stably with `parseProposal`. */
 export function formatProposal(proposal: {
   tasks: readonly { key: string; title: string; goal: string }[];
   links: readonly { from: string; to: string }[];
@@ -116,8 +138,9 @@ export function formatProposal(proposal: {
   const lines: string[] = ['# Proposal', ''];
   for (const [i, t] of proposal.tasks.entries()) {
     const num = String(i + 1);
-    lines.push(`## ${num}. ${t.title}`);
-    if (t.goal) lines.push(t.goal);
+    const cleanTitle = t.title.replace(/\r?\n/g, ' ').trim();
+    lines.push(`## ${num}. ${cleanTitle}`);
+    if (t.goal) lines.push(escapeProposalGoal(t.goal));
     const befores = proposal.links
       .filter((l) => l.from === t.key)
       .map((l) => numByKey.get(l.to))

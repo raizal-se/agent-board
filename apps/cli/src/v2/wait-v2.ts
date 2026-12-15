@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { v2 as modelV2 } from '@agent-board/model';
@@ -14,8 +15,13 @@ import type { PutBackEvent } from './attribute';
 import { taskDirName } from './mirror';
 
 export const PUT_BACKS_FILE = 'put-backs.json';
+export const MAX_PUT_BACKS = 200;
 
 export type V2EventKind = 'message-for-agent' | 'split-request' | 'undo' | 'put-back';
+
+export interface StoredPutBackEvent extends PutBackEvent {
+  id?: string;
+}
 
 export interface V2AgentEvent {
   id: string;
@@ -53,20 +59,21 @@ export function isV2Folder(folder: string): boolean {
 }
 
 /** Reads put-back notices recorded by C2 for `wait` v2. */
-export function readPutBacks(folder: string): PutBackEvent[] {
+export function readPutBacks(folder: string): StoredPutBackEvent[] {
   try {
     const raw = JSON.parse(readFileSync(stateFile(folder, PUT_BACKS_FILE), 'utf8')) as unknown;
-    return Array.isArray(raw) ? (raw as PutBackEvent[]) : [];
+    return Array.isArray(raw) ? (raw as StoredPutBackEvent[]) : [];
   } catch {
     return [];
   }
 }
 
-/** Appends a put-back notice from C2 so `wait` v2 reports it to the agent. */
-export function recordPutBack(folder: string, event: PutBackEvent): void {
+/** Appends a put-back notice from C2 with a unique id and caps the file at MAX_PUT_BACKS entries. */
+export function recordPutBack(folder: string, event: StoredPutBackEvent): void {
   const prev = readPutBacks(folder);
-  prev.push(event);
-  writeAtomic(stateFile(folder, PUT_BACKS_FILE), `${JSON.stringify(prev, null, 2)}\n`);
+  prev.push({ ...event, id: event.id ?? randomUUID().slice(0, 12) });
+  const capped = prev.length > MAX_PUT_BACKS ? prev.slice(-MAX_PUT_BACKS) : prev;
+  writeAtomic(stateFile(folder, PUT_BACKS_FILE), `${JSON.stringify(capped, null, 2)}\n`);
 }
 
 function liveFilesForTask(
@@ -98,7 +105,7 @@ function liveFilesForTask(
 export function v2AgentEvents(
   state: modelV2.EpicState,
   owner: string,
-  putBacks: readonly PutBackEvent[] = [],
+  putBacks: readonly StoredPutBackEvent[] = [],
 ): V2AgentEvent[] {
   const events: V2AgentEvent[] = [];
   const taskById = new Map(state.tasks.map((t) => [t.id, t]));
@@ -172,9 +179,9 @@ export function v2AgentEvents(
     });
   }
 
-  for (const p of putBacks) {
+  for (const [idx, p] of putBacks.entries()) {
     events.push({
-      id: `put-back:${p.at}:${p.path}`,
+      id: p.id ? `put-back:${p.id}` : `put-back:${p.at}:${p.path}:${idx}`,
       kind: 'put-back',
       who: 'board',
       text: p.why,

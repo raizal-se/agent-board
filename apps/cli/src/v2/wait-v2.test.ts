@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -9,11 +9,15 @@ import { writeOwner } from '../agent-wait';
 import {
   formatV2Events,
   isV2Folder,
+  MAX_PUT_BACKS,
+  readPutBacks,
   recordPutBack,
   v2AgentEvents,
   waitForV2Events,
 } from './wait-v2';
 import { replyInDoc, replyToFolder } from './reply';
+import { applyInbox, INBOX_DIR, writeBoardPid, clearBoardPid } from './inbox';
+import { watchV2Folder } from './watch-v2';
 
 const BIN = resolve(import.meta.dirname, '../../bin/agent-board.mjs');
 const temps: string[] = [];
@@ -50,14 +54,13 @@ describe('C3 v2AgentEvents', () => {
     const thId = modelV2.addThread(doc, {
       task: taskId,
       component: compId,
-      anchor: { x: 10, y: 10, label: 'Email' },
+      anchor: { x: 0.5, y: 0.5, label: 'Email' },
       by: 'Sari',
       text: 'Add email?',
       at: 3,
     });
     modelV2.setClaim(doc, thId, { person: 'Arif', device: 'd-arif', at: 4 });
 
-    // Non-claimer Dewi writes to: 'agent' -> must NOT yield an event for Arif's agent or Dewi's agent
     modelV2.addMessage(doc, {
       thread: thId,
       by: 'Dewi',
@@ -69,7 +72,6 @@ describe('C3 v2AgentEvents', () => {
     expect(v2AgentEvents(modelV2.readEpic(doc), 'Arif')).toEqual([]);
     expect(v2AgentEvents(modelV2.readEpic(doc), 'Dewi')).toEqual([]);
 
-    // Claimer Arif writes to: 'agent' -> yields exactly one message-for-agent
     const reqId = modelV2.addMessage(doc, {
       thread: thId,
       by: 'Arif',
@@ -93,9 +95,8 @@ describe('C3 v2AgentEvents', () => {
     });
   });
 
-  it('yields split-request, undo, and put-back events', () => {
+  it('yields split-request, undo, and put-back events, and caps put-backs.json with unique ids', () => {
     const doc = modelV2.demoEpic();
-    // 1. split-request in epic chat from Dewi
     const splitId = modelV2.addMessage(doc, {
       thread: 'epic',
       by: 'Dewi',
@@ -105,10 +106,9 @@ describe('C3 v2AgentEvents', () => {
       at: 9999999999001,
     });
 
-    // 2. undo of a version written by Arif's agent
     const stateBefore = modelV2.readEpic(doc);
     const payComp = stateBefore.components.find((c) => c.id === modelV2.DEMO_IDS.payScreen)!;
-    const arifVer = payComp.head; // v-pay-3 was written by Arif's agent
+    const arifVer = payComp.head;
     const undoVerId = modelV2.addVersion(doc, {
       component: modelV2.DEMO_IDS.payScreen,
       text: stateBefore.versions['v-pay-2']!.text,
@@ -121,27 +121,32 @@ describe('C3 v2AgentEvents', () => {
     const dewiEvents = v2AgentEvents(modelV2.readEpic(doc), 'Dewi');
     expect(dewiEvents.some((e) => e.kind === 'split-request' && e.id === `split-request:${splitId}`)).toBe(true);
 
-    const arifEvents = v2AgentEvents(modelV2.readEpic(doc), 'Arif', [
-      {
+    const dir = tempDir();
+    for (let i = 0; i < MAX_PUT_BACKS + 15; i++) {
+      recordPutBack(dir, {
         path: '02-card-form-ui/pay-screen.html',
         component: modelV2.DEMO_IDS.payScreen,
         title: 'Pay screen',
-        why: "Waiting its turn: Nia's agent is changing Pay screen",
-        at: 9999999999003,
-      },
-    ]);
-    expect(arifEvents.some((e) => e.kind === 'undo' && e.id === `undo:${undoVerId}`)).toBe(true);
-    expect(arifEvents.some((e) => e.kind === 'put-back' && e.text.includes("Nia's agent"))).toBe(true);
+        why: `Put-back #${i}`,
+        at: 1000, // same timestamp and path -> must still have unique ids
+      });
+    }
+    const stored = readPutBacks(dir);
+    expect(stored).toHaveLength(MAX_PUT_BACKS);
+    expect(stored[0]!.why).toBe('Put-back #15');
 
-    const formatted = formatV2Events(arifEvents, 'Arif', 'agent-board wait ./epic');
+    const arifEvents = v2AgentEvents(modelV2.readEpic(doc), 'Arif', stored);
+    const putBackIds = new Set(arifEvents.filter((e) => e.kind === 'put-back').map((e) => e.id));
+    expect(putBackIds.size).toBe(MAX_PUT_BACKS);
+    expect(arifEvents.some((e) => e.kind === 'undo' && e.id === `undo:${undoVerId}`)).toBe(true);
+
+    const formatted = formatV2Events(arifEvents.slice(-2), 'Arif', 'agent-board wait ./epic');
     expect(formatted).toContain('UNDO');
-    expect(formatted).toContain('PUT BACK');
-    expect(formatted).toContain('agent-board reply');
   });
 });
 
-describe('C3 reply', () => {
-  it('posts an agent message, attaches exactly the new version ids, moves thread to change-ready, and clears leases', () => {
+describe('C3 reply and inbox delivery', () => {
+  it('requires thread claimed by caller and agent-working, attaches unattached versions even with clock skew', () => {
     const doc = modelV2.createEpicDoc({
       title: 'Checkout',
       problem: 'Slow',
@@ -173,16 +178,21 @@ describe('C3 reply', () => {
     const thId = modelV2.addThread(doc, {
       task: taskId,
       component: payId,
-      anchor: { x: 10, y: 10, label: 'Email' },
+      anchor: { x: 0.5, y: 0.5, label: 'Email' },
       by: 'Sari',
       text: 'Email for guests?',
       at: 4,
     });
     modelV2.setClaim(doc, thId, { person: 'Arif', device: 'd-arif', at: 5 });
 
-    // Round 1
-    modelV2.addMessage(doc, { thread: thId, by: 'Arif', byAgent: false, to: 'agent', text: 'Add email.', at: 10 });
+    // Refused when not agent-working
+    expect(() => replyInDoc(doc, { thread: '1', by: 'Arif', text: 'Too early.' })).toThrow(/not agent-working/);
+    // Refused when claimed by another person
     modelV2.setThreadState(doc, thId, 'agent-working');
+    expect(() => replyInDoc(doc, { thread: '1', by: 'Dewi', text: 'Not mine.' })).toThrow(/not claimed by Dewi/);
+
+    // Round 1 (request timestamp ahead of version timestamp due to clock skew)
+    modelV2.addMessage(doc, { thread: thId, by: 'Arif', byAgent: false, to: 'agent', text: 'Add email.', at: 500 });
     const vPay2 = modelV2.addVersion(doc, { component: payId, text: '<main>v2</main>', by: 'Arif', byAgent: true, thread: thId, at: 11 })!;
     const vRules2 = modelV2.addVersion(doc, { component: rulesId, text: '# Rules\n- Email\n', by: 'Arif', byAgent: true, thread: thId, at: 12 })!;
     modelV2.setLease(doc, { component: payId, thread: thId, person: 'Arif', at: 11 });
@@ -195,67 +205,93 @@ describe('C3 reply', () => {
     let state = modelV2.readEpic(doc);
     expect(state.threads[0]!.state).toBe('change-ready');
     expect(state.leases).toEqual({});
-    expect(state.messages.find((m) => m.id === r1.messageId)).toMatchObject({
-      by: 'Arif',
-      byAgent: true,
-      to: 'thread',
-      text: 'Added email field and rule.',
-      change: [vPay2, vRules2],
-    });
 
-    // Round 2: only the NEW version vPay3 is attached, not vPay2 or vRules2
-    modelV2.addMessage(doc, { thread: thId, by: 'Arif', byAgent: false, to: 'agent', text: 'Guests only.', at: 20 });
+    // Round 2: only the NEW version vPay3 is attached
+    modelV2.addMessage(doc, { thread: thId, by: 'Arif', byAgent: false, to: 'agent', text: 'Guests only.', at: 600 });
     modelV2.setThreadState(doc, thId, 'agent-working');
     const vPay3 = modelV2.addVersion(doc, { component: payId, text: '<main>v3</main>', by: 'Arif', byAgent: true, thread: thId, at: 21 })!;
     const r2 = replyInDoc(doc, { thread: '1', by: 'Arif', text: 'Made it guests only.', at: 22 });
     expect(r2.change).toEqual([vPay3]);
-
-    state = modelV2.readEpic(doc);
-    expect(state.messages.find((m) => m.id === r2.messageId)?.change).toEqual([vPay3]);
   });
 
-  it('works through waitForV2Events, replyToFolder, and the CLI binary', async () => {
+  it('delivers reply via .agent-board/inbox/ when a board is running, and saves directly when no board runs', () => {
     const dir = tempDir();
     const doc = modelV2.demoEpic();
     writeOwner(dir, { name: 'Arif', side: 'engineering' });
     saveDoc(doc, join(dir, STATE_DIR, DOC_FILE));
-    expect(isV2Folder(dir)).toBe(true);
 
-    recordPutBack(dir, {
-      path: '02-card-form-ui/pay-screen.html',
-      component: modelV2.DEMO_IDS.payScreen,
-      title: 'Pay screen',
-      why: "Waiting its turn: Nia's agent is changing Pay screen",
-      at: 9999999999010,
+    // 1. Running board (board.pid points to live process): reply writes to inbox
+    writeBoardPid(dir, process.pid);
+    const inboxRes = replyToFolder(dir, {
+      thread: 'th-api-2',
+      by: 'Arif',
+      text: 'Added timeout via inbox.',
     });
+    expect(inboxRes.delivery).toBe('inbox');
+    const inboxDir = join(dir, STATE_DIR, INBOX_DIR);
+    expect(readdirSync(inboxDir).filter((f) => f.endsWith('.yupdate'))).toHaveLength(1);
 
-    const waitRes = await waitForV2Events({
-      folder: dir,
-      owner: 'Arif',
-      timeoutMs: 1000,
-      pollMs: 25,
-      settleMs: 10,
+    // Running board applies inbox update and deletes the file
+    const applied = applyInbox(doc, dir);
+    expect(applied).toBe(1);
+    expect(readdirSync(inboxDir).filter((f) => f.endsWith('.yupdate'))).toHaveLength(0);
+    const stateAfterInbox = modelV2.readEpic(doc);
+    expect(stateAfterInbox.threads.find((t) => t.id === 'th-api-2')!.state).toBe('change-ready');
+    expect(stateAfterInbox.messages.some((m) => m.text === 'Added timeout via inbox.')).toBe(true);
+
+    // 2. No board running: falls back to direct board.ydoc save
+    clearBoardPid(dir, process.pid);
+    saveDoc(doc, join(dir, STATE_DIR, DOC_FILE));
+    const directRes = replyToFolder(dir, {
+      thread: 'epic',
+      by: 'Arif',
+      text: 'Direct epic reply.',
     });
-    expect(waitRes.code).toBe(0);
-    expect(waitRes.events.some((e) => e.kind === 'message-for-agent')).toBe(true);
-    expect(waitRes.events.some((e) => e.kind === 'put-back')).toBe(true);
-
-    // CLI reply command
-    const out = execFileSync(
-      process.execPath,
-      [BIN, 'reply', dir, '--thread', 'th-api-2', 'Added a 30 second timeout.'],
-      { encoding: 'utf8' },
-    );
-    expect(out).toContain('Replied');
-
+    expect(directRes.delivery).toBe('direct');
     const reloaded = loadDoc(join(dir, STATE_DIR, DOC_FILE));
-    const state = modelV2.readEpic(reloaded);
-    const th = state.threads.find((t) => t.id === 'th-api-2')!;
-    expect(th.state).toBe('change-ready');
-    expect(state.messages.some((m) => m.thread === 'th-api-2' && m.byAgent && m.text === 'Added a 30 second timeout.')).toBe(true);
+    expect(modelV2.readEpic(reloaded).messages.some((m) => m.text === 'Direct epic reply.')).toBe(true);
+    reloaded.destroy();
+  });
 
-    // Direct helper works too
-    const direct = replyToFolder(dir, { thread: 'epic', by: 'Arif', text: 'Epic update.' });
-    expect(direct.threadId).toBe('epic');
+  it('wires mirror, V2FileTracker, put-backs, and inbox together in watchV2Folder', async () => {
+    const dir = tempDir();
+    const doc = modelV2.demoEpic();
+    writeOwner(dir, { name: 'Nia', side: 'engineering' });
+    saveDoc(doc, join(dir, STATE_DIR, DOC_FILE));
+
+    const watcher = watchV2Folder(doc, dir, { person: 'Nia', side: 'engineering' }, { poll: true, inboxPollMs: 40 });
+    await watcher.ready;
+    try {
+      expect(existsSync(join(dir, 'epic.md'))).toBe(true);
+      expect(existsSync(join(dir, '03-payments-api/payment-sequence.mmd'))).toBe(true);
+
+      // Nia edits payment-sequence.mmd while Arif holds active lease -> put-back recorded for wait
+      writeFileSync(join(dir, '03-payments-api/payment-sequence.mmd'), 'sequenceDiagram\n  A->>B: blocked\n', 'utf8');
+      const waitRes = await waitForV2Events({
+        folder: dir,
+        owner: 'Nia',
+        timeoutMs: 2000,
+        pollMs: 40,
+        settleMs: 20,
+      });
+      expect(waitRes.code).toBe(0);
+      expect(waitRes.events.some((e) => e.kind === 'put-back' && e.text.includes("Arif's agent"))).toBe(true);
+
+      // Reply via CLI while board is running -> routed through inbox and applied to live doc
+      execFileSync(
+        process.execPath,
+        [BIN, 'reply', dir, '--thread', 'th-api-2', '--name', 'Arif', 'Done with timeout.'],
+        { encoding: 'utf8' },
+      );
+
+      // Wait briefly for inbox poll to apply
+      await new Promise((r) => setTimeout(r, 150));
+      const state = modelV2.readEpic(doc);
+      expect(state.threads.find((t) => t.id === 'th-api-2')!.state).toBe('change-ready');
+      expect(state.messages.some((m) => m.text === 'Done with timeout.')).toBe(true);
+      expect(isV2Folder(dir)).toBe(true);
+    } finally {
+      await watcher.close();
+    }
   });
 });

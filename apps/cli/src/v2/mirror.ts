@@ -1,8 +1,17 @@
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve, sep } from 'node:path';
 import type * as Y from 'yjs';
 import { slugify, v2 as formatsV2 } from '@agent-board/formats';
 import { v2 as modelV2 } from '@agent-board/model';
+import { STATE_DIR } from '../store';
+
+/** Manifest of paths and content hashes last written by `mirrorEpic`. */
+export const MIRROR_MANIFEST_FILE = 'mirror.json';
+
+const SAFE_COMPONENT_FILE = /^[\w.-]+\.(md|html|mmd)$/;
+const SAFE_TASK_DIR = /^\d{2,}-[a-z0-9-]+$/;
+const RESERVED_COMPONENT_FILES = new Set(['summary.md', 'epic.md', 'proposal.md']);
 
 /** Minimal filesystem interface for `mirrorEpic` so tests can spy or substitute it. */
 export interface MirrorFs {
@@ -21,22 +30,89 @@ export const nodeMirrorFs: MirrorFs = {
   rmSync: (path, opts) => rmSync(path, opts),
 };
 
+export interface MirrorOptions {
+  fs?: MirrorFs;
+  log?: (line: string) => void;
+}
+
 export interface MirrorResult {
   /** Relative paths written or updated on disk. */
   written: string[];
-  /** Relative paths deleted because their component head is gone. */
+  /** Relative paths deleted because their component head is gone or renamed away. */
   removed: string[];
+  /** Unsafe, reserved, or duplicate component paths skipped by the mirror. */
+  skipped: string[];
+}
+
+export interface MirrorManifest {
+  files: Record<string, string>;
+}
+
+/** SHA-256 digest used to detect echo saves of text the mirror just wrote. */
+export function mirrorDigest(text: string): string {
+  return createHash('sha256').update(text).digest('hex');
+}
+
+/** Validates a bare component file name: no path separators, no `..`, not reserved. */
+export function isSafeComponentFile(file: string): boolean {
+  if (!SAFE_COMPONENT_FILE.test(file)) return false;
+  if (file.startsWith('.') || file.includes('..')) return false;
+  if (RESERVED_COMPONENT_FILES.has(file.toLowerCase())) return false;
+  return true;
+}
+
+/** Validates a canonical task folder name (`NN-slug`). */
+export function isSafeTaskDirName(dir: string): boolean {
+  return SAFE_TASK_DIR.test(dir) && !dir.includes('..');
+}
+
+/** Resolves `relPath` inside `root`, returning null if it escapes `root`. */
+export function resolveWithinRoot(root: string, relPath: string): string | null {
+  if (!relPath || relPath.startsWith('/') || relPath.startsWith('\\')) return null;
+  const absRoot = resolve(root);
+  const abs = resolve(absRoot, ...relPath.split('/'));
+  const prefix = absRoot.endsWith(sep) ? absRoot : `${absRoot}${sep}`;
+  if (!abs.startsWith(prefix)) return null;
+  return abs;
 }
 
 /** Canonical folder name for a task: `NN-task-slug` (e.g. `02-card-form-ui`). */
 export function taskDirName(task: Pick<modelV2.Task, 'number' | 'title'>): string {
   const num = String(task.number).padStart(2, '0');
   const slug = slugify(task.title) || 'task';
-  return `${num}-${slug}`;
+  const dir = `${num}-${slug}`;
+  return isSafeTaskDirName(dir) ? dir : `${num}-task`;
 }
 
-function writeIfChanged(fs: MirrorFs, root: string, relPath: string, text: string, written: string[]): void {
-  const abs = join(root, relPath);
+function manifestPath(root: string): string {
+  return join(root, STATE_DIR, MIRROR_MANIFEST_FILE);
+}
+
+export function readMirrorManifest(root: string, fs: MirrorFs = nodeMirrorFs): MirrorManifest {
+  const file = manifestPath(root);
+  if (!fs.existsSync(file)) return { files: {} };
+  try {
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as { files?: unknown };
+    if (parsed && typeof parsed === 'object' && parsed.files && typeof parsed.files === 'object') {
+      const files: Record<string, string> = {};
+      for (const [k, v] of Object.entries(parsed.files as Record<string, unknown>)) {
+        if (typeof v === 'string') files[k] = v;
+      }
+      return { files };
+    }
+  } catch {
+    // Ignore corrupt manifest and rebuild on next mirror
+  }
+  return { files: {} };
+}
+
+function writeMirrorManifest(root: string, manifest: MirrorManifest, fs: MirrorFs): void {
+  const file = manifestPath(root);
+  fs.mkdirSync(dirname(file), { recursive: true });
+  fs.writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+}
+
+function writeIfChanged(fs: MirrorFs, abs: string, relPath: string, text: string, written: string[]): void {
   if (fs.existsSync(abs)) {
     try {
       if (fs.readFileSync(abs, 'utf8') === text) return;
@@ -49,51 +125,146 @@ function writeIfChanged(fs: MirrorFs, root: string, relPath: string, text: strin
   written.push(relPath);
 }
 
+function resolveFsAndLog(fsOrOpts?: MirrorFs | MirrorOptions): { fs: MirrorFs; log: (line: string) => void } {
+  if (!fsOrOpts) return { fs: nodeMirrorFs, log: () => {} };
+  if ('existsSync' in fsOrOpts) return { fs: fsOrOpts, log: () => {} };
+  return { fs: fsOrOpts.fs ?? nodeMirrorFs, log: fsOrOpts.log ?? (() => {}) };
+}
+
 /**
  * Mirrors a v2 epic document into `root`:
  * - `<root>/epic.md`
+ * - `<root>/proposal.md` (when an epic chat proposal exists)
  * - `<root>/NN-task-slug/summary.md` (when a task has a summary)
- * - `<root>/NN-task-slug/<component.file>` for every live component head
- * - deletes `<root>/NN-task-slug/<component.file>` when the component head is `gone`
+ * - `<root>/NN-task-slug/<component.file>` for every safe, unique, live component head
+ * - deletes files previously mirrored that are no longer produced (remote renames/deletes)
+ *   and files of `gone` component heads
  *
  * Writes only when file text differs, preventing watcher loops.
  */
-export function mirrorEpic(doc: Y.Doc, root: string, fs: MirrorFs = nodeMirrorFs): MirrorResult {
+export function mirrorEpic(
+  doc: Y.Doc,
+  root: string,
+  fsOrOpts?: MirrorFs | MirrorOptions,
+): MirrorResult {
+  const { fs, log } = resolveFsAndLog(fsOrOpts);
   const state = modelV2.readEpic(doc);
   const written: string[] = [];
   const removed: string[] = [];
+  const skipped: string[] = [];
+  const produced = new Map<string, string>();
 
   if (state.epic) {
-    writeIfChanged(fs, root, 'epic.md', formatsV2.formatEpicFile(state.epic), written);
+    produced.set('epic.md', formatsV2.formatEpicFile(state.epic));
+  }
+
+  const latestProposalMsg = [...state.messages]
+    .reverse()
+    .find((m) => m.thread === 'epic' && m.proposal !== null);
+  if (latestProposalMsg?.proposal) {
+    produced.set('proposal.md', formatsV2.formatProposal(latestProposalMsg.proposal));
   }
 
   const dirByTask = new Map<string, string>();
   for (const task of state.tasks) {
     const dir = taskDirName(task);
+    if (!isSafeTaskDirName(dir)) {
+      log(`mirror skipped unsafe task folder: ${dir}`);
+      skipped.push(dir);
+      continue;
+    }
+    const absDir = resolveWithinRoot(root, dir);
+    if (!absDir) {
+      log(`mirror skipped task folder outside root: ${dir}`);
+      skipped.push(dir);
+      continue;
+    }
     dirByTask.set(task.id, dir);
-    fs.mkdirSync(join(root, dir), { recursive: true });
+    fs.mkdirSync(absDir, { recursive: true });
 
     const summary = state.summaries[task.id];
     if (summary) {
-      writeIfChanged(fs, root, `${dir}/summary.md`, formatsV2.formatSummary(summary, task.title), written);
+      produced.set(`${dir}/summary.md`, formatsV2.formatSummary(summary, task.title));
     }
   }
 
-  for (const comp of state.components) {
+  // Deterministic winner for duplicate file names in the same task: earliest `at`, then `id`.
+  const sortedComponents = [...state.components].sort(
+    (a, b) => a.at - b.at || a.id.localeCompare(b.id),
+  );
+  const claimedInTask = new Map<string, Set<string>>();
+  const gonePaths: string[] = [];
+
+  for (const comp of sortedComponents) {
     const dir = dirByTask.get(comp.task);
     if (!dir) continue;
-    const rel = `${dir}/${comp.file}`;
-    const abs = join(root, rel);
-    const head = state.versions[comp.head];
-    if (!head || head.gone) {
-      if (fs.existsSync(abs)) {
-        fs.rmSync(abs, { force: true });
-        removed.push(rel);
-      }
+
+    if (!isSafeComponentFile(comp.file)) {
+      log(`mirror skipped unsafe component file "${comp.file}" (${comp.id})`);
+      skipped.push(comp.file);
       continue;
     }
-    writeIfChanged(fs, root, rel, head.text, written);
+
+    const rel = `${dir}/${comp.file}`;
+    const abs = resolveWithinRoot(root, rel);
+    if (!abs) {
+      log(`mirror skipped path outside root "${rel}" (${comp.id})`);
+      skipped.push(rel);
+      continue;
+    }
+
+    const head = state.versions[comp.head];
+    if (!head || head.gone) {
+      gonePaths.push(rel);
+      continue;
+    }
+
+    let seen = claimedInTask.get(comp.task);
+    if (!seen) {
+      seen = new Set<string>();
+      claimedInTask.set(comp.task, seen);
+    }
+    const key = comp.file.toLowerCase();
+    if (seen.has(key)) {
+      log(`mirror skipped duplicate file "${rel}" (${comp.id})`);
+      skipped.push(rel);
+      continue;
+    }
+    seen.add(key);
+    produced.set(rel, head.text);
   }
 
-  return { written, removed };
+  const prevManifest = readMirrorManifest(root, fs);
+  const nextFiles: Record<string, string> = {};
+
+  for (const [rel, text] of produced) {
+    const abs = resolveWithinRoot(root, rel);
+    if (!abs) {
+      log(`mirror skipped path outside root "${rel}"`);
+      skipped.push(rel);
+      continue;
+    }
+    writeIfChanged(fs, abs, rel, text, written);
+    nextFiles[rel] = mirrorDigest(text);
+  }
+
+  const toRemove = new Set<string>();
+  for (const oldRel of Object.keys(prevManifest.files)) {
+    if (!produced.has(oldRel)) toRemove.add(oldRel);
+  }
+  for (const goneRel of gonePaths) {
+    if (!produced.has(goneRel)) toRemove.add(goneRel);
+  }
+
+  for (const rel of toRemove) {
+    const abs = resolveWithinRoot(root, rel);
+    if (!abs) continue;
+    if (fs.existsSync(abs)) {
+      fs.rmSync(abs, { force: true });
+      removed.push(rel);
+    }
+  }
+
+  writeMirrorManifest(root, { files: nextFiles }, fs);
+  return { written, removed, skipped };
 }

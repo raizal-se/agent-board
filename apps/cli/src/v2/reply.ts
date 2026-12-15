@@ -1,8 +1,9 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import type * as Y from 'yjs';
+import * as Y from 'yjs';
 import { v2 as modelV2 } from '@agent-board/model';
 import { DOC_FILE, loadDoc, saveDoc, STATE_DIR } from '../store';
+import { enqueueInboxUpdate, isBoardRunning } from './inbox';
 
 export interface ReplyInput {
   /** Thread id, thread number (e.g. "1"), or "epic" for epic chat. */
@@ -20,6 +21,8 @@ export interface ReplyResult {
   messageId: string;
   threadId: string;
   change: string[] | null;
+  /** How the update was persisted: queued to a running board's inbox, or saved directly to board.ydoc. */
+  delivery?: 'inbox' | 'direct';
 }
 
 function resolveThread(state: modelV2.EpicState, ref: string, by: string, taskRef?: string): modelV2.Thread {
@@ -56,9 +59,10 @@ function resolveThread(state: modelV2.EpicState, ref: string, by: string, taskRe
 /**
  * Posts an agent reply into a v2 document:
  * - For epic chat (`thread: 'epic'`): posts an agent message to `'epic'`.
- * - For a task thread: attaches a change card with the versions this agent made since the last
- *   request (excluding versions already attached to earlier messages), moves the thread to
- *   `change-ready`, and clears this agent's leases for that thread.
+ * - For a task thread: requires the thread to be claimed by `by` and in `agent-working`,
+ *   attaches a change card with all versions this agent made for the thread that are not yet
+ *   attached to an earlier message, moves the thread to `change-ready`, and clears this agent's
+ *   leases for that thread.
  */
 export function replyInDoc(doc: Y.Doc, input: ReplyInput): ReplyResult {
   const text = input.text.trim();
@@ -80,22 +84,27 @@ export function replyInDoc(doc: Y.Doc, input: ReplyInput): ReplyResult {
   const state = modelV2.readEpic(doc);
   const thread = resolveThread(state, input.thread, input.by, input.task);
 
+  if (thread.claim?.person !== input.by) {
+    throw new Error(`Cannot reply in thread #${thread.number}: it is not claimed by ${input.by}.`);
+  }
+  if (thread.state !== 'agent-working') {
+    throw new Error(`Cannot reply in thread #${thread.number}: thread is ${thread.state}, not agent-working.`);
+  }
+
   const threadMessages = state.messages.filter((m) => m.thread === thread.id);
   const alreadyAttached = new Set<string>();
   for (const m of threadMessages) {
     for (const vid of m.change ?? []) alreadyAttached.add(vid);
   }
-  const lastRequest = [...threadMessages].reverse().find((m) => m.to === 'agent' && !m.byAgent);
-  const since = lastRequest?.at ?? 0;
 
+  // Rely on alreadyAttached (no clock-skew `v.at >= since` filter).
   const newVersions = Object.values(state.versions)
     .filter(
       (v) =>
         v.thread === thread.id &&
         v.by === input.by &&
         v.byAgent &&
-        !alreadyAttached.has(v.id) &&
-        v.at >= since,
+        !alreadyAttached.has(v.id),
     )
     .sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
 
@@ -123,7 +132,11 @@ export function replyInDoc(doc: Y.Doc, input: ReplyInput): ReplyResult {
   return { messageId, threadId: thread.id, change };
 }
 
-/** Loads `<folder>/.agent-board/board.ydoc`, posts the agent reply, and saves the doc atomically. */
+/**
+ * Loads `<folder>/.agent-board/board.ydoc` and posts the agent reply.
+ * When a board process is running for `folder`, writes a Yjs delta into `.agent-board/inbox/`
+ * so the running board applies it without autosave clobbering. Otherwise saves `board.ydoc` directly.
+ */
 export function replyToFolder(folder: string, input: ReplyInput): ReplyResult {
   const docFile = join(folder, STATE_DIR, DOC_FILE);
   if (!existsSync(docFile)) {
@@ -134,9 +147,15 @@ export function replyToFolder(folder: string, input: ReplyInput): ReplyResult {
     if (modelV2.schemaOf(doc) !== modelV2.V2_SCHEMA) {
       throw new Error('This board was made with agent-board 1. `reply` works on v2 boards only.');
     }
+    const before = Y.encodeStateVector(doc);
     const result = replyInDoc(doc, input);
+    if (isBoardRunning(folder)) {
+      const delta = Y.encodeStateAsUpdate(doc, before);
+      enqueueInboxUpdate(folder, delta);
+      return { ...result, delivery: 'inbox' };
+    }
     saveDoc(doc, docFile);
-    return result;
+    return { ...result, delivery: 'direct' };
   } finally {
     doc.destroy();
   }
