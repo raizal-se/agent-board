@@ -24,6 +24,7 @@ import {
   setSummary,
   summaryHash,
   setThreadState,
+  setThreadTo,
   setThreadType,
   useProposal,
 } from './writes';
@@ -194,6 +195,11 @@ describe('the other writes', () => {
     expect(readEpic(doc).threads[0]).toMatchObject({ type: 'decision', decision: { text: 'Guests give an email.', by: 'Dewi', at: 13 } });
     setThreadType(doc, t1, 'comment');
     expect(readEpic(doc).threads[0]).toMatchObject({ type: 'comment', decision: null });
+    expect(setThreadTo(doc, t1, { side: 'engineering' })).toBe(true);
+    expect(readEpic(doc).threads[0]!.to).toEqual({ side: 'engineering' });
+    setThreadTo(doc, t1, null);
+    expect(readEpic(doc).threads[0]!.to).toBeNull();
+    expect(setThreadTo(doc, 'no-such-thread', { person: 'Arif' })).toBe(false);
     setClaim(doc, t1, null);
     s = readEpic(doc);
     expect(s.threads[0]).toMatchObject({ claim: null, state: 'unclaimed' });

@@ -242,6 +242,14 @@ export function setThreadType(doc: Y.Doc, id: string, type: ThreadType, decision
   return true;
 }
 
+/** Who must answer: a side, a person, or nobody in particular (null). */
+export function setThreadTo(doc: Y.Doc, id: string, to: Addressee | null): boolean {
+  const t = recordIn(threadsMap(doc), id);
+  if (!t) return false;
+  t.set('to', copy(to));
+  return true;
+}
+
 export function setThreadState(doc: Y.Doc, id: string, state: ThreadState): boolean {
   const t = recordIn(threadsMap(doc), id);
   if (!t) return false;
