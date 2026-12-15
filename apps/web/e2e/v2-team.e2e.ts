@@ -177,7 +177,11 @@ class ScriptedV2Agent {
       }
       this.log.push(out);
       // Every "MESSAGE FOR AGENT" block; old requests on the demo board (other tasks) are not ours.
-      const blocks = out.split(/\n(?=MESSAGE FOR AGENT )/).filter((x) => x.startsWith('MESSAGE FOR AGENT '));
+      // A queued request is printed as "1 of 2 · MESSAGE FOR AGENT …" (a retry adds " (retry)").
+      const blocks = out
+        .split(/\n(?=(?:\d+ of \d+(?: \(retry\))? · )?MESSAGE FOR AGENT )/)
+        .map((x) => x.replace(/^\d+ of \d+(?: \(retry\))? · /, ''))
+        .filter((x) => x.startsWith('MESSAGE FOR AGENT '));
       for (const block of blocks) {
         const header = /^MESSAGE FOR AGENT in task \d+ \("[^"]+"\), thread #\d+ \(([^)]+)\)\n {2}(.*)/.exec(block);
         if (!header) continue;
