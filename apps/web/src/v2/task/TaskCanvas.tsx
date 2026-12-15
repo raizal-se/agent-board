@@ -171,24 +171,38 @@ function ComponentFullView({
 }
 
 /**
- * Fits every component into the canvas, clear of the floating chrome (order strip on top, summary
- * on the right, legend below). False when the stage has no size yet.
+ * The view that fits every component into the canvas, clear of the floating chrome (order strip on
+ * top, summary on the right, legend below). Null when the stage has no size yet.
  */
-function fitToChrome(api: ExcalidrawImperativeAPI, stage: HTMLElement | null, chrome: { top: number; right: number; bottom: number }): boolean {
+function chromeFit(api: ExcalidrawImperativeAPI, stage: HTMLElement | null, chrome: { top: number; right: number; bottom: number }): Fit | null {
   const els = (api.getSceneElements() as unknown as readonly El[]).filter((e) => !e.isDeleted);
   const bounds = contentBounds(els);
-  if (!bounds) return false;
+  if (!bounds) return null;
   const app = api.getAppState();
   const rect = stage?.getBoundingClientRect();
   const width = rect && rect.width > 0 ? rect.width : app.width;
   const height = rect && rect.height > 0 ? rect.height : app.height;
-  if (width <= 0 || height <= 0) return false;
-  const fit = fitTop(bounds, { width: Math.max(1, width - chrome.right), height, top: chrome.top, pad: 24, bottom: chrome.bottom });
+  if (width <= 0 || height <= 0) return null;
+  return fitTop(bounds, { width: Math.max(1, width - chrome.right), height, top: chrome.top, pad: 24, bottom: chrome.bottom });
+}
+
+function applyFit(api: ExcalidrawImperativeAPI, fit: Fit) {
   api.updateScene({
     appState: { scrollX: fit.scrollX, scrollY: fit.scrollY, zoom: { value: fit.zoom as NormalizedZoomValue } },
     captureUpdate: CaptureUpdateAction.NEVER,
   });
-  return true;
+}
+
+function showsFit(api: ExcalidrawImperativeAPI, fit: Fit): boolean {
+  const app = api.getAppState();
+  return Math.abs(app.scrollX - fit.scrollX) < 0.5 && Math.abs(app.scrollY - fit.scrollY) < 0.5 && Math.abs(app.zoom.value - fit.zoom) < 0.001;
+}
+
+/** Fits the view now; false when the stage has no size yet. */
+function fitToChrome(api: ExcalidrawImperativeAPI, stage: HTMLElement | null, chrome: { top: number; right: number; bottom: number }): boolean {
+  const fit = chromeFit(api, stage, chrome);
+  if (fit) applyFit(api, fit);
+  return fit !== null;
 }
 
 /**
@@ -272,12 +286,20 @@ export function TaskCanvas({
       captureUpdate: CaptureUpdateAction.NEVER,
     });
     if (fittedTask.current === taskId || next.length === 0) return;
-    // The first view starts below the floating chrome. Excalidraw may not know its size yet on the
-    // first render, so try again each frame until the stage has one; only then is the task fitted.
+    // The first view starts below the floating chrome. Excalidraw may not know its size yet, and
+    // it sets its own scroll once its initial data has loaded, which can undo an early fit. So the
+    // fit is applied each frame until the view has kept it for a few frames in a row.
     let frame = 0;
     let tries = 0;
+    let held = 0;
     const tryFit = () => {
-      if (fitToChrome(api, stageRef.current, chrome)) fittedTask.current = taskId;
+      const fit = chromeFit(api, stageRef.current, chrome);
+      if (fit && showsFit(api, fit)) held += 1;
+      else {
+        held = 0;
+        if (fit) applyFit(api, fit);
+      }
+      if (held >= 3) fittedTask.current = taskId;
       else if (++tries < 120) frame = requestAnimationFrame(tryFit);
     };
     tryFit();

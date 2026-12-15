@@ -282,7 +282,8 @@ function addCardFormUi(doc: Y.Doc, t: DemoTime, opts: { payScreen: string; start
     title: 'Card form states',
     file: 'card-form-states.mmd',
     at: t(10, 2),
-    text: 'stateDiagram-v2\n  [*] --> Empty\n  Empty --> Filling\n  Filling --> Paying\n  Paying --> 3DS: 3-D Secure\n  Paying --> Declined\n  Paying --> Paid\n  3DS --> Paid\n  Declined --> Filling\n',
+    // Left to right with tight spacing, so it reads at the box's width (like the design's states).
+    text: '%%{init: {"flowchart": {"rankSpacing": 14, "nodeSpacing": 14}}}%%\nflowchart LR\n  Empty --> Filling --> Paying\n  Paying --> TDS[3-D Secure] --> Paid\n  Paying --> Declined\n  Declined --> Filling\n',
   });
   addComponent(doc, { ...dewisAgent, id: DEMO_IDS.validationRules, versionId: 'v-rules-1', task: T.ui, type: 'markdown', title: 'Validation rules', file: 'validation-rules.md', text: RULES_V1, at: t(10, 3) });
   addComponent(doc, {
@@ -373,7 +374,7 @@ function addOtherUiThreads(doc: Y.Doc, t: DemoTime) {
     messageId: 'm-ui-3-1',
     task: T.ui,
     component: 'c-card-states',
-    anchor: { x: 0.65, y: 0.45, label: '3-D Secure' },
+    anchor: { x: 0.78, y: 0.38, label: '3-D Secure' },
     by: 'Arif',
     text: 'Paying can also end in 3-D Secure. I added that state.',
     at: t(10, 29),
