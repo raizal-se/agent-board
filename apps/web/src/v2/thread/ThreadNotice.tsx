@@ -2,7 +2,8 @@ import type { v2 } from '@agent-board/model';
 import { useState } from 'react';
 import type * as Y from 'yjs';
 import { useEpic } from '../state';
-import { undoVersions, VersionDiff } from './ChangeCard';
+import { canUndoVersions, undoVersions, VersionDiff } from './ChangeCard';
+import { GuardedButton } from './controls';
 import { AlertIcon, DiffIcon, UndoIcon } from './icons';
 import type { Viewer } from './types';
 import './thread.css';
@@ -31,6 +32,8 @@ export function ChangeNotice({
   const componentTitle = component?.title ?? version.component;
   const actor = version.byAgent ? `${version.by}'s agent` : version.by;
   const alreadyUndone = Object.values(state.versions).some((v) => v.undoOf === version.id);
+  const thread = version.thread ? state.threads.find((t) => t.id === version.thread) : undefined;
+  const undoCheck = canUndoVersions(state, [version.id], viewer, thread);
 
   return (
     <div className="v2-notice-card" data-testid="change-notice" data-version-id={version.id}>
@@ -53,22 +56,16 @@ export function ChangeNotice({
         {alreadyUndone ? (
           <span className="v2-change-undone">Undone</span>
         ) : (
-          <button
-            type="button"
+          <GuardedButton
+            allowed={undoCheck.ok}
+            why={undoCheck.ok ? undefined : undoCheck.why}
             className="v2-btn"
-            data-testid="notice-undo"
-            onClick={() =>
-              undoVersions(doc, state, {
-                versionIds: [version.id],
-                threadId: version.thread,
-                by: viewer.person,
-                device: viewer.device,
-              })
-            }
+            testId="notice-undo"
+            onClick={() => undoVersions(doc, state, { versionIds: [version.id], threadId: version.thread, viewer })}
           >
             <UndoIcon size={12} />
             <span>Undo</span>
-          </button>
+          </GuardedButton>
         )}
         {version.thread && onOpenThread && (
           <button

@@ -1,5 +1,4 @@
 import { v2 } from '@agent-board/model';
-import type { MouseEvent } from 'react';
 import { useEpic } from '../state';
 import { CheckIcon, DotsIcon, MinusIcon, QuestionIcon, SIDE_COLORS } from './icons';
 import type { PinLayerProps } from './types';
@@ -12,7 +11,7 @@ export function pinKindOf(thread: v2.Thread, state: v2.EpicState): PinKind {
   if (thread.type === 'decision') return 'decision';
   if (thread.type === 'question') return 'question';
   const lease = thread.component ? state.leases[thread.component] : undefined;
-  if (lease && lease.thread !== thread.id) return 'waiting';
+  if (thread.claim && lease && lease.thread !== thread.id) return 'waiting';
   if (thread.state === 'agent-working') return 'agent-working';
   if (thread.state === 'change-ready') return 'change-ready';
   if (thread.claim) return 'claimed';
@@ -62,7 +61,7 @@ export function ThreadPin({
       className={`v2-pin v2-pin-${kind}${selected ? ' v2-pin-selected' : ''}`}
       style={{
         ...style,
-        ...(thread.anchor ? { left: `${thread.anchor.x}px`, top: `${thread.anchor.y}px` } : {}),
+        ...(thread.anchor ? { left: `${thread.anchor.x * 100}%`, top: `${thread.anchor.y * 100}%` } : {}),
       }}
       aria-label={label}
       aria-pressed={selected ? 'true' : 'false'}
@@ -81,40 +80,31 @@ export function ThreadPin({
 }
 
 /**
- * Overlay on top of a component: shows numbered pins for every anchored thread on that component,
- * and creates a new pin + thread where a person clicks.
+ * Renders numbered pins for every anchored thread on a component (and an optional unsent draft pin).
+ * Pointer events apply only to the pins themselves; Track E owns component clicks.
  */
-export function PinLayer({ doc, taskId, componentId, viewer, selectedThreadId, onSelect, anchorLabel, allowCreate = true }: PinLayerProps) {
+export function PinLayer({ doc, taskId, componentId, selectedThreadId, draftPin, onSelect }: PinLayerProps) {
   const state = useEpic(doc);
   const threads = state.threads.filter((t) => t.task === taskId && t.component === componentId && t.anchor !== null);
-  const component = state.components.find((c) => c.id === componentId);
-
-  const handleSurfaceClick = (e: MouseEvent<HTMLDivElement>) => {
-    if (!allowCreate) return;
-    if (e.target !== e.currentTarget) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = Math.round(e.clientX - rect.left);
-    const y = Math.round(e.clientY - rect.top);
-    const label = anchorLabel ? anchorLabel({ x, y }) : component?.title ?? 'Spot';
-    const id = v2.addThread(doc, {
-      task: taskId,
-      component: componentId,
-      anchor: { x, y, label },
-      by: viewer.person,
-    });
-    onSelect(id);
-  };
+  const showDraft = draftPin && draftPin.taskId === taskId && draftPin.componentId === componentId;
 
   return (
-    <div
-      className="v2-pin-layer"
-      data-testid="pin-surface"
-      data-component-id={componentId}
-      onClick={handleSurfaceClick}
-    >
+    <div className="v2-pin-layer" data-testid="pin-layer" data-component-id={componentId}>
       {threads.map((t) => (
         <ThreadPin key={t.id} thread={t} state={state} selected={t.id === selectedThreadId} onSelect={onSelect} />
       ))}
+      {showDraft && (
+        <span
+          className="v2-pin v2-pin-draft v2-pin-selected"
+          style={{ left: `${draftPin.x * 100}%`, top: `${draftPin.y * 100}%` }}
+          aria-label="New thread draft pin"
+          data-testid="draft-pin"
+        >
+          <span className="v2-pin-icon">
+            <QuestionIcon size={12} />
+          </span>
+        </span>
+      )}
     </div>
   );
 }

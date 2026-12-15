@@ -3,12 +3,13 @@
 .v2-pin-layer {
   position: absolute;
   inset: 0;
-  cursor: crosshair;
+  pointer-events: none;
   font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
 .v2-pin {
   position: absolute;
+  pointer-events: auto;
   transform: translate(-50%, -50%);
   display: inline-flex;
   align-items: center;
@@ -38,8 +39,13 @@
   z-index: 3;
 }
 
-.v2-pin-unclaimed {
+.v2-pin-unclaimed,
+.v2-pin-draft {
   background: #5c6370;
+}
+
+.v2-pin-draft {
+  border-style: dashed;
 }
 
 .v2-pin-question {

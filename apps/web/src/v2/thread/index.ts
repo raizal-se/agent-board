@@ -1,6 +1,8 @@
 export { PinLayer, ThreadPin, pinKindOf, type PinKind } from './Pin';
-export { ThreadPanel, GuardedButton } from './ThreadPanel';
-export { ChangeCard, VersionDiff, undoVersions } from './ChangeCard';
+export { ThreadPanel } from './ThreadPanel';
+export { DraftThreadPanel } from './DraftThreadPanel';
+export { GuardedButton } from './controls';
+export { ChangeCard, VersionDiff, canUndoVersions, groupComponentChanges, undoVersions, type ComponentChangeGroup, type UndoResult } from './ChangeCard';
 export { ChangeNotice, ThreadNoticeButton, NeedThreadNotice } from './ThreadNotice';
 export { PersonAvatar, SIDE_COLORS, formatTime } from './icons';
-export type { PinLayerProps, ThreadPanelProps, Viewer } from './types';
+export type { DraftPin, DraftThreadPanelProps, PinLayerProps, ThreadPanelProps, Viewer } from './types';

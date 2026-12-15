@@ -1,57 +1,11 @@
 import { v2 } from '@agent-board/model';
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useEpic } from '../state';
 import { ChangeCard } from './ChangeCard';
+import { GuardedButton } from './controls';
 import { AlertIcon, BotIcon, CheckIcon, CloseIcon, CommentIcon, DotsIcon, formatTime, PersonAvatar, QuestionIcon } from './icons';
 import type { ThreadPanelProps } from './types';
 import './thread.css';
-
-/**
- * A button that stays visible and focusable when disallowed, showing the `why` reason on hover
- * and keyboard focus (brief §2, §8).
- */
-export function GuardedButton({
-  allowed,
-  why,
-  active,
-  className,
-  onClick,
-  testId,
-  children,
-}: {
-  allowed: boolean;
-  why?: string;
-  active?: boolean;
-  className: string;
-  onClick: () => void;
-  testId?: string;
-  children: ReactNode;
-}) {
-  const tipId = useId();
-  return (
-    <span className="v2-tip-wrap">
-      <button
-        type="button"
-        className={className}
-        aria-disabled={allowed ? undefined : 'true'}
-        aria-pressed={active === undefined ? undefined : active ? 'true' : 'false'}
-        aria-describedby={!allowed && why ? tipId : undefined}
-        title={!allowed && why ? why : undefined}
-        data-testid={testId}
-        onClick={() => {
-          if (allowed) onClick();
-        }}
-      >
-        {children}
-      </button>
-      {!allowed && why && (
-        <span id={tipId} role="tooltip" className="v2-tip">
-          {why}
-        </span>
-      )}
-    </span>
-  );
-}
 
 function encodeAddressee(to: v2.Addressee | null): string {
   if (!to) return '';
@@ -88,6 +42,7 @@ export function ThreadPanel({ doc, threadId, viewer, onClose }: ThreadPanelProps
   const [attemptedClaim, setAttemptedClaim] = useState<v2.Claim | null>(null);
   const [lostNotice, setLostNotice] = useState<string | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const questionForTipId = useId();
 
   // Reset local per-thread state when switching threads.
   useEffect(() => {
@@ -143,9 +98,12 @@ export function ThreadPanel({ doc, threadId, viewer, onClose }: ThreadPanelProps
 
   const permCtx = { ...state, thread };
   const canChangeType = v2.can('change-thread-type', viewer, permCtx);
+  const canSetQuestionFor = v2.can('set-question-for', viewer, permCtx);
   const canAskAgent = v2.can('ask-agent', viewer, permCtx);
   const canPickUp = v2.can('pick-up', viewer, permCtx);
   const canRelease = v2.can('release', viewer, permCtx);
+  const canResolve = v2.can('resolve', viewer, permCtx);
+  const canReopen = v2.can('reopen', viewer, permCtx);
   const canAnswerQuestion = v2.can('answer-question', viewer, permCtx);
   const canSuggestAnswer = v2.can('suggest-answer', viewer, permCtx);
   const canAcceptSuggestion = v2.can('accept-suggestion', viewer, permCtx);
@@ -153,15 +111,15 @@ export function ThreadPanel({ doc, threadId, viewer, onClose }: ThreadPanelProps
   // If the viewer can no longer ask an agent (e.g. claim released or taken by another), fall back to thread.
   const effectiveTo: v2.Message['to'] = to === 'agent' && !canAskAgent.ok ? 'thread' : to;
 
-  // Merge messages and the claim system line chronologically.
+  // Merge messages and the current claim system line chronologically.
   const timeline: TimelineItem[] = [
     ...messages.map((message): TimelineItem => ({ kind: 'message', at: message.at, id: message.id, message })),
     ...(thread.claim ? [{ kind: 'claim' as const, at: thread.claim.at, id: `claim-${thread.id}`, claim: thread.claim }] : []),
   ].sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
 
-  // Lease held by another thread on this thread's component -> waiting line.
+  // Lease held by another thread on this thread's component -> waiting line for claimed, unresolved threads only.
   const blockingLease = thread.component ? state.leases[thread.component] : undefined;
-  const isWaitingOnLease = !!blockingLease && blockingLease.thread !== thread.id;
+  const isWaitingOnLease = thread.state !== 'resolved' && thread.claim !== null && !!blockingLease && blockingLease.thread !== thread.id;
 
   const otherPeople = state.people.filter((p) => p.name !== viewer.person);
   const showSuggestButton = thread.type === 'question' && !canAnswerQuestion.ok && canSuggestAnswer.ok;
@@ -261,14 +219,15 @@ export function ThreadPanel({ doc, threadId, viewer, onClose }: ThreadPanelProps
           <>
             <span>Resolved</span>
             <div className="v2-claim-actions">
-              <button
-                type="button"
+              <GuardedButton
+                allowed={canReopen.ok}
+                why={canReopen.ok ? undefined : canReopen.why}
                 className="v2-btn"
-                data-testid="thread-reopen"
+                testId="thread-reopen"
                 onClick={() => v2.setThreadState(doc, thread.id, thread.claim ? 'claimed' : 'unclaimed')}
               >
                 Reopen
-              </button>
+              </GuardedButton>
             </div>
           </>
         ) : thread.claim ? (
@@ -284,14 +243,15 @@ export function ThreadPanel({ doc, threadId, viewer, onClose }: ThreadPanelProps
               >
                 Release
               </GuardedButton>
-              <button
-                type="button"
+              <GuardedButton
+                allowed={canResolve.ok}
+                why={canResolve.ok ? undefined : canResolve.why}
                 className="v2-btn"
-                data-testid="thread-resolve"
+                testId="thread-resolve"
                 onClick={() => v2.setThreadState(doc, thread.id, 'resolved')}
               >
                 Resolve
-              </button>
+              </GuardedButton>
             </div>
           </>
         ) : (
@@ -310,6 +270,15 @@ export function ThreadPanel({ doc, threadId, viewer, onClose }: ThreadPanelProps
               <button type="button" className="v2-btn" data-testid="claim-just-reply" onClick={handleJustReply}>
                 Just reply
               </button>
+              <GuardedButton
+                allowed={canResolve.ok}
+                why={canResolve.ok ? undefined : canResolve.why}
+                className="v2-btn"
+                testId="thread-resolve"
+                onClick={() => v2.setThreadState(doc, thread.id, 'resolved')}
+              >
+                Resolve
+              </GuardedButton>
             </div>
           </>
         )}
@@ -358,23 +327,35 @@ export function ThreadPanel({ doc, threadId, viewer, onClose }: ThreadPanelProps
         {thread.type === 'question' && (
           <label className="v2-question-to">
             <span>For:</span>
-            <select
-              className="v2-select"
-              data-testid="question-to-select"
-              value={encodeAddressee(thread.to)}
-              disabled={!canChangeType.ok}
-              title={canChangeType.ok ? undefined : canChangeType.why}
-              onChange={(e) => v2.setThreadTo(doc, thread.id, decodeAddressee(e.target.value))}
-            >
-              <option value="">Anyone</option>
-              <option value="side:product">Product</option>
-              <option value="side:engineering">Engineering</option>
-              {state.people.map((p) => (
-                <option key={p.name} value={`person:${p.name}`}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+            <span className="v2-tip-wrap">
+              <select
+                className="v2-select"
+                data-testid="question-to-select"
+                value={encodeAddressee(thread.to)}
+                aria-disabled={canSetQuestionFor.ok ? undefined : 'true'}
+                aria-describedby={!canSetQuestionFor.ok ? questionForTipId : undefined}
+                title={!canSetQuestionFor.ok ? canSetQuestionFor.why : undefined}
+                onChange={(e) => {
+                  if (canSetQuestionFor.ok) {
+                    v2.setThreadTo(doc, thread.id, decodeAddressee(e.target.value));
+                  }
+                }}
+              >
+                <option value="">Anyone</option>
+                <option value="side:product">Product</option>
+                <option value="side:engineering">Engineering</option>
+                {state.people.map((p) => (
+                  <option key={p.name} value={`person:${p.name}`}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+              {!canSetQuestionFor.ok && (
+                <span id={questionForTipId} role="tooltip" className="v2-tip">
+                  {canSetQuestionFor.why}
+                </span>
+              )}
+            </span>
           </label>
         )}
 
@@ -485,12 +466,12 @@ export function ThreadPanel({ doc, threadId, viewer, onClose }: ThreadPanelProps
           );
         })}
 
-        {isWaitingOnLease && blockingLease && (
+        {isWaitingOnLease && blockingLease && thread.claim && (
           <li className="v2-system-line v2-system-line-waiting" data-testid="thread-waiting-line">
             <DotsIcon size={14} />
             <span>
-              {blockingLease.person}&apos;s agent is changing {component?.title ?? 'this component'} now.
-              {thread.claim ? ` ${thread.claim.person}'s request starts when theirs is done.` : ''}
+              Waiting its turn: {blockingLease.person}&apos;s agent is changing {component?.title ?? 'this component'} now.{' '}
+              {thread.claim.person}&apos;s request starts when theirs is done.
             </span>
           </li>
         )}

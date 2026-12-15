@@ -1,86 +1,179 @@
 import { lineDiff, v2 } from '@agent-board/model';
 import { useState } from 'react';
 import type * as Y from 'yjs';
+import { GuardedButton } from './controls';
 import { DiffIcon, UndoIcon } from './icons';
 import type { Viewer } from './types';
 
+export interface ComponentChangeGroup {
+  componentId: string;
+  component: v2.Component | undefined;
+  earliest: v2.Version;
+  latest: v2.Version;
+  /** The version immediately before the earliest version in this change, or null if created here. */
+  before: v2.Version | null;
+}
+
 /**
- * Restores every component in `versionIds` to its content before that version (`prev`),
- * records `undoOf` on each new version, posts an undo note in the thread (when known),
- * and moves a `change-ready` thread back to `claimed`.
+ * Groups `versionIds` by component, identifying the earliest and latest version of each component
+ * in the change so multi-version edits undo and diff cleanly as one before/after per component.
+ */
+export function groupComponentChanges(state: v2.EpicState, versionIds: readonly string[]): ComponentChangeGroup[] {
+  const byComponent = new Map<string, v2.Version[]>();
+  for (const id of versionIds) {
+    const v = state.versions[id];
+    if (!v) continue;
+    let list = byComponent.get(v.component);
+    if (!list) {
+      list = [];
+      byComponent.set(v.component, list);
+    }
+    if (!list.some((x) => x.id === v.id)) list.push(v);
+  }
+
+  const componentsById = new Map(state.components.map((c) => [c.id, c]));
+  const groups: ComponentChangeGroup[] = [];
+
+  for (const [componentId, list] of byComponent) {
+    const ids = new Set(list.map((v) => v.id));
+    const prevIds = new Set(list.map((v) => v.prev).filter((p): p is string => p !== null));
+
+    const earliestCandidates = list.filter((v) => !v.prev || !ids.has(v.prev));
+    const earliest = (earliestCandidates.length > 0 ? earliestCandidates : list)
+      .slice()
+      .sort((a, b) => a.at - b.at || a.id.localeCompare(b.id))[0]!;
+
+    const latestCandidates = list.filter((v) => !prevIds.has(v.id));
+    const latest = (latestCandidates.length > 0 ? latestCandidates : list)
+      .slice()
+      .sort((a, b) => b.at - a.at || b.id.localeCompare(a.id))[0]!;
+
+    const before = earliest.prev ? state.versions[earliest.prev] ?? null : null;
+    groups.push({
+      componentId,
+      component: componentsById.get(componentId),
+      earliest,
+      latest,
+      before,
+    });
+  }
+
+  return groups;
+}
+
+/**
+ * Checks whether `viewer` may undo `versionIds`:
+ * 1. `v2.can('undo', ...)` permission check
+ * 2. No other person holds a lease on any affected component
+ * 3. Every affected component's head is still this change's latest version (never overwrite later edits)
+ */
+export function canUndoVersions(
+  state: v2.EpicState,
+  versionIds: readonly string[],
+  viewer: Viewer,
+  thread?: v2.Thread,
+): v2.PermissionResult {
+  const perm = v2.can('undo', viewer, { ...state, thread });
+  if (!perm.ok) return perm;
+
+  const groups = groupComponentChanges(state, versionIds);
+  if (groups.length === 0) return { ok: false, why: 'Nothing to undo.' };
+
+  for (const g of groups) {
+    const lease = state.leases[g.componentId];
+    if (lease && lease.person !== viewer.person) {
+      return {
+        ok: false,
+        why: `Waiting its turn: ${lease.person}'s agent is changing ${g.component?.title ?? g.componentId}.`,
+      };
+    }
+    if (g.component && g.component.head !== g.latest.id) {
+      return {
+        ok: false,
+        why: 'Someone changed this after. Open the latest version first.',
+      };
+    }
+  }
+
+  return { ok: true };
+}
+
+export type UndoResult = { ok: true; createdIds: string[] } | { ok: false; why: string };
+
+/**
+ * Restores every component in `versionIds` to the `prev` of the earliest version in this change,
+ * writing one undo version per component. Refuses without writing if disallowed, leased by another
+ * person, or superseded by a later version.
  */
 export function undoVersions(
   doc: Y.Doc,
   state: v2.EpicState,
-  opts: { versionIds: readonly string[]; threadId: string | null; by: string; device?: string },
-): string[] {
-  const targets = opts.versionIds
-    .map((id) => state.versions[id])
-    .filter((v): v is v2.Version => !!v);
-  if (targets.length === 0) return [];
+  opts: { versionIds: readonly string[]; threadId: string | null; viewer: Viewer },
+): UndoResult {
+  const thread = opts.threadId ? state.threads.find((t) => t.id === opts.threadId) : undefined;
+  const check = canUndoVersions(state, opts.versionIds, opts.viewer, thread);
+  if (!check.ok) return check;
 
-  const componentsById = new Map(state.components.map((c) => [c.id, c]));
+  const groups = groupComponentChanges(state, opts.versionIds);
   const titles: string[] = [];
   const createdIds: string[] = [];
 
   doc.transact(() => {
-    for (const v of targets) {
-      const prev = v.prev ? state.versions[v.prev] ?? null : null;
+    for (const g of groups) {
+      const prev = g.before;
+      const gone = prev ? prev.gone : true;
+      const text = prev && !prev.gone ? prev.text : '';
       const newId = v2.addVersion(doc, {
-        component: v.component,
-        text: prev ? prev.text : '',
-        gone: prev ? prev.gone : false,
-        by: opts.by,
+        component: g.componentId,
+        text,
+        gone,
+        by: opts.viewer.person,
         byAgent: false,
-        thread: opts.threadId ?? v.thread,
-        undoOf: v.id,
-        device: opts.device,
+        thread: opts.threadId ?? g.latest.thread,
+        undoOf: g.latest.id,
+        device: opts.viewer.device,
       });
       if (newId) createdIds.push(newId);
-      const title = componentsById.get(v.component)?.title ?? v.component;
+      const title = g.component?.title ?? g.componentId;
       if (!titles.includes(title)) titles.push(title);
     }
 
-    const threadId = opts.threadId ?? targets[0]?.thread ?? null;
+    const threadId = opts.threadId ?? groups[0]?.latest.thread ?? null;
     if (threadId) {
       v2.addMessage(doc, {
         thread: threadId,
-        by: opts.by,
+        by: opts.viewer.person,
         byAgent: false,
         to: 'thread',
         text: `Undid change to ${titles.join(', ')}.`,
       });
-      const thread = state.threads.find((t) => t.id === threadId);
-      if (thread?.state === 'change-ready') {
+      const t = state.threads.find((x) => x.id === threadId);
+      if (t?.state === 'change-ready') {
         v2.setThreadState(doc, threadId, 'claimed');
       }
     }
   });
 
-  return createdIds;
+  return { ok: true, createdIds };
 }
 
-/** Side-by-side before/after diff for one or more versions. */
+/** Side-by-side before/after diff for one or more versions, grouped per component. */
 export function VersionDiff({ state, versionIds }: { state: v2.EpicState; versionIds: readonly string[] }) {
-  const componentsById = new Map(state.components.map((c) => [c.id, c]));
-  const versions = versionIds
-    .map((id) => state.versions[id])
-    .filter((v): v is v2.Version => !!v);
+  const groups = groupComponentChanges(state, versionIds);
 
   return (
     <div className="v2-diff" data-testid="change-diff">
-      {versions.map((v) => {
-        const prev = v.prev ? state.versions[v.prev] ?? null : null;
-        const title = componentsById.get(v.component)?.title ?? v.component;
-        const beforeText = prev && !prev.gone ? prev.text : '';
-        const afterText = v.gone ? '' : v.text;
+      {groups.map((g) => {
+        const title = g.component?.title ?? g.componentId;
+        const beforeText = g.before && !g.before.gone ? g.before.text : '';
+        const afterText = g.latest.gone ? '' : g.latest.text;
         const rows = lineDiff(beforeText, afterText);
         return (
-          <div key={v.id} className="v2-diff-file" data-testid="change-diff-file">
+          <div key={g.componentId} className="v2-diff-file" data-testid="change-diff-file">
             <div className="v2-diff-title">
               {title}
-              {!prev && ' · new'}
-              {v.gone && ' · removed'}
+              {!g.before && ' · new'}
+              {g.latest.gone && ' · removed'}
             </div>
             <div className="v2-diff-lines">
               {rows.map((r, i) => (
@@ -116,22 +209,19 @@ export function ChangeCard({
   viewer: Viewer;
 }) {
   const [open, setOpen] = useState(false);
-  const componentsById = new Map(state.components.map((c) => [c.id, c]));
-
-  const titles = versionIds.map((vid) => {
-    const v = state.versions[vid];
-    return v ? componentsById.get(v.component)?.title ?? v.component : vid;
-  });
+  const groups = groupComponentChanges(state, versionIds);
+  const thread = state.threads.find((t) => t.id === threadId);
 
   const versionSet = new Set(versionIds);
   const alreadyUndone = Object.values(state.versions).some((v) => v.undoOf !== null && versionSet.has(v.undoOf));
+  const undoCheck = canUndoVersions(state, versionIds, viewer, thread);
 
   return (
     <div className="v2-change-card" data-testid="change-card">
       <ul className="v2-change-list">
-        {titles.map((title, idx) => (
-          <li key={`${versionIds[idx] ?? idx}`} className="v2-change-chip">
-            {title}
+        {groups.map((g) => (
+          <li key={g.componentId} className="v2-change-chip">
+            {g.component?.title ?? g.componentId}
           </li>
         ))}
       </ul>
@@ -151,22 +241,16 @@ export function ChangeCard({
             Undone
           </span>
         ) : (
-          <button
-            type="button"
+          <GuardedButton
+            allowed={undoCheck.ok}
+            why={undoCheck.ok ? undefined : undoCheck.why}
             className="v2-btn"
-            data-testid="change-undo"
-            onClick={() =>
-              undoVersions(doc, state, {
-                versionIds,
-                threadId,
-                by: viewer.person,
-                device: viewer.device,
-              })
-            }
+            testId="change-undo"
+            onClick={() => undoVersions(doc, state, { versionIds, threadId, viewer })}
           >
             <UndoIcon size={12} />
             <span>Undo</span>
-          </button>
+          </GuardedButton>
         )}
       </div>
       {open && <VersionDiff state={state} versionIds={versionIds} />}

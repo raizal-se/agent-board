@@ -9,18 +9,25 @@ export interface Viewer {
   device: string;
 }
 
+/** Local draft pin created from Track E's onComponentClick; no thread exists until the first message is sent. */
+export interface DraftPin {
+  taskId: string;
+  componentId: string;
+  /** Fractions (0..1) of the component's content box. */
+  x: number;
+  y: number;
+  label?: string;
+}
+
 export interface PinLayerProps {
   doc: Y.Doc;
   taskId: string;
   componentId: string;
-  viewer: Viewer;
   selectedThreadId?: string | null;
-  /** Called when a pin is clicked or a new pin is created on the surface. */
+  /** Optional unsent draft pin on this component. */
+  draftPin?: DraftPin | null;
+  /** Called when an existing pin is clicked. */
   onSelect: (threadId: string) => void;
-  /** Optional label generator for a newly clicked spot. */
-  anchorLabel?: (spot: { x: number; y: number }) => string;
-  /** When false, clicking the background surface does not create a new pin. Defaults to true. */
-  allowCreate?: boolean;
 }
 
 export interface ThreadPanelProps {
@@ -30,4 +37,14 @@ export interface ThreadPanelProps {
   onClose?: () => void;
   /** Optional callback to open another thread (e.g. from a notice). */
   onOpenThread?: (threadId: string) => void;
+}
+
+export interface DraftThreadPanelProps {
+  doc: Y.Doc;
+  draft: DraftPin;
+  viewer: Viewer;
+  /** Called with the new thread id once the first message is sent. */
+  onCreated: (threadId: string) => void;
+  /** Called when the user presses Escape, clicks away, or cancels without sending. */
+  onDiscard: () => void;
 }
