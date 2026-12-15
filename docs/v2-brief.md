@@ -138,7 +138,7 @@ Each card shows, from top to bottom:
    - **Sharp at every zoom (40%–400%):** text, lines and previews on the cards are drawn again at the map's zoom, never stretched from a smaller picture. A page preview is laid out at its task-board box size (420 × 360) and, once the zoom has been still for a moment (about 150 ms), its content is drawn again at the zoom (rounded up to the next half, 1× up to 100%), so pan and zoom stay smooth while the gesture moves. The map stage never keeps a fixed-resolution layer (no `will-change` on it).
 2. **Status chip** (+ open question count if > 0). The counts on the cards must add up to the "Open questions" stat.
 3. **Number + title.**
-4. **Short description:** the summary's short summary, else the task's goal, else nothing (no empty gap). One to two lines, cut with "…"; the full text shows on hover.
+4. **Short description:** the summary's short summary, shown in full (it is at most 140 characters, so the card grows to fit it), so anyone can tell what the task is about from the map. With no short summary, the opening of the task's goal: its text up to the first blank line or list item, cut at a word to at most 140 characters with "…"; the whole goal shows on hover. With neither, nothing (no empty gap).
 5. **Component counts** with icons (page, diagram, markdown).
 6. **People:** the engineering approval slot (approved = filled, waiting = dashed) with "Needs 1 approval", plus the product person's avatar when product approved too (optional), or the agent working, or "Nobody working on this yet".
 

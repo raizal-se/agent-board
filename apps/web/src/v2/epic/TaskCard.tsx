@@ -12,12 +12,22 @@ export const TASK_CARD_W = 200;
 export const TASK_CARD_H = 264;
 
 /**
- * The line under a card's title: the summary's short summary, else the task's goal, else nothing
- * (brief §5). Whitespace is collapsed so it reads as one paragraph.
+ * The text under a card's title (brief §5): the summary's short summary in full, else the opening
+ * of the task's goal, else nothing. A goal's opening is its text up to the first blank line or list
+ * item, cut like a short summary (at most 140 characters, at a word, with "…"), so a goal that is a
+ * long list still reads as one sentence on the map. `full` is the whole text, for the hover title.
  */
-export function taskCardDescription(state: v2.EpicState, task: v2.Task): string {
-  const text = state.summaries[task.id]?.short || task.goal || '';
-  return text.replace(/\s+/g, ' ').trim();
+export function taskCardDescription(
+  state: v2.EpicState,
+  task: v2.Task,
+): { text: string; full: string; source: 'short' | 'goal' | 'none' } {
+  const short = v2.normaliseShortSummary(state.summaries[task.id]?.short);
+  if (short) return { text: short, full: short, source: 'short' };
+  const goal = (task.goal ?? '').trim();
+  if (!goal) return { text: '', full: '', source: 'none' };
+  const lead = goal.split(/\n\s*\n|\n\s*(?:[-*+•]|\d+[.)])\s+/)[0] ?? goal;
+  const text = v2.normaliseShortSummary(lead) || v2.normaliseShortSummary(goal);
+  return { text, full: goal.replace(/\s+/g, ' ').trim(), source: 'goal' };
 }
 
 /** The preview box width inside a card (card width minus padding). */
@@ -254,9 +264,9 @@ export function TaskCard({
         {task.number} · {task.title}
       </span>
 
-      {description && (
-        <p className="ep-desc" data-testid="task-description" title={description}>
-          {description}
+      {description.text && (
+        <p className="ep-desc" data-testid="task-description" data-source={description.source} title={description.full}>
+          {description.text}
         </p>
       )}
 

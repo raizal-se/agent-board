@@ -586,14 +586,40 @@ describe('EpicBoard (demoEpic)', () => {
     const flowShort = state.summaries[flow]!.short!;
     expect(desc(flow)?.textContent).toBe(flowShort);
     expect(desc(flow)?.title).toBe(flowShort);
+    expect(desc(flow)?.dataset.source).toBe('short');
 
     const refundTask = state.tasks.find((t) => t.id === refund)!;
     expect(state.summaries[refund]?.short).toBeFalsy();
-    expect(desc(refund)?.textContent).toBe(refundTask.goal.replace(/\s+/g, ' ').trim());
+    expect(desc(refund)?.dataset.source).toBe('goal');
+    expect(desc(refund)?.title).toBe(refundTask.goal.replace(/\s+/g, ' ').trim());
 
     // Nothing to show: no element, so no empty gap.
     const bare = { ...refundTask, goal: '  ' };
-    expect(taskCardDescription({ ...state, summaries: {} }, bare)).toBe('');
+    expect(taskCardDescription({ ...state, summaries: {} }, bare).text).toBe('');
+  });
+
+  it('shows the whole short summary, and only the opening of a goal that is a list', () => {
+    const doc = v2.demoEpic();
+    const state = v2.readEpic(doc);
+    const task = state.tasks[0]!;
+    const long = 'Lets ops see every file sent to the partner, with retries and an alert when a send fails, so nobody has to check by hand each morning.';
+    expect(long.length).toBeLessThanOrEqual(140);
+    const withShort = { ...state, summaries: { ...state.summaries, [task.id]: { ...state.summaries[task.id]!, short: long } } };
+    expect(taskCardDescription(withShort, task)).toMatchObject({ text: long, source: 'short' });
+
+    const goal = 'Wire it up so an event can reach our code.\n- T0.1 Merge the event branch\n- T0.2 Merge the endpoint';
+    const noShort = { ...state, summaries: {} };
+    const d = taskCardDescription(noShort, { ...task, goal });
+    expect(d.text).toBe('Wire it up so an event can reach our code.');
+    expect(d.full).toBe(goal.replace(/\s+/g, ' '));
+
+    const wordy = `${'word '.repeat(60)}end`;
+    const w = taskCardDescription(noShort, { ...task, goal: wordy });
+    expect(w.text.length).toBeLessThanOrEqual(140);
+    expect(w.text.endsWith('…')).toBe(true);
+
+    // A goal that starts with its list still shows something.
+    expect(taskCardDescription(noShort, { ...task, goal: '- only a list item' }).text).toBe('- only a list item');
   });
 
   it('colours each arrow by its source task, saves a colour per task once, and never rewrites it', () => {
