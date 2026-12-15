@@ -4,7 +4,7 @@ You are building the **chat-first planning board** for agent-board. This brief d
 
 **Base:** both boards (the epic map and each task board) are **Excalidraw canvases**. Our product UI sits on top of them (panels, bars, pins) and inside them (task cards, components).
 
-**Canvas gestures:** both canvases move and zoom the same way. Drag empty space (or one finger on touch) to pan; Shift+drag on the task board draws a selection box. Wheel or two-finger swipe pans; ⌘/Ctrl + wheel or two-finger pinch zooms around the pointer, clamped to 40%–200%. ⌘/Ctrl `=`, `−`, and `0` zoom in, zoom out, and fit the board, and both canvases show the same `− % +` zoom pill in the bottom-right corner.
+**Canvas gestures:** both canvases move and zoom the same way. Drag empty space (or one finger on touch) to pan; Shift+drag on the task board draws a selection box. Wheel or two-finger swipe pans; ⌘/Ctrl + wheel or two-finger pinch zooms around the pointer, clamped to 40%–200% on the task board and 40%–400% on the task map (so a card's preview can be read up close). ⌘/Ctrl `=`, `−`, and `0` zoom in, zoom out, and fit the board, and both canvases show the same `− % +` zoom pill in the bottom-right corner.
 
 **Revised on 2026-12-15:** the decisions in section 14 are applied throughout this brief. Where the reference screens still differ, section 14 lists what to change.
 
@@ -70,13 +70,13 @@ flowchart TB
 | Object | Main fields | Notes |
 |---|---|---|
 | **Epic** | title, brief (problem, goal, limits, customer voice), tasks, links, chat | One per feature. The brief is a markdown file. Sales or product writes the customer voice. |
-| **Task** | number, title, status, components, threads, summary, approvals, cover, deprecated (by, time, reason, replaced by) | Has its own board. A task can be a feature ("Receipt") or one discipline ("Card form UI", "Payments API"). Links set the order. No owner role. A deprecated task is hidden and read-only but kept (see **Deprecated tasks** under §8). |
+| **Task** | number, title, goal, status, components, threads, summary, approvals, cover, line colour, deprecated (by, time, reason, replaced by) | Has its own board. A task can be a feature ("Receipt") or one discipline ("Card form UI", "Payments API"). Links set the order. No owner role. A deprecated task is hidden and read-only but kept (see **Deprecated tasks** under §8). |
 | **Link** | from task, to task, state (suggested / confirmed), suggested by | "From" must be done before "to". |
 | **Component** | type (page / diagram / markdown), file, title, author, last editor, position on the board | A file written by an agent or a person. The board holds its content. Every person's CLI keeps a copy, so any claimer's agent can edit it. |
 | **Thread** | component and anchor (spot on the component), or none for a task-level thread, type (comment / question / decision), to (for a question: product / engineering / a person), state, claimed by, messages | Shown as a numbered pin. A task-level thread has no pin; the threads list labels it "Task". |
 | **Message** | author (person or agent), to (thread / an agent / @person), text, attached change | |
 | **Change** | components changed, before/after, by agent, thread | Can be undone. |
-| **Summary** | goal, decided, open questions, done when, size, drafted by, version | The thing people approve. |
+| **Summary** | short summary, goal, decided, open questions, done when, size, drafted by, version | The thing people approve. The short summary is one sentence (at most 140 characters) for the task card on the map. Summaries saved before it existed have none and still load. |
 | **Approval** | person, side, time, summary version | One from product and one from engineering. Reset when the summary or a component changes. |
 | **Person** | name, colour, side (product / engineering / sales), online, has agent | Sales usually has no agent. |
 | **Agent** | owner person, status (listening / working / offline), current job | Runs on the owner's laptop. |
@@ -135,10 +135,12 @@ Each card shows, from top to bottom:
    - Anyone on the task can choose another one with **Set as cover**.
    - "+N" in the corner = how many more components.
    - If an agent is writing: a soft shine moves over the preview, plus a "writing…" tag.
+   - **Sharp at every zoom (40%–400%):** text, lines and previews on the cards are drawn again at the map's zoom, never stretched from a smaller picture. A page preview is laid out at its task-board box size (420 × 360) and, once the zoom has been still for a moment (about 150 ms), its content is drawn again at the zoom (rounded up to the next half, 1× up to 100%), so pan and zoom stay smooth while the gesture moves. The map stage never keeps a fixed-resolution layer (no `will-change` on it).
 2. **Status chip** (+ open question count if > 0). The counts on the cards must add up to the "Open questions" stat.
 3. **Number + title.**
-4. **Component counts** with icons (page, diagram, markdown).
-5. **People:** the engineering approval slot (approved = filled, waiting = dashed) with "Needs 1 approval", plus the product person's avatar when product approved too (optional), or the agent working, or "Nobody working on this yet".
+4. **Short description:** the summary's short summary, else the task's goal, else nothing (no empty gap). One to two lines, cut with "…"; the full text shows on hover.
+5. **Component counts** with icons (page, diagram, markdown).
+6. **People:** the engineering approval slot (approved = filled, waiting = dashed) with "Needs 1 approval", plus the product person's avatar when product approved too (optional), or the agent working, or "Nobody working on this yet".
 
 Click a card to open its task board.
 
@@ -149,10 +151,14 @@ Each card has a small **More** menu (three-dot icon) in its corner with **Deprec
 ### Arrows
 
 - Solid line = confirmed "must be done before".
-- No critical path or longest-path line. All confirmed arrows look the same.
-- Dashed grey line = **suggested by an agent**, not confirmed. Next to it: a small box "Suggested link by Arif's agent · Confirm / No".
-- Links to or from a deprecated task are hidden with the card. With **Show deprecated** on, they show as a light, finely dashed grey line with no suggestion box.
-- Always show a legend at the bottom of the map.
+- No critical path or longest-path line. Confirmed arrows differ only in colour (below).
+- Dashed line = **suggested by an agent**, not confirmed. Next to it: a small box "Suggested link by Arif's agent · Confirm / No".
+- **Line colour = the colour of the task the arrow starts from** (its first parent, the task that must be done first). Every arrow leaving a task, with its arrowhead and its suggestion box or `?` dot, has that task's colour, so the lines from one task read as one family.
+  - Each task gets its colour at random from a palette of 12 distinct, readable colours (no red, which means "open question"), the first time the map needs it. It is picked to avoid colours already in use where possible.
+  - The colour is saved on the task for everyone, in one update by the first person with write access who opens the map, so it never changes on reload. A task's saved colour is never rewritten.
+  - Until it is saved (or for a viewer who can't write yet), the map uses a colour derived from the task's id, so nothing flickers.
+- Links to or from a deprecated task are hidden with the card. With **Show deprecated** on, they show as a light, finely dashed grey line with no suggestion box (not the task's colour).
+- Always show a legend at the bottom of the map. It explains solid and dashed lines and says each line has the colour of the task it starts from; it does not list colours.
 
 **Arrange:** a button in the map's control pill (next to zoom) lays out every task left to right by its confirmed and suggested links, routes multi-column arrows through row gaps, places suggested-link boxes in empty space (or as a compact `?` dot on crowded edges), saves the new places for everyone in one update, and fits the map. A short "Arranged · Undo" toast lets the person who clicked it put the previous places back. Any known member may arrange the map.
 
@@ -195,12 +201,17 @@ Notes:
 Drafted by an agent from the components and the decided threads. Shows "Draft by Dewi's agent · from 5 components and 2 decisions · 4m".
 
 Sections:
-1. **Goal**: one line.
-2. **Decided**: each decision with who decided and a link to its thread.
-3. **Open · blocks approval** (red box): each open question with who must answer.
-4. **Done when**: acceptance criteria.
-5. **Size**: estimate + who gave it.
-6. **Edit summary** (people can edit by hand).
+1. **Short summary**: one sentence, at most 140 characters, shown on the task's card on the map. Shown only when there is one.
+2. **Goal**: one line.
+3. **Decided**: each decision with who decided and a link to its thread.
+4. **Open · blocks approval** (red box): each open question with who must answer.
+5. **Done when**: acceptance criteria.
+6. **Size**: estimate + who gave it.
+7. **Edit summary** (people can edit by hand). The **Short summary** field comes first: one line, with a live `n/140` counter, and it stops at 140 characters.
+
+The short summary is part of the summary, so changing it resets approvals like any other edit. Extra spaces are collapsed when it is saved; text over 140 characters (from an agent's file) is cut at a word and ends in "…".
+
+**Agents and the short summary:** an agent writes the summary in `NN-task-slug/summary.md`, and the file starts with a `## Short summary` section (one sentence). The agent instructions require it on every summary the agent writes or changes. If the heading is missing, the board keeps the short summary it already had, and the CLI prints a note in its log. If a task's summary has no short summary when the agent runs `agent-board reply`, the reply still posts (nothing is blocked) and the CLI prints a note asking the agent to add one.
 
 **Approve area** (bottom of the panel):
 - Heading "Approve · 1 engineer". The engineering slot comes first and is marked "required"; the product slot is marked "optional". Any person on that side may fill the slot.

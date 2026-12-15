@@ -2,6 +2,7 @@ export const AGENT_BOARD_REPO = 'https://github.com/raizal-se/agent-board.git';
 export const AGENT_BOARD_DIR = '~/agent-board';
 export const AGENT_BOARD_CLI = `node ${AGENT_BOARD_DIR}/apps/cli/bin/agent-board.mjs`;
 import type { Side } from './types';
+import { SHORT_SUMMARY_MAX } from './writes';
 
 export interface AgentPromptV2Input {
   name: string;
@@ -74,7 +75,7 @@ ${connectSection}
 ## 2. Folder layout
 - \`${folder}/epic.md\`: the epic brief (\`# Title\`, \`## Problem\`, \`## Goal\`, \`## Limits\`).
 - \`${folder}/proposal.md\`: your split of the brief into tasks (\`## 1. Title\`, goal, optional \`Before: 2, 3\`).
-- \`${folder}/NN-task-slug/summary.md\`: the task summary (\`## Goal\`, \`## Decided\`, \`## Open\`, \`## Done when\`, \`## Size\`).
+- \`${folder}/NN-task-slug/summary.md\`: the task summary (\`## Short summary\`, \`## Goal\`, \`## Decided\`, \`## Open\`, \`## Done when\`, \`## Size\`).
 - \`${folder}/NN-task-slug/*.html\`: page component.
 - \`${folder}/NN-task-slug/*.mmd\`: diagram component (Mermaid).
 - \`${folder}/NN-task-slug/*.md\`: markdown component.
@@ -109,6 +110,7 @@ ${connectSection}
    Then run \`${cli} wait ${folderArg}\` again and keep listening until ${p.name} tells you to stop.
 
 ## 4. Rules
+- Every time you write or change a \`summary.md\`, start it with \`## Short summary\`: one plain sentence (at most ${SHORT_SUMMARY_MAX} characters) saying what the task delivers. The epic map shows it on the task card. Never leave it empty.
 - Only people approve tasks, confirm links, mark decisions, and answer questions. Never claim a thread or approve for ${p.name}.
 - Keep replies short and plain. Name the files or changes clearly.
 - A task marked deprecated (its folder has \`DEPRECATED.md\`) is read-only: \`wait\` and \`queue\` skip it, the CLI refuses writes to it, and file edits there are not copied back. Work in its replacement tasks instead.

@@ -1,6 +1,6 @@
 import { v2 } from '@agent-board/model';
 import DOMPurify from 'dompurify';
-import { memo, useEffect, useMemo, useState, type KeyboardEvent, type PointerEvent, type ReactElement } from 'react';
+import { memo, useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactElement } from 'react';
 import { HTML_SANDBOX } from '../../blocks/HtmlBlock';
 import { loadMermaid, mermaidReady, renderMermaidFence } from '../../blocks/markdown';
 import { Avatar } from './Avatar';
@@ -8,8 +8,17 @@ import { BotIcon, CheckIcon, DiagramIcon, MarkdownIcon, PageIcon, QuestionIcon }
 
 /** Card width on the map, as in the design. */
 export const TASK_CARD_W = 200;
-/** Height used for arrows before a card has been measured. */
-export const TASK_CARD_H = 232;
+/** Height used for arrows before a card has been measured (a card with a two-line description). */
+export const TASK_CARD_H = 264;
+
+/**
+ * The line under a card's title: the summary's short summary, else the task's goal, else nothing
+ * (brief §5). Whitespace is collapsed so it reads as one paragraph.
+ */
+export function taskCardDescription(state: v2.EpicState, task: v2.Task): string {
+  const text = state.summaries[task.id]?.short || task.goal || '';
+  return text.replace(/\s+/g, ' ').trim();
+}
 
 /** The preview box width inside a card (card width minus padding). */
 const PREVIEW_W = TASK_CARD_W - 20;
@@ -22,9 +31,24 @@ const PREVIEW_W = TASK_CARD_W - 20;
 export const PAGE_BOX = { width: 420, height: 360 };
 const PAGE_SCALE = PREVIEW_W / PAGE_BOX.width;
 
-const PageThumb = memo(function PageThumb({ title, html }: { title: string; html: string }) {
+/**
+ * Style for the page preview's iframe at render scale `k` (see `thumbRenderScale`). CSS `zoom` on
+ * the iframe makes the browser draw the page's content at that size (its layout stays 420 px wide),
+ * and `scale(1 / k)` brings the box back to the preview's size, so the map's own scale shows a
+ * picture drawn at about the size it is seen, not a stretched small one.
+ */
+export function pageThumbStyle(k: number): CSSProperties {
+  return {
+    width: PAGE_BOX.width,
+    height: PAGE_BOX.height,
+    zoom: PAGE_SCALE * k,
+    transform: k === 1 ? undefined : `scale(${1 / k})`,
+  };
+}
+
+const PageThumb = memo(function PageThumb({ title, html, renderScale }: { title: string; html: string; renderScale: number }) {
   return (
-    <div className="ep-thumb-page" data-testid="page-thumb" data-scale={PAGE_SCALE.toFixed(3)}>
+    <div className="ep-thumb-page" data-testid="page-thumb" data-scale={PAGE_SCALE.toFixed(3)} data-render-scale={renderScale}>
       <iframe
         title={title}
         sandbox={HTML_SANDBOX}
@@ -32,7 +56,7 @@ const PageThumb = memo(function PageThumb({ title, html }: { title: string; html
         tabIndex={-1}
         aria-hidden="true"
         loading="lazy"
-        style={{ width: PAGE_BOX.width, height: PAGE_BOX.height, transform: `scale(${PAGE_SCALE})` }}
+        style={pageThumbStyle(renderScale)}
       />
     </div>
   );
@@ -93,6 +117,7 @@ export function TaskCard({
   onOpen,
   onPointerDown,
   dragging = false,
+  thumbScale = 1,
 }: {
   state: v2.EpicState;
   task: v2.Task;
@@ -100,6 +125,8 @@ export function TaskCard({
   /** The map uses this to drag the card; a click without moving still opens the task. */
   onPointerDown?: (e: PointerEvent<HTMLDivElement>) => void;
   dragging?: boolean;
+  /** The scale a page preview draws at, from the map's settled zoom (`thumbRenderScale`). */
+  thumbScale?: number;
 }) {
   const liveComponents = state.components.filter((c) => {
     if (c.task !== task.id) return false;
@@ -141,6 +168,7 @@ export function TaskCard({
   else statusLabel = 'Drafting';
 
   const hasSummary = !!state.summaries[task.id];
+  const description = taskCardDescription(state, task);
   const showSlots = hasSummary || approvalCount > 0 || !!prodApproval;
   const hasAnyActivity = workingPerson !== null || showSlots || taskThreads.length > 0;
 
@@ -181,7 +209,7 @@ export function TaskCard({
     >
       <div className={`ep-pv${cover?.type === 'page' || cover?.type === 'diagram' ? '' : ' is-empty'}`}>
         {cover && cover.type === 'page' && coverVersion ? (
-          <PageThumb title={cover.title} html={coverVersion.text} />
+          <PageThumb title={cover.title} html={coverVersion.text} renderScale={thumbScale} />
         ) : cover && cover.type === 'diagram' && coverVersion ? (
           <DiagramThumb text={coverVersion.text} />
         ) : (
@@ -225,6 +253,12 @@ export function TaskCard({
       <span className="ep-nt">
         {task.number} · {task.title}
       </span>
+
+      {description && (
+        <p className="ep-desc" data-testid="task-description" title={description}>
+          {description}
+        </p>
+      )}
 
       {counts.length > 0 && (
         <div className="ep-ic" aria-label="Components">

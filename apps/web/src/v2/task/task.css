@@ -1063,6 +1063,20 @@
   gap: 6px;
 }
 
+.v2-field-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.v2-count {
+  font-size: 11px;
+  color: #6b6a65;
+  font-variant-numeric: tabular-nums;
+}
+
+.v2-field input[type='text'],
 .v2-field textarea,
 .v2-field select {
   width: 100%;
@@ -1076,6 +1090,7 @@
   background: #ffffff;
 }
 
+.v2-field input[type='text']:focus,
 .v2-field textarea:focus,
 .v2-field select:focus {
   outline: 2px solid #2f54c8;

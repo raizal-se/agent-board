@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import {
+  clampMapZoom,
   clampZoom,
+  EPIC_MAP_MAX_ZOOM,
   fitMapView,
   isTypingTarget,
   MAP_MAX_ZOOM,
@@ -9,6 +11,7 @@ import {
   mapZoomKey,
   panMap,
   pinchMapView,
+  thumbRenderScale,
   wheelZoomFactor,
   zoomMapAt,
 } from './mapView';
@@ -21,6 +24,14 @@ describe('clampZoom', () => {
     expect(clampZoom(5)).toBe(2);
     expect(clampZoom(1.3)).toBe(1.3);
     expect(clampZoom(Number.NaN)).toBe(1);
+  });
+
+  it('lets the task map zoom in to 400% (the task board stays at 200%)', () => {
+    expect(EPIC_MAP_MAX_ZOOM).toBe(4);
+    expect(clampMapZoom(5)).toBe(4);
+    expect(clampMapZoom(3)).toBe(3);
+    expect(clampMapZoom(0.1)).toBe(0.4);
+    expect(clampMapZoom(Number.NaN)).toBe(1);
   });
 });
 
@@ -36,8 +47,8 @@ describe('zoomMapAt', () => {
   });
 
   it('clamps, and returns the same view when the zoom does not change', () => {
-    const view = { x: 0, y: 0, zoom: 2 };
-    expect(zoomMapAt(view, 3, { x: 10, y: 10 })).toBe(view);
+    const view = { x: 0, y: 0, zoom: 4 };
+    expect(zoomMapAt(view, 5, { x: 10, y: 10 })).toBe(view);
     expect(zoomMapAt({ x: 0, y: 0, zoom: 1 }, 0.01, { x: 0, y: 0 }).zoom).toBe(0.4);
   });
 });
@@ -112,5 +123,18 @@ describe('panMap, wheel and keys', () => {
     // Clamps to 0.4 floor on strong pinch in
     const clamped = pinchMapView(start, { x: 150, y: 100 }, 10);
     expect(clamped.zoom).toBe(MAP_MIN_ZOOM);
+  });
+});
+
+describe('thumbRenderScale', () => {
+  it('is 1 up to 100%, then the zoom rounded up to the next half, never past 4', () => {
+    expect(thumbRenderScale(0.4)).toBe(1);
+    expect(thumbRenderScale(1)).toBe(1);
+    expect(thumbRenderScale(1.2)).toBe(1.5);
+    expect(thumbRenderScale(2)).toBe(2);
+    expect(thumbRenderScale(2.01)).toBe(2.5);
+    expect(thumbRenderScale(3.58)).toBe(4);
+    expect(thumbRenderScale(9)).toBe(4);
+    expect(thumbRenderScale(Number.NaN)).toBe(1);
   });
 });

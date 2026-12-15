@@ -245,6 +245,7 @@ function addCheckoutFlow(doc: Y.Doc, t: DemoTime) {
   addComponent(doc, { ...by, id: 'c-flow-notes', versionId: 'v-flow-notes-1', task: T.flow, type: 'markdown', title: 'Flow notes', file: 'flow-notes.md', at: t(9, 43), text: '# Flow notes\n\n- One screen: the cart.\n- No saved cards in this version.\n' });
   setSummary(doc, {
     task: T.flow,
+    short: 'One checkout flow on the cart screen, from cart to paid.',
     goal: 'Cart, pay, 3-D Secure and paid, as one flow on the cart screen.',
     decided: ['The buyer never leaves the cart screen'],
     open: [],
@@ -300,6 +301,7 @@ function addCardFormUi(doc: Y.Doc, t: DemoTime, opts: { payScreen: string; start
   });
   setSummary(doc, {
     task: T.ui,
+    short: 'A card form on the cart screen, with clear errors and 3-D Secure.',
     goal: 'The buyer pays by card on the cart screen, without a new page.',
     decided: ['No saved cards in this version'],
     // Thread 2's question is open from 10:21; the full demo adds it to the summary at 10:28.
@@ -344,6 +346,7 @@ function addThreadOne(doc: Y.Doc, t: DemoTime) {
   // Dewi's agent updates the summary with the decision; then Dewi approves.
   setSummary(doc, {
     task: T.ui,
+    short: 'A card form on the cart screen, with clear errors and 3-D Secure.',
     goal: 'The buyer pays by card on the cart screen, without a new page.',
     decided: ['Guests give an email for the receipt', 'No saved cards in this version'],
     open: ['Does 3-D Secure open in a popup or a new page?'],

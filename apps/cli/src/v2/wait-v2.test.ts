@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -21,7 +21,7 @@ import {
   waitForV2Events,
   workingForFolder,
 } from './wait-v2';
-import { replyInDoc, replyToFolder } from './reply';
+import { replyInDoc, replyToFolder, shortSummaryNotes } from './reply';
 import { applyInbox, INBOX_DIR, writeBoardPid, clearBoardPid } from './inbox';
 import { watchV2Folder } from './watch-v2';
 
@@ -196,6 +196,35 @@ describe('C3 task-level threads (no component)', () => {
 });
 
 describe('C3 reply and inbox delivery', () => {
+  it('reminds the agent when the task summary has no short summary, from summary.md on disk first', () => {
+    const doc = modelV2.createEpicDoc({ title: 'Checkout', problem: 'Slow', goal: 'Fast', limits: 'None', customerVoice: null });
+    const taskId = modelV2.addTask(doc, { title: 'Card form UI', goal: 'Pay by card', by: 'Dewi', at: 1 });
+    const thId = modelV2.addThread(doc, { task: taskId, component: null, anchor: null, by: 'Dewi', text: 'Sum it up', at: 2 });
+    modelV2.setClaim(doc, thId, { person: 'Arif', device: 'd1', at: 3 });
+    modelV2.setThreadState(doc, thId, 'agent-working');
+    const sum = { task: taskId, goal: 'g', decided: [], open: [], doneWhen: [], size: null, by: 'Arif' };
+
+    // No summary yet: nothing to remind.
+    expect(shortSummaryNotes(modelV2.readEpic(doc), thId)).toEqual([]);
+
+    modelV2.setSummary(doc, sum);
+    const notes = shortSummaryNotes(modelV2.readEpic(doc), thId);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toContain('01-card-form-ui/summary.md has no short summary');
+    expect(notes[0]).toContain('## Short summary');
+
+    // summary.md on disk is newer than the board: it wins.
+    const dir = tempDir();
+    mkdirSync(join(dir, '01-card-form-ui'));
+    writeFileSync(join(dir, '01-card-form-ui/summary.md'), '## Short summary\nCard form for guests.\n\n## Goal\ng\n');
+    expect(shortSummaryNotes(modelV2.readEpic(doc), thId, dir)).toEqual([]);
+
+    modelV2.setSummary(doc, { ...sum, short: 'Card form for guests.' });
+    expect(shortSummaryNotes(modelV2.readEpic(doc), thId)).toEqual([]);
+    const r = replyInDoc(doc, { thread: thId, by: 'Arif', text: 'Wrote the summary.', at: 9 });
+    expect(r.notes).toEqual([]);
+  });
+
   it('requires thread claimed by caller and agent-working, attaches unattached versions even with clock skew', () => {
     const doc = modelV2.createEpicDoc({
       title: 'Checkout',

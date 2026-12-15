@@ -89,6 +89,16 @@ describe('Deprecated tasks on the epic map', () => {
     const greyed = el.querySelectorAll('[data-testid="task-map"] path[data-link][data-deprecated="true"]');
     expect(greyed).toHaveLength(2);
     greyed.forEach((p) => expect(p.getAttribute('stroke-dasharray')).toBeTruthy());
+    // They stay light grey, not the source task's saved colour; the others keep the colour.
+    greyed.forEach((p) => {
+      expect(p.getAttribute('stroke')).toBe('#c4c3bd');
+      expect(p.getAttribute('marker-end')).toBe('url(#ep-ahg)');
+    });
+    const coloured = el.querySelectorAll('[data-testid="task-map"] path[data-link]:not([data-deprecated])');
+    expect(coloured).toHaveLength(4);
+    coloured.forEach((p) => expect(p.getAttribute('stroke')).toBe(v2.taskColorOf(v2.readEpic(doc).tasks.find((t) => t.id === p.getAttribute('data-from'))!)));
+    // The greyed card still shows its short description.
+    expect(card(el, T.refund)!.querySelector('[data-testid="task-description"]')?.textContent).toBeTruthy();
 
     act(() => note.querySelector<HTMLButtonElement>('[data-testid="restore-task"]')!.click());
     expect(v2.isDeprecated(v2.readEpic(doc), T.refund)).toBe(false);

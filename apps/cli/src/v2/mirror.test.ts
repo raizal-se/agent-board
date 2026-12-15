@@ -490,6 +490,30 @@ describe('C2 onFileSaved, attribute, and leases', () => {
     }
   });
 
+  it('summary.md carries the short summary: written to the board, kept when the heading is left out, and mirrored back', () => {
+    const doc = modelV2.demoEpic();
+    const dir = tempDir();
+    mirrorEpic(doc, dir);
+    const me = { person: 'Dewi', side: 'product' as const };
+    const refund = modelV2.DEMO_IDS.tasks.refund;
+    const body = '## Goal\nOne tap refund.\n\n## Decided\n\n## Open\n\n## Done when\n- Refund succeeds\n\n## Size\nS\n';
+
+    const res = onFileSaved(doc, dir, '05-refund-in-one-tap/summary.md', `## Short summary\nRefund a paid order\nin one tap.\n\n${body}`, me);
+    expect(res).toMatchObject({ result: 'summary' });
+    expect(res.problems).toBeUndefined();
+    const saved = modelV2.readEpic(doc).summaries[refund]!;
+    expect(saved.short).toBe('Refund a paid order in one tap.');
+    expect(saved.hash).toBe(modelV2.summaryHash(saved));
+
+    // An agent that leaves the heading out keeps the short summary, and is told it is missing.
+    const kept = onFileSaved(doc, dir, '05-refund-in-one-tap/summary.md', body.replace('One tap refund.', 'One tap refund, any card.'), me);
+    expect(kept.problems?.[0]).toContain('## Short summary');
+    expect(modelV2.readEpic(doc).summaries[refund]).toMatchObject({ short: 'Refund a paid order in one tap.', goal: 'One tap refund, any card.' });
+
+    mirrorEpic(doc, dir);
+    expect(readFileSync(join(dir, '05-refund-in-one-tap/summary.md'), 'utf8')).toContain('## Short summary\nRefund a paid order in one tap.\n');
+  });
+
   it('handles brief, proposal, summary, new component, and direct delete', () => {
     const doc = modelV2.demoEpic();
     const dir = tempDir();

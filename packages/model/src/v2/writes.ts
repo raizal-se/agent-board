@@ -25,6 +25,7 @@ import {
   threadsMap,
   versionsMap,
 } from './maps';
+import { isTaskColor, pickTaskColor } from './task-colors';
 import type {
   Addressee,
   Approval,
@@ -459,20 +460,52 @@ export function restoreTask(doc: Y.Doc, task: string, o: { by: string; at?: numb
 
 // --- summary and approvals ---
 
-/** The hash of a summary's content: goal, decided, open, done when and size. */
-export function summaryHash(s: Pick<Summary, 'goal' | 'decided' | 'open' | 'doneWhen' | 'size'>): string {
-  return shortHash(JSON.stringify([s.goal, s.decided, s.open, s.doneWhen, s.size]));
+/** Longest short summary, in characters. */
+export const SHORT_SUMMARY_MAX = 140;
+
+/**
+ * A short summary as stored: one line (runs of spaces and line breaks become one space), trimmed,
+ * and at most `SHORT_SUMMARY_MAX` characters (cut at a word, with an ellipsis).
+ */
+export function normaliseShortSummary(text: string | null | undefined): string {
+  const one = (text ?? '').replace(/\s+/g, ' ').trim();
+  if (one.length <= SHORT_SUMMARY_MAX) return one;
+  const cut = one.slice(0, SHORT_SUMMARY_MAX - 1);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > SHORT_SUMMARY_MAX * 0.6 ? cut.slice(0, space) : cut).replace(/[\s,;:.\-]+$/, '')}…`;
+}
+
+/**
+ * The hash of a summary's content: short summary, goal, decided, open, done when and size.
+ * An empty or missing short summary is left out, so summaries written before it existed keep
+ * their hash (and their approvals).
+ */
+export function summaryHash(s: Pick<Summary, 'goal' | 'decided' | 'open' | 'doneWhen' | 'size'> & { short?: string | null }): string {
+  const content: unknown[] = [s.goal, s.decided, s.open, s.doneWhen, s.size];
+  const short = normaliseShortSummary(s.short);
+  if (short) content.push(short);
+  return shortHash(JSON.stringify(content));
 }
 
 /**
  * Writes the task summary; its version is the last one + 1, and `hash` is `summaryHash` of it.
+ * `short` is normalised (`normaliseShortSummary`) and stored only when not empty.
  * Two copies saving at once can both write the same version: `hash` tells them apart. Returns the new version.
  */
-export function setSummary(doc: Y.Doc, o: Omit<Summary, 'version' | 'hash' | 'at'> & { at?: number }): number {
+export function setSummary(doc: Y.Doc, o: Omit<Summary, 'version' | 'hash' | 'at' | 'short'> & { short?: string | null; at?: number }): number {
   const summaries = summariesMap(doc);
   const version = (summaries.get(o.task)?.version ?? 0) + 1;
+  const short = normaliseShortSummary(o.short);
   const content = { goal: o.goal, decided: [...o.decided], open: [...o.open], doneWhen: [...o.doneWhen], size: o.size };
-  summaries.set(o.task, { task: o.task, ...content, version, hash: summaryHash(content), by: o.by, at: o.at ?? Date.now() } satisfies Summary);
+  summaries.set(o.task, {
+    task: o.task,
+    ...(short ? { short } : {}),
+    ...content,
+    version,
+    hash: summaryHash({ ...content, short }),
+    by: o.by,
+    at: o.at ?? Date.now(),
+  } satisfies Summary);
   return version;
 }
 
@@ -543,6 +576,43 @@ export function markSeen(doc: Y.Doc, person: string, item: string, at = Date.now
 /** The customer voice of the brief; null removes it. */
 export function setCustomerVoice(doc: Y.Doc, voice: Epic['customerVoice']): void {
   epicMap(doc).set('customerVoice', voice ? { ...voice } : null);
+}
+
+/** Saves a task's line colour on the map (`TASK_COLORS`). Unknown task or colour: false. */
+export function setTaskColor(doc: Y.Doc, task: string, color: string): boolean {
+  const t = recordIn(tasksMap(doc), task);
+  if (!t || !isTaskColor(color)) return false;
+  t.set('color', color.toUpperCase());
+  return true;
+}
+
+/**
+ * Gives every task without a saved line colour a random one (`pickTaskColor`), in one Yjs
+ * transaction, avoiding colours other tasks already use. Tasks that have a colour keep it, so a
+ * second call writes nothing. Returns task id -> the colour it got.
+ */
+export function assignTaskColors(doc: Y.Doc, random: () => number = Math.random): Record<string, string> {
+  const tasks = tasksMap(doc);
+  const missing: { id: string; at: number }[] = [];
+  const used: string[] = [];
+  for (const [id, raw] of tasks.entries()) {
+    if (!(raw instanceof Y.Map)) continue;
+    const color = raw.get('color');
+    if (isTaskColor(color)) used.push(color);
+    else missing.push({ id, at: Number(raw.get('at')) || 0 });
+  }
+  const assigned: Record<string, string> = {};
+  if (missing.length === 0) return assigned;
+  missing.sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
+  doc.transact(() => {
+    for (const { id } of missing) {
+      const color = pickTaskColor(used, random);
+      used.push(color);
+      (tasks.get(id) as RecordMap).set('color', color);
+      assigned[id] = color;
+    }
+  });
+  return assigned;
 }
 
 /** Moves a task card on the map. */
