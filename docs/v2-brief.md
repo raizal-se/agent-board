@@ -147,6 +147,8 @@ Click a card to open its task board.
 - Dashed grey line = **suggested by an agent**, not confirmed. Next to it: a small box "Suggested link by Arif's agent · Confirm / No".
 - Always show a legend at the bottom of the map.
 
+**Arrange:** a button in the map's control pill (next to zoom) lays out every task left to right by its confirmed and suggested links, routes multi-column arrows through row gaps, places suggested-link boxes in empty space (or as a compact `?` dot on crowded edges), saves the new places for everyone in one update, and fits the map. A short "Arranged · Undo" toast lets the person who clicked it put the previous places back. Any known member may arrange the map.
+
 ### Task status (derived, never picked by hand)
 
 ```mermaid
