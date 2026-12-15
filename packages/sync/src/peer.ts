@@ -7,7 +7,7 @@ import { joinCode } from './join-code';
 import { GatedTransport } from './gate';
 import { MemberList, revoke as revokeDevice, rootOf } from './members';
 import { OwnerGuard } from './owner';
-import { guardV2 } from './v2-guard';
+import { autoSignV2, guardV2 } from './v2-guard';
 import { GuestDesk, MemberDesk, type ClosedRequest, type GuestStatus, type JoinRequest } from './requests';
 import { cancelTicket, encodeTicket, infoOf, makeTicket, openTickets, recordTicket, ticketCancelsMap, ticketsMap, ticketUsesMap, type OpenTicket, type TicketAsk } from './tickets';
 import type { Transport, Unsubscribe } from './transport';
@@ -95,6 +95,7 @@ export class BoardPeer {
   readonly guard: OwnerGuard;
   readonly pk: string;
   private stopV2Guard: (() => void) | undefined;
+  private stopV2Sign: (() => void) | undefined;
   private layers: Layers | undefined;
   private readonly listeners = new Set<() => void>();
   private readonly offs: Unsubscribe[] = [];
@@ -116,6 +117,7 @@ export class BoardPeer {
     this.guard = new OwnerGuard(o.doc, this.list);
     const ensureV2Guard = () => {
       if (!this.stopV2Guard && v2.schemaOf(o.doc) === v2.V2_SCHEMA) {
+        this.stopV2Sign = autoSignV2(o.doc, { device: o.device, name: o.me.name });
         this.stopV2Guard = guardV2(o.doc, this.list);
       }
     };
@@ -382,7 +384,11 @@ export class BoardPeer {
       join: this.joinStep,
       online: online.filter((p) => p.pk !== this.pk),
       members: this.list.list().map((m) => ({ ...m, fingerprint: fingerprint(m.pk) })),
-      requests: (this.member ? (l?.desk.list() ?? []) : []).map((r) => ({ ...r, fingerprint: fingerprint(r.pk), code: joinCode(r.pk, this.pk, r.rid) })),
+      requests: (this.member ? (l?.desk.list() ?? []) : []).map((r) => ({
+        ...r,
+        fingerprint: fingerprint(r.pk),
+        code: joinCode(r.pk, this.pk, r.memberNonce ? `${r.rid}:${r.memberNonce}` : r.rid),
+      })),
       joinCodes: l?.guest?.codes() ?? [],
       closed: l?.desk.recentlyClosed() ?? [],
       blocked: [...this.blocked],
@@ -413,6 +419,8 @@ export class BoardPeer {
     for (const off of this.offs.splice(0)) off();
     this.stopV2Guard?.();
     this.stopV2Guard = undefined;
+    this.stopV2Sign?.();
+    this.stopV2Sign = undefined;
     this.guard.destroy();
     this.list.destroy();
     this.listeners.clear();

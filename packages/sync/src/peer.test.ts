@@ -62,6 +62,8 @@ describe('join with one click', () => {
     const [req] = h.p.state().requests;
     expect(req).toMatchObject({ name: 'Dewi', side: 'product', kind: 'browser', pk: devicePk(g.device) });
     expect(req!.fingerprint).toMatch(/^[0-9a-f]{4} [0-9a-f]{4}$/);
+    expect(req!.rid).toMatch(/^[0-9a-f]{32}$/);
+    expect(req!.memberNonce).toMatch(/^[0-9a-f]{32}$/);
     expect(req!.code).toMatch(/^\d{3}$/);
     expect(g.p.state().joinCodes).toEqual([{ by: 'Raizal', code: req!.code }]);
 
