@@ -64,14 +64,15 @@ export function revoke(doc: Y.Doc, device: DeviceKey, pk: string, now = Date.now
   return r;
 }
 
-/** Check that a revocation record is well-formed and signed by a currently approved member of this board. */
+/** Check that a revocation record is well-formed, signed by a member allowed at `r.at`, and not targeting root. */
 export function verifyRevocation(doc: Y.Doc, list: MemberList, r: unknown, root: string | undefined): r is Revocation {
   const boardId = boardIdOf(doc);
   if (!boardId || !r || typeof r !== 'object') return false;
   const x = r as Partial<Revocation>;
   if (!isDevicePk(x.pk) || !isDevicePk(x.by) || typeof x.at !== 'number' || typeof x.sig !== 'string') return false;
   if (x.pk === root) return false;
-  return list.approved(x.by) && verifyFor(x.by, REVOKE, revokePayload(boardId, { pk: x.pk, by: x.by, at: x.at }), x.sig);
+  if (!list.entry(x.by) || !verifyFor(x.by, REVOKE, revokePayload(boardId, { pk: x.pk, by: x.by, at: x.at }), x.sig)) return false;
+  return list.signerAllowedAt(x.by, x.at, new Set([x.pk]));
 }
 
 /**
@@ -163,7 +164,7 @@ export class MemberList {
   }
 
   /** Whether `by` was approved at timestamp `at` (not already revoked at or before `at`). */
-  private signerAllowedAt(by: string, at: number, seen: Set<string>): boolean {
+  signerAllowedAt(by: string, at: number, seen: Set<string> = new Set()): boolean {
     const m = this.entry(by);
     if (!m) return false;
     if (by === this.root()) return true;

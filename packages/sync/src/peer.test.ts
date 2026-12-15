@@ -1,10 +1,10 @@
 import { v2 } from '@agent-board/model';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as Y from 'yjs';
-import { membersMap } from './board-maps';
+import { membersMap, revokedMap } from './board-maps';
 import { checkHelloProof, devicePk, helloProof, newDeviceKey, newNonce, signFor, type DeviceKey } from './device';
 import { GatedTransport } from './gate';
-import { makeRoot, rootOf } from './members';
+import { makeRoot, revoke, rootOf } from './members';
 import { BoardPeer, type PeerMe } from './peer';
 import { RATE_PER_MINUTE } from './requests';
 import { FakeNetwork } from './testing/fake-network';
@@ -421,6 +421,41 @@ describe('join with one click', () => {
     const [req] = h.p.state().requests;
     expect(req).toMatchObject({ pk: devicePk(freshDev), name: 'Robert', removedEarlier: true });
     await freshGate.leave();
+  });
+
+  it('delivers an earlier valid revocation over rv even after the signer was later removed', async () => {
+    const net = new FakeNetwork();
+    const h = await host(net);
+    const memberM = await guest(net, h.root, 'Tan', 'engineering');
+    const targetX = await guest(net, h.root, 'Dewi', 'product');
+    await net.settle();
+    h.p.approve(devicePk(memberM.device));
+    h.p.approve(devicePk(targetX.device));
+    await net.settle();
+
+    // Target X goes offline before being removed.
+    await targetX.p.stop();
+    await net.settle();
+
+    // Member M removes X at t1, then Root removes M at t2 > t1.
+    const t1 = Date.now() + 100;
+    const t2 = t1 + 100;
+    revoke(h.doc, memberM.device, devicePk(targetX.device), t1);
+    const revM = revoke(h.doc, h.device, devicePk(memberM.device), t2);
+    await net.settle();
+
+    // Even if X already knows M was revoked at t2 (so approved(M) is false on X),
+    // M's earlier revocation of X at t1 is still valid when delivered by admitted Root over `rv`.
+    revokedMap(targetX.doc).set(revM.pk, revM);
+    const targetXBack = node(net, { name: 'Dewi', side: 'product', kind: 'browser' }, h.root, {
+      doc: targetX.doc,
+      device: targetX.device,
+    });
+    expect(targetXBack.p.list.approved(devicePk(memberM.device))).toBe(false);
+    await targetXBack.p.start();
+    await net.settle();
+
+    expect(targetXBack.p.state().join).toEqual({ step: 'removed' });
   });
 });
 

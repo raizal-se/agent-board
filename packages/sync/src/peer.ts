@@ -186,7 +186,6 @@ export class BoardPeer {
         if (msg?.t !== 'revoked') return;
         const r = msg.r;
         if (!verifyRevocation(this.o.doc, this.list, r, this.o.root) || r.pk !== this.pk) return;
-        if (!this.list.approved(r.by)) return;
         const m = this.list.entry(this.pk);
         if (m && m.at > r.at) return;
         revokedMap(this.o.doc).set(r.pk, r);
