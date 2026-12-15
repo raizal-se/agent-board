@@ -14,21 +14,27 @@ import { TaskThreadComposer, ThreadPanel, type Viewer } from './thread';
 const cleanups: Array<() => void> = [];
 afterEach(() => {
   while (cleanups.length) cleanups.pop()!();
+  window.sessionStorage.clear();
   vi.useRealTimers();
 });
 
-function mount(node: React.ReactNode): { el: HTMLElement; rerender: (next: React.ReactNode) => void } {
+function mount(node: React.ReactNode): { el: HTMLElement; rerender: (next: React.ReactNode) => void; unmount: () => void } {
   const el = document.createElement('div');
   document.body.appendChild(el);
   const root: Root = createRoot(el);
   act(() => root.render(node));
-  cleanups.push(() => {
+  let unmounted = false;
+  const unmount = () => {
+    if (unmounted) return;
+    unmounted = true;
     act(() => root.unmount());
     el.remove();
-  });
+  };
+  cleanups.push(unmount);
   return {
     el,
     rerender: (next) => act(() => root.render(next)),
+    unmount,
   };
 }
 
@@ -356,6 +362,63 @@ describe('Sticky To picker across composers', () => {
     act(() => setInputValue(input, 'Epic request 1'));
     act(() => form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     expect(select.value).toBe('agent');
+  });
+
+  it('ThreadPanel remembers My agent across unmount/remount and thread switches, while Just reply persists thread', () => {
+    const doc = v2.demoEpic();
+    const thread1 = v2.DEMO_IDS.thread1;
+    const thread2 = v2.DEMO_IDS.thread2;
+    v2.setThreadState(doc, thread1, 'claimed');
+
+    // Pick My agent on thread1, then unmount
+    const first = mount(<ThreadPanel doc={doc} threadId={thread1} viewer={ARIF} />);
+    act(() => first.el.querySelector<HTMLButtonElement>('[data-testid="to-agent"]')!.click());
+    expect(first.el.querySelector<HTMLButtonElement>('[data-testid="to-agent"]')!.getAttribute('aria-pressed')).toBe('true');
+    first.unmount();
+
+    // Remount thread1 -> My agent is still chosen
+    const second = mount(<ThreadPanel doc={doc} threadId={thread1} viewer={ARIF} />);
+    expect(second.el.querySelector<HTMLButtonElement>('[data-testid="to-agent"]')!.getAttribute('aria-pressed')).toBe('true');
+
+    // Switch to thread2 (unclaimed, never chosen) -> defaults to The thread
+    second.rerender(<ThreadPanel doc={doc} threadId={thread2} viewer={ARIF} />);
+    expect(second.el.querySelector<HTMLButtonElement>('[data-testid="to-thread"]')!.getAttribute('aria-pressed')).toBe('true');
+
+    // Switch back to thread1 -> restores My agent
+    second.rerender(<ThreadPanel doc={doc} threadId={thread1} viewer={ARIF} />);
+    expect(second.el.querySelector<HTMLButtonElement>('[data-testid="to-agent"]')!.getAttribute('aria-pressed')).toBe('true');
+
+    // Release claim -> falls back to The thread via effectiveTo, then Just reply persists The thread
+    act(() => v2.setClaim(doc, thread1, null));
+    expect(second.el.querySelector<HTMLButtonElement>('[data-testid="to-thread"]')!.getAttribute('aria-pressed')).toBe('true');
+    act(() => second.el.querySelector<HTMLButtonElement>('[data-testid="claim-just-reply"]')!.click());
+    second.unmount();
+
+    // Reclaim and remount -> Just reply was remembered as The thread
+    v2.setClaim(doc, thread1, { person: 'Arif', device: ARIF.device, at: Date.now() });
+    const third = mount(<ThreadPanel doc={doc} threadId={thread1} viewer={ARIF} />);
+    expect(third.el.querySelector<HTMLButtonElement>('[data-testid="to-thread"]')!.getAttribute('aria-pressed')).toBe('true');
+    expect(third.el.querySelector<HTMLButtonElement>('[data-testid="to-agent"]')!.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('EpicChatPanel remembers the selected To target across unmount/remount', () => {
+    const doc = v2.demoEpic();
+    const first = mount(<EpicChatPanel doc={doc} state={v2.readEpic(doc)} actor={DEWI_ACTOR} />);
+    const select = first.el.querySelector<HTMLSelectElement>('[data-testid="epic-chat-to"]')!;
+    expect(select.value).toBe('agent');
+
+    // Switch to Everyone and unmount
+    act(() => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!;
+      setter.call(select, 'thread');
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(select.value).toBe('thread');
+    first.unmount();
+
+    // Remount -> Everyone is still chosen
+    const second = mount(<EpicChatPanel doc={doc} state={v2.readEpic(doc)} actor={DEWI_ACTOR} />);
+    expect(second.el.querySelector<HTMLSelectElement>('[data-testid="epic-chat-to"]')!.value).toBe('thread');
   });
 });
 

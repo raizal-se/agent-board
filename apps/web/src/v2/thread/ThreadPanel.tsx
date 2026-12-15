@@ -1,6 +1,7 @@
 import { v2 } from '@agent-board/model';
 import { type ReactNode, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AgentQueueState, AgentTypingRow } from '../AgentTypingRow';
+import { decodeTo, encodeTo, readSavedTo, writeSavedTo } from '../composerTo';
 import { useEpic } from '../state';
 import { ChangeCard } from './ChangeCard';
 import { GuardedButton } from './controls';
@@ -37,7 +38,14 @@ export function ThreadPanel({ doc, threadId, viewer, onClose, agents, agentTaken
   const messages = useMemo(() => state.messages.filter((m) => m.thread === threadId), [state.messages, threadId]);
   const peopleByName = useMemo(() => new Map(state.people.map((p) => [p.name, p])), [state.people]);
 
-  const [to, setTo] = useState<v2.Message['to']>('thread');
+  const boardId = state.meta.id ?? state.epic?.id ?? null;
+  const [to, setTo] = useState<v2.Message['to']>(
+    () => decodeTo(readSavedTo(boardId, threadId, viewer.person)) ?? 'thread',
+  );
+  const chooseTo = (next: v2.Message['to']) => {
+    setTo(next);
+    writeSavedTo(boardId, threadId, viewer.person, encodeTo(next));
+  };
   const [text, setText] = useState('');
   const [editingDecision, setEditingDecision] = useState(false);
   const [decisionDraft, setDecisionDraft] = useState('');
@@ -69,13 +77,14 @@ export function ThreadPanel({ doc, threadId, viewer, onClose, agents, agentTaken
     return () => clearInterval(id);
   }, [hasAgentWork]);
 
-  // Reset local per-thread state when switching threads.
+  // Reset local per-thread state and restore remembered To choice when switching threads.
   useEffect(() => {
     setAttemptedClaim(null);
     setLostNotice(null);
     setEditingDecision(false);
     stickToBottomRef.current = true;
-  }, [threadId]);
+    setTo(decodeTo(readSavedTo(boardId, threadId, viewer.person)) ?? 'thread');
+  }, [boardId, threadId, viewer.person]);
 
   useLayoutEffect(() => {
     const el = bodyRef.current;
@@ -195,7 +204,7 @@ export function ThreadPanel({ doc, threadId, viewer, onClose, agents, agentTaken
   };
 
   const handleJustReply = () => {
-    setTo('thread');
+    chooseTo('thread');
     inputRef.current?.focus();
   };
 
@@ -577,7 +586,7 @@ export function ThreadPanel({ doc, threadId, viewer, onClose, agents, agentTaken
             className={`v2-th-btn v2-th-sm${effectiveTo === 'thread' ? ' v2-th-on' : ''}`}
             data-testid="to-thread"
             aria-pressed={effectiveTo === 'thread' ? 'true' : 'false'}
-            onClick={() => setTo('thread')}
+            onClick={() => chooseTo('thread')}
           >
             The thread
           </button>
@@ -587,7 +596,7 @@ export function ThreadPanel({ doc, threadId, viewer, onClose, agents, agentTaken
             active={effectiveTo === 'agent'}
             className={`v2-th-btn v2-th-sm${effectiveTo === 'agent' ? ' v2-th-on' : ''}`}
             testId="to-agent"
-            onClick={() => setTo('agent')}
+            onClick={() => chooseTo('agent')}
           >
             <BotIcon size={11} />
             <span>My agent</span>
@@ -600,7 +609,7 @@ export function ThreadPanel({ doc, threadId, viewer, onClose, agents, agentTaken
               value={typeof effectiveTo === 'object' ? effectiveTo.person : ''}
               onChange={(e) => {
                 const name = e.target.value;
-                setTo(name ? { person: name } : 'thread');
+                chooseTo(name ? { person: name } : 'thread');
               }}
             >
               <option value="">A person</option>
