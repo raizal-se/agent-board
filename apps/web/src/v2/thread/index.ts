@@ -1,6 +1,7 @@
 export { PinLayer, ThreadPin, pinKindOf, type PinKind } from './Pin';
 export { ThreadPanel } from './ThreadPanel';
 export { DraftThreadPanel } from './DraftThreadPanel';
+export { TaskThreadComposer } from './TaskThreadComposer';
 export { GuardedButton } from './controls';
 export { ChangeCard, VersionDiff, canUndoVersions, groupComponentChanges, undoVersions, type ComponentChangeGroup, type UndoResult } from './ChangeCard';
 export { ChangeNotice, ThreadNoticeButton, NeedThreadNotice } from './ThreadNotice';

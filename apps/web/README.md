@@ -30,7 +30,7 @@ In the order a person meets them (screenshots from `e2e/v2-team.e2e.ts`):
 2. **Task board:** the components with their author chips, the pins, and the right panel with the
    summary and the approval slots.
    ![Task board](../../docs/demo/v2-02-task-board.png)
-3. **A comment:** a click on a component makes a pin and opens the thread panel.
+3. **A comment:** a click on a component makes a pin and opens the thread panel. The composer at the bottom of the right Threads panel starts a thread about the whole task, with no pin; the list labels it "Task".
    ![Comment pin](../../docs/demo/v2-03-comment-pin.png)
 4. **Change card:** the agent's reply lists the changed components, with **Show change** and
    **Undo**.
@@ -79,7 +79,7 @@ too.
 | `src/v2/EpicApp.tsx` | The v2 app: switches between the epic board and a task board. |
 | `src/v2/epic/` | Epic board: top bar, brief, dashboard, Needs you, task map, order strip, epic chat, proposal card. |
 | `src/v2/task/` | Task board: canvas with components (HTML, Mermaid, markdown), summary and approval slots, Still OK. |
-| `src/v2/thread/` | Pins, the thread panel, pick up and release, the change card, the decision box. |
+| `src/v2/thread/` | Pins, the thread panel, the task-level thread composer, pick up and release, the change card, the decision box. |
 | `src/blocks/` | The HTML and markdown renderers the components reuse. |
 | `src/canvas/` | Excalidraw helpers both canvases use (elements, fit, activation). |
 | `src/board/connection.ts` | The connection to the CLI or to the peers. |

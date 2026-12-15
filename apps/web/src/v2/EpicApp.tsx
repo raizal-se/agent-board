@@ -12,6 +12,7 @@ import {
   NeedThreadNotice,
   PinLayer,
   pinKindOf,
+  TaskThreadComposer,
   ThreadPanel,
   type DraftPin,
   type Viewer as ThreadViewer,
@@ -230,6 +231,7 @@ export function EpicApp({
           const threads = taskState.threads.filter((t) => t.task === task.id);
           const openThreads = threads.filter((t) => t.state !== 'resolved');
           const resolvedThreads = threads.filter((t) => t.state === 'resolved');
+          const compTitle = new Map(taskState.components.map((c) => [c.id, c.title]));
           const renderRow = (th: v2.Thread) => {
             const first = taskState.messages.find((m) => m.thread === th.id);
             const kind = pinKindOf(th, taskState);
@@ -248,27 +250,44 @@ export function EpicApp({
                   onClick={openThis}
                 >
                   <span className="v2-thread-num">{th.number}</span>
+                  {/* A task-level thread has no component: it says "Task" where others name their component. */}
+                  <span className="v2-thread-where" data-testid={`threads-tab-where-${th.id}`}>
+                    {th.component === null ? 'Task' : (compTitle.get(th.component) ?? 'Component')}
+                  </span>
                   <span>{th.anchor?.label || first?.text || `Thread ${th.number}`}</span>
                 </button>
               </li>
             );
           };
           return (
-            <div className="v2-threads-fallback" data-testid="v2-threads-list">
-              {threads.length === 0 ? (
-                <p className="v2-muted">No threads yet. Click any component to start one.</p>
-              ) : (
-                <>
-                  {openThreads.length > 0 && <ul className="v2-summary-list">{openThreads.map(renderRow)}</ul>}
-                  {resolvedThreads.length > 0 && (
-                    <details className="v2-resolved-threads">
-                      <summary>Resolved ({resolvedThreads.length})</summary>
-                      <ul className="v2-summary-list">{resolvedThreads.map(renderRow)}</ul>
-                    </details>
-                  )}
-                </>
+            <>
+              <div className="v2-threads-fallback" data-testid="v2-threads-list">
+                {threads.length === 0 ? (
+                  <p className="v2-muted">No threads yet. Click any component, or write below about the whole task.</p>
+                ) : (
+                  <>
+                    {openThreads.length > 0 && <ul className="v2-summary-list">{openThreads.map(renderRow)}</ul>}
+                    {resolvedThreads.length > 0 && (
+                      <details className="v2-resolved-threads">
+                        <summary>Resolved ({resolvedThreads.length})</summary>
+                        <ul className="v2-summary-list">{resolvedThreads.map(renderRow)}</ul>
+                      </details>
+                    )}
+                  </>
+                )}
+              </div>
+              {viewer && (
+                <TaskThreadComposer
+                  doc={conn.doc}
+                  taskId={task.id}
+                  viewer={viewer}
+                  onCreated={(threadId) => {
+                    setDraftPin(null);
+                    setOpenThreadId(threadId);
+                  }}
+                />
               )}
-            </div>
+            </>
           );
         }}
       />
