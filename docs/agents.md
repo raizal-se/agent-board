@@ -144,4 +144,4 @@ What `reply` does:
 
 - Only people approve tasks, confirm or reject links, mark decisions, claim or release threads, and answer questions.
 - Keep replies short and plain. Name the files or changes clearly.
-- On v1 boards (no `meta.schema = 2`), `agent-board wait` still emits v1 events from `.agent-board/board.json`, and `reply` is not available.
+- On v1 boards (no `meta.schema = 2`), `agent-board wait` only wakes for comments on your person's cards in `.agent-board/board.json`, and `reply` is not available.
