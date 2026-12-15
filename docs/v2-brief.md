@@ -1,0 +1,423 @@
+# agent-board v2 · Build brief
+
+You are building the **chat-first planning board** for agent-board. This brief describes how the new UX/UI works. The design canvas has 3 reference screens: **Epic board**, **Task board** and **Comment chat**. Follow this brief when the screens and this text disagree. Ask when something is missing.
+
+**Base:** both boards (the epic map and each task board) are **Excalidraw canvases**. Our product UI sits on top of them (panels, bars, pins) and inside them (task cards, components).
+
+**Revised on 2026-12-15:** the decisions in section 14 are applied throughout this brief. Where the reference screens still differ, section 14 lists what to change.
+
+---
+
+## 1. What it is
+
+agent-board is a shared planning space for a product team and their AI agents. Think of it as a design canvas, but for planning.
+
+- An **epic** is the brief for one feature (example: "Checkout").
+- The epic is split into **tasks**. Each task has its own board.
+- A task board holds **components**: a page (HTML), a diagram (mermaid) or a markdown file.
+- Anyone can comment on a component. A comment opens a **chat thread**. In the thread, people talk, and anyone can ask their agent to do the work.
+- People **approve** each task by approving its **task summary**.
+- The epic board shows the **big picture**: a dashboard plus a map of all tasks, with arrows for "must be done before".
+
+**Main idea: people talk in chat, agents put the results on the board, and people decide.**
+
+---
+
+## 2. Principles
+
+1. **Chat is the main input.** People don't build boards by hand. They ask, and agents write components.
+2. **Agents write, people decide.** Agents can draft, change, suggest and ask. Only people approve, confirm links, mark decisions and answer questions.
+3. **Async, but live.** There is no meeting or timer. Everything updates live for everyone who is online. People who were away get a catch-up list. (This replaces v1's 30–60 minute live session.)
+4. **One owner per change.** A comment thread is claimed by one person. Only that person sends requests to their agent from that thread, and only that agent edits from it. Others reply in the thread, and the claimer passes requests on. Any claimer's agent may edit any component in the task, including components another agent wrote. Two agents never edit the same component at the same time.
+5. **Decisions don't get lost in chat.** A thread can be marked as a **Decision** or a **Question**. Decisions go into the task summary. Open questions block approval.
+6. **Show the next step, not the rule.** A blocked thing always says what to do next and who can do it.
+7. **Visible, not hidden.** Disabled actions stay on screen, with the reason on hover and on focus.
+
+---
+
+## 3. Structure
+
+```mermaid
+flowchart TB
+  E["Epic<br/>brief + dashboard + task map + epic chat"]
+  T1["Task board<br/>components + summary + approvals"]
+  T2["Task board"]
+  T3["Task board"]
+  C1["Component: page"]
+  C2["Component: diagram"]
+  C3["Component: markdown"]
+  TH["Comment thread<br/>chat on one spot of a component"]
+  S["Task summary<br/>drafted by an agent, approved by people"]
+
+  E --> T1
+  E --> T2
+  E --> T3
+  T1 -. "must be done before" .-> T2
+  T1 -. "must be done before" .-> T3
+  T1 --> C1
+  T1 --> C2
+  T1 --> C3
+  C1 --> TH
+  TH -- "decisions" --> S
+  C1 & C2 & C3 -- "content" --> S
+  S -- "approved by 2 people" --> T1
+```
+
+### Objects
+
+| Object | Main fields | Notes |
+|---|---|---|
+| **Epic** | title, brief (problem, goal, limits, customer voice), tasks, links, chat | One per feature. The brief is a markdown file. Sales or product writes the customer voice. |
+| **Task** | number, title, status, components, threads, summary, approvals, cover | Has its own board. A task can be a feature ("Receipt") or one discipline ("Card form UI", "Payments API"). Links set the order. No owner role. |
+| **Link** | from task, to task, state (suggested / confirmed), suggested by | "From" must be done before "to". |
+| **Component** | type (page / diagram / markdown), file, title, author, last editor, position on the board | A file written by an agent or a person. The board holds its content. Every person's CLI keeps a copy, so any claimer's agent can edit it. |
+| **Thread** | component, anchor (spot on the component), type (comment / question / decision), to (for a question: product / engineering / a person), state, claimed by, messages | Shown as a numbered pin. |
+| **Message** | author (person or agent), to (thread / an agent / @person), text, attached change | |
+| **Change** | components changed, before/after, by agent, thread | Can be undone. |
+| **Summary** | goal, decided, open questions, done when, size, drafted by, version | The thing people approve. |
+| **Approval** | person, side, time, summary version | One from product and one from engineering. Reset when the summary or a component changes. |
+| **Person** | name, colour, side (product / engineering / sales), online, has agent | Sales usually has no agent. |
+| **Agent** | owner person, status (listening / working / offline), current job | Runs on the owner's laptop. |
+
+---
+
+## 4. The flow of work
+
+```mermaid
+flowchart TB
+  A["Product writes the epic brief"] --> B["Ask an agent in epic chat:<br/>'Split the brief into tasks'"]
+  B --> C["Agent suggests tasks + links"]
+  C --> D{"A person clicks Use this"}
+  D -- "no / change" --> B
+  D -- "yes" --> E["Tasks appear on the task map<br/>links stay dashed until confirmed"]
+  E --> F["Inside each task: agents draft components<br/>pages, diagrams, markdown"]
+  F --> G["People comment on components"]
+  G --> H["Someone picks up the thread<br/>their agent changes components"]
+  H --> I{"Thread result"}
+  I -- "Decision" --> J["Goes into the task summary"]
+  I -- "Question" --> K["Blocks approval until answered"]
+  K --> G
+  J --> L["Agent drafts / updates the task summary"]
+  L --> M{"1 product + 1 engineering approve?<br/>no open questions?<br/>blockers approved?"}
+  M -- "not yet" --> G
+  M -- "yes" --> N["Task approved"]
+  N --> O{"All tasks approved?"}
+  O -- "no" --> F
+  O -- "yes" --> P["Epic done"]
+  N -. "a component changes later" .-> Q["Approvals reset<br/>task back to In review"]
+  Q --> M
+```
+
+---
+
+## 5. Screen 1 · Epic board
+
+**Layout (desktop, about 1440 × 900):**
+
+- **Top bar:** logo, `Epic` tag + epic name, **For you** (count), live status ("Live · 3 here"), avatars of people online, **Invite**.
+- **Left · Dashboard panel** (about 340 px):
+  - Brief summary (goal + limits) and **Open brief**.
+  - Progress: "1 of 5 tasks approved" with a segmented bar (one segment per task).
+  - 4 stats: In review, Drafting, Waiting on another task, Open questions (red).
+  - **Needs you:** max 3 items for the viewer (approve a task, confirm a link, answer a question). Each has **Go**. Show the next step the viewer can take now: if a task can't be approved yet because of a question for them, show "Answer 1 question in Card form UI", not "Approve".
+  - **Live activity:** newest first, short lines ("Arif's agent is changing Payments API").
+- **Centre · Task map:** an Excalidraw canvas with task cards and arrows. The board lays the cards out from the links at first. After that, people may move cards, and the arrows follow.
+- **Right · Epic chat** (about 340 px): chat with the team or with your own agent. A **To** picker (My agent / @person / everyone).
+
+### Task card on the map
+
+Each card shows, from top to bottom:
+
+1. **Preview** (about 100 px tall): a small picture of the task's cover component.
+   - Default cover: the first page. If there are no pages, the first diagram. If there are no diagrams, a faded markdown draft with "No page yet".
+   - Anyone on the task can choose another one with **Set as cover**.
+   - "+N" in the corner = how many more components.
+   - If an agent is writing: a soft shine moves over the preview, plus a "writing…" tag.
+2. **Status chip** (+ open question count if > 0). The counts on the cards must add up to the "Open questions" stat.
+3. **Number + title.**
+4. **Component counts** with icons (page, diagram, markdown).
+5. **People:** one approval slot for product and one for engineering (approved = filled, waiting = dashed), or the agent working, or "Nobody working on this yet".
+
+Click a card to open its task board.
+
+### Arrows
+
+- Solid line = confirmed "must be done before".
+- No critical path or longest-path line. All confirmed arrows look the same.
+- Dashed grey line = **suggested by an agent**, not confirmed. Next to it: a small box "Suggested link by Arif's agent · Confirm / No".
+- Always show a legend at the bottom of the map.
+
+### Task status (derived, never picked by hand)
+
+```mermaid
+stateDiagram-v2
+  [*] --> Drafting: task created
+  Drafting --> WaitingOnTasks: has unapproved blockers
+  WaitingOnTasks --> Drafting: blockers approved
+  Drafting --> InReview: summary exists
+  InReview --> Drafting: summary removed or big rework
+  InReview --> Approved: 1 product + 1 engineering approved + 0 open questions + blockers approved
+  Approved --> InReview: component or summary changed (approvals reset)
+  Approved --> [*]
+```
+
+Notes:
+- "Waiting on N tasks" does **not** stop drafting. It only stops approval. Say so on the card: "Approve after 2 and 3".
+- "In review · 1 of 2" shows how many approvals are given.
+
+---
+
+## 6. Screen 2 · Task board
+
+**Layout:**
+
+- **Top bar:** breadcrumb `Checkout / 2 · Card form UI`, status chip, live status ("Live · Dewi, Sari here"), **For you**.
+- **Order strip** under the top bar: `Before this: [✓ 1 · Checkout flow] → This task → [4 · Receipt waits for this]`. Each chip links to that task. Right side: "5 components · 4 threads" and **+ Add component**.
+- **Canvas:** components placed freely, like artboards. Each component has a small label above it: type icon, title, author ("Dewi's agent, edited by Arif's agent").
+- **Pins** on components = comment threads. Numbered. The pin colour + icon shows the thread state (see legend below).
+- **Legend** (bottom left): Open question · Agent working · Decided · Resolved.
+- **Right panel** (about 340 px), with 3 tabs: **Summary** (default), **Chat** (task-level chat), **Threads · N** (list of all threads).
+
+### Summary tab
+
+Drafted by an agent from the components and the decided threads. Shows "Draft by Dewi's agent · from 5 components and 2 decisions · 4m".
+
+Sections:
+1. **Goal**: one line.
+2. **Decided**: each decision with who decided and a link to its thread.
+3. **Open · blocks approval** (red box): each open question with who must answer.
+4. **Done when**: acceptance criteria.
+5. **Size**: estimate + who gave it.
+6. **Edit summary** (people can edit by hand).
+
+**Approve area** (bottom of the panel):
+- One slot for product, one for engineering: "Approve · 1 product + 1 engineering". Any person on that side may fill the slot.
+- Given approval: filled chip with a check icon, "Dewi · 10:31".
+- Not possible yet: disabled button with the next step: "Arif · Next: answer 1 question".
+- Note: "If the summary changes, approvals reset."
+- After a reset, each approver sees what changed (before / after) and a one-click **Still OK**.
+
+### Component types
+
+| Type | Shown as | Opens as |
+|---|---|---|
+| Page | Live HTML render, scaled | Full size, can comment on any spot |
+| Diagram | Rendered mermaid | Full size |
+| Markdown | Rendered text | Full size, can comment on a line |
+
+---
+
+## 7. Screen 3 · Comment opens a chat
+
+When someone clicks a spot on a component, a pin is created and a thread panel opens next to the component.
+
+**Thread panel:**
+
+- **Header:** pin number, anchor name ("Email field"), component name, **Close**.
+- **Type picker:** "This thread is a: Comment / Question / Decision". Any person can change it.
+- **Messages**, oldest at the top:
+  - Person messages: avatar, name, side, time.
+  - Agent messages: bot icon, "Arif's agent", time.
+  - System lines: "Arif picked this up · only his agent edits from this thread".
+  - **Change card** inside an agent message: list of changed components + **Show change** + **Undo**.
+  - **Decision box** (green): the decided text, who, when, "Added to the task summary".
+- **Composer:** **To** picker (The thread / my agent / @person) + text field + **Send**. "My agent" is only enabled for the person who claimed the thread. For others it stays visible, with the reason as a tooltip: "Arif has this thread. Reply here, and Arif asks his agent."
+
+On the component, the changed part is outlined and gets a small chip: "+ added by Arif's agent".
+
+### Thread states
+
+```mermaid
+stateDiagram-v2
+  [*] --> Unclaimed: someone comments
+  Unclaimed --> Claimed: first person clicks "Pick up with my agent"
+  Unclaimed --> Unclaimed: replies only
+  Claimed --> Waiting: another agent is editing the same component
+  Waiting --> AgentWorking: the other edit is done
+  Claimed --> AgentWorking: claimer asks their agent
+  AgentWorking --> ChangeReady: agent finished
+  ChangeReady --> Claimed: Undo or more requests
+  ChangeReady --> Decision: a person marks it Decision
+  Claimed --> Question: a person marks it Question
+  Question --> Decision: a person answers and marks it
+  Decision --> Resolved: closed
+  ChangeReady --> Resolved: closed, nothing to decide
+  Resolved --> [*]
+```
+
+| State | Pin | What people see |
+|---|---|---|
+| Unclaimed | grey, question icon | "Nobody has it yet" · **Pick up with my agent** · **Just reply** |
+| Claimed | claimer colour | "Arif has this". Others can still reply. |
+| Waiting | dark, dots icon | "Nia's agent is changing this page now. Arif's request starts when hers is done." |
+| Agent working | dark, dots icon | shine on the component, "writing…" |
+| Change ready | dark | change card with **Show change** / **Undo** |
+| Question | red, question icon | counts as an open question, blocks approval |
+| Decision | green, check icon | goes into the summary |
+| Resolved | light grey, minus icon | collapsed in the Threads list |
+
+### How a comment becomes work
+
+```mermaid
+sequenceDiagram
+  actor Sari as Sari (sales, no agent)
+  actor Arif as Arif (engineering)
+  participant AA as Arif's agent
+  participant Board as Task board
+  actor Dewi as Dewi (product)
+
+  Sari->>Board: Comment on Pay screen: "Can guests get the receipt by email?"
+  Board-->>Arif: Thread is unclaimed (For you)
+  Arif->>Board: Pick up with my agent
+  Board-->>Sari: "Arif picked this up"
+  Arif->>AA: "Add an email field for guests"
+  AA->>Board: Change Pay screen + Validation rules
+  Board-->>Arif: Change card (Show change / Undo)
+  Dewi->>Board: Reply: "Required only for guests, please"
+  Board-->>Arif: New reply in thread 1
+  Arif->>AA: "Make it required only for guests"
+  AA->>Board: Update Pay screen
+  Dewi->>Board: Mark thread as Decision
+  Board->>Board: Agent updates the task summary
+  Board-->>Dewi: Approvals reset (summary changed)
+```
+
+---
+
+## 8. Rules
+
+### Who can do what
+
+| Action | Product | Engineering | Sales | Agent |
+|---|---|---|---|---|
+| Comment / reply | ✓ | ✓ | ✓ | ✓ |
+| Pick up a thread | ✓ (needs an agent) | ✓ (needs an agent) | ✗ (no agent) | ✗ |
+| Ask an agent to change a component | own agent, in a thread they claimed | own agent, in a thread they claimed | ✗ | — |
+| Change thread type (Question / Decision) | ✓ | ✓ | ✗ | ✗ |
+| Answer a question | ✓ | ✓ | can **suggest** only | can **suggest** only |
+| Write the customer voice | ✓ | ✗ | ✓ | ✗ |
+| Approve a task | the product slot | the engineering slot | ✗ | ✗ |
+| Confirm / reject a link | ✓ | ✓ | ✗ | can **suggest** only |
+| Use a proposal ("Use this") | ✓ | ✓ | ✗ | ✗ |
+| Edit summary by hand | ✓ | ✓ | ✗ | drafts it |
+
+Disabled actions stay visible, with the reason as a tooltip (hover and keyboard focus). Example: "Only product or engineering can approve. You joined as sales."
+
+### Claim and queue
+
+- The first **Pick up** wins. Others see "Arif has this". There is no server, so two people may pick up at the same moment on different laptops. Every copy then applies the same rule: the earlier time wins, and on a tie the lower device id wins. The person who lost sees "Nia picked this up first" and their claim is undone.
+- Only the claiming person's agent edits from that thread.
+- If a component is being edited by another agent, the new request waits. Show "Waiting its turn" with who is editing.
+- The claimer can **Release** a thread. It goes back to Unclaimed.
+- **No reminders.** An unclaimed thread never sends a reminder, a notice or an email, however long it waits. It still counts in "Open questions", shows in **Needs you** for the side or person it is addressed to, and blocks approval while it is open.
+
+### Editing another agent's component
+
+- Any claimer's agent may change a component another agent wrote, without asking first.
+- The component's author then gets a notice in **Needs you** and the catch-up list: "Changed by Arif's agent · Pay screen", with **Show change** and **Undo**.
+- **Undo** puts back the content from before that change, on every copy. The undo shows in the thread that made the change, so the claimer sees it.
+- If the author is a person (not an agent), they get the same notice.
+
+### Approval
+
+A task can be approved when **all** of these are true:
+1. A summary exists.
+2. 0 open questions in the task.
+3. All tasks linked before it ("must be done before") are approved.
+4. One product person and one engineering person clicked Approve.
+
+Approvals reset when the summary changes or any component in the task changes, even a typo. Show what changed (before / after) with a one-click **Still OK**, so people can approve again fast.
+
+### Links
+
+- Agents can only **suggest** links (dashed). A person confirms.
+- No loops. If a link would make a loop, refuse it and say why.
+
+### Proposals
+
+- An agent's split of the brief into tasks is a **proposal**. Nothing changes until a person clicks **Use this**.
+- If the agent changes it again later, show "New proposal · Review changes".
+
+---
+
+## 9. Visual rules
+
+- **Light theme.** Calm, readable. The canvas has a soft dot grid.
+- **Fonts:** Inter for product UI. A hand-drawn font (Kalam) only for human sticky notes.
+- **Side colours**, always with a shape too (never colour alone):
+  - Product: blue `#2F54C8`, **circle** avatar.
+  - Engineering: orange `#B4480D`, **rounded square** avatar.
+  - Sales: purple `#7A3CD6`, **diamond** avatar.
+- **Agent vs human:** agent items have a bot icon and the label "X's agent". Human items show the person's avatar.
+- **Status colours:** approved = green `#17803D` with a check icon; open question = red `#A11D34` with a question icon; waiting = dashed grey border; drafting = soft slate; changed = amber with a triangle icon.
+- **Icons: SVG only.** No Unicode symbols or emoji as icons, including ✓ and → in chips, the order strip and the legend. Icons use `currentColor`.
+- Text contrast at least 4.5:1. Touch targets at least 44 px on phone.
+
+## 10. Copy rules
+
+- Plain, short English. Verbs for buttons ("Pick up with my agent", "Confirm", "Approve").
+- No jargon: no "sync", "peer", "snapshot", "hash".
+- Blocked = say the next step: "Next: answer 1 question", "Approve after 2 and 3".
+- Name people and agents: "Arif's agent is changing Payments API".
+- Never show invite links or secrets in shared places.
+
+## 11. Live and async behaviour
+
+- All changes show live for everyone online (presence avatars, live activity, live pins).
+- New items get a small blue dot until the viewer opens them.
+- **For you** collects only: tasks to approve, links to confirm, questions for me, threads I claimed with a change ready.
+- People who were away see a catch-up list next time they open the epic: what needs them + what changed per task.
+- Agent work lands in place: a ghost/shine where the change will appear, never a sudden reorder.
+
+## 12. Assumptions from v1 (still true)
+
+- No central server. Each person has a copy; copies stay in step between people.
+- Agents run on each person's laptop and write files into a folder. Each file shows on the board in about 1 second.
+- Joining: invite link → name + side → a member lets them in. Both screens show the same 3-digit code, to read out on a call. This changes v1, which showed a device fingerprint (design.md 9.1).
+
+**New in v2, not true in v1:**
+- Components live on the board, not in one person's folder. Every CLI keeps a copy and writes changes back. In v1 only the owner's CLI could change a card.
+- Agents receive chat messages (a new event in `agent-board wait`), and post replies and change cards.
+- **Undo** and **Show change** need the board to restore a component's earlier content on every copy.
+
+## 13. Out of scope (for now)
+
+- Account system, login, pricing.
+- Pushing tasks to an outside tracker (later). **Linear first:** one issue per approved task, with "must be done before" links as "blocks".
+- Phone layout (later: read summary, answer, approve).
+
+## 14. Decisions (2026-12-15)
+
+| # | Question | Decision |
+|---|---|---|
+| 1 | Live session or async? | **Async-first.** No session or timer. Update `how-we-work.md` and `why.md` to match. |
+| 2 | Who can change a component? | **The agent of whoever claims the thread**, on any component in the task. The board holds the content. |
+| 3 | Who can ask the claimer's agent? | **Only the claimer.** Others reply in the thread. |
+| 4 | How is an epic split? | **Both** feature tasks and discipline tasks. Links set the order (e.g. Flow → UI/UX and Engineering). |
+| 5 | Approvers | **1 product + 1 engineering**, anyone on that side. |
+| 6 | Does a typo reset approvals? | **Yes, with Still OK:** approvers see before / after and re-approve in one click. |
+| 7 | How do people check a joining device? | **3-digit code** that both screens show (a change from v1). |
+| 8 | What can sales do? | Comment and reply, **write the customer voice** on the brief, **suggest answers**. No pick-up, no approval. |
+| 9 | Excalidraw | **Both boards** are Excalidraw canvases. The map lays itself out first, then people may move cards. |
+| 10 | Critical path | **Dropped.** |
+| 11 | Task cover | **Automatic**, and anyone on the task can **Set as cover**. |
+| 12 | First tracker | **Linear**, later. |
+| 13 | Who is reminded about an unclaimed question? | **No one.** No reminders. The thread stays in the counts and in Needs you. |
+| 14 | An agent edits a component another agent wrote | **Allowed, without asking.** The author gets a "Changed by Arif's agent" notice with Show change and Undo. |
+
+### Changes to the reference screens
+
+- **Epic board · Needs you:** "Approve Card form UI" → "Answer 1 question in Card form UI" (Arif can't approve yet).
+- **Epic board · Card form UI card:** add the "1 open question" badge, so the cards add up to the "3 Open questions" stat. Or change the stat to 4, if that question is new.
+- **Epic board · arrows and legend:** remove the thick longest-path line and "Longest path: …".
+- **Epic board · Refund card:** "No owner yet · pick up" → "Nobody working on this yet".
+- **Task board · Approve area:** show the two slots, "Product" and "Engineering".
+- **Comment chat:** Dewi's 10:25 message goes to **the thread**, not to Arif's agent. Arif passes it on ("Arif · to his agent"), then Arif's agent updates the page.
+- **Everywhere:** check ✓ and → characters, and replace them with SVG icons.
+- **Brief:** add the customer voice (written by Sari) to the epic brief panel.
+- **Epic board · Needs you:** add an example notice, "Changed by Arif's agent · Pay screen", with Show change / Undo.
+
+
+### Still open
+
+None. Every question in the brief now has an answer.
