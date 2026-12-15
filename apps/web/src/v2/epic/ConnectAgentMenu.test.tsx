@@ -132,10 +132,12 @@ describe('ConnectAgentMenu', () => {
     }
   });
 
-  it('shows the local board prompt with wait <folder>, no join, and no invite warning', async () => {
+  it('shows the local board prompt with the hub cli command, wait <folder>, no join, and no invite warning', async () => {
+    const localCli = 'node /Users/raizal/projects/agent-board/apps/cli/bin/agent-board.mjs';
     const { session } = fakeSession({
       mode: 'hub',
       folder: '/Users/raizal/checkout',
+      cli: localCli,
       boardName: 'Checkout',
     });
     const el = mount(<ConnectAgentMenu session={session} epicTitle="Checkout" />);
@@ -145,23 +147,27 @@ describe('ConnectAgentMenu', () => {
     expect(dialog?.dataset.mode).toBe('local');
 
     const promptEl = q(el, 'agent-prompt') as HTMLTextAreaElement;
-    expect(promptEl.value).toContain('wait /Users/raizal/checkout');
+    expect(promptEl.value).toContain(`${localCli} wait /Users/raizal/checkout`);
+    expect(promptEl.value).toContain(`${localCli} reply /Users/raizal/checkout --thread`);
+    expect(promptEl.value).not.toContain(v2.AGENT_BOARD_CLI);
     expect(promptEl.value).toContain('agent-board watch');
     expect(promptEl.value).not.toContain("join '");
     expect(q(el, 'prompt-warning')).toBeNull();
   });
 
-  it('falls back to <folder> on a local board when the server did not send a folder path', async () => {
+  it('falls back to AGENT_BOARD_CLI and <folder> on a local board when the server did not send cli or folder', async () => {
     const { session } = fakeSession({
       mode: 'hub',
       folder: null,
+      cli: null,
       boardName: 'Checkout',
     });
     const el = mount(<ConnectAgentMenu session={session} epicTitle="Checkout" />);
 
     await click(q(el, 'connect-agent-button'));
     const promptEl = q(el, 'agent-prompt') as HTMLTextAreaElement;
-    expect(promptEl.value).toContain('wait <folder>');
+    expect(promptEl.value).toContain(`${v2.AGENT_BOARD_CLI} wait <folder>`);
+    expect(promptEl.value).toContain(`${v2.AGENT_BOARD_CLI} reply <folder> --thread`);
   });
 
   it('disables the button for sales with the SALES_NO_AGENT tooltip', async () => {
