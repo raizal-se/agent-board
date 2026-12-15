@@ -1,0 +1,433 @@
+import * as Y from 'yjs';
+import { shortHash } from '../hash';
+import {
+  approvalKey,
+  approvalsMap,
+  componentsMap,
+  epicMap,
+  layoutMap,
+  leasesMap,
+  linksMap,
+  messagesMap,
+  recordMap,
+  recordOf,
+  type RecordMap,
+  seenKey,
+  seenMap,
+  summariesMap,
+  type TaskRecord,
+  tasksMap,
+  type ThreadRecord,
+  threadsMap,
+  versionsMap,
+} from './maps';
+import type {
+  Addressee,
+  Approval,
+  Claim,
+  Component,
+  ComponentType,
+  Decision,
+  Epic,
+  Lease,
+  Link,
+  Message,
+  Proposal,
+  Side,
+  Summary,
+  Thread,
+  ThreadState,
+  ThreadType,
+  Version,
+} from './types';
+
+/**
+ * One function per user action. Each one is one Yjs transaction and checks no rule: the rules in
+ * `./rules` (track A) decide whether an action is allowed, before the write. Records that carry a
+ * signature (`device`, `sig`) are stored as given.
+ *
+ * Every write takes an optional `at` (default now) and, where it makes a record, an optional `id`,
+ * so fixtures and tests are stable.
+ *
+ * A write never keeps the caller's arrays or objects: it stores copies, so changing them later
+ * cannot change the document. Tasks, components and threads are nested maps (see `./maps`); a
+ * write sets only the fields it changes.
+ */
+
+export function newId(prefix: string): string {
+  return `${prefix}_${globalThis.crypto.randomUUID().replace(/-/g, '').slice(0, 16)}`;
+}
+
+/** A deep copy of a plain JSON value. */
+const copy = <T>(v: T): T => (v == null ? v : structuredClone(v));
+
+/** The nested map of a task, component or thread, or undefined. */
+const recordIn = (map: Y.Map<RecordMap>, id: string): RecordMap | undefined => {
+  const r = map.get(id);
+  return r instanceof Y.Map ? r : undefined;
+};
+
+// --- tasks and links ---
+
+/** A task. Its number is derived by `readEpic` (by `at`, then id). */
+export function addTask(doc: Y.Doc, o: { title: string; goal: string; by: string; at?: number; id?: string }): string {
+  const id = o.id ?? newId('task');
+  tasksMap(doc).set(id, recordMap({ id, title: o.title, goal: o.goal, by: o.by, at: o.at ?? Date.now(), cover: null } satisfies TaskRecord));
+  return id;
+}
+
+/** A "must be done before" link. Proposed unless `state` says otherwise. */
+export function addLink(
+  doc: Y.Doc,
+  o: { from: string; to: string; by: string; byAgent: boolean; state?: Link['state']; at?: number; id?: string },
+): string {
+  const id = o.id ?? newId('link');
+  const state = o.state ?? 'proposed';
+  linksMap(doc).set(id, { id, from: o.from, to: o.to, state, by: o.by, byAgent: o.byAgent, at: o.at ?? Date.now(), confirmedBy: state === 'confirmed' ? o.by : null } satisfies Link);
+  return id;
+}
+
+export function confirmLink(doc: Y.Doc, id: string, o: { by: string }): boolean {
+  const links = linksMap(doc);
+  const l = links.get(id);
+  if (!l) return false;
+  links.set(id, { ...l, state: 'confirmed', confirmedBy: o.by });
+  return true;
+}
+
+/** No: removes a proposed link. A confirmed link stays (false). `by` and `at` name the action; the link keeps no record of it. */
+export function rejectLink(doc: Y.Doc, id: string, o: { by: string; at?: number }): boolean {
+  void o;
+  const links = linksMap(doc);
+  if (links.get(id)?.state !== 'proposed') return false;
+  links.delete(id);
+  return true;
+}
+
+// --- components and versions ---
+
+function versionRecord(
+  o: { component: string; text: string; gone?: boolean; by: string; byAgent: boolean; thread?: string | null; undoOf?: string | null; at?: number; id?: string; device?: string; sig?: string },
+  prev: string | null,
+): Version {
+  const text = o.gone ? '' : o.text;
+  const v: Version = {
+    id: o.id ?? newId('v'),
+    component: o.component,
+    text,
+    hash: shortHash(text),
+    gone: !!o.gone,
+    prev,
+    by: o.by,
+    byAgent: o.byAgent,
+    thread: o.thread ?? null,
+    undoOf: o.undoOf ?? null,
+    at: o.at ?? Date.now(),
+  };
+  if (o.device !== undefined) v.device = o.device;
+  if (o.sig !== undefined) v.sig = o.sig;
+  return v;
+}
+
+/** A component with its first version. Returns the component id. */
+export function addComponent(
+  doc: Y.Doc,
+  o: {
+    task: string;
+    type: ComponentType;
+    title: string;
+    file: string;
+    text: string;
+    by: string;
+    byAgent: boolean;
+    thread?: string | null;
+    at?: number;
+    id?: string;
+    versionId?: string;
+    device?: string;
+    sig?: string;
+  },
+): string {
+  const id = o.id ?? newId('c');
+  const at = o.at ?? Date.now();
+  doc.transact(() => {
+    const v = versionRecord({ ...o, component: id, at, id: o.versionId }, null);
+    versionsMap(doc).set(v.id, v);
+    componentsMap(doc).set(id, recordMap({ id, task: o.task, type: o.type, title: o.title, file: o.file, author: o.by, byAgent: o.byAgent, head: v.id, at } satisfies Component));
+  });
+  return id;
+}
+
+/**
+ * A new version of a component: moves `head`, keeps the old head as `prev`. `gone` = the
+ * component was deleted; `undoOf` = this version puts back the content from before that version.
+ * Returns the version id, or null for an unknown component.
+ */
+export function addVersion(
+  doc: Y.Doc,
+  o: { component: string; text: string; gone?: boolean; by: string; byAgent: boolean; thread?: string | null; undoOf?: string | null; at?: number; id?: string; device?: string; sig?: string },
+): string | null {
+  const c = recordIn(componentsMap(doc), o.component);
+  if (!c) return null;
+  const v = versionRecord(o, c.get('head') as string);
+  doc.transact(() => {
+    versionsMap(doc).set(v.id, v);
+    c.set('head', v.id);
+  });
+  return v.id;
+}
+
+/** A renamed (or moved) file: same component, new `file`, and a new title if given. Head and versions stay. */
+export function renameComponent(doc: Y.Doc, id: string, o: { file: string; title?: string; by: string; at?: number }): boolean {
+  const c = recordIn(componentsMap(doc), id);
+  if (!c) return false;
+  doc.transact(() => {
+    c.set('file', o.file);
+    if (o.title !== undefined) c.set('title', o.title);
+  });
+  return true;
+}
+
+// --- threads and messages ---
+
+/** A thread on a spot of a component (or on the task). Its number is derived by `readEpic`. With `text`, also its first message. */
+export function addThread(
+  doc: Y.Doc,
+  o: {
+    task: string;
+    component: string | null;
+    anchor: Thread['anchor'];
+    type?: ThreadType;
+    to?: Addressee | null;
+    by: string;
+    text?: string;
+    at?: number;
+    id?: string;
+    messageId?: string;
+  },
+): string {
+  const id = o.id ?? newId('th');
+  const at = o.at ?? Date.now();
+  doc.transact(() => {
+    threadsMap(doc).set(
+      id,
+      recordMap({
+        id,
+        task: o.task,
+        component: o.component,
+        anchor: copy(o.anchor),
+        type: o.type ?? 'comment',
+        to: copy(o.to ?? null),
+        state: 'unclaimed',
+        claim: null,
+        decision: null,
+        by: o.by,
+        at,
+      } satisfies ThreadRecord),
+    );
+    if (o.text !== undefined) addMessage(doc, { thread: id, by: o.by, byAgent: false, to: 'thread', text: o.text, at, id: o.messageId });
+  });
+  return id;
+}
+
+/** Comment, question or decision. A decision keeps what was decided; any other type clears it. */
+export function setThreadType(doc: Y.Doc, id: string, type: ThreadType, decision?: Decision): boolean {
+  const t = recordIn(threadsMap(doc), id);
+  if (!t) return false;
+  doc.transact(() => {
+    t.set('type', type);
+    if (type !== 'decision') t.set('decision', null);
+    else if (decision) t.set('decision', copy(decision));
+  });
+  return true;
+}
+
+export function setThreadState(doc: Y.Doc, id: string, state: ThreadState): boolean {
+  const t = recordIn(threadsMap(doc), id);
+  if (!t) return false;
+  t.set('state', state);
+  return true;
+}
+
+/**
+ * Pick up (a claim) or Release (null). Pick up moves an unclaimed thread to claimed; Release moves
+ * a claimed thread back to unclaimed. A resolved thread keeps its state.
+ */
+export function setClaim(doc: Y.Doc, id: string, claim: Claim | null): boolean {
+  const t = recordIn(threadsMap(doc), id);
+  if (!t) return false;
+  const now = t.get('state') as ThreadState;
+  const state: ThreadState = now === 'resolved' ? 'resolved' : claim ? (now === 'unclaimed' ? 'claimed' : now) : 'unclaimed';
+  doc.transact(() => {
+    t.set('claim', copy(claim));
+    if (state !== now) t.set('state', state);
+  });
+  return true;
+}
+
+/** A chat message in a thread or the epic chat ('epic'). `suggestion: true` = a suggested answer. */
+export function addMessage(
+  doc: Y.Doc,
+  o: {
+    thread: string;
+    by: string;
+    byAgent: boolean;
+    to: Message['to'];
+    text: string;
+    change?: string[] | null;
+    suggestion?: boolean;
+    proposal?: Omit<Proposal, 'usedBy'> | null;
+    at?: number;
+    id?: string;
+  },
+): string {
+  const id = o.id ?? newId('m');
+  messagesMap(doc).set(id, {
+    id,
+    thread: o.thread,
+    by: o.by,
+    byAgent: o.byAgent,
+    to: copy(o.to),
+    text: o.text,
+    at: o.at ?? Date.now(),
+    change: o.change ? [...o.change] : null,
+    suggestion: o.suggestion ? { accepted: null } : null,
+    proposal: o.proposal ? { tasks: copy(o.proposal.tasks), links: copy(o.proposal.links), usedBy: null } : null,
+  } satisfies Message);
+  return id;
+}
+
+/** A person accepts a suggested answer. */
+export function acceptSuggestion(doc: Y.Doc, message: string, accepted: { by: string; at?: number; device?: string; sig?: string }): boolean {
+  const messages = messagesMap(doc);
+  const m = messages.get(message);
+  if (!m?.suggestion) return false;
+  messages.set(message, { ...m, suggestion: { accepted: { ...copy(accepted), at: accepted.at ?? Date.now() } } });
+  return true;
+}
+
+/**
+ * Use this: the proposal's tasks and its links. Task i gets `at + i`, so the tasks keep the
+ * proposal's order after the ones already there (1..n on a new epic). The links are
+ * proposed and credited to the agent that wrote the proposal. Returns the new task ids in order.
+ */
+export function useProposal(
+  doc: Y.Doc,
+  message: string,
+  o: { by: string; at?: number; /** Ids for the new records, by task key or `<from>-><to>`. */ idOf?: (kind: 'task' | 'link', key: string) => string },
+): string[] {
+  const messages = messagesMap(doc);
+  const m = messages.get(message);
+  if (!m?.proposal) return [];
+  const proposal = m.proposal;
+  const at = o.at ?? Date.now();
+  const ids: string[] = [];
+  doc.transact(() => {
+    const byKey = new Map<string, string>();
+    for (const [i, t] of proposal.tasks.entries()) {
+      const id = addTask(doc, { title: t.title, goal: t.goal, by: o.by, at: at + i, id: o.idOf?.('task', t.key) });
+      byKey.set(t.key, id);
+      ids.push(id);
+    }
+    for (const l of proposal.links) {
+      const from = byKey.get(l.from);
+      const to = byKey.get(l.to);
+      if (from && to) addLink(doc, { from, to, by: m.by, byAgent: m.byAgent, at, id: o.idOf?.('link', `${l.from}->${l.to}`) });
+    }
+    messages.set(message, { ...m, proposal: { ...proposal, usedBy: o.by } });
+  });
+  return ids;
+}
+
+// --- summary and approvals ---
+
+/** The hash of a summary's content: goal, decided, open, done when and size. */
+export function summaryHash(s: Pick<Summary, 'goal' | 'decided' | 'open' | 'doneWhen' | 'size'>): string {
+  return shortHash(JSON.stringify([s.goal, s.decided, s.open, s.doneWhen, s.size]));
+}
+
+/**
+ * Writes the task summary; its version is the last one + 1, and `hash` is `summaryHash` of it.
+ * Two copies saving at once can both write the same version: `hash` tells them apart. Returns the new version.
+ */
+export function setSummary(doc: Y.Doc, o: Omit<Summary, 'version' | 'hash' | 'at'> & { at?: number }): number {
+  const summaries = summariesMap(doc);
+  const version = (summaries.get(o.task)?.version ?? 0) + 1;
+  const content = { goal: o.goal, decided: [...o.decided], open: [...o.open], doneWhen: [...o.doneWhen], size: o.size };
+  summaries.set(o.task, { task: o.task, ...content, version, hash: summaryHash(content), by: o.by, at: o.at ?? Date.now() } satisfies Summary);
+  return version;
+}
+
+/** The current head of each live component of a task. */
+export function headsOf(doc: Y.Doc, task: string): Record<string, string> {
+  const heads: Record<string, string> = {};
+  for (const v of componentsMap(doc).values()) {
+    const c = recordOf<Component>(v);
+    if (c?.task === task) heads[c.id] = c.head;
+  }
+  return heads;
+}
+
+/**
+ * Fills the side's approval slot. Without `summaryVersion`, `summaryHash` and `heads`, the approval
+ * is of the summary and the component heads as they are now ('' and 0 when there is no summary).
+ */
+export function approve(
+  doc: Y.Doc,
+  o: { task: string; side: Side; person: string; at?: number; summaryVersion?: number; summaryHash?: string; heads?: Record<string, string>; device?: string; sig?: string },
+): Approval {
+  const summary = summariesMap(doc).get(o.task);
+  const a: Approval = {
+    task: o.task,
+    side: o.side,
+    person: o.person,
+    at: o.at ?? Date.now(),
+    summaryVersion: o.summaryVersion ?? summary?.version ?? 0,
+    summaryHash: o.summaryHash ?? summary?.hash ?? '',
+    heads: o.heads ? { ...o.heads } : headsOf(doc, o.task),
+  };
+  if (o.device !== undefined) a.device = o.device;
+  if (o.sig !== undefined) a.sig = o.sig;
+  approvalsMap(doc).set(approvalKey(o.task, o.side), a);
+  return { ...a, heads: { ...a.heads } };
+}
+
+export function clearApprovals(doc: Y.Doc, task: string): void {
+  const approvals = approvalsMap(doc);
+  doc.transact(() => {
+    for (const [key, a] of [...approvals.entries()]) if (a.task === task) approvals.delete(key);
+  });
+}
+
+// --- the rest ---
+
+/** Set as cover; null = automatic. */
+export function setCover(doc: Y.Doc, task: string, component: string | null): boolean {
+  const t = recordIn(tasksMap(doc), task);
+  if (!t) return false;
+  t.set('cover', component);
+  return true;
+}
+
+export function setLease(doc: Y.Doc, lease: Lease): void {
+  leasesMap(doc).set(lease.component, copy(lease));
+}
+
+export function clearLease(doc: Y.Doc, component: string): void {
+  leasesMap(doc).delete(component);
+}
+
+/** The person opened an item (thread, task, message): its blue dot goes away. */
+export function markSeen(doc: Y.Doc, person: string, item: string, at = Date.now()): void {
+  seenMap(doc).set(seenKey(person, item), at);
+}
+
+/** The customer voice of the brief; null removes it. */
+export function setCustomerVoice(doc: Y.Doc, voice: Epic['customerVoice']): void {
+  epicMap(doc).set('customerVoice', voice ? { ...voice } : null);
+}
+
+/** Moves a task card on the map. */
+export function setTaskPlace(doc: Y.Doc, task: string, x: number, y: number): void {
+  layoutMap(doc).set(task, { x: Math.round(x), y: Math.round(y) });
+}

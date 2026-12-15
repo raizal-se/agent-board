@@ -44,6 +44,7 @@ import { moveTo } from './board/flowLayout';
 import { Heights } from './board/heights';
 import { noteSpot, placeBoard } from './board/place';
 import { useBoardState } from './board/useBoard';
+import { useEpic, useSchema } from './v2/state';
 import { useNarrow } from './canvas/bars';
 import { BoardCanvas, type CursorOf, type Selection, type Viewport } from './canvas/BoardCanvas';
 import { ViewsContext } from './canvas/embeds';
@@ -106,7 +107,37 @@ async function copyText(text: string): Promise<void> {
   }
 }
 
+/** The board: a v2 epic when `meta.schema` is 2, else a v1 board. */
 export function App({ conn }: { conn: BoardConnection }) {
+  return useSchema(conn.doc) === 2 ? <EpicApp conn={conn} /> : <BoardApp conn={conn} />;
+}
+
+/** The v2 epic: its title and tasks. The epic board (track D) takes this place. */
+function EpicApp({ conn }: { conn: BoardConnection }) {
+  const s = useEpic(conn.doc);
+  const status = useStatus(conn);
+  const view = useSession(conn.session);
+  return (
+    <main className="epic-root" data-testid="epic">
+      <header className="board-header">
+        <strong>{s.epic?.title || 'agent-board'}</strong>
+        <span className={`status status-${status}`} data-testid="status" data-status={status}>
+          {(view.mode === 'peer' ? PEER_STATUS_TEXT : STATUS_TEXT)[status]}
+        </span>
+      </header>
+      <ol className="epic-tasks">
+        {s.tasks.map((t) => (
+          <li key={t.id} value={t.number}>
+            {t.title}
+          </li>
+        ))}
+      </ol>
+    </main>
+  );
+}
+
+/** A v1 board. */
+function BoardApp({ conn }: { conn: BoardConnection }) {
   const { doc } = conn;
   const state = useBoardState(doc);
   const v = useMemo(() => views(state), [state]);

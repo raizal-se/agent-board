@@ -70,3 +70,4 @@ export * from './slice-agree';
 export * from './flow-view';
 export * from './roles';
 export * from './homework';
+export * as v2 from './v2';
