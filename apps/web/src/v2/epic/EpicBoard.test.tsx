@@ -7,7 +7,7 @@ import type * as Y from 'yjs';
 import type { BoardConnection } from '../../board/connection';
 
 import { EpicBoard } from './EpicBoard';
-import { taskCardDescription } from './TaskCard';
+import { pageThumbStyle, taskCardDescription } from './TaskCard';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -442,6 +442,46 @@ describe('EpicBoard (demoEpic)', () => {
       el.querySelector<HTMLButtonElement>(`[data-testid="task-card-${v2.DEMO_IDS.tasks.ui}"]`)!.click();
     });
     expect(onOpenTask).toHaveBeenCalledWith(v2.DEMO_IDS.tasks.ui);
+  });
+
+  it('draws page previews again at the zoom once it stays still, so they stay sharp up to 400%', () => {
+    vi.useFakeTimers();
+    try {
+      const doc = v2.demoEpic();
+      const el = mount(<EpicBoard conn={fakeConn(doc)} me={DEWI} />);
+      const view = el.querySelector<HTMLElement>('[data-testid="task-map-view"]')!;
+      const stage = view.querySelector<HTMLElement>('.ep-map-stage')!;
+      const thumb = () => el.querySelector<HTMLElement>(`[data-testid="task-card-${v2.DEMO_IDS.tasks.ui}"] [data-testid="page-thumb"]`)!;
+      const frame = () => thumb().querySelector('iframe')!;
+
+      // At 100% the preview's content draws at the preview's size: no stretch.
+      expect(thumb().dataset.renderScale).toBe('1');
+      // (jsdom drops CSS zoom, so the zoom is checked on the style the card uses.)
+      expect(pageThumbStyle(1)).toMatchObject({ width: 420, height: 360, zoom: 180 / 420, transform: undefined });
+      expect(frame().style.transform).toBe('');
+
+      // Zoom in to about 358%: nothing is redrawn while the zoom moves...
+      for (let i = 0; i < 7; i++) act(() => el.querySelector<HTMLButtonElement>('[data-testid="map-zoom-in"]')!.click());
+      expect(Number(view.dataset.zoom)).toBeGreaterThan(3.5);
+      act(() => {
+        vi.advanceTimersByTime(100);
+      });
+      expect(thumb().dataset.renderScale).toBe('1');
+
+      // ...and once it is still, the preview draws at 4x and is scaled back to the same box.
+      act(() => {
+        vi.advanceTimersByTime(100);
+      });
+      expect(thumb().dataset.renderScale).toBe('4');
+      expect(pageThumbStyle(4)).toMatchObject({ zoom: (180 / 420) * 4, transform: 'scale(0.25)' });
+      expect(frame().style.transform).toBe('scale(0.25)');
+      expect(frame().style.width).toBe('420px');
+
+      // The stage itself is never promoted to a fixed-resolution layer.
+      expect(stage.style.willChange).toBe('');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('Arrange writes state.layout in one Yjs transaction, fits the view, and Undo restores previous places', () => {

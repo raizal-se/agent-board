@@ -135,6 +135,7 @@ Each card shows, from top to bottom:
    - Anyone on the task can choose another one with **Set as cover**.
    - "+N" in the corner = how many more components.
    - If an agent is writing: a soft shine moves over the preview, plus a "writing…" tag.
+   - **Sharp at every zoom (40%–400%):** text, lines and previews on the cards are drawn again at the map's zoom, never stretched from a smaller picture. A page preview is laid out at its task-board box size (420 × 360) and, once the zoom has been still for a moment (about 150 ms), its content is drawn again at the zoom (rounded up to the next half, 1× up to 100%), so pan and zoom stay smooth while the gesture moves. The map stage never keeps a fixed-resolution layer (no `will-change` on it).
 2. **Status chip** (+ open question count if > 0). The counts on the cards must add up to the "Open questions" stat.
 3. **Number + title.**
 4. **Short description:** the summary's short summary, else the task's goal, else nothing (no empty gap). One to two lines, cut with "…"; the full text shows on hover.

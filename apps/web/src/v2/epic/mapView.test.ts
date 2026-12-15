@@ -11,6 +11,7 @@ import {
   mapZoomKey,
   panMap,
   pinchMapView,
+  thumbRenderScale,
   wheelZoomFactor,
   zoomMapAt,
 } from './mapView';
@@ -122,5 +123,18 @@ describe('panMap, wheel and keys', () => {
     // Clamps to 0.4 floor on strong pinch in
     const clamped = pinchMapView(start, { x: 150, y: 100 }, 10);
     expect(clamped.zoom).toBe(MAP_MIN_ZOOM);
+  });
+});
+
+describe('thumbRenderScale', () => {
+  it('is 1 up to 100%, then the zoom rounded up to the next half, never past 4', () => {
+    expect(thumbRenderScale(0.4)).toBe(1);
+    expect(thumbRenderScale(1)).toBe(1);
+    expect(thumbRenderScale(1.2)).toBe(1.5);
+    expect(thumbRenderScale(2)).toBe(2);
+    expect(thumbRenderScale(2.01)).toBe(2.5);
+    expect(thumbRenderScale(3.58)).toBe(4);
+    expect(thumbRenderScale(9)).toBe(4);
+    expect(thumbRenderScale(Number.NaN)).toBe(1);
   });
 });

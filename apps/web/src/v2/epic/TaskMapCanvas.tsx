@@ -13,6 +13,8 @@ import {
 } from './mapScene';
 import {
   EPIC_MAP_MAX_ZOOM,
+  THUMB_RESCALE_MS,
+  thumbRenderScale,
   fitMapView,
   isTypingTarget,
   MAP_ZOOM_STEP,
@@ -203,6 +205,14 @@ export function TaskMapCanvas({
   const fit = useMemo(() => (size ? fitMapView(extent, size) : { x: 0, y: 0, zoom: 1 }), [extent, size]);
   const [userView, setUserView] = useState<MapView | null>(null);
   const view = userView ?? fit;
+  // Page previews draw again at the new zoom once it stays still (not on every wheel step).
+  const wantThumbScale = thumbRenderScale(view.zoom);
+  const [thumbScale, setThumbScale] = useState(wantThumbScale);
+  useEffect(() => {
+    if (wantThumbScale === thumbScale) return;
+    const t = window.setTimeout(() => setThumbScale(wantThumbScale), THUMB_RESCALE_MS);
+    return () => window.clearTimeout(t);
+  }, [wantThumbScale, thumbScale, view.zoom]);
   const viewNow = useRef(view);
   viewNow.current = view;
   const sizeNow = useRef(size);
@@ -523,6 +533,7 @@ export function TaskMapCanvas({
                   onOpen={openTask}
                   onPointerDown={startCardDrag(task.id)}
                   dragging={dragPlace?.id === task.id}
+                  thumbScale={thumbScale}
                 />
               </div>
             );

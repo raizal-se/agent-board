@@ -19,6 +19,20 @@ export function clampMapZoom(zoom: number): number {
   return Math.min(EPIC_MAP_MAX_ZOOM, Math.max(MAP_MIN_ZOOM, zoom));
 }
 
+/**
+ * The scale a card's page preview draws its content at, for a map zoom. A page preview is an
+ * iframe, and the browser draws an iframe at its own size and then stretches that picture with the
+ * map's scale, so past about 230% it would look blurred. The preview draws at this scale instead
+ * (1 up to 100%, then the zoom rounded up to the next half), so it stays sharp up to 400%.
+ */
+export function thumbRenderScale(zoom: number): number {
+  const z = clampMapZoom(zoom);
+  return z <= 1 ? 1 : Math.min(EPIC_MAP_MAX_ZOOM, Math.ceil(z * 2 - 1e-6) / 2);
+}
+
+/** How long the zoom must stay still before page previews are drawn again at the new scale. */
+export const THUMB_RESCALE_MS = 150;
+
 /** Room kept free around the map when it is fitted. */
 export const MAP_FIT_PAD = 8;
 
