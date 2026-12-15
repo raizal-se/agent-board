@@ -1,16 +1,16 @@
 import * as Y from 'yjs';
 
-/** A half of a slice: the side that writes it and gives a ✓ for it. */
+/** A side that runs an agent and approves: product or engineering. */
 export type Side = 'product' | 'engineering';
 
 /**
- * The side of a person. Sales is the customer voice (docs/how-we-work.md): it writes the customer
- * voice of the brief and asks questions, but owns no half, answers no question and gives no ✓.
+ * The side of a person. Sales is the customer voice: it comments, writes the customer voice and
+ * suggests answers, but has no agent and gives no approval (docs/v2-brief.md section 8).
  */
 export type PersonSide = Side | 'sales';
 
 /** Top-level maps of one board document (implementation plan, section 2.2). */
-export const BOARD_MAPS = ['frames', 'items', 'edges', 'devices', 'layout', 'meta', 'canvas', 'briefs', 'slices', 'sliceProposals', 'questions', 'answers', 'sliceAccepts', 'sliceAgreements', 'homework'] as const;
+export const BOARD_MAPS = ['frames', 'items', 'edges', 'devices', 'layout', 'meta', 'canvas'] as const;
 export type BoardMapName = (typeof BOARD_MAPS)[number];
 
 /** Position and size. Layout only: it carries no meaning (design section 3.1). */
@@ -20,8 +20,6 @@ export interface Layout {
   w?: number;
   h?: number;
   tilt?: number;
-  /** The place of a card in its half of a slice column, set when a person moves it there. */
-  order?: number;
 }
 
 export function createBoardDoc(): Y.Doc {

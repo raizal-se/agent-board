@@ -3,20 +3,11 @@ import { join } from 'node:path';
 import {
   addComment,
   addSticky,
-  addSlice,
-  agreeSlice,
-  boardMap,
   fileEdgesOf,
-  fileItemOf,
   itemsMap,
   layoutMap,
-  sliceAgreementsMap,
-  sliceFacts,
-  sliceKey,
   type BoardExport,
-  type Device,
 } from '@agent-board/model';
-import type * as Y from 'yjs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { startBoard, type RunningBoard } from './board';
 import { DOC_FILE, EXPORT_FILE, loadDoc, STATE_DIR } from './store';
@@ -34,20 +25,6 @@ async function board(folder: string): Promise<RunningBoard> {
   cleanup.push(() => b.stop());
   await b.ready;
   return b;
-}
-
-const arif = { name: 'arif', side: 'engineering' as const };
-const PAY = '---\nslice: pay\n---\n';
-
-/**
- * The slice "Pay" in the frame of `item`, with an engineering half: a file of Arif's CLI, put on
- * the board by hand. The test board has only Dewi's CLI.
- */
-function paySlice(doc: Y.Doc, item: { frame: string }) {
-  boardMap<Device>(doc, 'devices').set(arif.name, { id: arif.name, name: arif.name, side: arif.side });
-  addSlice(doc, item.frame, { title: 'Pay', id: 'pay', by: identity });
-  const flow = { slice: 'pay', questions: [], answers: [], problems: [] };
-  itemsMap(doc).set('f_eng', { id: 'f_eng', kind: 'file', path: 'checkout/charge.md', frame: item.frame, type: 'markdown', text: 'charge', hash: 'he', owner: arif.name, gone: false, updatedAt: 0, flow });
 }
 
 async function tab(port: number) {
@@ -156,28 +133,9 @@ describe('agent-board watch (real folder, real WebSocket)', () => {
     expect(existsSync(join(folder, STATE_DIR, DOC_FILE))).toBe(true);
   });
 
-  it('a save on a file of an agreed slice shows "changed after agreement" and keeps the snapshot', async () => {
+  it('writes the JSON export after a change: stickies, comments, no position', async () => {
     const folder = tempDir('ab-folder-');
-    write(folder, 'checkout/api.md', `${PAY}POST /intents\n`);
-    const b = await board(folder);
-    const t = await tab(b.server.port);
-    const api = await until(() => itemAt(t.doc, 'checkout/api.md'), 3000, 'api.md');
-    expect(boardMap<string>(t.doc, 'meta').get('owner')).toBe('dewi');
-
-    paySlice(t.doc, api);
-    expect(agreeSlice(t.doc, api.frame, 'pay', { by: identity })).toBe(true);
-    await until(() => sliceAgreementsMap(b.doc).get(sliceKey(api.frame, 'pay')), 3000, 'agreement at the CLI');
-
-    write(folder, 'checkout/api.md', `${PAY}POST /intents\nGET /intents/:id\n`);
-    await until(() => fileItemOf(t.doc, api.id)?.text.includes('GET'), 3000, 'save in the tab');
-    const f = sliceFacts(t.doc, api.frame, 'pay')!;
-    expect(f.status).toBe('changed after agreement');
-    expect(f.agreement!.files.find((x) => x.item === api.id)!.text).toBe(`${PAY}POST /intents\n`);
-  });
-
-  it('writes the JSON export after a change: stickies, comments, slices, no position', async () => {
-    const folder = tempDir('ab-folder-');
-    write(folder, 'checkout/api.md', `${PAY}v1`);
+    write(folder, 'checkout/api.md', 'v1');
     const b = await board(folder);
     const t = await tab(b.server.port);
     const api = await until(() => itemAt(t.doc, 'checkout/api.md'), 3000, 'api.md');
@@ -193,15 +151,11 @@ describe('agent-board watch (real folder, real WebSocket)', () => {
 
     const sticky = addSticky(t.doc, { by: identity, frame: api.frame, x: 10, y: 10, text: 'idempotency key?' });
     addComment(t.doc, { target: api.id, by: identity, text: 'timeout?' });
-    paySlice(t.doc, api);
-    agreeSlice(t.doc, api.frame, 'pay', { by: identity });
     const out = await until(() => {
       const o = read();
-      return o && o.items.some((i) => i.id === sticky) && o.slices.some((x) => x.agreement) && o.comments.length === 1 ? o : undefined;
+      return o && o.items.some((i) => i.id === sticky) && o.comments.length === 1 ? o : undefined;
     }, 3000, 'export with the board changes');
-    expect(out.items.find((i) => i.id === api.id)).toMatchObject({ content: `${PAY}v1`, slice: 'pay', side: 'product' });
-    expect(out.slices[0]).toMatchObject({ id: 'pay', status: 'agreed', product: [{ id: api.id, path: 'checkout/api.md' }] });
-    expect(out.milestone.map((m) => m.slice)).toEqual(['pay']);
+    expect(out.items.find((i) => i.id === api.id)).toMatchObject({ content: 'v1', side: 'product' });
     expect(out.comments[0]!.comments.map((c) => c.entry)).toEqual(['timeout?']);
     expect(JSON.stringify(out)).not.toMatch(/"(x|y)":/);
     // No temp file left behind, and the watcher does not make a block of the export.
@@ -209,17 +163,15 @@ describe('agent-board watch (real folder, real WebSocket)', () => {
     expect(itemAt(t.doc, `${STATE_DIR}/${EXPORT_FILE}`)).toBeUndefined();
   });
 
-  it('stickies, comments and slice agreements survive a restart', async () => {
+  it('stickies and comments survive a restart', async () => {
     const folder = tempDir('ab-folder-');
-    write(folder, 'checkout/a.md', `${PAY}A`);
+    write(folder, 'checkout/a.md', 'A');
     const b1 = await board(folder);
     const t1 = await tab(b1.server.port);
-    const a = await until(() => itemAt(t1.doc, 'checkout/a.md'), 3000, 'a.md');
+    await until(() => itemAt(t1.doc, 'checkout/a.md'), 3000, 'a.md');
     const sticky = addSticky(t1.doc, { by: identity, frame: null, x: -400, y: 0, text: 'loose note' });
     addComment(t1.doc, { target: sticky, by: identity, text: 'on the note' });
-    paySlice(t1.doc, a);
-    agreeSlice(t1.doc, a.frame, 'pay', { by: identity });
-    await until(() => sliceAgreementsMap(loadDoc(join(folder, STATE_DIR, DOC_FILE))).get(sliceKey(a.frame, 'pay')), 3000, 'saved to disk');
+    await until(() => [...itemsMap(loadDoc(join(folder, STATE_DIR, DOC_FILE))).values()].some((i) => i.kind === 'comment'), 3000, 'saved to disk');
     await t1.close();
     await b1.stop();
     cleanup.length = 0;
@@ -229,6 +181,5 @@ describe('agent-board watch (real folder, real WebSocket)', () => {
     await until(() => itemsMap(t2.doc).get(sticky), 3000, 'sticky after restart');
     expect(itemsMap(t2.doc).get(sticky)).toMatchObject({ text: 'loose note', author: 'dewi' });
     expect([...itemsMap(t2.doc).values()].filter((i) => i.kind === 'comment')).toHaveLength(1);
-    expect(sliceFacts(t2.doc, a.frame, 'pay')?.status).toBe('agreed');
   });
 });

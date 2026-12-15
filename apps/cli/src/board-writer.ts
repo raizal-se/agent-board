@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { fileTypeOf, parseFileArea, parseFileFlow, parseFileLinks } from '@agent-board/formats';
+import { fileTypeOf, parseFileArea, parseFileLinks } from '@agent-board/formats';
 import {
   fileItemOf,
   frameId,
@@ -76,8 +76,6 @@ export class BoardWriter {
     if (!type) return 'skipped';
     const hash = contentHash(text);
     const area = parseFileArea(path, text);
-    // The planning flow (design 16): slice, questions, answers, and a brief or slices proposal.
-    const flow = parseFileFlow(path, text) ?? undefined;
     let result: UpsertResult;
 
     this.doc.transact(() => {
@@ -96,7 +94,7 @@ export class BoardWriter {
           result = 'same';
         } else {
           result = prev.gone ? 'back' : 'changed';
-          const next: FileItem = { ...prev, text, hash, type, area, flow, gone: false, updatedAt: this.now() };
+          const next: FileItem = { ...prev, text, hash, type, area, gone: false, updatedAt: this.now() };
           this.put(next);
         }
         this.syncEdges(known, path, text);
@@ -109,7 +107,7 @@ export class BoardWriter {
         this.index.delete(renamedFrom.path);
         this.index.set(path, renamedFrom.id);
         const frame = this.ensureFrame(path);
-        const next: FileItem = { ...renamedFrom, path, frame, type, text, hash, area, flow, gone: false, updatedAt: this.now() };
+        const next: FileItem = { ...renamedFrom, path, frame, type, text, hash, area, gone: false, updatedAt: this.now() };
         this.put(next);
         resolveEdgesTo(this.doc, path, renamedFrom.id, this.mine);
         this.syncEdges(renamedFrom.id, path, text);
@@ -119,7 +117,7 @@ export class BoardWriter {
 
       const id = newItemId();
       const frame = this.ensureFrame(path);
-      const item: FileItem = { id, kind: 'file', path, frame, type, text, hash, area, flow, owner: this.opts.owner, gone: false, updatedAt: this.now() };
+      const item: FileItem = { id, kind: 'file', path, frame, type, text, hash, area, owner: this.opts.owner, gone: false, updatedAt: this.now() };
       this.put(item);
       this.index.set(path, id);
       resolveEdgesTo(this.doc, path, id, this.mine);
