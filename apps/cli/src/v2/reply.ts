@@ -28,6 +28,8 @@ export interface ReplyResult {
   messageId: string;
   threadId: string;
   change: string[] | null;
+  /** Number of open requests for this agent in this thread that this reply closes. */
+  closedRequests: number;
   /** How the reply was persisted: queued as a JSON intent to a running board, or saved directly to board.ydoc. */
   delivery?: 'inbox' | 'direct';
 }
@@ -135,9 +137,11 @@ export function buildReplyIntent(state: modelV2.EpicState, input: ReplyInput): R
  *   moves the thread to `change-ready`, and clears this agent's leases for that thread.
  */
 export function replyInDoc(doc: Y.Doc, input: ReplyInput): ReplyResult {
-  const intent = buildReplyIntent(modelV2.readEpic(doc), input);
+  const state = modelV2.readEpic(doc);
+  const intent = buildReplyIntent(state, input);
+  const closedRequests = modelV2.agentQueue(state, input.by).filter((q) => q.thread === intent.thread).length;
   const messageId = applyReplyIntent(doc, intent);
-  return { messageId, threadId: intent.thread, change: intent.change };
+  return { messageId, threadId: intent.thread, change: intent.change, closedRequests };
 }
 
 /**
@@ -162,10 +166,18 @@ export function replyToFolder(
     if (modelV2.schemaOf(doc) !== modelV2.V2_SCHEMA) {
       throw new Error('This board was made with agent-board 1. `reply` works on v2 boards only.');
     }
-    const intent = buildReplyIntent(modelV2.readEpic(doc), input);
+    const state = modelV2.readEpic(doc);
+    const intent = buildReplyIntent(state, input);
+    const closedRequests = modelV2.agentQueue(state, input.by).filter((q) => q.thread === intent.thread).length;
     if (isBoardRunning(folder)) {
       enqueueInboxIntent(folder, intent);
-      return { messageId: intent.messageId!, threadId: intent.thread, change: intent.change, delivery: 'inbox' };
+      return {
+        messageId: intent.messageId!,
+        threadId: intent.thread,
+        change: intent.change,
+        closedRequests,
+        delivery: 'inbox',
+      };
     }
 
     const shared = !!loadNetwork(folder);
@@ -174,7 +186,13 @@ export function replyToFolder(
     try {
       const messageId = applyReplyIntent(doc, intent);
       saveDoc(doc, docFile);
-      return { messageId, threadId: intent.thread, change: intent.change, delivery: 'direct' };
+      return {
+        messageId,
+        threadId: intent.thread,
+        change: intent.change,
+        closedRequests,
+        delivery: 'direct',
+      };
     } finally {
       stopSign?.();
     }

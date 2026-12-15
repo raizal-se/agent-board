@@ -4,10 +4,11 @@ import { join } from 'node:path';
 import { v2 as modelV2 } from '@agent-board/model';
 import {
   clearHeartbeat,
+  CURSOR_FILE,
   DEFAULT_TIMEOUT_MS,
   HEARTBEAT_MS,
   loadCursor,
-  saveCursor,
+  WORKING_MS,
   writeHeartbeat,
 } from '../agent-wait';
 import { DOC_FILE, loadDoc, STATE_DIR, writeAtomic } from '../store';
@@ -15,6 +16,7 @@ import type { PutBackEvent } from './attribute';
 import { taskDirName } from './mirror';
 
 export const PUT_BACKS_FILE = 'put-backs.json';
+export const QUEUE_FILE = 'queue.json';
 export const MAX_PUT_BACKS = 200;
 
 export type V2EventKind = 'message-for-agent' | 'split-request' | 'undo' | 'put-back';
@@ -40,9 +42,35 @@ export interface V2AgentEvent {
   componentTitle?: string;
   versionId?: string;
   undoOf?: string;
+  /** True when a previously taken request timed out (WORKING_MS) and returned to the queue. */
+  retry?: boolean;
+}
+
+export interface V2QueueState {
+  /** Event ids handed out by `wait` and still in progress: eventId -> timestamp (ms) when taken. */
+  taken: Record<string, number>;
+  /** Informational one-shot event ids (`undo:*`, `put-back:*`) already printed. */
+  seenInfo: string[];
+}
+
+export interface V2QueueEntry {
+  item: modelV2.AgentQueueItem;
+  status: 'queued' | 'taken';
+  takenAt: number | null;
+  retry: boolean;
+  location: string;
+}
+
+export interface V2QueueResult {
+  items: V2QueueEntry[];
+  text: string;
 }
 
 const stateFile = (folder: string, name: string) => join(folder, STATE_DIR, name);
+
+export function isRequestEvent(kind: V2EventKind): boolean {
+  return kind === 'message-for-agent' || kind === 'split-request';
+}
 
 /** Returns true when `folder` holds a v2 epic document (`meta.schema === 2`). */
 export function isV2Folder(folder: string): boolean {
@@ -76,6 +104,99 @@ export function recordPutBack(folder: string, event: StoredPutBackEvent): void {
   writeAtomic(stateFile(folder, PUT_BACKS_FILE), `${JSON.stringify(capped, null, 2)}\n`);
 }
 
+/**
+ * Loads `.agent-board/queue.json`. If it does not exist yet and a legacy `.agent-board/wait-cursor.json`
+ * is present, migrates in memory: still-open request ids in the old cursor count as taken at `now`,
+ * and old `undo:`/`put-back:` ids go into `seenInfo`.
+ */
+export function loadQueueState(
+  folder: string,
+  state: modelV2.EpicState,
+  owner: string,
+  now = Date.now(),
+): V2QueueState {
+  const file = stateFile(folder, QUEUE_FILE);
+  if (existsSync(file)) {
+    try {
+      const raw = JSON.parse(readFileSync(file, 'utf8')) as Partial<V2QueueState> | undefined;
+      const taken: Record<string, number> = {};
+      if (raw?.taken && typeof raw.taken === 'object') {
+        for (const [k, v] of Object.entries(raw.taken)) {
+          if (typeof v === 'number' && Number.isFinite(v)) taken[k] = v;
+        }
+      }
+      const seenInfo = Array.isArray(raw?.seenInfo)
+        ? raw.seenInfo.filter((x): x is string => typeof x === 'string')
+        : [];
+      return { taken, seenInfo };
+    } catch {
+      return { taken: {}, seenInfo: [] };
+    }
+  }
+
+  // Migrate from v1/legacy wait-cursor.json if present.
+  if (existsSync(stateFile(folder, CURSOR_FILE))) {
+    const oldSeen = loadCursor(folder);
+    const openIds = new Set(modelV2.agentQueue(state, owner).map((q) => q.id));
+    const taken: Record<string, number> = {};
+    const seenInfo: string[] = [];
+    for (const id of oldSeen) {
+      if (id.startsWith('undo:') || id.startsWith('put-back:')) {
+        seenInfo.push(id);
+      } else if (openIds.has(id)) {
+        taken[id] = now;
+      }
+    }
+    return { taken, seenInfo };
+  }
+
+  return { taken: {}, seenInfo: [] };
+}
+
+export function saveQueueState(folder: string, q: V2QueueState): void {
+  writeAtomic(stateFile(folder, QUEUE_FILE), `${JSON.stringify(q, null, 2)}\n`);
+}
+
+interface ReconciledQueue {
+  activeTaken: Record<string, number>;
+  retriedIds: Set<string>;
+  seenInfo: Set<string>;
+}
+
+function reconcileQueue(
+  raw: V2QueueState,
+  openIds: ReadonlySet<string>,
+  now: number,
+  retryAfterMs = WORKING_MS,
+): ReconciledQueue {
+  const activeTaken: Record<string, number> = {};
+  const retriedIds = new Set<string>();
+  for (const [id, takenAt] of Object.entries(raw.taken)) {
+    if (!openIds.has(id)) continue;
+    if (now - takenAt >= retryAfterMs) {
+      retriedIds.add(id);
+    } else {
+      activeTaken[id] = takenAt;
+    }
+  }
+  return { activeTaken, retriedIds, seenInfo: new Set(raw.seenInfo) };
+}
+
+/** Sorted list of currently taken (in-progress, non-expired) open request event ids for `owner`. */
+export function activeTakenIds(
+  folder: string,
+  state: modelV2.EpicState,
+  owner: string,
+  now = Date.now(),
+  retryAfterMs = WORKING_MS,
+): string[] {
+  const openIds = new Set(modelV2.agentQueue(state, owner).map((q) => q.id));
+  if (openIds.size === 0) return [];
+  const raw = loadQueueState(folder, state, owner, now);
+  const { activeTaken } = reconcileQueue(raw, openIds, now, retryAfterMs);
+  return Object.keys(activeTaken).sort();
+}
+
 function liveFilesForTask(
   state: modelV2.EpicState,
   task: modelV2.Task,
@@ -97,10 +218,9 @@ function liveFilesForTask(
 
 /**
  * Finds all v2 events for `owner`'s agent:
- * - `message-for-agent`: a message `to: 'agent'` from the claimer of a thread claimed by `owner`
- * - `split-request`: a message `to: 'agent'` in epic chat from `owner`
- * - `undo`: a version written by `owner`'s agent was undone
- * - `put-back`: a file save was put back by C2
+ * - `message-for-agent` & `split-request`: derived from `agentQueue(state, owner)` (open requests only)
+ * - `undo`: a version written by `owner`'s agent was undone (informational, print once)
+ * - `put-back`: a file save was put back by C2 (informational, print once)
  */
 export function v2AgentEvents(
   state: modelV2.EpicState,
@@ -112,35 +232,30 @@ export function v2AgentEvents(
   const threadById = new Map(state.threads.map((t) => [t.id, t]));
   const compById = new Map(state.components.map((c) => [c.id, c]));
 
-  for (const m of state.messages) {
-    if (m.to !== 'agent' || m.byAgent) continue;
-
-    if (m.thread === 'epic') {
-      if (m.by !== owner) continue;
+  for (const item of modelV2.agentQueue(state, owner)) {
+    if (item.kind === 'split-request') {
       events.push({
-        id: `split-request:${m.id}`,
+        id: item.id,
         kind: 'split-request',
-        who: m.by,
-        text: m.text,
-        at: m.at,
+        who: item.owner,
+        text: item.text,
+        at: item.at,
+        thread: 'epic',
         files: ['epic.md', 'proposal.md'],
       });
       continue;
     }
 
-    const thread = threadById.get(m.thread);
-    if (!thread) continue;
-    // Only the person who claimed the thread can ask their agent from it.
-    if (thread.claim?.person !== owner || m.by !== owner) continue;
-    const task = taskById.get(thread.task);
-    if (!task) continue;
+    const thread = threadById.get(item.thread);
+    const task = item.task ? taskById.get(item.task) : undefined;
+    if (!thread || !task) continue;
 
     events.push({
-      id: `message-for-agent:${m.id}`,
+      id: item.id,
       kind: 'message-for-agent',
-      who: m.by,
-      text: m.text,
-      at: m.at,
+      who: item.owner,
+      text: item.text,
+      at: item.at,
       thread: thread.id,
       threadNumber: thread.number,
       task: task.id,
@@ -195,13 +310,14 @@ export function v2AgentEvents(
   return events.sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
 }
 
-function printV2Event(e: V2AgentEvent, folder: string): string[] {
+function printV2Event(e: V2AgentEvent, folder: string, num?: { index: number; total: number }): string[] {
+  const prefix = num ? `${num.index} of ${num.total}${e.retry ? ' (retry)' : ''} · ` : '';
   if (e.kind === 'message-for-agent') {
     const files = e.files.length ? e.files.join(', ') : '(no component files yet)';
     // A task-level thread has no component: the agent may need any file in the task folder.
     const about = e.component === null ? [`  About: the whole task, folder ${e.taskDir}/ (not one component)`] : [];
     return [
-      `MESSAGE FOR AGENT in task ${e.taskNumber} ("${e.taskTitle}"), thread #${e.threadNumber} (${e.thread})`,
+      `${prefix}MESSAGE FOR AGENT in task ${e.taskNumber} ("${e.taskTitle}"), thread #${e.threadNumber} (${e.thread})`,
       `  ${e.who}: ${e.text}`,
       ...about,
       `  Files: ${files}`,
@@ -210,10 +326,10 @@ function printV2Event(e: V2AgentEvent, folder: string): string[] {
   }
   if (e.kind === 'split-request') {
     return [
-      `SPLIT REQUEST in epic chat`,
+      `${prefix}SPLIT REQUEST in epic chat`,
       `  ${e.who}: ${e.text}`,
       `  Files: epic.md, proposal.md`,
-      `  Next: read epic.md, write the proposed tasks and links in proposal.md, and reply if needed.`,
+      `  Next: read epic.md, write the proposed tasks and links in proposal.md, then run: agent-board reply ${folder} --thread epic "<what you proposed>"`,
     ];
   }
   if (e.kind === 'undo') {
@@ -230,17 +346,118 @@ function printV2Event(e: V2AgentEvent, folder: string): string[] {
   ];
 }
 
-export function formatV2Events(events: readonly V2AgentEvent[], owner: string, again: string, folder = '.'): string {
-  const blocks = events.map((e) => printV2Event(e, folder).join('\n'));
+export interface FormatV2Options {
+  /** Number of other open requests already taken (in progress). */
+  inProgress?: number;
+}
+
+export function formatV2Events(
+  events: readonly V2AgentEvent[],
+  owner: string,
+  again: string,
+  folder = '.',
+  opts: FormatV2Options = {},
+): string {
+  const requestTotal = events.filter((e) => isRequestEvent(e.kind)).length;
+  let reqIdx = 0;
+  const blocks = events.map((e) => {
+    if (isRequestEvent(e.kind)) {
+      reqIdx += 1;
+      return printV2Event(e, folder, { index: reqIdx, total: requestTotal }).join('\n');
+    }
+    return printV2Event(e, folder).join('\n');
+  });
   const n = events.length;
+  const inProgress = opts.inProgress ?? 0;
   return [
     `${n} new ${n === 1 ? 'event' : 'events'} on the board for ${owner}'s agent.`,
+    `Still in progress (taken): ${inProgress}.`,
     '',
     blocks.join('\n\n'),
     '',
-    `When you are done, run ${again} again.`,
+    'Next steps:',
+    `- With sub-agents: hand each request to one background sub-agent, then run ${again} right away.`,
+    `- Without sub-agents: handle them in order, one by one, then run ${again} again.`,
     '',
   ].join('\n');
+}
+
+function formatAge(ms: number): string {
+  const safe = Math.max(0, ms);
+  if (safe < 60_000) return `${Math.max(1, Math.floor(safe / 1000))}s`;
+  const totalMins = Math.floor(safe / 60_000);
+  if (totalMins < 60) return `${totalMins}m`;
+  const hours = Math.floor(totalMins / 60);
+  const mins = totalMins % 60;
+  return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
+}
+
+/**
+ * Inspects open requests for `owner`'s agent in `folder`, returning queued and taken items with age.
+ * Does not mutate `.agent-board/queue.json`.
+ */
+export function queueForFolder(folder: string, owner: string, now = Date.now(), retryAfterMs = WORKING_MS): V2QueueResult {
+  const docFile = stateFile(folder, DOC_FILE);
+  if (!existsSync(docFile)) {
+    throw new Error(`No board found in ${folder} (${docFile}).`);
+  }
+  const doc = loadDoc(docFile);
+  let state: modelV2.EpicState;
+  try {
+    if (modelV2.schemaOf(doc) !== modelV2.V2_SCHEMA) {
+      throw new Error('This board was made with agent-board 1. `queue` works on v2 boards only.');
+    }
+    state = modelV2.readEpic(doc);
+  } finally {
+    doc.destroy();
+  }
+
+  const open = modelV2.agentQueue(state, owner);
+  const openIds = new Set(open.map((q) => q.id));
+  const raw = loadQueueState(folder, state, owner, now);
+  const { activeTaken, retriedIds } = reconcileQueue(raw, openIds, now, retryAfterMs);
+
+  const taskById = new Map(state.tasks.map((t) => [t.id, t]));
+  const threadById = new Map(state.threads.map((t) => [t.id, t]));
+
+  const items: V2QueueEntry[] = open.map((item) => {
+    const takenAt = activeTaken[item.id] ?? null;
+    const status: 'queued' | 'taken' = takenAt !== null ? 'taken' : 'queued';
+    const retry = retriedIds.has(item.id);
+    let location = 'epic chat';
+    if (item.kind === 'message-for-agent') {
+      const th = threadById.get(item.thread);
+      const task = item.task ? taskById.get(item.task) : undefined;
+      location =
+        th && task
+          ? `task ${task.number} ("${task.title}"), thread #${th.number} (${th.id})`
+          : `thread ${item.thread}`;
+    }
+    return { item, status, takenAt, retry, location };
+  });
+
+  if (items.length === 0) {
+    return { items, text: `No open requests for ${owner}'s agent.\n` };
+  }
+
+  const takenCount = items.filter((e) => e.status === 'taken').length;
+  const queuedCount = items.length - takenCount;
+  const lines: string[] = [
+    `Open requests for ${owner}'s agent: ${items.length} (${queuedCount} queued, ${takenCount} taken).`,
+    '',
+  ];
+  for (const entry of items) {
+    const reqAge = `${formatAge(now - entry.item.at)} ago`;
+    const tag =
+      entry.status === 'taken' && entry.takenAt !== null
+        ? `taken ${formatAge(now - entry.takenAt)} ago · requested ${reqAge}`
+        : `${entry.retry ? 'queued (retry)' : 'queued'} · requested ${reqAge}`;
+    lines.push(`${entry.item.position}. [${tag}] ${entry.location}`);
+    lines.push(`   ${entry.item.owner}: ${entry.item.text}`);
+  }
+  lines.push('');
+
+  return { items, text: lines.join('\n') };
 }
 
 export interface WaitV2Options {
@@ -251,6 +468,8 @@ export interface WaitV2Options {
   pollMs?: number;
   heartbeatMs?: number;
   settleMs?: number;
+  /** How long a taken request stays in progress before returning to the queue as a retry (default WORKING_MS). */
+  retryAfterMs?: number;
   signal?: AbortSignal;
   now?: () => number;
 }
@@ -292,16 +511,37 @@ export async function waitForV2Events(o: WaitV2Options): Promise<WaitV2Result> {
   const now = o.now ?? Date.now;
   const pollMs = o.pollMs ?? 250;
   const beatMs = o.heartbeatMs ?? HEARTBEAT_MS;
+  const retryAfterMs = o.retryAfterMs ?? WORKING_MS;
   const again = o.again ?? `agent-board wait ${o.folder}`;
   const end = now() + (o.timeoutMs ?? DEFAULT_TIMEOUT_MS);
   const read = docReader(o.folder);
 
-  const fresh = () => {
+  const pollOnce = () => {
     const state = read();
-    if (!state) return [];
-    const seen = loadCursor(o.folder);
+    if (!state) return null;
+    const currentNow = now();
     const putBacks = readPutBacks(o.folder);
-    return v2AgentEvents(state, o.owner, putBacks).filter((e) => !seen.has(e.id));
+    const allEvents = v2AgentEvents(state, o.owner, putBacks);
+    const openIds = new Set(allEvents.filter((e) => isRequestEvent(e.kind)).map((e) => e.id));
+    const raw = loadQueueState(o.folder, state, o.owner, currentNow);
+    const reconciled = reconcileQueue(raw, openIds, currentNow, retryAfterMs);
+
+    const untaken: V2AgentEvent[] = [];
+    for (const e of allEvents) {
+      if (isRequestEvent(e.kind)) {
+        if (reconciled.activeTaken[e.id] !== undefined) continue;
+        untaken.push(reconciled.retriedIds.has(e.id) ? { ...e, retry: true } : e);
+      } else {
+        if (reconciled.seenInfo.has(e.id)) continue;
+        untaken.push(e);
+      }
+    }
+
+    return {
+      events: untaken,
+      reconciled,
+      inProgress: Object.keys(reconciled.activeTaken).length,
+    };
   };
 
   const beat = () => writeHeartbeat(o.folder, { state: 'listening', pid: process.pid, at: now() });
@@ -311,15 +551,29 @@ export async function waitForV2Events(o: WaitV2Options): Promise<WaitV2Result> {
   try {
     for (;;) {
       if (o.signal?.aborted) return { code: 130, text: 'Stopped.\n', events: [] };
-      let events = fresh();
-      if (events.length) {
-        await sleep(o.settleMs ?? 300, o.signal);
-        events = fresh();
-        const seen = loadCursor(o.folder);
-        for (const e of events) seen.add(e.id);
-        saveCursor(o.folder, seen);
-        writeHeartbeat(o.folder, { state: 'working', pid: process.pid, at: now() });
-        return { code: 0, text: formatV2Events(events, o.owner, again, o.folder), events };
+      let res = pollOnce();
+      if (res && res.events.length > 0) {
+        if ((o.settleMs ?? 300) > 0) {
+          await sleep(o.settleMs ?? 300, o.signal);
+          res = pollOnce() ?? res;
+        }
+        const handOutAt = now();
+        const nextTaken: Record<string, number> = { ...res.reconciled.activeTaken };
+        const nextSeenInfo = new Set(res.reconciled.seenInfo);
+        for (const e of res.events) {
+          if (isRequestEvent(e.kind)) {
+            nextTaken[e.id] = handOutAt;
+          } else {
+            nextSeenInfo.add(e.id);
+          }
+        }
+        saveQueueState(o.folder, { taken: nextTaken, seenInfo: [...nextSeenInfo] });
+        writeHeartbeat(o.folder, { state: 'working', pid: process.pid, at: handOutAt });
+        return {
+          code: 0,
+          text: formatV2Events(res.events, o.owner, again, o.folder, { inProgress: res.inProgress }),
+          events: res.events,
+        };
       }
       if (now() >= end) {
         clearHeartbeat(o.folder);
