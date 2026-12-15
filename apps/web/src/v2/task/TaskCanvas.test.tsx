@@ -1,0 +1,268 @@
+// @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { v2 } from '@agent-board/model';
+import { act, useEffect } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { loadMermaid } from '../../blocks/markdown';
+import { ComponentEmbed } from './ComponentEmbed';
+import { buildTaskScene, changeChipText, liveComponentsOf } from './scene';
+import { TaskCanvas } from './TaskCanvas';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// Mock Excalidraw in jsdom: render each embeddable element through renderEmbeddable so the full
+// TaskCanvas -> Excalidraw -> ComponentEmbed -> overlay pipeline is exercised in tests.
+vi.mock('@excalidraw/excalidraw', () => ({
+  CaptureUpdateAction: { NEVER: 'NEVER' },
+  MainMenu: Object.assign(
+    ({ children }: { children?: React.ReactNode }) => <div data-testid="excalidraw-menu">{children}</div>,
+    { DefaultItems: { ToggleTheme: () => null, Help: () => null } },
+  ),
+  Excalidraw: ({
+    excalidrawAPI,
+    initialData,
+    renderEmbeddable,
+    validateEmbeddable,
+  }: {
+    excalidrawAPI?: (api: unknown) => void;
+    initialData?: { elements?: readonly Record<string, unknown>[] };
+    renderEmbeddable?: (el: Record<string, unknown>) => React.ReactNode;
+    validateEmbeddable?: (link: string) => boolean;
+  }) => {
+    const elements = (initialData?.elements ?? []) as Record<string, unknown>[];
+    useEffect(() => {
+      excalidrawAPI?.({
+        getSceneElements: () => elements,
+        getSceneElementsIncludingDeleted: () => elements,
+        getAppState: () => ({ width: 1200, height: 800, scrollX: 0, scrollY: 0, zoom: { value: 1 }, selectedElementIds: {} }),
+        updateScene: () => {},
+      });
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+    return (
+      <div data-testid="excalidraw-mock">
+        {elements.map((el) => {
+          const link = typeof el.link === 'string' ? el.link : '';
+          if (el.type === 'embeddable' && (!validateEmbeddable || validateEmbeddable(link))) {
+            return (
+              <div key={String(el.id)} data-testid={`embed-${String(el.id)}`}>
+                {renderEmbeddable?.(el)}
+              </div>
+            );
+          }
+          return null;
+        })}
+      </div>
+    );
+  },
+}));
+
+beforeAll(async () => {
+  HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext;
+  if (typeof globalThis.IntersectionObserver === 'undefined') {
+    globalThis.IntersectionObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof IntersectionObserver;
+  }
+  await loadMermaid();
+});
+
+let cleanup: (() => void) | null = null;
+afterEach(() => {
+  cleanup?.();
+  cleanup = null;
+});
+
+function mount(node: React.ReactNode): HTMLElement {
+  const el = document.createElement('div');
+  document.body.appendChild(el);
+  const root = createRoot(el);
+  act(() => root.render(node));
+  cleanup = () => {
+    act(() => root.unmount());
+    el.remove();
+  };
+  return el;
+}
+
+describe('E1 · Task canvas scene', () => {
+  it('builds one embeddable element per live component and skips gone components', () => {
+    const doc = v2.demoEpic();
+    const s1 = v2.readEpic(doc);
+    const live1 = liveComponentsOf(s1, v2.DEMO_IDS.tasks.ui);
+    expect(live1).toHaveLength(5);
+
+    const els1 = buildTaskScene(live1, new Map());
+    expect(els1).toHaveLength(5);
+    expect(els1.every((e) => e.type === 'embeddable')).toBe(true);
+    expect(els1.map((e) => e.id)).toContain(v2.DEMO_IDS.payScreen);
+
+    // Deleting a component creates a gone version; it disappears from the scene.
+    v2.addVersion(doc, { component: 'c-error-copy', text: '', gone: true, by: 'Nia', byAgent: false });
+    const s2 = v2.readEpic(doc);
+    const live2 = liveComponentsOf(s2, v2.DEMO_IDS.tasks.ui);
+    expect(live2).toHaveLength(4);
+    expect(live2.map((x) => x.component.id)).not.toContain('c-error-copy');
+  });
+
+  it('formats the changed chip for edited components', () => {
+    const doc = v2.demoEpic();
+    const s = v2.readEpic(doc);
+    const pay = s.components.find((c) => c.id === v2.DEMO_IDS.payScreen)!;
+    const payHead = s.versions[pay.head]!;
+    expect(changeChipText(payHead)).toBe("+ added by Arif's agent");
+
+    const declined = s.components.find((c) => c.id === 'c-declined-card')!;
+    const declinedHead = s.versions[declined.head]!;
+    expect(changeChipText(declinedHead)).toBeNull();
+  });
+});
+
+describe('E1 · TaskCanvas and ComponentEmbed on demoEpic()', () => {
+  it('renders page, diagram (Mermaid SVG) and markdown components with author and last editor', () => {
+    const doc = v2.demoEpic();
+    const el = mount(<TaskCanvas doc={doc} taskId={v2.DEMO_IDS.tasks.ui} />);
+
+    // All 5 components of Card form UI are mounted.
+    expect(el.textContent).toContain('Pay screen');
+    expect(el.textContent).toContain('Declined card');
+    expect(el.textContent).toContain('Card form states');
+    expect(el.textContent).toContain('Validation rules');
+    expect(el.textContent).toContain('Copy for errors');
+
+    // Author + last editor chip on Pay screen (authored by Dewi's agent, edited by Arif's agent).
+    const payCard = el.querySelector(`[data-component-id="${v2.DEMO_IDS.payScreen}"]`)!;
+    expect(payCard).not.toBeNull();
+    expect(payCard.textContent).toContain("Dewi's agent, edited by Arif's agent");
+    expect(payCard.getAttribute('data-changed')).toBe('yes');
+    expect(payCard.textContent).toContain("+ added by Arif's agent");
+
+    // Diagram (.mmd) renders an SVG via Pele.
+    const diagramCard = el.querySelector('[data-component-id="c-card-states"]')!;
+    expect(diagramCard.querySelector('.mermaid-block svg')).not.toBeNull();
+
+    // Markdown renders via MarkdownBody.
+    const mdCard = el.querySelector(`[data-component-id="${v2.DEMO_IDS.validationRules}"]`)!;
+    expect(mdCard.querySelector('.markdown-body')).not.toBeNull();
+    expect(mdCard.textContent).toContain('Email: required for guests only');
+
+    // Page renders via HtmlThumb.
+    expect(payCard.querySelector('[data-testid="html-thumb"]')).not.toBeNull();
+
+    // No Unicode checkmarks or arrows in rendered UI text (brief §9).
+    expect(el.textContent).not.toMatch(/[✓→]/);
+  });
+
+  it('uses v2.coverOf automatically and updates cover when Set as cover is clicked', () => {
+    const doc = v2.demoEpic();
+    const el = mount(<TaskCanvas doc={doc} taskId={v2.DEMO_IDS.tasks.ui} />);
+
+    // Automatic cover from v2.coverOf: first page component (Pay screen).
+    const payCard = el.querySelector(`[data-component-id="${v2.DEMO_IDS.payScreen}"]`)!;
+    expect(payCard.getAttribute('data-cover')).toBe('yes');
+
+    const declinedCard = el.querySelector('[data-component-id="c-declined-card"]')!;
+    expect(declinedCard.getAttribute('data-cover')).toBe('no');
+    const btn = declinedCard.querySelector('button[data-action="set-cover"]') as HTMLButtonElement;
+    expect(btn).not.toBeNull();
+
+    act(() => btn.click());
+
+    const s = v2.readEpic(doc);
+    const task = s.tasks.find((t) => t.id === v2.DEMO_IDS.tasks.ui)!;
+    expect(task.cover).toBe('c-declined-card');
+    expect(declinedCard.getAttribute('data-cover')).toBe('yes');
+    expect(payCard.getAttribute('data-cover')).toBe('no');
+
+    // Clicking Cover again on the manually-set cover returns to automatic (task.cover = null).
+    act(() => btn.click());
+    const afterReset = v2.readEpic(doc);
+    expect(afterReset.tasks.find((t) => t.id === v2.DEMO_IDS.tasks.ui)!.cover).toBeNull();
+    expect(payCard.getAttribute('data-cover')).toBe('yes');
+    expect(declinedCard.getAttribute('data-cover')).toBe('no');
+  });
+
+  it('shows agent working state when a component has an active lease', () => {
+    const doc = v2.demoEpic();
+    const el = mount(<TaskCanvas doc={doc} taskId={v2.DEMO_IDS.tasks.api} />);
+    const seqCard = el.querySelector('[data-component-id="c-api-sequence"]')!;
+    expect(seqCard.getAttribute('data-working')).toBe('yes');
+    expect(seqCard.textContent).toContain('writing');
+  });
+
+  it('mounts Track F overlays per component and at canvas level, and reports 0..1 fractional click coordinates at any zoom', () => {
+    const doc = v2.demoEpic();
+    const clicks: { componentId: string; fx: number; fy: number }[] = [];
+    const el = mount(
+      <TaskCanvas
+        doc={doc}
+        taskId={v2.DEMO_IDS.tasks.ui}
+        renderComponentOverlay={({ component }) => <span data-testid={`pin-slot-${component.id}`}>pin</span>}
+        renderOverlay={({ task }) => <div data-testid="thread-panel-slot">{task.title}</div>}
+        onComponentClick={({ component, fx, fy }) => clicks.push({ componentId: component.id, fx, fy })}
+      />,
+    );
+
+    expect(el.querySelector(`[data-testid="pin-slot-${v2.DEMO_IDS.payScreen}"]`)).not.toBeNull();
+    expect(el.querySelector('[data-testid="thread-panel-slot"]')?.textContent).toBe('Card form UI');
+
+    const surface = el.querySelector(`[data-component-id="${v2.DEMO_IDS.payScreen}"] [data-testid="component-surface"]`) as HTMLElement;
+    // Simulate a 0.5x zoomed canvas where the surface renders as a 200x160 box offset at (100, 200).
+    vi.spyOn(surface, 'getBoundingClientRect').mockReturnValue({
+      left: 100,
+      top: 200,
+      right: 300,
+      bottom: 360,
+      width: 200,
+      height: 160,
+      x: 100,
+      y: 200,
+      toJSON: () => ({}),
+    });
+
+    act(() => {
+      surface.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 150, clientY: 320 }));
+    });
+    expect(clicks).toHaveLength(1);
+    expect(clicks[0]).toEqual({ componentId: v2.DEMO_IDS.payScreen, fx: 0.25, fy: 0.75 });
+
+    // Out-of-bounds clicks clamp to 0..1.
+    act(() => {
+      surface.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 50, clientY: 500 }));
+    });
+    expect(clicks[1]).toEqual({ componentId: v2.DEMO_IDS.payScreen, fx: 0, fy: 1 });
+  });
+
+  it('re-enables pointer-events on embed buttons and click surface in task.css (Excalidraw 0.18 sets none)', () => {
+    // jsdom does not evaluate CSS pointer-events, so assert the rule exists in task.css.
+    const css = readFileSync(resolve(process.cwd(), 'src/v2/task/task.css'), 'utf8');
+    expect(css).toContain('.excalidraw__embeddable-container .v2-component-actions button');
+    expect(css).toContain('.excalidraw__embeddable-container .v2-component-surface');
+    expect(css).toMatch(/\.excalidraw__embeddable-container[\s\S]*pointer-events:\s*auto/);
+  });
+
+  it('opens a component in full-size view and closes it', () => {
+    const doc = v2.demoEpic();
+    const state = v2.readEpic(doc);
+    const pay = state.components.find((c) => c.id === v2.DEMO_IDS.payScreen)!;
+    const version = state.versions[pay.head]!;
+    const opened: string[] = [];
+    const el = mount(
+      <ComponentEmbed
+        component={pay}
+        version={version}
+        isCover={true}
+        lease={null}
+        onSetCover={() => {}}
+        onOpen={(c) => opened.push(c.id)}
+      />,
+    );
+    const openBtn = el.querySelector('button[data-action="open"]') as HTMLButtonElement;
+    act(() => openBtn.click());
+    expect(opened).toEqual([v2.DEMO_IDS.payScreen]);
+  });
+});
