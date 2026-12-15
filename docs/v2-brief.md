@@ -124,7 +124,7 @@ flowchart TB
   - **Needs you:** max 3 items for the viewer (approve a task, confirm a link, answer a question). Only engineering people are asked to approve; product approval is optional and never asked for. Each has **Go**. Show the next step the viewer can take now: if a task can't be approved yet because of a question for them, show "Answer 1 question in Card form UI", not "Approve".
   - **Live activity:** newest first, short lines ("Arif's agent is changing Payments API").
 - **Centre · Task map:** an Excalidraw canvas with task cards and arrows. The board lays the cards out from the links at first. After that, people may move cards, and the arrows follow.
-- **Right · Epic chat** (about 340 px): chat with the team or with your own agent. A **To** picker (My agent / @person / everyone).
+- **Right · Epic chat** (about 340 px): chat with the team or with your own agent. A **To** picker (My agent / @person / everyone) that keeps the choice the person picked after sending, falling back to Everyone if My agent is no longer allowed.
 
 ### Task card on the map
 
@@ -181,7 +181,7 @@ Notes:
 - **Pins** on components = comment threads. Numbered. The pin colour + icon shows the thread state (see legend below).
 - **Legend** (bottom left): Open question · Agent working · Decided · Resolved.
 - **Left panel** (about 340 px): the task summary and the approve area.
-- **Right panel** (about 340 px): **Threads · N**, the list of all threads. Each row says where the thread is: the component name, or **Task** for a thread about the whole task. At the bottom, a composer, "Start a thread about this task…", with the same To choices as a thread (The thread / My agent / A person). Sending creates a task-level thread with no component and opens it in the right panel. My agent also picks the new thread up.
+- **Right panel** (about 340 px): **Threads · N**, the list of all threads. Each row says where the thread is: the component name, or **Task** for a thread about the whole task. At the bottom, a composer, "Start a thread about this task…", with the same To choices as a thread (The thread / My agent / A person). The To picker stays on the choice the person picked after sending, and falls back to The thread if My agent is no longer allowed. Sending creates a task-level thread with no component and opens it in the right panel. My agent also picks the new thread up.
 
 ### Summary tab
 
@@ -224,10 +224,11 @@ When someone clicks a spot on a component, a pin is created and a thread panel o
   - Person messages: avatar, name, side, time.
   - Agent messages: bot icon, "Arif's agent", time.
   - System lines: "Arif picked this up · only their agent edits from this thread".
-  - **Agent working placeholder** (bottom of the thread, and in epic chat after a "to my agent" request): a live bot message row shown until the agent replies (or the thread is released/resolved). When the agent is listening, it reads "Sent to Arif's agent" with a calm pulsing dot; when working, animated dots with "Arif's agent is working…" (and a live file count such as "· changed 2 files" as edits land); after 10 minutes without a file change, a soft "still working…" with elapsed time; and if no agent is connected, a muted note explaining it will pick the request up when it runs `wait`, with a link to **Connect your agent**.
+  - **Agent working placeholder** (bottom of the thread, and in epic chat after a "to my agent" request): a live bot message row shown until the agent replies (or the thread is released/resolved). With several requests pending, it shows one row per thread, not one per message. When the agent is listening, it reads "Sent to Arif's agent" with a calm pulsing dot; when working, animated dots with "Arif's agent is working…" (and a live file count such as "· changed 2 files" as edits land); after 10 minutes without a file change, a soft "still working…" with elapsed time; and if no agent is connected, a muted note explaining it will pick the request up when it runs `wait`, with a link to **Connect your agent**.
+  - **Queue state** under each open "to my agent" message: **Working** when the agent has taken the request, **Queued · 2nd in line** when it sits behind earlier open requests for the same agent across the epic (or **Queued** when first in line and not yet taken), and nothing once the agent replies.
   - **Change card** inside an agent message: list of changed components + **Show change** + **Undo**.
   - **Decision box** (green): the decided text, who, when, "Added to the task summary".
-- **Composer:** **To** picker (The thread / my agent / @person) + text field + **Send**. "My agent" is only enabled for the person who claimed the thread. For others it stays visible, with the reason as a tooltip: "Arif has this thread. Reply here, and Arif asks their agent."
+- **Composer:** **To** picker (The thread / my agent / @person) + text field + **Send**. After sending, the composer keeps the To choice the person picked; it falls back to The thread if "My agent" is no longer allowed (for example, when a claim is released or taken by someone else). "My agent" is only enabled for the person who claimed the thread. For others it stays visible, with the reason as a tooltip: "Arif has this thread. Reply here, and Arif asks their agent."
 
 On the component, the changed part is outlined and gets a small chip: "+ added by Arif's agent".
 
@@ -315,6 +316,7 @@ Disabled actions stay visible, with the reason as a tooltip (hover and keyboard 
 - Only the claiming person's agent edits from that thread.
 - If a component is being edited by another agent, the new request waits. Show "Waiting its turn" with who is editing.
 - The claimer can **Release** a thread. It goes back to Unclaimed.
+- **Per-agent work queue:** every open "to my agent" request (in threads the person claimed and in epic chat) stays open in that agent's queue, oldest first, until their agent posts a message in the same thread after it. One reply closes every earlier open request in that thread. `agent-board wait` marks handed-out requests as **taken** locally so parallel sub-agents never receive the same request twice; if a taken request is still open after 30 minutes without a reply, it returns to the queue as a retry. Undo and put-back notices are informational (printed once) and are not queue items.
 - **No reminders.** An unclaimed thread never sends a reminder, a notice or an email, however long it waits. It still counts in "Open questions", shows in **Needs you** for the side or person it is addressed to, and blocks approval while it is open.
 
 ### Editing another agent's component
@@ -383,7 +385,7 @@ Approvals reset when the summary changes or any component in the task changes, e
 
 **New in v2, not true in v1:**
 - Components live on the board, not in one person's folder. Every CLI keeps a copy and writes changes back. In v1 only the owner's CLI could change a card.
-- Agents receive chat messages (a new event in `agent-board wait`), and post replies and change cards.
+- Agents work from a derived queue of open requests: `agent-board wait <folder>` returns immediately whenever open untaken requests exist (numbered oldest first, with how many are still in progress, plus guidance to fan out to background sub-agents or work one by one in order), `agent-board queue <folder>` prints all open queued and taken requests with age, and `agent-board reply <folder> --thread <thread> "<text>"` posts the agent reply (attaching changed files and closing every earlier open request in that thread).
 - **Undo** and **Show change** need the board to restore a component's earlier content on every copy.
 
 ## 13. Out of scope (for now)

@@ -36,6 +36,93 @@ export interface AgentWorkStatus {
   changedFiles: number;
 }
 
+export type AgentRequestKind = 'message-for-agent' | 'split-request';
+
+export interface AgentQueueItem {
+  /** Event id matching `v2AgentEvents`: `message-for-agent:<msgId>` or `split-request:<msgId>`. */
+  id: string;
+  kind: AgentRequestKind;
+  /** Message id in `state.messages`. */
+  messageId: string;
+  /** Thread id, or `'epic'` for epic chat. */
+  thread: string;
+  /** Task id for task threads, or `null` for epic chat. */
+  task: string | null;
+  /** Person whose agent owns this request. */
+  owner: string;
+  text: string;
+  at: number;
+  /** 1-based position in `owner`'s open queue (oldest first). */
+  position: number;
+}
+
+function openRequests(state: EpicState, owner?: string): Omit<AgentQueueItem, 'position'>[] {
+  const ordered = [...state.messages].sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
+  const lastAgentReplyIdx = new Map<string, number>();
+
+  for (let i = 0; i < ordered.length; i++) {
+    const m = ordered[i]!;
+    if (!m.byAgent) continue;
+    if (owner !== undefined && m.by !== owner) continue;
+    lastAgentReplyIdx.set(`${m.thread}\0${m.by}`, i);
+  }
+
+  const taskIds = new Set(state.tasks.map((t) => t.id));
+  const threadById = new Map(state.threads.map((t) => [t.id, t]));
+  const open: Omit<AgentQueueItem, 'position'>[] = [];
+
+  for (let i = 0; i < ordered.length; i++) {
+    const m = ordered[i]!;
+    if (m.byAgent || m.to !== 'agent') continue;
+    if (owner !== undefined && m.by !== owner) continue;
+
+    const lastReply = lastAgentReplyIdx.get(`${m.thread}\0${m.by}`) ?? -1;
+    if (i <= lastReply) continue;
+
+    if (m.thread === 'epic') {
+      open.push({
+        id: `split-request:${m.id}`,
+        kind: 'split-request',
+        messageId: m.id,
+        thread: 'epic',
+        task: null,
+        owner: m.by,
+        text: m.text,
+        at: m.at,
+      });
+      continue;
+    }
+
+    const thread = threadById.get(m.thread);
+    if (!thread || thread.state === 'resolved') continue;
+    if (thread.claim?.person !== m.by) continue;
+    if (!taskIds.has(thread.task)) continue;
+
+    open.push({
+      id: `message-for-agent:${m.id}`,
+      kind: 'message-for-agent',
+      messageId: m.id,
+      thread: thread.id,
+      task: thread.task,
+      owner: m.by,
+      text: m.text,
+      at: m.at,
+    });
+  }
+
+  return open;
+}
+
+/**
+ * Pure selector for an agent's open work queue across the epic (claimed task threads and epic chat).
+ * A request is a non-agent `to: 'agent'` message from `owner`; it stays open until `owner`'s agent
+ * posts a message in the same thread after it (or the thread is released/resolved).
+ * Returns open requests oldest first, with 1-based `position`.
+ */
+export function agentQueue(state: EpicState, owner: string): AgentQueueItem[] {
+  return openRequests(state, owner).map((item, idx) => ({ ...item, position: idx + 1 }));
+}
+
 function findAgentState(agents: readonly AgentPresence[] | null | undefined, person: string): AgentState | null {
   if (!agents || agents.length === 0) return null;
   let found: AgentState | null = null;
@@ -76,14 +163,12 @@ export function threadAgentWork(
 
   const threadMessages = state.messages.filter((m) => m.thread === thread.id);
   const alreadyAttached = new Set<string>();
-  let startedAt = thread.claim.at;
-
   for (const m of threadMessages) {
     for (const vid of m.change ?? []) alreadyAttached.add(vid);
-    if (!m.byAgent && m.by === person && m.to === 'agent') {
-      startedAt = m.at;
-    }
   }
+
+  const openInThread = openRequests(state, person).filter((q) => q.thread === thread.id);
+  const startedAt = openInThread.at(-1)?.at ?? thread.claim.at;
 
   const changedComponents = new Set<string>();
   let lastActivityAt = startedAt;
@@ -109,37 +194,27 @@ export function threadAgentWork(
 
 /**
  * Pure selector for the epic chat's in-chat agent loading placeholder.
- * Finds the latest message addressed "to my agent" (`!byAgent && to === 'agent'`) that has
- * no later message from that person's agent in epic chat.
+ * Finds the latest open `to: 'agent'` request in epic chat across all people.
  */
 export function epicChatAgentWork(
   state: EpicState,
   opts: AgentWorkOptions = {},
 ): AgentWorkStatus | null {
-  const epicMessages = state.messages.filter((m) => m.thread === 'epic');
-  const repliedAgents = new Set<string>();
+  const openEpic = openRequests(state).filter((q) => q.thread === 'epic');
+  const latest = openEpic.at(-1);
+  if (!latest) return null;
 
-  for (let i = epicMessages.length - 1; i >= 0; i--) {
-    const m = epicMessages[i]!;
-    if (m.byAgent) {
-      repliedAgents.add(m.by);
-      continue;
-    }
-    if (m.to === 'agent' && !repliedAgents.has(m.by)) {
-      const now = opts.now ?? Date.now();
-      const slowAfterMs = opts.slowAfterMs ?? DEFAULT_AGENT_SLOW_MS;
-      const elapsedMs = Math.max(0, now - m.at);
-      const presence = findAgentState(opts.agents, m.by);
-      return {
-        person: m.by,
-        state: classifyState(presence, elapsedMs, slowAfterMs),
-        startedAt: m.at,
-        elapsedMs,
-        silentMs: elapsedMs,
-        changedFiles: 0,
-      };
-    }
-  }
+  const now = opts.now ?? Date.now();
+  const slowAfterMs = opts.slowAfterMs ?? DEFAULT_AGENT_SLOW_MS;
+  const elapsedMs = Math.max(0, now - latest.at);
+  const presence = findAgentState(opts.agents, latest.owner);
 
-  return null;
+  return {
+    person: latest.owner,
+    state: classifyState(presence, elapsedMs, slowAfterMs),
+    startedAt: latest.at,
+    elapsedMs,
+    silentMs: elapsedMs,
+    changedFiles: 0,
+  };
 }

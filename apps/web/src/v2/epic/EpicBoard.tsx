@@ -138,6 +138,7 @@ export function EpicBoard({
           state={state}
           actor={actor}
           agents={agents}
+          agentTaken={view.agentTaken}
           onConnectAgent={() => setConnectAgentOpen(true)}
         />
       </div>

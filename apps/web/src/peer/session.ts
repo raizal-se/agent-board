@@ -24,6 +24,8 @@ export interface SessionView {
   peer: PeerState | null;
   /** What the agent of the CLI that serves this page does (hub mode). Other people's agents are in `peer.online`. */
   agent: AgentState | null;
+  /** Hub mode (v2): open request event ids currently taken (in progress) by this CLI's agent. */
+  agentTaken?: string[];
   /** Hub mode: the last personal invite the CLI made for a page, by request id. */
   ticketLink?: { rid: string; link: string } | { rid: string; error: string } | null;
 }
@@ -56,7 +58,7 @@ export interface Session {
   setCursor(c: { x: number; y: number } | null): void;
 }
 
-export const EMPTY_VIEW: SessionView = { mode: 'hub', me: null, boardName: '', folder: null, cli: null, shared: false, link: null, appUrl: null, peer: null, agent: null };
+export const EMPTY_VIEW: SessionView = { mode: 'hub', me: null, boardName: '', folder: null, cli: null, shared: false, link: null, appUrl: null, peer: null, agent: null, agentTaken: [] };
 
 /** A cursor as other pages send it. */
 export function cursorOf(v: unknown): { x: number; y: number } | null {

@@ -5,11 +5,14 @@ import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { v2 as modelV2 } from '@agent-board/model';
 import { DOC_FILE, STATE_DIR, loadDoc, saveDoc } from '../store';
-import { writeOwner } from '../agent-wait';
+import { saveCursor, WORKING_MS, writeOwner } from '../agent-wait';
 import {
+  activeTakenIds,
   formatV2Events,
   isV2Folder,
   MAX_PUT_BACKS,
+  QUEUE_FILE,
+  queueForFolder,
   readPutBacks,
   recordPutBack,
   v2AgentEvents,
@@ -336,6 +339,239 @@ describe('C3 reply and inbox delivery', () => {
       expect(isV2Folder(dir)).toBe(true);
     } finally {
       await watcher.close();
+    }
+  });
+});
+
+describe('v2 agent queue, wait taken/retry, queue command, and multi-request reply', () => {
+  function setupFolderWithRequests() {
+    const dir = tempDir('ab-v2-queue-');
+    const doc = modelV2.createEpicDoc({
+      title: 'Checkout',
+      problem: 'Slow',
+      goal: 'Fast',
+      limits: 'None',
+      customerVoice: null,
+    });
+    const taskId = modelV2.addTask(doc, { title: 'Card form UI', goal: 'Pay by card', by: 'Dewi', at: 1_000 });
+    const payId = modelV2.addComponent(doc, {
+      task: taskId,
+      type: 'page',
+      title: 'Pay screen',
+      file: 'pay-screen.html',
+      text: '<main>v1</main>',
+      by: 'Dewi',
+      byAgent: true,
+      at: 1_100,
+    });
+    const th1 = modelV2.addThread(doc, {
+      task: taskId,
+      component: payId,
+      anchor: { x: 0.5, y: 0.5, label: 'Email' },
+      by: 'Sari',
+      text: 'Email for guests?',
+      at: 2_000,
+    });
+    modelV2.setClaim(doc, th1, { person: 'Arif', device: 'd-arif', at: 2_100 });
+    modelV2.setThreadState(doc, th1, 'agent-working');
+    const r1 = modelV2.addMessage(doc, {
+      thread: th1,
+      by: 'Arif',
+      byAgent: false,
+      to: 'agent',
+      text: 'Add guest email field.',
+      at: 3_000,
+    });
+    const r2 = modelV2.addMessage(doc, {
+      thread: 'epic',
+      by: 'Arif',
+      byAgent: false,
+      to: 'agent',
+      text: 'Split the epic into 3 tasks.',
+      at: 4_000,
+    });
+    writeOwner(dir, { name: 'Arif', side: 'engineering' });
+    saveDoc(doc, join(dir, STATE_DIR, DOC_FILE));
+    return { dir, doc, taskId, payId, th1, r1, r2 };
+  }
+
+  it('hands out open requests numbered oldest first, never double-hands out taken requests, and retries after WORKING_MS', async () => {
+    const { dir, doc, th1, r1, r2 } = setupFolderWithRequests();
+    let clock = 10_000;
+    const now = () => clock;
+
+    // First wait returns both open requests right away, numbered 1 of 2 and 2 of 2.
+    const first = await waitForV2Events({
+      folder: dir,
+      owner: 'Arif',
+      timeoutMs: 1_000,
+      pollMs: 20,
+      settleMs: 0,
+      now,
+    });
+    expect(first.code).toBe(0);
+    expect(first.events.map((e) => e.id)).toEqual([`message-for-agent:${r1}`, `split-request:${r2}`]);
+    expect(first.text).toContain('1 of 2 · MESSAGE FOR AGENT');
+    expect(first.text).toContain('2 of 2 · SPLIT REQUEST');
+    expect(first.text).toContain('Still in progress (taken): 0.');
+    expect(first.text).toContain('With sub-agents');
+    expect(first.text).toContain('Without sub-agents');
+    expect(existsSync(join(dir, STATE_DIR, QUEUE_FILE))).toBe(true);
+    expect(activeTakenIds(dir, modelV2.readEpic(doc), 'Arif', clock)).toEqual(
+      [`message-for-agent:${r1}`, `split-request:${r2}`].sort(),
+    );
+
+    // Second wait right away does NOT hand out the already-taken requests (times out with code 2).
+    clock = 11_000;
+    const second = await waitForV2Events({
+      folder: dir,
+      owner: 'Arif',
+      timeoutMs: 50,
+      pollMs: 15,
+      settleMs: 0,
+      now: () => {
+        clock += 20;
+        return clock;
+      },
+    });
+    expect(second.code).toBe(2);
+    expect(second.events).toEqual([]);
+
+    // Adding a 3rd request while r1 and r2 are taken hands out ONLY r3 and reports 2 still in progress.
+    clock = 15_000;
+    const r3 = modelV2.addMessage(doc, {
+      thread: th1,
+      by: 'Arif',
+      byAgent: false,
+      to: 'agent',
+      text: 'Make email optional for signed-in users.',
+      at: 14_000,
+    });
+    saveDoc(doc, join(dir, STATE_DIR, DOC_FILE));
+    const third = await waitForV2Events({
+      folder: dir,
+      owner: 'Arif',
+      timeoutMs: 500,
+      pollMs: 15,
+      settleMs: 0,
+      now,
+    });
+    expect(third.code).toBe(0);
+    expect(third.events.map((e) => e.id)).toEqual([`message-for-agent:${r3}`]);
+    expect(third.text).toContain('1 of 1 · MESSAGE FOR AGENT');
+    expect(third.text).toContain('Still in progress (taken): 2.');
+
+    // After WORKING_MS (30 min), r1 and r2 expire from taken and return marked as (retry).
+    // r3 was taken at 15_000, so at 10_000 + WORKING_MS it is still active.
+    clock = 10_000 + WORKING_MS;
+    const retried = await waitForV2Events({
+      folder: dir,
+      owner: 'Arif',
+      timeoutMs: 500,
+      pollMs: 15,
+      settleMs: 0,
+      now,
+    });
+    expect(retried.code).toBe(0);
+    expect(retried.events.map((e) => ({ id: e.id, retry: e.retry }))).toEqual([
+      { id: `message-for-agent:${r1}`, retry: true },
+      { id: `split-request:${r2}`, retry: true },
+    ]);
+    expect(retried.text).toContain('1 of 2 (retry) · MESSAGE FOR AGENT');
+    expect(retried.text).toContain('2 of 2 (retry) · SPLIT REQUEST');
+    expect(retried.text).toContain('Still in progress (taken): 1.');
+  });
+
+  it('migrates legacy wait-cursor.json so still-open ids count as taken and do not flood the agent', async () => {
+    const { dir, doc, r1, r2 } = setupFolderWithRequests();
+    // Simulate a legacy v2 folder that only had wait-cursor.json with r1 already printed.
+    saveCursor(dir, new Set([`message-for-agent:${r1}`, 'put-back:old-pb']));
+
+    const res = await waitForV2Events({
+      folder: dir,
+      owner: 'Arif',
+      timeoutMs: 500,
+      pollMs: 15,
+      settleMs: 0,
+      now: () => 20_000,
+    });
+    expect(res.code).toBe(0);
+    // Only r2 is handed out; r1 is treated as taken from the migrated cursor.
+    expect(res.events.map((e) => e.id)).toEqual([`split-request:${r2}`]);
+    expect(res.text).toContain('Still in progress (taken): 1.');
+    expect(activeTakenIds(dir, modelV2.readEpic(doc), 'Arif', 20_000)).toEqual(
+      [`message-for-agent:${r1}`, `split-request:${r2}`].sort(),
+    );
+  });
+
+  it('agent-board queue lists queued and taken requests with age, and help documents queue', async () => {
+    const { dir, doc, th1, r1, r2 } = setupFolderWithRequests();
+    // Take r1 and r2 via wait, then add r3 so we have both taken and queued items.
+    await waitForV2Events({
+      folder: dir,
+      owner: 'Arif',
+      timeoutMs: 500,
+      pollMs: 15,
+      settleMs: 0,
+      now: () => 10_000,
+    });
+    const r3 = modelV2.addMessage(doc, {
+      thread: th1,
+      by: 'Arif',
+      byAgent: false,
+      to: 'agent',
+      text: 'Also validate domain.',
+      at: 65_000,
+    });
+    saveDoc(doc, join(dir, STATE_DIR, DOC_FILE));
+
+    const q = queueForFolder(dir, 'Arif', 130_000);
+    expect(q.items.map((e) => ({ id: e.item.id, status: e.status }))).toEqual([
+      { id: `message-for-agent:${r1}`, status: 'taken' },
+      { id: `split-request:${r2}`, status: 'taken' },
+      { id: `message-for-agent:${r3}`, status: 'queued' },
+    ]);
+    expect(q.text).toContain('Open requests for Arif\'s agent: 3 (1 queued, 2 taken).');
+    expect(q.text).toContain('taken 2m ago');
+    expect(q.text).toContain('queued · requested 1m ago');
+
+    // Run the CLI binary for `queue` and `--help`.
+    const cliOut = execFileSync(process.execPath, [BIN, 'queue', dir], { encoding: 'utf8' });
+    expect(cliOut).toContain("Open requests for Arif's agent: 3");
+    expect(cliOut).toContain('Add guest email field.');
+
+    const helpOut = execFileSync(process.execPath, [BIN, '--help'], { encoding: 'utf8' });
+    expect(helpOut).toContain('queue <folder>');
+  });
+
+  it('reply to a thread with two open requests closes both and reports the count in output', () => {
+    const { dir, doc, th1 } = setupFolderWithRequests();
+    modelV2.addMessage(doc, {
+      thread: th1,
+      by: 'Arif',
+      byAgent: false,
+      to: 'agent',
+      text: 'And add helper text under the email field.',
+      at: 5_000,
+    });
+    saveDoc(doc, join(dir, STATE_DIR, DOC_FILE));
+
+    const stdout = execFileSync(
+      process.execPath,
+      [BIN, 'reply', dir, '--thread', th1, 'Added the email field and helper text.'],
+      { encoding: 'utf8' },
+    );
+    expect(stdout).toContain(`Replied in ${th1}`);
+    expect(stdout).toContain('closed 2 open requests');
+
+    // Reloading shows only the epic split-request remains open in the queue.
+    const reloaded = loadDoc(join(dir, STATE_DIR, DOC_FILE));
+    try {
+      const remaining = modelV2.agentQueue(modelV2.readEpic(reloaded), 'Arif');
+      expect(remaining).toHaveLength(1);
+      expect(remaining[0]!.kind).toBe('split-request');
+    } finally {
+      reloaded.destroy();
     }
   });
 });

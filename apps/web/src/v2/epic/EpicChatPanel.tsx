@@ -1,7 +1,7 @@
 import { v2 } from '@agent-board/model';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type * as Y from 'yjs';
-import { AgentTypingRow } from '../AgentTypingRow';
+import { AgentQueueState, AgentTypingRow } from '../AgentTypingRow';
 import { Avatar } from './Avatar';
 import { formatAgo } from './formatTime';
 import { BotIcon, ChevronDownIcon } from './icons';
@@ -20,6 +20,7 @@ export function EpicChatPanel({
   state,
   actor,
   agents,
+  agentTaken,
   onConnectAgent,
 }: {
   doc: Y.Doc;
@@ -27,6 +28,8 @@ export function EpicChatPanel({
   actor: v2.Actor | null;
   /** Connected agents on the board (from `agentsOnBoard`), used to drive the agent-typing placeholder. */
   agents?: readonly v2.AgentPresence[];
+  /** Open request event ids currently taken (in progress) by the local CLI's agent. */
+  agentTaken?: readonly string[];
   /** Opens the Connect your agent popover when the agent is offline. */
   onConnectAgent?: () => void;
 }) {
@@ -50,6 +53,21 @@ export function EpicChatPanel({
     () => v2.epicChatAgentWork(state, { agents, now }),
     [state, agents, now],
   );
+
+  const queueByMessageId = useMemo(() => {
+    const owners = new Set<string>();
+    for (const m of epicMessages) {
+      if (!m.byAgent && m.to === 'agent') owners.add(m.by);
+    }
+    const map = new Map<string, v2.AgentQueueItem>();
+    for (const owner of owners) {
+      for (const q of v2.agentQueue(state, owner)) {
+        if (q.thread === 'epic') map.set(q.messageId, q);
+      }
+    }
+    return map;
+  }, [state, epicMessages]);
+  const takenSet = useMemo(() => new Set(agentTaken ?? []), [agentTaken]);
 
   const hasPendingAgent = agentWork !== null;
   useEffect(() => {
@@ -154,6 +172,10 @@ export function EpicChatPanel({
                       </span>
                     </span>
                     <span className="ep-msg-text">{msg.text}</span>
+                    {(() => {
+                      const q = queueByMessageId.get(msg.id);
+                      return q ? <AgentQueueState item={q} taken={takenSet.has(q.id)} /> : null;
+                    })()}
                     {msg.proposal && (
                       <ProposalCard
                         doc={doc}

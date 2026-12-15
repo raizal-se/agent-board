@@ -39,6 +39,8 @@ export interface ThreadPanelProps {
   onOpenThread?: (threadId: string) => void;
   /** Connected agents on the board (from `agentsOnBoard`), used to drive the agent-typing placeholder. */
   agents?: readonly v2.AgentPresence[];
+  /** Open request event ids currently taken (in progress) by the local CLI's agent. */
+  agentTaken?: readonly string[];
   /** Opens the Connect your agent popover when the agent is offline. */
   onConnectAgent?: () => void;
 }

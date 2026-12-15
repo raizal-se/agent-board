@@ -49,7 +49,6 @@ export function TaskThreadComposer({
       if (effectiveTo === 'agent') v2.setThreadState(doc, createdId, 'agent-working');
     });
     setText('');
-    setTo('thread');
     onCreated(createdId);
   };
 

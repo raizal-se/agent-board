@@ -25,7 +25,7 @@ import { applyOutbox } from './tickets';
 import { autoExport, autoSave, DOC_FILE, writeExport, EXPORT_FILE, loadDoc, startEpicIfNew, STATE_DIR, type AutoSave } from './store';
 import { fileExists, watchFolder } from './watcher';
 import { startTrace } from './trace';
-import { watchV2Folder } from './v2';
+import { activeTakenIds, watchV2Folder } from './v2';
 
 /** The built web app, next to this package in the monorepo (AGENT_BOARD_WEB_DIR for tests). */
 export const DEFAULT_WEB_DIR = process.env.AGENT_BOARD_WEB_DIR || fileURLToPath(new URL('../../web/dist', import.meta.url));
@@ -168,6 +168,7 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
 
   // The agent's state: listening while a `wait` runs, working from its event to the next file change.
   let agent: AgentState | null = null;
+  let agentTaken: string[] = [];
   const lastChange = () =>
     isV2
       ? Object.values(modelV2.readEpic(doc).versions).reduce(
@@ -176,9 +177,14 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
         )
       : fileItems(doc).reduce((t, f) => (f.owner === name && f.updatedAt > t ? f.updatedAt : t), 0);
   const checkAgent = () => {
-    const next = agentStateOf(readHeartbeat(folder), lastChange(), Date.now());
-    if (next === agent) return;
+    const now = Date.now();
+    const next = agentStateOf(readHeartbeat(folder), lastChange(), now);
+    const nextTaken = isV2 ? activeTakenIds(folder, modelV2.readEpic(doc), name, now) : [];
+    const takenChanged =
+      nextTaken.length !== agentTaken.length || nextTaken.some((id, i) => id !== agentTaken[i]);
+    if (next === agent && !takenChanged) return;
     agent = next;
+    agentTaken = nextTaken;
     net?.peer.setAgent(agent);
     changed();
   };
@@ -248,6 +254,7 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
             peer: s ?? null,
             ticketLink,
             agent,
+            agentTaken,
           };
         },
         onChange: (h) => {

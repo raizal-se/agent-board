@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { DEFAULT_TIMEOUT_MS, durationOf, ownerOf, waitForEvents } from './agent-wait';
-import { isV2Folder, replyToFolder, waitForV2Events } from './v2';
+import { isV2Folder, queueForFolder, replyToFolder, waitForV2Events } from './v2';
 import { DEFAULT_WEB_DIR, startBoard } from './board';
 import { inviteFolder, joinFolder, setupIdentity } from './commands';
 import { cancelTicketCli, inviteTicket, listTickets, ticketLine } from './tickets';
@@ -25,6 +25,8 @@ Commands:
   join <invite link> <folder>         join a shared board into the folder, then watch it
   wait <folder>                       for agents: wait for the next event on the board for this
                                       folder's agent, print it with the next step, and exit
+  queue <folder>                      for agents (v2): list open requests (queued and taken, with age)
+                                      for this folder's agent and exit
   reply <folder> --thread <n> "text"  for agents (v2): post a reply, attach a change card with
                                       your new versions, and move the thread to change-ready
   app                                 serve the web app alone (the page an invite link opens)
@@ -184,6 +186,16 @@ async function waitCommand(args: string[]) {
   process.exit(r.code);
 }
 
+function queueCommand(args: string[]) {
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { name: { type: 'string' } } });
+  if (positionals.length !== 1) throw new Error(`queue takes one folder.\n\n${USAGE}`);
+  const folder = here(positionals[0]!);
+  if (!existsSync(folder)) throw new Error(`Folder not found: ${folder}`);
+  const owner = values.name?.trim() || ownerOf(folder) || resolveIdentity({}).name;
+  const r = queueForFolder(folder, owner);
+  process.stdout.write(r.text);
+}
+
 function replyCommand(args: string[]) {
   const { values, positionals } = parseArgs({
     args,
@@ -203,11 +215,14 @@ function replyCommand(args: string[]) {
   const by = values.name?.trim() || ownerOf(folder) || resolveIdentity({}).name;
   const res = replyToFolder(folder, { thread: values.thread, task: values.task, by, text });
   const n = res.change?.length ?? 0;
-  out(
+  const closed = res.closedRequests;
+  const base =
     n > 0
-      ? `Replied in ${res.threadId} with ${n} ${n === 1 ? 'change' : 'changes'}.`
-      : `Replied in ${res.threadId}.`,
-  );
+      ? `Replied in ${res.threadId} with ${n} ${n === 1 ? 'change' : 'changes'}`
+      : `Replied in ${res.threadId}`;
+  const closedPart =
+    closed > 0 ? ` · closed ${closed} open ${closed === 1 ? 'request' : 'requests'}` : '';
+  out(`${base}${closedPart}.`);
 }
 
 function setupCommand(args: string[]) {
@@ -242,6 +257,7 @@ async function main(argv: string[]) {
   if (command === 'setup') return setupCommand(rest);
   if (command === 'app') return appCommand(rest);
   if (command === 'wait') return waitCommand(rest);
+  if (command === 'queue') return queueCommand(rest);
   if (command === 'reply') return replyCommand(rest);
   throw new Error(`Unknown command: ${command}\n\n${USAGE}`);
 }

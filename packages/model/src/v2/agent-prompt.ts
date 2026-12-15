@@ -80,21 +80,32 @@ ${connectSection}
 - \`${folder}/NN-task-slug/*.md\`: markdown component.
 
 ## 3. How to work
-1. Work only from events printed by \`wait\`. Run:
+1. Loop on \`wait\`. Requests arrive as a queue, oldest first:
 
     ${cli} wait ${folderArg}
 
-2. Wait prints the next event for ${p.name}'s agent:
+   To check what is left in the queue (queued and in progress) at any time, run:
+
+    ${cli} queue ${folderArg}
+
+2. Wait prints open requests and notices for ${p.name}'s agent:
    - **message-for-agent**: ${p.name} picked up a thread and asked you to make a change. Edit the files in that task folder.
-   - **split-request**: ${p.name} asked you in epic chat to split the brief. Read \`epic.md\` and write \`proposal.md\`.
+   - **split-request**: ${p.name} asked you in epic chat to split the brief. Read \`epic.md\`, write \`proposal.md\`, and reply with \`--thread epic\`.
    - **undo**: someone undid one of your changes. Read the restored file before editing again.
    - **put-back**: a file edit was restored from the board (for example, another agent is changing that component). Wait until it is your turn.
 3. Write only inside the task folder named by the event (or \`proposal.md\` for a split request). Never edit \`.agent-board/\`.
-4. When you finish a thread request, post your reply so the board attaches your changed files and marks the thread ready:
+4. **If your tool has sub-agents** (for example Claude Code's Agent tool run in the background):
+   - Give each request to one background sub-agent with the event text, the folder \`${folder}\`, the CLI command \`${cli}\`, and the files listed in the event.
+   - The sub-agent edits the files and finishes with \`${cli} reply ${folderArg} --thread <thread> "<short summary>"\`.
+   - Run \`${cli} wait ${folderArg}\` again right away so new requests are picked up without waiting.
+   - Never give the same request to two sub-agents.
+   - Two requests that touch the same component must run one after the other, not in parallel.
+5. **For code changes that need their own branch**, you may use your tool's own way of starting a separate session or worktree, if it has one. The board does not manage that.
+6. **If your tool has no sub-agents**, handle requests one by one in order, finishing each with \`reply\` before starting the next:
 
     ${cli} reply ${folderArg} --thread <thread> "<short summary of what you changed>"
 
-5. Then run \`${cli} wait ${folderArg}\` again and keep listening until ${p.name} tells you to stop.
+   Then run \`${cli} wait ${folderArg}\` again and keep listening until ${p.name} tells you to stop.
 
 ## 4. Rules
 - Only people approve tasks, confirm links, mark decisions, and answer questions. Never claim a thread or approve for ${p.name}.
