@@ -40,6 +40,15 @@ function fakeSession(start: Partial<SessionView>) {
     approve: vi.fn(),
     deny: vi.fn(),
     revoke: vi.fn(),
+    removePerson: vi.fn((name: string) => {
+      const target = name.toLocaleLowerCase();
+      for (const m of view.peer?.members ?? []) {
+        if (m.name.toLocaleLowerCase() === target) session.revoke(m.pk);
+      }
+      for (const t of view.peer?.tickets ?? []) {
+        if (t.name.toLocaleLowerCase() === target) session.cancelTicket(t.tid);
+      }
+    }),
     makeTicket: vi.fn(async (t) => `${LINK}&t=ticket-for-${t.name}`),
     cancelTicket: vi.fn(),
     share: vi.fn(),
@@ -201,5 +210,112 @@ describe('InviteMenu', () => {
     await click(q(el, 'invite-button'));
     act(() => void document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })));
     expect(q(el, 'invite-pop')).toBeNull();
+  });
+
+  it('groups members into one row per person, hides Remove on self and creator, and shows online/device hints', async () => {
+    const members = [
+      { pk: 'pk-raizal-cli', name: 'Raizal', side: 'engineering' as const, kind: 'cli' as const, by: null, at: 1, sig: 's1', fingerprint: 'f1' },
+      { pk: 'pk-raizal-web', name: 'Raizal', side: 'engineering' as const, kind: 'browser' as const, by: 'pk-raizal-cli', at: 2, sig: 's2', fingerprint: 'f2' },
+      { pk: 'pk-dewi-web', name: 'Dewi', side: 'product' as const, kind: 'browser' as const, by: 'pk-raizal-cli', at: 3, sig: 's3', fingerprint: 'f3' },
+      { pk: 'pk-dewi-cli', name: 'Dewi', side: 'product' as const, kind: 'cli' as const, by: 'pk-raizal-cli', at: 4, sig: 's4', fingerprint: 'f4' },
+      { pk: 'pk-sari-web', name: 'Sari', side: 'sales' as const, kind: 'browser' as const, by: 'pk-raizal-cli', at: 5, sig: 's5', fingerprint: 'f5' },
+    ];
+    const online = [
+      { id: 'o1', pk: 'pk-dewi-cli', name: 'Dewi', side: 'product' as const, kind: 'cli' as const, via: null, cursor: null, agent: 'listening' as const },
+    ];
+    // View as Dewi (not creator): neither Raizal (creator) nor Dewi (self) has Remove; Sari does.
+    const { session } = fakeSession({
+      mode: 'peer',
+      me: { name: 'Dewi', side: 'product' },
+      shared: true,
+      link: LINK,
+      peer: peerState({
+        me: { name: 'Dewi', side: 'product', kind: 'browser', pk: 'pk-dewi-web', fingerprint: 'f3' },
+        members,
+        online,
+      }),
+    });
+    const el = mount(<InviteMenu session={session} />);
+    await click(q(el, 'invite-button'));
+
+    const section = q(el, 'people-section');
+    expect(section).not.toBeNull();
+    const rows = [...section!.querySelectorAll<HTMLElement>('[data-testid="person-row"]')];
+    expect(rows.map((r) => r.dataset.name)).toEqual(['Raizal', 'Dewi', 'Sari']);
+
+    const [raizalRow, dewiRow, sariRow] = rows;
+    expect(raizalRow!.textContent).toContain('engineering');
+    expect(raizalRow!.textContent).toContain('browser · agent');
+    expect(raizalRow!.querySelector('[data-testid="person-remove"]')).toBeNull();
+
+    expect(dewiRow!.textContent).toContain('product');
+    expect(dewiRow!.textContent).toContain('you');
+    expect(dewiRow!.textContent).toContain('online');
+    expect(dewiRow!.textContent).toContain('browser · agent');
+    expect(dewiRow!.querySelector('[data-testid="person-remove"]')).toBeNull();
+
+    expect(sariRow!.textContent).toContain('sales');
+    expect(sariRow!.textContent).toContain('browser');
+    expect(sariRow!.textContent).not.toContain('online');
+    expect(sariRow!.querySelector('[data-testid="person-remove"]')).not.toBeNull();
+  });
+
+  it('confirms inline before removing a person, then revokes every device and cancels their open tickets', async () => {
+    const members = [
+      { pk: 'pk-me', name: 'Raizal', side: 'engineering' as const, kind: 'cli' as const, by: null, at: 1, sig: 's1', fingerprint: 'f1' },
+      { pk: 'pk-dewi-web', name: 'Dewi', side: 'product' as const, kind: 'browser' as const, by: 'pk-me', at: 2, sig: 's2', fingerprint: 'f2' },
+      { pk: 'pk-dewi-cli', name: 'Dewi', side: 'product' as const, kind: 'cli' as const, by: 'pk-me', at: 3, sig: 's3', fingerprint: 'f3' },
+    ];
+    const tickets = [
+      { tid: 'tk-dewi', name: 'Dewi', side: 'product' as const, usesLeft: 1, exp: Date.now() + 86_400_000, byName: 'Raizal' },
+      { tid: 'tk-sari', name: 'Sari', side: 'sales' as const, usesLeft: 1, exp: Date.now() + 86_400_000, byName: 'Raizal' },
+    ];
+    const { session } = fakeSession({
+      mode: 'hub',
+      shared: true,
+      link: LINK,
+      peer: peerState({ members, tickets }),
+    });
+    const el = mount(<InviteMenu session={session} />);
+    await click(q(el, 'invite-button'));
+
+    const dewiRow = el.querySelector<HTMLElement>('[data-testid="person-row"][data-name="Dewi"]')!;
+    await click(dewiRow.querySelector('[data-testid="person-remove"]'));
+    expect(dewiRow.textContent).toContain('Remove Dewi? They lose access to this board on every device.');
+
+    // Cancel does nothing.
+    await click(dewiRow.querySelector('[data-testid="person-remove-cancel"]'));
+    expect(session.removePerson).not.toHaveBeenCalled();
+    expect(dewiRow.querySelector('[data-testid="person-remove-confirm"]')).toBeNull();
+
+    // Confirm removes Dewi: revokes both devices and cancels only Dewi's ticket.
+    await click(dewiRow.querySelector('[data-testid="person-remove"]'));
+    await click(dewiRow.querySelector('[data-testid="person-remove-confirm"]'));
+    expect(session.removePerson).toHaveBeenCalledWith('Dewi');
+    expect(session.revoke).toHaveBeenCalledWith('pk-dewi-web');
+    expect(session.revoke).toHaveBeenCalledWith('pk-dewi-cli');
+    expect(session.cancelTicket).toHaveBeenCalledWith('tk-dewi');
+    expect(session.cancelTicket).not.toHaveBeenCalledWith('tk-sari');
+  });
+
+  it('marks a re-joining removed person as "removed earlier" in Waiting to join', async () => {
+    const requests = [
+      {
+        pk: 'pk-dewi',
+        rid: 'r2',
+        name: 'Dewi',
+        side: 'product' as const,
+        kind: 'browser' as const,
+        at: 2,
+        nameTaken: false,
+        removedEarlier: true,
+        fingerprint: 'x',
+        code: '519',
+      },
+    ];
+    const { session } = fakeSession({ mode: 'hub', shared: true, link: LINK, peer: peerState({ requests }) });
+    const el = mount(<InviteMenu session={session} />);
+    await click(q(el, 'invite-button'));
+    expect(q(el, 'removed-earlier')?.textContent).toBe('removed earlier');
   });
 });

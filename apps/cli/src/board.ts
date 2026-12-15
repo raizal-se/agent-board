@@ -304,6 +304,7 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
     if (c.cmd === 'approve' && typeof c.pk === 'string') p?.approve(c.pk);
     else if (c.cmd === 'deny' && typeof c.pk === 'string') p?.deny(c.pk);
     else if (c.cmd === 'revoke' && typeof c.pk === 'string') p?.revoke(c.pk);
+    else if (c.cmd === 'remove-person' && typeof c.name === 'string') p?.removePerson(c.name);
     else if (c.cmd === 'ticket') makeTicketFor(c);
     else if (c.cmd === 'cancel-ticket' && typeof c.tid === 'string') p?.cancelTicket(c.tid);
     else if (c.cmd === 'share') void share(typeof c.appUrl === 'string' ? c.appUrl : undefined).catch((e: Error) => log(e.message));

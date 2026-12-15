@@ -60,7 +60,7 @@ export function PeerRoot({ invite, appUrl, children }: { invite: Invite; appUrl:
 function Joined({ conn, onBack, children }: { conn: PeerConnection; onBack: () => void; children: (conn: PeerConnection) => ReactNode }) {
   const view = useSession(conn.session);
   const peer = view.peer;
-  const inside = !!peer && peer.member && peer.join.step !== 'rejected';
+  const inside = !!peer && peer.member && peer.join.step !== 'rejected' && peer.join.step !== 'removed';
   // The board mounts only after approval, so the wait screen says when the person got in.
   const waited = useRef(false);
   const [toast, showToast] = useToast();

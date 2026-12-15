@@ -1,3 +1,4 @@
+import type { PeerState } from '@agent-board/sync/peer';
 import { useEffect, useRef, useState } from 'react';
 import { InviteLink, InvitePerson, OpenInvites, Requests } from '../../peer/SharedBar';
 import type { Session, SessionView } from '../../peer/session';
@@ -8,7 +9,7 @@ import { useSession } from '../../peer/useSession';
  * - `share`: the host's own tab, board not shared yet: one click makes the link.
  * - `starting`: shared, the link is on its way (the room is starting).
  * - `wait`: a guest that is not let in yet: they may not invite.
- * - `invite`: a person on the board: the link, personal invites and the requests to join.
+ * - `invite`: a person on the board: the link, personal invites, people on the board and the requests to join.
  */
 export type InviteStep = 'share' | 'starting' | 'wait' | 'invite';
 
@@ -17,6 +18,124 @@ export function inviteStep(view: SessionView): InviteStep {
   if (view.peer && !view.peer.member) return 'wait';
   if (view.mode === 'hub' && !view.shared) return 'share';
   return 'starting';
+}
+
+interface PersonGroup {
+  key: string;
+  name: string;
+  side: PeerState['me']['side'];
+  pks: string[];
+  devices: ('browser' | 'agent')[];
+  isMe: boolean;
+  isCreator: boolean;
+  isOnline: boolean;
+}
+
+/** Group approved member devices into one row per person (by name, preserving join order). */
+export function groupPeople(peer: PeerState): PersonGroup[] {
+  const onlinePks = new Set(peer.online.map((o) => o.pk));
+  const meKey = peer.me.name.toLocaleLowerCase();
+  const byKey = new Map<string, PersonGroup>();
+  for (const m of peer.members) {
+    const key = m.name.toLocaleLowerCase();
+    let g = byKey.get(key);
+    if (!g) {
+      g = {
+        key,
+        name: m.name,
+        side: m.side,
+        pks: [],
+        devices: [],
+        isMe: false,
+        isCreator: false,
+        isOnline: false,
+      };
+      byKey.set(key, g);
+    }
+    g.pks.push(m.pk);
+    const label = m.kind === 'cli' ? 'agent' : 'browser';
+    if (!g.devices.includes(label)) g.devices.push(label);
+    if (m.pk === peer.me.pk || key === meKey) g.isMe = true;
+    if (m.by === null) g.isCreator = true;
+    if (onlinePks.has(m.pk)) g.isOnline = true;
+  }
+  // Keep device hints in a consistent order: browser · agent.
+  for (const g of byKey.values()) {
+    g.devices.sort((a, b) => (a === b ? 0 : a === 'browser' ? -1 : 1));
+  }
+  return [...byKey.values()];
+}
+
+function PeopleOnBoard({ peer, session }: { peer: PeerState; session: Session }) {
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const people = groupPeople(peer);
+  if (people.length === 0) return null;
+
+  return (
+    <section className="v2-invite-section" aria-label="People on this board" data-testid="people-section">
+      <h4>People on this board</h4>
+      <ul className="v2-people-list">
+        {people.map((p) => {
+          const isConfirming = confirming === p.key;
+          return (
+            <li key={p.key} className="v2-person-row" data-testid="person-row" data-name={p.name}>
+              <div className="v2-person-main">
+                <span className={`side-dot side-${p.side}`} aria-hidden="true" />
+                <div className="v2-person-info">
+                  <span className="v2-person-line">
+                    <strong className="v2-person-name">{p.name}</strong>
+                    <span className="hint">{p.side}</span>
+                    {p.isMe && <span className="hint">· you</span>}
+                    {p.isOnline && <span className="v2-person-online">· online</span>}
+                  </span>
+                  <span className="hint v2-person-devices">{p.devices.join(' · ')}</span>
+                </div>
+                {!p.isMe && !p.isCreator && !isConfirming && (
+                  <button
+                    type="button"
+                    className="btn btn-small"
+                    data-testid="person-remove"
+                    aria-label={`Remove ${p.name}`}
+                    onClick={() => setConfirming(p.key)}
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+              {isConfirming && (
+                <div className="v2-person-confirm" role="alert">
+                  <p className="v2-person-confirm-text">
+                    Remove {p.name}? They lose access to this board on every device.
+                  </p>
+                  <div className="v2-person-confirm-actions">
+                    <button
+                      type="button"
+                      className="btn btn-small btn-danger"
+                      data-testid="person-remove-confirm"
+                      onClick={() => {
+                        session.removePerson(p.name);
+                        setConfirming(null);
+                      }}
+                    >
+                      Remove
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-small"
+                      data-testid="person-remove-cancel"
+                      onClick={() => setConfirming(null)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
 }
 
 /**
@@ -105,6 +224,7 @@ export function InviteMenu({ session, className = 'v2-btn' }: { session: Session
                   <Requests peer={peer} session={session} approveLabel="Let in" denyLabel="Not now" />
                 </section>
               )}
+              <PeopleOnBoard peer={peer} session={session} />
               <section className="v2-invite-section" aria-label="Board link">
                 <h4>Board link</h4>
                 <InviteLink link={view.link} />

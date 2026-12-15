@@ -64,6 +64,7 @@ function hubSession(transport: WebSocketClientTransport): Session {
     approve: (pk) => send({ cmd: 'approve', pk }),
     deny: (pk) => send({ cmd: 'deny', pk }),
     revoke: (pk) => send({ cmd: 'revoke', pk }),
+    removePerson: (name) => send({ cmd: 'remove-person', name }),
     makeTicket: (t: TicketRequest) =>
       new Promise<string>((ok, fail) => {
         // The CLI makes it (it holds the device key) and says the link in its next snapshot.

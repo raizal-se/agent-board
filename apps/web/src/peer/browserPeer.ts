@@ -174,6 +174,7 @@ export async function connectPeer(o: { invite: Invite; appUrl: string; me: Me; r
       approve: (pk) => peer.approve(pk),
       deny: (pk) => peer.deny(pk),
       revoke: (pk) => peer.revoke(pk),
+      removePerson: (name) => void peer.removePerson(name),
       makeTicket: async (t) => {
         const { ticket } = peer.makeTicket({ name: t.name, side: t.side, uses: t.uses, expiresInMs: t.expires ? (mod.parseDuration(t.expires) ?? undefined) : undefined });
         return mod.inviteUrl(appUrl, { ...plain, ticket });

@@ -261,6 +261,7 @@ describe('EpicApp (I0-web integration)', () => {
       approve: vi.fn(),
       deny: vi.fn(),
       revoke: vi.fn(),
+      removePerson: vi.fn(),
       makeTicket: vi.fn(),
       cancelTicket: vi.fn(),
       share,
@@ -335,5 +336,44 @@ describe('EpicApp (I0-web integration)', () => {
     const editBtn = el.querySelector<HTMLButtonElement>('[data-action="edit-summary"]')!;
     expect(editBtn.disabled).toBe(true);
     expect(editBtn.title).toContain('Connecting…');
+  });
+
+  it('shows the removed screen with no board content when the peer was removed', () => {
+    const doc = v2.demoEpic();
+    const view = {
+      ...EMPTY_VIEW,
+      mode: 'peer' as const,
+      me: { name: 'Dewi', side: 'product' as const },
+      shared: true,
+      peer: {
+        me: { name: 'Dewi', side: 'product' as const, kind: 'browser' as const, pk: 'pk-dewi', fingerprint: 'f' },
+        member: false,
+        join: { step: 'removed' as const },
+        online: [],
+        members: [],
+        requests: [],
+        closed: [],
+        blocked: [],
+        linked: false,
+        tickets: [],
+        invitedBy: null,
+      },
+    };
+    const session: Session = {
+      view: () => view,
+      onChange: () => () => {},
+      approve: vi.fn(),
+      deny: vi.fn(),
+      revoke: vi.fn(),
+      removePerson: vi.fn(),
+      makeTicket: vi.fn(),
+      cancelTicket: vi.fn(),
+      share: vi.fn(),
+      setCursor: vi.fn(),
+    };
+    const el = mount(<EpicApp conn={{ ...fakeConn(doc), session }} me={DEWI} />);
+    expect(el.querySelector('[data-testid="removed-screen"]')?.textContent).toContain('You were removed from this board');
+    expect(el.querySelector('[data-testid="epic-topbar"]')).toBeNull();
+    expect(el.querySelector('[data-testid="v2-task-board"]')).toBeNull();
   });
 });

@@ -42,8 +42,21 @@ export function JoinForm({ initial, onJoin }: { initial?: Me; onJoin: (me: Me) =
   );
 }
 
+/** Shown when this device was removed from the board: no board content, plain words. */
+export function RemovedScreen() {
+  return (
+    <div className="join-screen" data-testid="removed-screen">
+      <div className="join-card">
+        <h2>You were removed from this board</h2>
+        <p className="hint">You no longer have access to this board. If you need to rejoin, ask a person on the board.</p>
+      </div>
+    </div>
+  );
+}
+
 /** While the guest waits: plain words only. */
 export function JoinWait({ step, codes, onRetry }: { step: JoinStep; codes?: { by: string; code: string }[]; onRetry?: () => void }) {
+  if (step.step === 'removed') return <RemovedScreen />;
   const done = step.step === 'denied' || step.step === 'rejected';
   return (
     <div className="join-screen" data-testid="join-screen">

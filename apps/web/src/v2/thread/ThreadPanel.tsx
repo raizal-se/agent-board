@@ -434,6 +434,15 @@ export function ThreadPanel({ doc, threadId, viewer, onClose, agents, agentTaken
               );
             }
             const m = item.message;
+            if (m.system) {
+              return (
+                <li key={m.id} className="v2-th-sys" data-testid="thread-system-line">
+                  <span>
+                    {m.text} · {formatTime(m.at)}
+                  </span>
+                </li>
+              );
+            }
             const person = peopleByName.get(m.by);
             const side: v2.PersonSide = person?.side ?? 'product';
             const toLabel = m.to === 'agent' ? 'to their agent' : typeof m.to === 'object' ? `to ${m.to.person}` : null;

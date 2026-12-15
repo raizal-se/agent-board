@@ -32,6 +32,7 @@ describe('plain words', () => {
     expect(joinText({ step: 'waiting', by: ['Raizal'] })).toBe('Waiting for Raizal to let you in');
     expect(joinText({ step: 'in' })).toBe("You're in");
     expect(joinText({ step: 'denied', by: 'Raizal' })).toBe('Raizal did not let you in.');
+    expect(joinText({ step: 'removed' })).toBe('You were removed from this board');
   });
 
   it('says the others are offline only when nobody is online', () => {
