@@ -51,11 +51,11 @@ describe('can (v2 permissions)', () => {
     expect(can('ask-agent', arif, { ...s, thread: thread1 })).toEqual({ ok: true });
     expect(can('ask-agent', dewi, { ...s, thread: thread1 })).toEqual({
       ok: false,
-      why: 'Arif has this thread. Reply here, and Arif asks his agent.',
+      why: 'Arif has this thread. Reply here, and Arif asks their agent.',
     });
     expect(can('ask-agent', nia, { ...s, thread: thread1 })).toEqual({
       ok: false,
-      why: 'Arif has this thread. Reply here, and Arif asks his agent.',
+      why: 'Arif has this thread. Reply here, and Arif asks their agent.',
     });
     expect(can('ask-agent', dewi, { ...s, thread: thread2 })).toEqual({
       ok: false,

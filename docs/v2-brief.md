@@ -221,7 +221,7 @@ When someone clicks a spot on a component, a pin is created and a thread panel o
   - System lines: "Arif picked this up · only his agent edits from this thread".
   - **Change card** inside an agent message: list of changed components + **Show change** + **Undo**.
   - **Decision box** (green): the decided text, who, when, "Added to the task summary".
-- **Composer:** **To** picker (The thread / my agent / @person) + text field + **Send**. "My agent" is only enabled for the person who claimed the thread. For others it stays visible, with the reason as a tooltip: "Arif has this thread. Reply here, and Arif asks his agent."
+- **Composer:** **To** picker (The thread / my agent / @person) + text field + **Send**. "My agent" is only enabled for the person who claimed the thread. For others it stays visible, with the reason as a tooltip: "Arif has this thread. Reply here, and Arif asks their agent."
 
 On the component, the changed part is outlined and gets a small chip: "+ added by Arif's agent".
 
@@ -412,7 +412,7 @@ Approvals reset when the summary changes or any component in the task changes, e
 - **Epic board · arrows and legend:** remove the thick longest-path line and "Longest path: …".
 - **Epic board · Refund card:** "No owner yet · pick up" → "Nobody working on this yet".
 - **Task board · Approve area:** show the two slots, "Product" and "Engineering".
-- **Comment chat:** Dewi's 10:25 message goes to **the thread**, not to Arif's agent. Arif passes it on ("Arif · to his agent"), then Arif's agent updates the page.
+- **Comment chat:** Dewi's 10:25 message goes to **the thread**, not to Arif's agent. Arif passes it on ("Arif · to their agent"), then Arif's agent updates the page.
 - **Everywhere:** check ✓ and → characters, and replace them with SVG icons.
 - **Brief:** add the customer voice (written by Sari) to the epic brief panel.
 - **Epic board · Needs you:** add an example notice, "Changed by Arif's agent · Pay screen", with Show change / Undo.

@@ -76,7 +76,7 @@ export function can(action: Action, actor: Actor, ctx: PermissionContext): Permi
         if (!ctx.thread.claim) return no('Pick up this thread first to ask your agent.');
         if (ctx.thread.claim.person !== actor.person) {
           const claimer = ctx.thread.claim.person;
-          return no(`${claimer} has this thread. Reply here, and ${claimer} asks his agent.`);
+          return no(`${claimer} has this thread. Reply here, and ${claimer} asks their agent.`);
         }
       }
       return OK;
