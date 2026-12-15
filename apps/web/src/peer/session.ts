@@ -43,6 +43,11 @@ export interface Session {
   makeTicket(t: TicketRequest): Promise<string>;
   /** Cancel a personal invite before it is used. */
   cancelTicket(tid: string): void;
+  /**
+   * Share a board that is not shared yet, as `agent-board invite <folder>` does: the CLI that
+   * serves this page makes the room and its link. Hub mode only; a browser peer is shared already.
+   */
+  share(): void;
   /** Where this person's pointer is on the canvas (scene coordinates), or null. */
   setCursor(c: { x: number; y: number } | null): void;
 }

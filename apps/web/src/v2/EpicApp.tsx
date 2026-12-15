@@ -168,6 +168,7 @@ export function EpicApp({
         taskId={openTaskId}
         me={actor ?? null}
         onlinePeople={onlinePeople}
+        session={conn.session}
         coverId={v2.coverOf(state, openTaskId)}
         focusedComponentId={focusedComponentId}
         onBackToEpic={() => navigateToTask(null)}

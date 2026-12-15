@@ -1,6 +1,8 @@
 import { v2 } from '@agent-board/model';
 import { useMemo, type ReactNode } from 'react';
 import type * as Y from 'yjs';
+import type { Session } from '../../peer/session';
+import { InviteMenu } from '../epic/InviteMenu';
 import { useEpic } from '../state';
 import { CheckIcon, LogoMark, OrderArrow, QuestionIcon } from './icons';
 import { liveComponentsOf } from './scene';
@@ -42,6 +44,8 @@ export interface TaskBoardProps {
    * Leave out to hide the pill (TaskBoard has no connection of its own).
    */
   onlinePeople?: readonly string[];
+  /** The board's session: the top bar shows Invite with its popover. Leave out to hide Invite. */
+  session?: Session;
 }
 
 /**
@@ -63,6 +67,7 @@ export function TaskBoard({
   focusedComponentId,
   renderThreadsTab,
   onlinePeople,
+  session,
 }: TaskBoardProps) {
   const state = useEpic(doc);
   const task = state.tasks.find((t) => t.id === taskId) ?? null;
@@ -149,6 +154,7 @@ export function TaskBoard({
             {needs.length > 0 && <span className="v2-count-chip">{needs.length}</span>}
           </button>
         )}
+        {session && <InviteMenu session={session} className="v2-tb-btn" />}
       </header>
 
       <div className="v2-task-body">

@@ -179,6 +179,8 @@ export async function connectPeer(o: { invite: Invite; appUrl: string; me: Me; r
         return mod.inviteUrl(appUrl, { ...plain, ticket });
       },
       cancelTicket: (tid) => void peer.cancelTicket(tid),
+      // A browser peer opened an invite link: the board is shared already.
+      share: () => {},
       setCursor: (c) => {
         nextCursor = c;
         cursorTimer ??= setTimeout(() => {

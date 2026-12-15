@@ -82,6 +82,8 @@ function hubSession(transport: WebSocketClientTransport): Session {
         send({ cmd: 'ticket', rid, ...t });
       }),
     cancelTicket: (tid) => send({ cmd: 'cancel-ticket', tid }),
+    // The CLI picks the web app address (--app-url, config, then the hosted app).
+    share: () => send({ cmd: 'share' }),
     setCursor: (cursor) => {
       nextCursor = cursor;
       cursorTimer ??= setTimeout(() => {

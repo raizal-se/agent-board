@@ -1,8 +1,10 @@
 import type { v2 } from '@agent-board/model';
 import type { ConnectionStatus } from '@agent-board/sync';
 import { useEffect, useRef, useState } from 'react';
+import type { Session } from '../../peer/session';
 import { Avatar } from './Avatar';
 import { LogoMark } from './icons';
+import { InviteMenu } from './InviteMenu';
 
 export interface OnlinePerson {
   name: string;
@@ -16,7 +18,7 @@ export function TopBar({
   onlinePeople,
   forYouCount,
   onForYou,
-  onInvite,
+  session,
 }: {
   epicTitle: string;
   status: ConnectionStatus;
@@ -24,8 +26,8 @@ export function TopBar({
   onlinePeople: readonly OnlinePerson[];
   forYouCount: number;
   onForYou: () => void;
-  /** Opens the host's invite flow. Without it, Invite explains how to invite from the CLI. */
-  onInvite?: () => void;
+  /** The board's session: Invite opens the invite popover. Without it, Invite explains the CLI. */
+  session?: Session;
 }) {
   const isOnline = status === 'online';
   const liveText = isOnline
@@ -89,27 +91,23 @@ export function TopBar({
         ))}
       </div>
 
-      <div className="ep-invite" ref={inviteRef}>
-        <button
-          type="button"
-          className="v2-btn"
-          data-testid="invite-button"
-          aria-expanded={onInvite ? undefined : inviteOpen}
-          onClick={() => (onInvite ? onInvite() : setInviteOpen((o) => !o))}
-        >
-          Invite
-        </button>
-        {inviteOpen && !onInvite && (
-          <div className="ep-invite-pop" role="dialog" aria-label="Invite" data-testid="invite-help">
-            <b>Invite a person</b>
-            <span>
-              On a laptop that watches this board, run{' '}
-              <code>agent-board invite &lt;folder&gt; --for &lt;name&gt; --side &lt;side&gt;</code>. Send the link to that
-              person only.
-            </span>
-          </div>
-        )}
-      </div>
+      {session ? (
+        <InviteMenu session={session} />
+      ) : (
+        <div className="ep-invite" ref={inviteRef}>
+          <button type="button" className="v2-btn" data-testid="invite-button" aria-expanded={inviteOpen} onClick={() => setInviteOpen((o) => !o)}>
+            Invite
+          </button>
+          {inviteOpen && (
+            <div className="ep-invite-pop" role="dialog" aria-label="Invite" data-testid="invite-help">
+              <b>Invite a person</b>
+              <span>
+                On a laptop that watches this board, run <code>agent-board invite &lt;folder&gt;</code>. Send the link to the people you work with.
+              </span>
+            </div>
+          )}
+        </div>
+      )}
     </header>
   );
 }

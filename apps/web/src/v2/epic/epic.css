@@ -184,6 +184,210 @@
   word-break: break-word;
 }
 
+/* The Invite popover: the v1 invite parts (peer/SharedBar.tsx) in the v2 look. */
+.v2-invite-pop {
+  width: 340px;
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
+  gap: 10px;
+  z-index: 20;
+  color: var(--v2-ink, #1d1d1f);
+  white-space: normal;
+  text-align: left;
+}
+
+.v2-invite-pop > b {
+  font-size: 13px;
+}
+
+.v2-invite-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.v2-invite-section + .v2-invite-section {
+  padding-top: 10px;
+  border-top: 1px solid var(--v2-line, #e6e5df);
+}
+
+.v2-invite-pop h4 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--v2-faint, #8a8983);
+}
+
+.v2-invite-pop .hint {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--v2-muted, #5f5e58);
+}
+
+.v2-invite-pop .warning {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--v2-red, #a11d34);
+}
+
+.v2-invite-pop .invite,
+.v2-invite-pop .invite-person {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.v2-invite-pop .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  font: 600 12px/1 var(--v2-font, inherit);
+  color: #1d1d1f;
+  background: #fff;
+  border: 1px solid #d6d5cf;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.v2-invite-pop .btn:hover:not(:disabled) {
+  background: #f6f5f1;
+}
+
+.v2-invite-pop .btn:focus-visible {
+  outline: 2px solid #2f54c8;
+  outline-offset: 2px;
+}
+
+.v2-invite-pop .btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.v2-invite-pop .btn-primary {
+  background: #1d1d1f;
+  border-color: #1d1d1f;
+  color: #fff;
+}
+
+.v2-invite-pop .btn-primary:hover:not(:disabled) {
+  background: #3a3a3d;
+}
+
+.v2-invite-pop .copy-row input,
+.v2-invite-pop .invite-field input {
+  height: 28px;
+  padding: 0 8px;
+  font: 12px/1 var(--v2-font, inherit);
+  color: #1d1d1f;
+  background: #f6f5f1;
+  border: 1px solid #e6e5df;
+  border-radius: 7px;
+}
+
+.v2-invite-pop .copy-row input {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+}
+
+.v2-invite-pop .invite-field {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.v2-invite-pop .invite-field input {
+  background: #fff;
+}
+
+.v2-invite-pop .invite-sides .join-side {
+  justify-content: center;
+  padding: 5px 6px;
+  font-size: 12px;
+  border: 1px solid #e6e5df;
+  border-radius: 7px;
+}
+
+.v2-invite-pop .invite-sides .join-side input {
+  margin: 0;
+}
+
+.v2-invite-pop .invite-sides .join-side.is-picked {
+  border-color: #1d1d1f;
+  background: #f6f5f1;
+}
+
+.v2-invite-pop .people-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.v2-invite-pop .people-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.v2-invite-pop .people-list .btn-small {
+  margin-left: auto;
+  height: 24px;
+  min-height: 24px;
+  font-size: 11.5px;
+}
+
+.v2-invite-pop .side-dot.side-product {
+  background: var(--v2-product, #2f54c8);
+}
+
+.v2-invite-pop .side-dot.side-engineering {
+  background: var(--v2-engineering, #b4480d);
+}
+
+.v2-invite-pop .side-dot.side-sales {
+  background: var(--v2-sales, #7a3cd6);
+}
+
+.v2-invite-pop .join-requests {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.v2-invite-pop .join-request {
+  border: 1px solid #e6e5df;
+  border-radius: 10px;
+  box-shadow: none;
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+.v2-invite-pop .join-request-actions .btn {
+  min-height: 28px;
+}
+
+.v2-invite-pop .fingerprint {
+  margin-top: 2px;
+  font: 600 12px ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #1d1d1f;
+}
+
+.v2-invite-pop .banner {
+  padding: 6px 8px;
+  font-size: 12px;
+  border-radius: 7px;
+  background: var(--v2-green-bg, #ecf6ef);
+  color: var(--v2-green, #17803d);
+}
+
 /* ── Left panel: dashboard ─────────────────────────────────────────── */
 
 .ep-dash {
