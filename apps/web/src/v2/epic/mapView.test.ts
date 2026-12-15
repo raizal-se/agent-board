@@ -8,6 +8,7 @@ import {
   MAP_MIN_ZOOM,
   mapZoomKey,
   panMap,
+  pinchMapView,
   wheelZoomFactor,
   zoomMapAt,
 } from './mapView';
@@ -94,5 +95,22 @@ describe('panMap, wheel and keys', () => {
     expect(isTypingTarget(input)).toBe(true);
     expect(isTypingTarget(div)).toBe(false);
     expect(isTypingTarget(null)).toBe(false);
+  });
+
+  it('pinches and pans with two fingers while clamping zoom', () => {
+    const start = { origin: { x: 0, y: 0, zoom: 1 }, center: { x: 150, y: 100 }, distance: 100 };
+    // Pure pinch out (2x) around (150, 100)
+    const zoomed = pinchMapView(start, { x: 150, y: 100 }, 200);
+    expect(zoomed.zoom).toBe(2);
+    expect(150 * zoomed.zoom + zoomed.x).toBeCloseTo(150);
+    expect(100 * zoomed.zoom + zoomed.y).toBeCloseTo(100);
+
+    // Pure two-finger pan down by 40px
+    const panned = pinchMapView(start, { x: 150, y: 140 }, 100);
+    expect(panned).toEqual({ x: 0, y: 40, zoom: 1 });
+
+    // Clamps to 0.4 floor on strong pinch in
+    const clamped = pinchMapView(start, { x: 150, y: 100 }, 10);
+    expect(clamped.zoom).toBe(MAP_MIN_ZOOM);
   });
 });

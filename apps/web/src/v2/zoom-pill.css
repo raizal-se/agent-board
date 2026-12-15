@@ -1,0 +1,51 @@
+/* Shared zoom pill (− / % / +) used by both the epic map and the task canvas. */
+.v2-zoom-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: #ffffff;
+  border: 1px solid #e6e5df;
+  border-radius: 999px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
+  cursor: default;
+}
+
+.v2-zoom-btn,
+.v2-zoom-pct {
+  display: inline-grid;
+  place-items: center;
+  height: 26px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #1d1d1f;
+  font: 600 11.5px/1 var(--v2-font, inherit);
+  cursor: pointer;
+}
+
+.v2-zoom-btn {
+  width: 26px;
+}
+
+.v2-zoom-pct {
+  min-width: 48px;
+  padding: 0 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.v2-zoom-btn:hover:not(:disabled),
+.v2-zoom-pct:hover {
+  background: #f3f2ee;
+}
+
+.v2-zoom-btn:focus-visible,
+.v2-zoom-pct:focus-visible {
+  outline: 2px solid #2f54c8;
+  outline-offset: 1px;
+}
+
+.v2-zoom-btn:disabled {
+  color: #b5b4ae;
+  cursor: not-allowed;
+}

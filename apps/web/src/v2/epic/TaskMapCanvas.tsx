@@ -12,19 +12,19 @@ import {
   type Point,
 } from './mapScene';
 import {
-  clampZoom,
   fitMapView,
   isTypingTarget,
-  MAP_MAX_ZOOM,
-  MAP_MIN_ZOOM,
   MAP_ZOOM_STEP,
   mapZoomKey,
   panMap,
+  pinchMapView,
   wheelZoomFactor,
   zoomMapAt,
   type MapView,
+  type PinchStart,
   type Size,
 } from './mapView';
+import { ZoomPill } from '../ZoomPill';
 import { OrderStrip } from './OrderStrip';
 import { TASK_CARD_W, TaskCard } from './TaskCard';
 import { canActor, READ_ONLY_WHY } from './viewer';
@@ -232,6 +232,8 @@ export function TaskMapCanvas({
 
   const panRef = useRef<Pan | null>(null);
   const dragRef = useRef<CardDrag | null>(null);
+  const touchesRef = useRef(new Map<number, Point>());
+  const pinchRef = useRef<PinchStart | null>(null);
   const suppressClick = useRef(false);
 
   const taskById = useMemo(() => new Map(state.tasks.map((t) => [t.id, t])), [state.tasks]);
@@ -286,8 +288,26 @@ export function TaskMapCanvas({
     dragRef.current = { id, pointer: e.pointerId, startX: e.clientX, startY: e.clientY, origin, moved: false };
   };
 
-  // Pan: drag the empty map.
+  // Pan: drag the empty map (or two-finger touch pinch-zoom anywhere on the map).
   const startPan = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'touch') {
+      touchesRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touchesRef.current.size === 2) {
+        panRef.current = null;
+        dragRef.current = null;
+        setDragPlace(null);
+        const pts = [...touchesRef.current.values()];
+        const rect = viewRef.current?.getBoundingClientRect();
+        const ox = rect?.left ?? 0;
+        const oy = rect?.top ?? 0;
+        pinchRef.current = {
+          origin: viewNow.current,
+          center: { x: (pts[0]!.x + pts[1]!.x) / 2 - ox, y: (pts[0]!.y + pts[1]!.y) / 2 - oy },
+          distance: Math.hypot(pts[1]!.x - pts[0]!.x, pts[1]!.y - pts[0]!.y),
+        };
+        return;
+      }
+    }
     if (e.button !== 0) return;
     const target = e.target as HTMLElement;
     if (target.closest('button, a, input, textarea, select, .ep-node, .ep-sugg, .ep-sugg-dot, .ep-legend, .ep-arrange-toast')) return;
@@ -298,6 +318,19 @@ export function TaskMapCanvas({
 
   useEffect(() => {
     const onMove = (e: globalThis.PointerEvent) => {
+      if (e.pointerType === 'touch' && touchesRef.current.has(e.pointerId)) {
+        touchesRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pinchRef.current && touchesRef.current.size >= 2) {
+          const pts = [...touchesRef.current.values()];
+          const rect = viewRef.current?.getBoundingClientRect();
+          const ox = rect?.left ?? 0;
+          const oy = rect?.top ?? 0;
+          const center = { x: (pts[0]!.x + pts[1]!.x) / 2 - ox, y: (pts[0]!.y + pts[1]!.y) / 2 - oy };
+          const dist = Math.hypot(pts[1]!.x - pts[0]!.x, pts[1]!.y - pts[0]!.y);
+          setUserView(pinchMapView(pinchRef.current, center, dist));
+          return;
+        }
+      }
       const drag = dragRef.current;
       if (drag && e.pointerId === drag.pointer) {
         const dx = e.clientX - drag.startX;
@@ -314,6 +347,9 @@ export function TaskMapCanvas({
       }
     };
     const onUp = (e: globalThis.PointerEvent) => {
+      if (touchesRef.current.delete(e.pointerId) && touchesRef.current.size < 2) {
+        pinchRef.current = null;
+      }
       const drag = dragRef.current;
       if (drag && e.pointerId === drag.pointer) {
         dragRef.current = null;
@@ -340,7 +376,7 @@ export function TaskMapCanvas({
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
     };
-  }, [doc]);
+  }, [doc, viewRef]);
 
   // Ctrl/⌘ + wheel and trackpad pinch zoom the map around the pointer; a plain wheel or two-finger
   // scroll pans it. The listener is not passive, so the browser never zooms the whole page here.
@@ -397,10 +433,6 @@ export function TaskMapCanvas({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [zoomIn, zoomOut, zoomFit]);
-
-  const percent = Math.round(view.zoom * 100);
-  const atMin = view.zoom <= clampZoom(MAP_MIN_ZOOM) + 1e-6;
-  const atMax = view.zoom >= MAP_MAX_ZOOM - 1e-6;
 
   return (
     <section className="ep-map" aria-label="Task map" data-testid="task-map">
@@ -588,61 +620,37 @@ export function TaskMapCanvas({
           </div>
         )}
 
-        <div className="ep-zoom" role="group" aria-label="Map controls" data-testid="map-zoom">
-          <button
-            type="button"
-            className="ep-zoom-arrange"
-            data-testid="map-arrange"
-            disabled={!actor || state.tasks.length === 0}
-            title={!actor ? READ_ONLY_WHY : 'Arrange the map so the order reads left to right'}
-            onClick={handleArrange}
-          >
-            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <rect x="1.5" y="5.5" width="4" height="5" rx="1" />
-              <rect x="10.5" y="2" width="4" height="4.5" rx="1" />
-              <rect x="10.5" y="9.5" width="4" height="4.5" rx="1" />
-              <path d="M5.5 8h2.5M8 4.25v7.5M8 4.25h2.5M8 11.75h2.5" />
-            </svg>
-            <span>Arrange</span>
-          </button>
-          <span className="ep-zoom-sep" aria-hidden="true" />
-          <button
-            type="button"
-            className="ep-zoom-btn"
-            aria-label="Zoom out"
-            title="Zoom out (⌘ −)"
-            data-testid="map-zoom-out"
-            disabled={atMin}
-            onClick={zoomOut}
-          >
-            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-              <path d="M2 6h8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-            </svg>
-          </button>
-          <button
-            type="button"
-            className="ep-zoom-pct"
-            aria-label={`Zoom ${percent}%, fit the map`}
-            title="Fit the map (⌘ 0)"
-            data-testid="map-zoom-fit"
-            onClick={zoomFit}
-          >
-            {percent}%
-          </button>
-          <button
-            type="button"
-            className="ep-zoom-btn"
-            aria-label="Zoom in"
-            title="Zoom in (⌘ =)"
-            data-testid="map-zoom-in"
-            disabled={atMax}
-            onClick={zoomIn}
-          >
-            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-              <path d="M2 6h8M6 2v8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-            </svg>
-          </button>
-        </div>
+        <ZoomPill
+          className="ep-zoom"
+          zoom={view.zoom}
+          onZoomIn={zoomIn}
+          onZoomOut={zoomOut}
+          onFit={zoomFit}
+          ariaLabel="Map controls"
+          fitLabel="Fit the map"
+          testIdPrefix="map-zoom"
+          leading={
+            <>
+              <button
+                type="button"
+                className="ep-zoom-arrange"
+                data-testid="map-arrange"
+                disabled={!actor || state.tasks.length === 0}
+                title={!actor ? READ_ONLY_WHY : 'Arrange the map so the order reads left to right'}
+                onClick={handleArrange}
+              >
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <rect x="1.5" y="5.5" width="4" height="5" rx="1" />
+                  <rect x="10.5" y="2" width="4" height="4.5" rx="1" />
+                  <rect x="10.5" y="9.5" width="4" height="4.5" rx="1" />
+                  <path d="M5.5 8h2.5M8 4.25v7.5M8 4.25h2.5M8 11.75h2.5" />
+                </svg>
+                <span>Arrange</span>
+              </button>
+              <span className="ep-zoom-sep" aria-hidden="true" />
+            </>
+          }
+        />
       </div>
 
       <div className="ep-legend" data-testid="map-legend" aria-label="Map legend">
