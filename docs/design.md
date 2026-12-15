@@ -2,11 +2,66 @@
 
 Status: agreed in a grilling session on 2026-11-20, updated on 2026-11-21 after the screen
 review, on 2026-11-22 as the build went on, on 2026-11-25 for the new planning flow
-(section 16), on 2026-11-26 for the team roles (section 16.9), and on 2026-12-13 when the fun
-vote was removed. "agent-board" is a working name.
+(section 16), on 2026-11-26 for the team roles (section 16.9), on 2026-12-13 when the fun vote
+was removed, and on 2026-12-15 for v2 (see "What changed on 2026-12-15"). "agent-board" is a working name.
 
-Why the product exists, and what grooming means here: [why.md](why.md). When a design choice is in
-doubt, choose the one that makes the session more fun.
+Why the product exists, and what planning means here: [why.md](why.md). When a design choice is in
+doubt, choose the one that makes the work more fun.
+
+## What changed on 2026-12-15
+
+**v2: a chat-first, async board.** The full spec is [v2-brief.md](v2-brief.md); the build plan is
+[plan/v2.md](plan/v2.md). Where this section and the older sections below disagree, this section
+wins. The older sections stay as the record of v1.
+
+- **No session.** The live session, its timer, its phases and the session bar are gone. People
+  work async; every change shows live for whoever is online. People who were away get a catch-up
+  list. See [how-we-work.md](how-we-work.md).
+- **Slices, halves and homework are gone** (section 16 is v1). In their place:
+  - an **epic** (one Yjs document, `meta.schema = 2`) with a brief, a customer voice, an epic chat,
+    a dashboard and a task map;
+  - **tasks**, each with its own board, ordered by "must be done before" **links**;
+  - **components** on a task board: a page (`.html`), a diagram (`.mmd`, Mermaid) or markdown
+    (`.md`);
+  - **threads**: a pin on a spot of a component, with a chat. A thread is a comment, a question or
+    a decision;
+  - a **summary** per task (goal, decided, open, done when, size), drafted by an agent.
+- **Both boards are Excalidraw canvases.** The task map lays out the cards from the links the first
+  time; after that people may move them. Solid arrows are confirmed links, dashed grey arrows are
+  links an agent suggested. There is no longest-path line.
+- **The board holds the content.** In v1 a file block belonged to the one CLI that wrote it. In v2
+  every component is a chain of versions on the board, and every person's CLI mirrors the epic
+  into the same folder layout (`epic.md`, `proposal.md`, `NN-task-slug/summary.md` and the
+  components). Any claimer's agent may change any component in the task. Undo writes an earlier
+  version back on every copy. A deleted file is a `gone` version; a rename keeps the component.
+- **Claims and leases.** One person picks up a thread; only their agent edits from it. Two pick-ups
+  at once resolve the same way on every copy: the earlier time wins, and on a tie the lower device
+  id. The first write from a working thread takes a lease on the component. A write from another
+  agent meanwhile is put back from the board: "Waiting its turn: Arif's agent is changing Pay
+  screen". An edit with no claim is allowed only on a component this person's agent wrote, while
+  nobody else's claim touches it.
+- **Approval per task.** One product and one engineering approval, no open questions, a summary,
+  and all earlier tasks approved. A change to the summary or any component, even a typo, resets
+  the approvals; each approver sees before and after and clicks **Still OK**. Section 6 (agreement per
+  slice) is v1.
+- **Signed records.** Versions, claims, approvals, leases and accepted suggestions are signed by
+  the device that made them. Every peer puts back a change that fails the signature, comes from a
+  non-member, or breaks a rule for the member's side (for example a claim or an approval written by
+  a sales device).
+- **Sales** comments, writes the customer voice and suggests answers. Sales picks up no threads and
+  does not approve.
+- **Needs you** replaces homework: at most 3 items for the viewer (a question for them, a task they
+  can approve, a link to confirm, a change to something they wrote). There are no reminders.
+- **Joining** shows a 3-digit code on both screens, to read out on a call. It replaces the device
+  fingerprint in the join screen (section 9).
+- **Agents:** `agent-board wait` prints v2 events (a message to the agent from the thread's
+  claimer, a split request from the epic chat, an undo, a put-back). The new `agent-board reply`
+  posts the agent's answer with a change card and moves the thread to change-ready. board.json is
+  not written for v2 epics. See [agents.md](agents.md).
+- **v1 boards are not migrated.** An existing v1 board keeps opening as the old file board.
+  `agent-board watch` on a new folder creates a v2 epic named after the folder.
+- **Not in v2 yet:** pushing approved tasks to Linear (one issue per task, links as "blocks"), and
+  a phone layout.
 
 ## What changed on 2026-12-13
 

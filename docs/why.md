@@ -1,61 +1,74 @@
 # Why agent-board exists
 
-Written on 2026-11-26. For our team first, and later for other teams.
+First written on 2026-11-26. Rewritten on 2026-12-15 for v2, when the board became async-first.
 
 ## Why
 
 > **Building things together should be fun. If it is boring, something is wrong with it, so fix it.**
 
-Grooming is often the most boring meeting in software: one person types while everyone watches,
-and afterwards someone writes it all again as tickets. We do not accept that. agent-board exists
-to make grooming fun.
+Planning a feature is often the most boring part of software. One person types while everyone
+watches. Afterwards someone writes it all again as tickets. We do not accept that.
+
+In v1 we fixed this with a live session: everyone in the same 30 to 60 minutes, with a timer. That
+worked when people could meet. It did not work for a team in different time zones, or for a sales
+person who has ten minutes between calls. The people who were not there had to catch up anyway. So
+v2 drops the session. The board is the meeting.
 
 ## How
 
-1. **Machines do the boring parts.** Agents write the first drafts, cross-check the two sides,
-   chase the gaps and type the tickets. People never do clerical work.
-2. **People do the fun parts.** Thinking, arguing about ideas, deciding, drawing on the canvas.
-3. **Progress you can see.** Cards appear live, questions close, slices turn agreed. Small wins,
-   often.
-4. **Short, with a clear end.** One session, one finish line. No meeting that drags on.
-5. **Together, at the same time.** Like a co-op game, not forms filled in turns.
+1. **Chat is the input.** People do not build the board by hand. They ask, in a thread or in the
+   epic chat, and an agent writes the result on the board.
+2. **Agents write, people decide.** Agents draft pages, diagrams, notes and the task summary. Only a
+   person approves a task, confirms a link, marks a decision or answers a question.
+3. **Async, but live.** There is no meeting and no timer. Everyone who is online sees each change
+   as it happens. Someone who was away gets a catch-up list: what needs them, and what changed.
+4. **One owner per change.** One person picks up a thread. Only their agent edits from it. Two
+   agents never edit the same component at the same time.
+5. **Decisions do not get lost in chat.** A thread can be marked a decision or a question.
+   Decisions go into the task summary. Open questions block approval.
+6. **Show the next step, not the rule.** A blocked thing says what to do next and who can do it:
+   "Next: answer 1 question", "Approve after 2 and 3".
+7. **No reminders.** An open question stays in the counts and in Needs you for the person or side
+   it is for. Nobody gets a nag.
 
-Fun comes from flow, progress and good arguments, not from gimmicks. A little delight is fine. If
-the fun lives only in animations, the boring parts are still there under them.
+Fun comes from flow, progress and good arguments. Progress you can see is a big part of it: a page
+changes while you read the thread, a question closes, a task turns green.
 
 ## What
 
-agent-board: a live board where product and engineering groom together with their agents. The flow
-is in [design.md section 16](design.md#16-planning-flow-agreed-on-2026-11-25).
+agent-board v2: a shared planning space for a product team and their agents. An epic is split into
+tasks. Each task has a board with components. People comment on the components, and the person who
+picks up a comment has their agent do the work. Each task is approved by one product person and one
+engineering person. How it works: [how-we-work.md](how-we-work.md) and
+[design.md](design.md#what-changed-on-2026-12-15).
 
-## What grooming is
+## What planning is
 
-> **Grooming is when product and engineering turn an idea into work that both sides understand and
+> **Planning is when product and engineering turn an idea into work that both sides understand and
 > agree to build.**
 
-- **In:** an idea or a problem. On the board, this is the **brief**.
-- **Out:** **ready slices**. Each slice has a goal, a product half, an engineering half, and no
-  open questions.
-- **Done** when both sides can say: "We know what we build, why, and roughly how. We can find no
-  more surprises today."
+- **In:** an idea or a problem. On the board, this is the **epic brief**.
+- **Out:** **approved tasks**. Each has a summary (goal, decisions, done when, size), its
+  components, no open questions, and approvals from both sides.
+- **Done** when every task is approved: both sides can say "We know what we build, why, and roughly
+  how."
 
-Grooming is **not**:
+Planning is **not**:
 
 - sprint planning (who builds it, and when),
 - estimation theatre (arguing about points),
-- design review (checking finished design or code),
+- design review of finished design or code,
 - a status meeting.
 
-When these leak into grooming, it gets boring. Keep them out.
+When these leak in, it gets boring. Keep them out.
 
 ## The test
 
-The belief is also the test: **boring means something is wrong.**
+The belief is also the test: **boring means something is wrong.** When a step drags, find out
+which one, and fix it in the product or in how we work.
 
-When a step drags, find out which one, and fix it in the product or in how we work.
+Steps to watch first:
 
-Steps in the current flow to watch first:
-
-- **Waiting while the agents draft.** Do the people have something to do?
-- **A queue of questions.** Does answering feel like homework?
-- **The ✓ per slice.** Does it feel like a ceremony?
+- **Waiting for an agent.** Does the person have something else to do while it works?
+- **Approving again after a small change.** Does Still OK keep it to one click?
+- **Catching up after a day away.** Is the list short, and does each line say what to do?

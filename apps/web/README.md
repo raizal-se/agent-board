@@ -1,17 +1,48 @@
 # @agent-board/web
 
-The board page. A React app on an [Excalidraw](https://github.com/excalidraw/excalidraw) canvas.
-The Yjs doc is the source of truth; Excalidraw is only the view.
+The board page. A React app with two [Excalidraw](https://github.com/excalidraw/excalidraw)
+canvases: the epic's task map, and one board per task. The Yjs document is the source of truth;
+Excalidraw is only the view. All rules (who can do what, claims, task status, approvals, Needs you)
+come from `packages/model/src/v2/rules`.
 
 The page runs in one of two ways:
 
 - **Served by the CLI** (`agent-board watch <folder>`). The page talks to the CLI over the `/sync`
   websocket on `127.0.0.1`, and the CLI keeps the folder and the board in step.
 - **Opened from an invite link** (`<app URL>/#<board>.<secret>.<root>`). The browser is a peer of
-  the board by itself, through Trystero and WebRTC. This is how a guest with no CLI joins, and the
-  only way sales joins.
+  the board by itself, through Trystero and WebRTC. This is how a person with no CLI joins, and the
+  only way sales joins. Both screens show the same 3-digit code, so a member can check who is
+  asking to join.
 
-How the board works: [docs/design.md](../../docs/design.md). The planning flow is section 16.
+A document with `meta.schema = 2` opens as a v2 epic. A board made with agent-board 1 is not moved
+to v2: it keeps opening as the old file board.
+
+How the board works: [docs/design.md](../../docs/design.md), "What changed on 2026-12-15", and the
+spec in [docs/v2-brief.md](../../docs/v2-brief.md).
+
+## The screens
+
+In the order a person meets them (screenshots from `e2e/v2-team.e2e.ts`):
+
+1. **Epic board:** brief and customer voice, dashboard with Needs you and live activity, the task
+   map, and the epic chat with its To picker.
+   ![Epic board](../../docs/demo/v2-01-epic-board.png)
+2. **Task board:** the components with their author chips, the pins, and the right panel with the
+   summary and the approval slots.
+   ![Task board](../../docs/demo/v2-02-task-board.png)
+3. **A comment:** a click on a component makes a pin and opens the thread panel.
+   ![Comment pin](../../docs/demo/v2-03-comment-pin.png)
+4. **Change card:** the agent's reply lists the changed components, with **Show change** and
+   **Undo**.
+   ![Change card](../../docs/demo/v2-04-change-card.png)
+5. **Decision:** the thread marked as a decision, added to the task summary.
+   ![Decision](../../docs/demo/v2-05-decision.png)
+6. **Approved:** one product and one engineering approval.
+   ![Approved](../../docs/demo/v2-06-approved.png)
+7. **Still OK:** after a change, each approver sees before and after.
+   ![Still OK](../../docs/demo/v2-07-still-ok.png)
+8. **Approved again** after Still OK.
+   ![Approved again](../../docs/demo/v2-08-reapproved.png)
 
 ## Develop
 
@@ -43,12 +74,16 @@ too.
 | Folder | Part |
 | --- | --- |
 | `src/main.tsx` | Start-up: served by the CLI, an invite link, or no board. |
-| `src/App.tsx` | The board page. |
-| `src/canvas/` | The Excalidraw canvas and the bridge between the Yjs doc and the scene (`sync.ts`, `writeBack.ts`). |
-| `src/board/` | The connection to the CLI, actions, and the layout of the flow (brief, slices, questions). |
-| `src/blocks/` | Markdown and HTML blocks, comment threads, dialogs, the full and compare views. |
-| `src/peer/` | The browser as a peer: the join screen, the shared bar, approval of guests. |
-| `src/PhoneStrip.tsx` | The layout on a phone. |
+| `src/App.tsx` | Opens a v2 epic, or the old file board for a v1 board. |
+| `src/v2/state.ts` | `useEpic(doc)`: the epic as a plain snapshot, read again after each change. |
+| `src/v2/EpicApp.tsx` | The v2 app: switches between the epic board and a task board. |
+| `src/v2/epic/` | Epic board: top bar, brief, dashboard, Needs you, task map, order strip, epic chat, proposal card. |
+| `src/v2/task/` | Task board: canvas with components (HTML, Mermaid, markdown), summary and approval slots, Still OK. |
+| `src/v2/thread/` | Pins, the thread panel, pick up and release, the change card, the decision box. |
+| `src/blocks/` | The HTML and markdown renderers the components reuse. |
+| `src/canvas/` | Excalidraw helpers both canvases use (elements, fit, activation). |
+| `src/board/connection.ts` | The connection to the CLI or to the peers. |
+| `src/peer/` | The browser as a peer: the join screen with the 3-digit code, the shared bar, letting guests in. |
 
 ## Tests
 
@@ -60,13 +95,8 @@ pnpm --filter @agent-board/web e2e         # Playwright
 
 The end-to-end tests in `e2e/` build the page once, then drive it through the real CLI on a temp
 folder. Chromium does not start inside a sandbox, so run them outside one. To run one file, pass its
-name, for example `pnpm --filter @agent-board/web e2e flow`.
+name, for example `pnpm --filter @agent-board/web e2e v2-team`.
 
-The demos record the planning flow as video, with scripted agents that use only files and `wait`:
-
-- `demo.e2e.ts`: two people (product and engineering) and their two agents.
-- `demo-team.e2e.ts`: three browsers (product, engineering, sales), with the customer voice,
-  homework, the agreement and "Copy as tickets".
-
-With `SHOTS_DIR` set, the team demo also saves a screenshot of each step. The ones in
-`docs/demo/` and the root README come from `SHOTS_DIR=$PWD/../../docs/demo pnpm e2e demo-team`.
+`v2-team.e2e.ts` is the two-person test: two CLIs (product and engineering), a sales browser, and a
+scripted agent that only writes files and runs `wait` and `reply`. It saves the screenshots above to
+`docs/demo/` (set `SHOTS_DIR` to save them elsewhere).
