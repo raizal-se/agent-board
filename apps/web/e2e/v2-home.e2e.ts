@@ -22,7 +22,8 @@ test('home page renders at the static app root, fills prompts live, copies, and 
 
     await page.getByTestId('home-name').fill('Dewi');
     await page.getByTestId('home-epic').fill('Checkout');
-    await page.getByLabel('Product').check();
+    await page.locator('.home-side-pill', { hasText: 'Product' }).click();
+    await expect(page.getByRole('radio', { name: 'Product' })).toBeChecked();
 
     await expect(page.getByTestId('home-folder-hint')).toContainText('./checkout');
     await expect(startPrompt).toHaveValue(/setup --name Dewi --side product/);
