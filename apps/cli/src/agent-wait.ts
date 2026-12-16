@@ -35,10 +35,18 @@ function readJson(file: string): unknown {
   }
 }
 
+/** The person and side whose folder this is, as `watch` wrote it. */
+export function ownerInfoOf(folder: string): { name?: string; side?: string } | undefined {
+  const v = readJson(stateFile(folder, OWNER_FILE)) as { name?: unknown; side?: unknown } | undefined;
+  if (!v || typeof v !== 'object') return undefined;
+  const name = typeof v.name === 'string' && v.name ? v.name : undefined;
+  const side = typeof v.side === 'string' && v.side ? v.side : undefined;
+  return name || side ? { name, side } : undefined;
+}
+
 /** The person whose folder this is, as `watch` wrote it. */
 export function ownerOf(folder: string): string | undefined {
-  const v = readJson(stateFile(folder, OWNER_FILE)) as { name?: unknown } | undefined;
-  return typeof v?.name === 'string' && v.name ? v.name : undefined;
+  return ownerInfoOf(folder)?.name;
 }
 
 export function writeOwner(folder: string, who: { name: string; side: string }) {

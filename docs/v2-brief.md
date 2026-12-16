@@ -112,6 +112,22 @@ flowchart TB
 
 ---
 
+## Home page
+
+Shown at the web app root (https://agent-board-9nb.pages.dev/) when there is no invite hash in the URL, no saved last invite, and no local CLI serving the page. It is also always reachable at `?home` (which does not clash with invite hashes).
+
+- **Existing board routing stays the same:** an invite hash opens that board; a page served by `agent-board watch` opens its board; a saved last invite reopens that board.
+- **Getting back and forth:** the `agent-board` brand in the epic top bar links to `?home`. When the home page is opened from a browser that already has a board (CLI-served or a saved last invite), the header shows a **Back to your board** button.
+- **What it shows** (responsive: single column on phone, centered cards on desktop, same warm light theme as v2):
+  1. **What it is:** plain one-paragraph intro in the tone of `docs/why.md`, plus a preview of an epic board.
+  2. **Start your own board:** optional fields (your name, your side, epic name — which derives the local folder name) that fill a copyable agent prompt live. Empty fields tell the agent to ask the person. The prompt has the agent check Node 22+ and pnpm, clone or pull the repo, install and build the web app, run `setup`, start `watch <folder>` as a long-running process, tell the person to open `http://127.0.0.1:4747`, and run `agent-board prompt <folder>` to connect itself. Contains no secrets or invite links.
+  3. **Share it and invite people:** short steps covering personal invites (one use, 7 days, auto-approved while a member or agent is online), browser-only teammates (e.g. sales), teammates with an agent, approving general board-link requests (3-digit code) and removing people from **Invite**, and peer-to-peer sync with local CLI copies.
+  4. **Join someone's board with your agent:** a second copyable prompt that runs setup, asks the person for their invite link privately (never printing it back in shared places), runs `agent-board join '<invite link>' <folder>` as a long-running process, opens `http://127.0.0.1:4747`, and runs `agent-board prompt <folder>`.
+  5. **Links:** GitHub repository, `docs/why.md`, and `docs/how-we-work.md`.
+- **Copy buttons:** use the Clipboard API with a visible **Copied** state and fall back to selecting the prompt text when clipboard access is unavailable.
+
+---
+
 ## 5. Screen 1 · Epic board
 
 **Layout (desktop, about 1440 × 900):**

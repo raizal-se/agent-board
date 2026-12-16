@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { DEFAULT_TIMEOUT_MS, durationOf, ownerOf, waitForEvents } from './agent-wait';
-import { deprecateInFolder, isV2Folder, queueForFolder, replyToFolder, restoreInFolder, waitForV2Events, workingForFolder } from './v2';
+import { deprecateInFolder, isV2Folder, promptForFolder, queueForFolder, replyToFolder, restoreInFolder, waitForV2Events, workingForFolder } from './v2';
 import { DEFAULT_WEB_DIR, startBoard } from './board';
 import { inviteFolder, joinFolder, setupIdentity } from './commands';
 import { cancelTicketCli, inviteTicket, listTickets, ticketLine } from './tickets';
@@ -25,6 +25,7 @@ Commands:
   join <invite link> <folder>         join a shared board into the folder, then watch it
   wait <folder>                       for agents: wait for the next event on the board for this
                                       folder's agent, print it with the next step, and exit
+  prompt <folder>                     print the Connect-your-agent prompt for this watched folder
   queue <folder>                      for agents (v2): list open requests (queued and taken, with age)
                                       for this folder's agent and exit
   working <folder> --thread <id>      for agents (v2): refresh the heartbeat of open taken requests
@@ -203,6 +204,17 @@ function queueCommand(args: string[]) {
   process.stdout.write(r.text);
 }
 
+function promptCommand(args: string[]) {
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: { name: { type: 'string' }, side: { type: 'string' } },
+  });
+  if (positionals.length !== 1) throw new Error(`prompt takes one folder.\n\n${USAGE}`);
+  const folder = here(positionals[0]!);
+  process.stdout.write(promptForFolder(folder, { name: values.name, side: values.side }));
+}
+
 function workingCommand(args: string[]) {
   const { values, positionals } = parseArgs({
     args,
@@ -329,6 +341,7 @@ async function main(argv: string[]) {
   if (command === 'setup') return setupCommand(rest);
   if (command === 'app') return appCommand(rest);
   if (command === 'wait') return waitCommand(rest);
+  if (command === 'prompt') return promptCommand(rest);
   if (command === 'queue') return queueCommand(rest);
   if (command === 'working') return workingCommand(rest);
   if (command === 'reply') return replyCommand(rest);

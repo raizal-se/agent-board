@@ -36,6 +36,7 @@ This saves your name and side in `~/.agent-board/config.json` and creates this d
 | `invite <folder> --cancel <id>` | Cancel an unused personal invite. |
 | `join '<invite link>' <folder>` | Join a shared board into `<folder>`, then watch it. |
 | `wait <folder>` | For agents: wait for the next event for this folder's agent, print it with the next step, and exit. |
+| `prompt <folder>` | Print the Connect-your-agent prompt for this watched folder (same as the board's **Connect your agent** menu). |
 | `reply <folder> --thread <n\|id\|epic> "text"` | For agents (v2): post a reply, attach a change card with new versions, move the thread to `change-ready`, and clear edit leases. |
 | `app` | Serve the web app alone (the page an invite link opens), on port 4748. |
 
@@ -47,6 +48,7 @@ This saves your name and side in `~/.agent-board/config.json` and creates this d
 - `watch` and `join`: `--port <n>` (default `4747`), `--name <name>`, `--side <side>`, `--app-url <URL>`, `--poll` (poll the folder instead of native file events), `--quiet`.
 - `invite --for`: `--side product|engineering|sales`, `--uses <n>` (default `1`), `--expires <time>` (default `7d`, at most `30d`), `--app-url <URL>`. Whoever has the link first can use it, so send it to that person only.
 - `wait`: `--timeout <time>` (default `30m`; exits with code `2` and `"nothing new"`), `--name <name>` (whose agent this is; default: the person `watch` runs as for this folder). Exits `0` with new events; each event prints once. Works on both v2 and v1 boards.
+- `prompt`: `--name <name>`, `--side product|engineering` (defaults to the folder's `owner.json`, then `~/.agent-board/config.json`).
 - `reply`: `--thread <n|id|epic>` (required), `--task <n|id>` (disambiguates a thread number shared across tasks), `--name <name>` (default: the person `watch` runs as for this folder). Works on v2 boards only.
 - `--app-url <URL>` (on `watch`, `join` and `invite`): the web app that invite links open. Without it the CLI uses `appUrl` from `~/.agent-board/config.json` (for example `{ "name": "Dewi", "side": "product", "appUrl": "https://board.example" }`), then `https://agent-board-9nb.pages.dev`.
 - `app`: `--port <n>` (default `4748`), `--host <host>` (default `127.0.0.1`; `0.0.0.0` for other devices).
@@ -120,6 +122,7 @@ In your home folder, `~/.agent-board/`: `config.json` (name and side) and `devic
 | `src/v2/attribute.ts` | Turns file saves, renames, and deletes into v2 versions, leases, and put-backs. |
 | `src/v2/watch-v2.ts` | Connects chokidar, mirror, `V2FileTracker`, put-backs, and inbox for v2 folders. |
 | `src/v2/wait-v2.ts` | `wait` v2 events (`message-for-agent`, `split-request`, `undo`, `put-back`). |
+| `src/v2/prompt.ts` | `prompt` command (prints the local Connect-your-agent prompt for a watched folder). |
 | `src/v2/reply.ts`, `src/v2/inbox.ts` | `reply` command and JSON intent inbox for running boards. |
 | `src/agent-wait.ts` | `wait` for v1 boards, cursor, and heartbeat helpers. |
 | `src/watcher.ts`, `src/sweep.ts`, `src/board-writer.ts` | Folder watcher and writer for v1 boards. |

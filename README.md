@@ -76,7 +76,9 @@ It saves the screenshots to `docs/demo/`. Set `SHOTS_DIR` to save them somewhere
 
 ## Run it
 
-Node 22 or newer and pnpm. From the repo root:
+**Fastest way:** open the home page at `https://agent-board-9nb.pages.dev/` (or `/?home` from any board) and copy the **Start your own board** prompt into your coding agent (Claude Code, Codex, Gemini, etc.). It also has a **Join someone's board with your agent** prompt and sharing steps.
+
+To run it by hand, you need Node 22 or newer and pnpm. From the repo root:
 
 ```sh
 pnpm install
@@ -90,8 +92,10 @@ folder and serves the board at `http://127.0.0.1:4747`. To share it, press Invit
 page and copy the link (or run `agent-board invite ./checkout`); the other person runs
 `agent-board join '<invite link>' <folder>`. Invite links open the web app at
 `https://agent-board-9nb.pages.dev`; to use another address, pass `--app-url <URL>` to `watch`,
-`join` or `invite`, or set `appUrl` in `~/.agent-board/config.json`. Each agent runs `agent-board wait <folder>`. All the
-commands: [apps/cli/README.md](apps/cli/README.md).
+`join` or `invite`, or set `appUrl` in `~/.agent-board/config.json`. To connect an agent to a
+watched folder, run `agent-board prompt <folder>` (prints the same Connect-your-agent prompt as the
+board's menu); each agent loops on `agent-board wait <folder>`. All the commands:
+[apps/cli/README.md](apps/cli/README.md).
 
 A board made with agent-board 1 is not moved to v2. It keeps opening as the old file board.
 
