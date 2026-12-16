@@ -99,6 +99,24 @@
   gap: 8px;
 }
 
+.ep-brand-link {
+  color: inherit;
+  text-decoration: none;
+  border-radius: 8px;
+  padding: 2px 4px 2px 2px;
+  margin-left: -2px;
+}
+
+.ep-brand-link:hover {
+  color: inherit;
+  background: var(--v2-soft, #f6f5f1);
+}
+
+.ep-brand-link:focus-visible {
+  outline: 2px solid var(--v2-link, #2f54c8);
+  outline-offset: 2px;
+}
+
 .ep-logo {
   display: grid;
   place-items: center;

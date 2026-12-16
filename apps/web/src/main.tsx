@@ -4,8 +4,9 @@ import '@excalidraw/excalidraw/index.css';
 import './styles.css';
 import { App } from './App';
 import { connectBoard } from './board/connection';
+import { HomePage } from './home/HomePage';
+import { resolveRoute } from './home/route';
 import { lastInvite } from './peer/browserPeer';
-import { NoBoard } from './peer/JoinScreen';
 import { PeerRoot } from './peer/PeerRoot';
 
 const root = createRoot(document.getElementById('root')!);
@@ -22,26 +23,29 @@ async function servedByCli(): Promise<boolean> {
 }
 
 async function boot() {
-  // An invite link (`<app URL>/#<board>.<secret>.<root>`): this browser is a peer of that board.
-  const hash = location.hash.slice(1);
-  let link = hash ? location.href : null;
-  let appUrl = location.href.replace(/#.*$/, '');
-  if (!link && (await servedByCli())) {
+  const { parseInvite } = await import('@agent-board/sync/peer');
+  const wantsHome = new URLSearchParams(location.search).has('home');
+  const hashInvite = !wantsHome && location.hash.length > 1 ? parseInvite(location.href) : null;
+  const isCli = hashInvite ? false : await servedByCli();
+  const route = resolveRoute({
+    href: location.href,
+    search: location.search,
+    hash: location.hash,
+    isCli,
+    lastInvite: lastInvite(),
+    parseInvite,
+  });
+
+  if (route.screen === 'home') {
+    render(<HomePage backHref={route.backHref} />);
+    return;
+  }
+  if (route.screen === 'cli') {
     render(<App conn={connectBoard()} />);
     return;
   }
-  if (!link) {
-    const last = lastInvite();
-    if (last) ({ invite: link, appUrl } = last);
-  }
-  const { parseInvite } = await import('@agent-board/sync/peer');
-  const invite = link ? parseInvite(link) : null;
-  if (!invite) {
-    render(<NoBoard />);
-    return;
-  }
   render(
-    <PeerRoot invite={invite} appUrl={appUrl}>
+    <PeerRoot invite={route.invite} appUrl={route.appUrl}>
       {(conn) => <App conn={conn} />}
     </PeerRoot>,
   );

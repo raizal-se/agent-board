@@ -83,12 +83,12 @@ export function TopBar({
 
   return (
     <header className="ep-bar" data-testid="epic-topbar">
-      <div className="ep-brand">
+      <a className="ep-brand ep-brand-link" href="?home" data-testid="home-link" title="Home: start a board, connect your agent, share it">
         <span className="ep-logo" aria-hidden="true">
           <LogoMark size={14} />
         </span>
         <b className="ep-brand-name">agent-board</b>
-      </div>
+      </a>
       <span className="ep-crumb-sep" aria-hidden="true">
         /
       </span>
