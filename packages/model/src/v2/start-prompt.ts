@@ -36,16 +36,14 @@ function prereqAndCloneSteps(): string {
 2. Get agent-board in \`${AGENT_BOARD_DIR}\` (reuse it if it is already there):
 
     if [ -d ${AGENT_BOARD_DIR} ]; then
-      cd ${AGENT_BOARD_DIR} && git pull
+      git -C ${AGENT_BOARD_DIR} pull
     else
       git clone ${AGENT_BOARD_REPO_URL} ${AGENT_BOARD_DIR}
     fi
 
-3. Install dependencies and build the board page:
+3. Install dependencies and build the board page (in a subshell, so you stay in the folder you started in; the epic folder below must not go inside ${AGENT_BOARD_DIR}):
 
-    cd ${AGENT_BOARD_DIR}
-    pnpm install
-    pnpm --filter @agent-board/web build`;
+    (cd ${AGENT_BOARD_DIR} && pnpm install && pnpm --filter @agent-board/web build)`;
 }
 
 function askList(items: string[]): string {
@@ -94,9 +92,9 @@ ${askList(missing)}${prereqAndCloneSteps()}
     mkdir -p ${folderArg}
     ${AGENT_BOARD_CLI} watch ${folderArg}
 
-   Wait until it prints \`Board: http://127.0.0.1:4747\`.
+   Wait until it prints \`Board: http://127.0.0.1:4747\`. If port 4747 is already in use, add \`--port 4748\` (or another free port).
 
-6. Tell the person to open http://127.0.0.1:4747 in their browser.
+6. Tell the person to open the Board address it printed in their browser.
 
 7. Connect yourself as this board's agent: run the command below and follow the instructions it prints:
 
@@ -144,9 +142,9 @@ ${askList(missing)}${prereqAndCloneSteps()}
 
     ${AGENT_BOARD_CLI} join '<invite link>' ${folderArg}
 
-   Never print the full invite link back in shared places. Wait until it prints \`Board: http://127.0.0.1:4747\` (if it is a general board link rather than a personal invite, a person on the board approves the request first).
+   Never print the full invite link back in shared places. Wait until it prints \`Board: http://127.0.0.1:4747\` (if it is a general board link rather than a personal invite, a person on the board approves the request first). If port 4747 is already in use, add \`--port 4748\` (or another free port).
 
-6. Tell the person to open http://127.0.0.1:4747 in their browser.
+6. Tell the person to open the Board address it printed in their browser.
 
 7. Connect yourself as this board's agent: run the command below and follow the instructions it prints:
 

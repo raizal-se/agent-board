@@ -17,7 +17,9 @@ describe('startBoardPrompt', () => {
     expect(prompt).toContain('Node 22+');
     expect(prompt).toContain('pnpm');
     expect(prompt).toContain(AGENT_BOARD_REPO_URL);
-    expect(prompt).toContain('git pull');
+    expect(prompt).toContain('git -C ~/agent-board pull');
+    expect(prompt).toContain('(cd ~/agent-board && pnpm install && pnpm --filter @agent-board/web build)');
+    expect(prompt).toContain('--port 4748');
     expect(prompt).toContain('pnpm install');
     expect(prompt).toContain('pnpm --filter @agent-board/web build');
     expect(prompt).toContain('ask the person for:');
