@@ -6,7 +6,7 @@ import { startSweep } from '../sweep';
 import { isIgnored } from '../watcher';
 import { V2FileTracker, type V2Actor, type V2Seal } from './attribute';
 import { clearBoardPid, watchInbox, writeBoardPid } from './inbox';
-import { mirrorEpic, readMirrorManifest } from './mirror';
+import { mirrorEpic, parseAttachmentRelPath, readMirrorManifest } from './mirror';
 import { recordPutBack } from './wait-v2';
 
 export interface WatchV2Options {
@@ -24,7 +24,7 @@ export interface V2FolderWatcher {
 }
 
 function isV2File(relPath: string): boolean {
-  return /\.(md|html|mmd)$/i.test(relPath);
+  return /\.(md|html|mmd)$/i.test(relPath) || parseAttachmentRelPath(relPath) !== null;
 }
 
 /**
@@ -93,7 +93,21 @@ export function watchV2Folder(
   const onFile = (abs: string) => {
     const path = rel(abs);
     if (!isV2File(path)) return;
+    const isAttachment = parseAttachmentRelPath(path) !== null;
     enqueue(path, async () => {
+      if (isAttachment) {
+        let buf: Buffer;
+        try {
+          buf = await readFile(abs);
+        } catch {
+          return;
+        }
+        const res = tracker.saveAttachment(path, buf);
+        if (res.result !== 'ignored' && !res.unchanged) {
+          log(`${res.result} ${path}`);
+        }
+        return;
+      }
       let text: string;
       try {
         text = await readFile(abs, 'utf8');

@@ -8,3 +8,4 @@ export * from './epic-layout';
 export * from './cover';
 export * from './agent-working';
 export * from './deprecated';
+export * from './reading-order';

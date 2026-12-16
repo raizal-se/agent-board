@@ -74,8 +74,10 @@ People talk in chat threads, you put results on the board by writing files, and 
 ${connectSection}
 ## 2. Folder layout
 - \`${folder}/epic.md\`: the epic brief (\`# Title\`, \`## Problem\`, \`## Goal\`, \`## Limits\`).
+- \`${folder}/brief-attachments/<file>\`: reference files attached to the epic brief (e.g. tech spec \`.md\`, text, images, PDF; up to 1 MB each).
 - \`${folder}/proposal.md\`: your split of the brief into tasks (\`## 1. Title\`, goal, optional \`Before: 2, 3\`).
 - \`${folder}/NN-task-slug/summary.md\`: the task summary (\`## Short summary\`, \`## Goal\`, \`## Decided\`, \`## Open\`, \`## Done when\`, \`## Size\`).
+- \`${folder}/NN-task-slug/attachments/<file>\`: reference files attached to that task summary (up to 1 MB each; never treated as components).
 - \`${folder}/NN-task-slug/*.html\`: page component.
 - \`${folder}/NN-task-slug/*.mmd\`: diagram component (Mermaid).
 - \`${folder}/NN-task-slug/*.md\`: markdown component.
@@ -113,6 +115,7 @@ ${connectSection}
 - Every time you write or change a \`summary.md\`, start it with \`## Short summary\`: one plain sentence (at most ${SHORT_SUMMARY_MAX} characters) saying what the task delivers. The epic map shows it on the task card. Never leave it empty.
 - Only people approve tasks, confirm links, mark decisions, and answer questions. Never claim a thread or approve for ${p.name}.
 - Keep replies short and plain. Name the files or changes clearly.
+- Reference attachments in \`brief-attachments/\` and \`NN-task-slug/attachments/\` are mirrored from the board. You can read them or add a new attachment by writing a file there (up to 1 MB); attaching a file does not reset task approvals.
 - A task marked deprecated (its folder has \`DEPRECATED.md\`) is read-only: \`wait\` and \`queue\` skip it, the CLI refuses writes to it, and file edits there are not copied back. Work in its replacement tasks instead.
 `;
 }

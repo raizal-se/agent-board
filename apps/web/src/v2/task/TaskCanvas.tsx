@@ -30,6 +30,7 @@ import {
   zoomCanvasAt,
   type CanvasView,
 } from '../canvasZoom';
+import { ChevronLeftIcon, ChevronRightIcon } from '../attachments/icons';
 import { canActor } from '../epic/viewer';
 import { useEpic } from '../state';
 import { ZoomPill } from '../ZoomPill';
@@ -220,26 +221,53 @@ const renderEmbeddable = (el: NonDeleted<ExcalidrawEmbeddableElement>) => {
 /** Full-size view when a person opens a component from the task canvas. */
 function ComponentFullView({
   item,
+  index,
+  total,
+  onPrev,
+  onNext,
   onClose,
   renderOverlay,
   onSurfaceClick,
 }: {
   item: LiveComponent;
+  index: number;
+  total: number;
+  onPrev: (() => void) | null;
+  onNext: (() => void) | null;
   onClose: () => void;
   renderOverlay?: (ctx: ComponentOverlayContext) => ReactNode;
   onSurfaceClick?: (ctx: ComponentClickContext) => void;
 }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return;
+      if (e.key === 'ArrowLeft' && onPrev) {
+        e.preventDefault();
+        onPrev();
+      } else if (e.key === 'ArrowRight' && onNext) {
+        e.preventDefault();
+        onNext();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose, onPrev, onNext]);
 
   const { component, version } = item;
   return (
-    <div className="v2-modal-backdrop" role="dialog" aria-modal="true" aria-label={component.title} onClick={onClose}>
+    <div
+      className="v2-modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label={component.title}
+      data-testid="component-full-view"
+      data-component-id={component.id}
+      onClick={onClose}
+    >
       <div className="v2-modal" onClick={(e) => e.stopPropagation()}>
         <header className="v2-modal-head">
           <span className="v2-modal-title">
@@ -247,10 +275,39 @@ function ComponentFullView({
             <strong>{component.title}</strong>
             <span className="v2-modal-file">{component.file}</span>
           </span>
-          <button type="button" className="v2-btn-subtle" onClick={onClose} aria-label="Close">
-            <CloseIcon size={14} />
-            <span>Close</span>
-          </button>
+          <div className="v2-modal-actions">
+            <div className="v2-nav-group" role="group" aria-label="Component navigation">
+              <button
+                type="button"
+                className="v2-btn-subtle"
+                data-action="prev-component"
+                disabled={!onPrev}
+                onClick={() => onPrev?.()}
+                aria-label="Previous component"
+              >
+                <ChevronLeftIcon size={12} />
+                <span>Prev</span>
+              </button>
+              <span className="v2-nav-pos" data-testid="component-position">
+                {index + 1} / {total}
+              </span>
+              <button
+                type="button"
+                className="v2-btn-subtle"
+                data-action="next-component"
+                disabled={!onNext}
+                onClick={() => onNext?.()}
+                aria-label="Next component"
+              >
+                <span>Next</span>
+                <ChevronRightIcon size={12} />
+              </button>
+            </div>
+            <button type="button" className="v2-btn-subtle" onClick={onClose} aria-label="Close">
+              <CloseIcon size={14} />
+              <span>Close</span>
+            </button>
+          </div>
         </header>
         <div
           className="v2-modal-body"
@@ -1026,7 +1083,18 @@ export function TaskCanvas({
     ],
   );
 
-  const openItem = openId ? (byId.get(openId) ?? null) : null;
+  const orderedLive = useMemo(() => {
+    const boxById = new Map(plannedComponents.map((el) => [el.id, { x: el.x, y: el.y, height: el.height }]));
+    return v2
+      .orderByReadingPosition(
+        live.map((item) => ({ id: item.component.id, item })),
+        (entry) => boxById.get(entry.id),
+      )
+      .map((entry) => entry.item);
+  }, [live, plannedComponents]);
+
+  const openIndex = openId ? orderedLive.findIndex((i) => i.component.id === openId) : -1;
+  const openItem = openIndex >= 0 ? orderedLive[openIndex]! : null;
 
   return (
     <TaskEmbedsContext.Provider value={contextValue}>
@@ -1110,6 +1178,10 @@ export function TaskCanvas({
         {openItem && (
           <ComponentFullView
             item={openItem}
+            index={openIndex}
+            total={orderedLive.length}
+            onPrev={openIndex > 0 ? () => setOpenId(orderedLive[openIndex - 1]!.component.id) : null}
+            onNext={openIndex < orderedLive.length - 1 ? () => setOpenId(orderedLive[openIndex + 1]!.component.id) : null}
             onClose={() => setOpenId(null)}
             renderOverlay={renderComponentOverlay}
             onSurfaceClick={onComponentClick}

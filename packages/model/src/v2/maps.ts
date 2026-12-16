@@ -1,9 +1,9 @@
 import * as Y from 'yjs';
 import { activeMembers, peopleOf } from '../people';
-import type { Approval, Component, ComponentBox, Epic, EpicState, Lease, Link, Message, Summary, Task, Thread, Version } from './types';
+import type { Approval, Attachment, Component, ComponentBox, Epic, EpicState, Lease, Link, Message, Summary, Task, Thread, Version } from './types';
 
 /** Top-level maps of a v2 epic document. */
-export const V2_MAPS = ['meta', 'epic', 'tasks', 'links', 'components', 'versions', 'threads', 'messages', 'summaries', 'approvals', 'leases', 'seen', 'layout', 'taskSizes', 'componentLayout'] as const;
+export const V2_MAPS = ['meta', 'epic', 'tasks', 'links', 'components', 'versions', 'threads', 'messages', 'summaries', 'approvals', 'leases', 'seen', 'layout', 'taskSizes', 'componentLayout', 'attachments'] as const;
 export type V2MapName = (typeof V2_MAPS)[number];
 
 /** `meta.schema` of a v2 epic document. A v1 board has no schema. */
@@ -46,6 +46,7 @@ export const seenMap = (doc: Y.Doc) => doc.getMap<number>('seen');
 export const layoutMap = (doc: Y.Doc) => doc.getMap<{ x: number; y: number }>('layout');
 export const taskSizesMap = (doc: Y.Doc) => doc.getMap<number>('taskSizes');
 export const componentLayoutMap = (doc: Y.Doc) => doc.getMap<ComponentBox>('componentLayout');
+export const attachmentsMap = (doc: Y.Doc) => doc.getMap<Attachment>('attachments');
 
 /** The schema of a document: 2 for a v2 epic, null for a v1 board (or one not loaded yet). */
 export function schemaOf(doc: Y.Doc): number | null {
@@ -157,6 +158,7 @@ export function readEpic(doc: Y.Doc): EpicState {
     layout: Object.fromEntries(layoutMap(doc).entries()),
     taskSizes,
     componentLayout: Object.fromEntries(componentLayoutMap(doc).entries()),
+    attachments: [...attachmentsMap(doc).values()].sort((a, b) => a.addedAt - b.addedAt || a.id.localeCompare(b.id)),
     people: peopleWithAgents(doc),
   });
 }

@@ -77,6 +77,7 @@ flowchart TB
 | **Message** | author (person or agent), to (thread / an agent / @person), text, attached change | |
 | **Change** | components changed, before/after, by agent, thread | Can be undone. |
 | **Summary** | short summary, goal, decided, open questions, done when, size, drafted by, version | The thing people approve. The short summary is one sentence (at most 140 characters) for the task card on the map. Summaries saved before it existed have none and still load. |
+| **Attachment** | target (`epic` or task id), name, mime, size, encoding, content, added by, time | Reference file (up to 1 MB) attached to the epic brief or a task summary (markdown, text, JSON, YAML, CSV, HTML, Mermaid, images, PDF). Stored on the board and mirrored to `brief-attachments/` or `NN-task-slug/attachments/`. Does not reset approvals. |
 | **Approval** | person, side, time, summary version | One from product and one from engineering. Reset when the summary or a component changes. |
 | **Person** | name, colour, side (product / engineering / sales), online, has agent | Sales usually has no agent. |
 | **Agent** | owner person, status (listening / working / offline), current job | Runs on the owner's laptop. |
@@ -155,7 +156,7 @@ Each card shows, from top to bottom:
 2. **Status chip** (+ open question count if > 0). The counts on the cards must add up to the "Open questions" stat.
 3. **Number + title.**
 4. **Short description:** the summary's short summary, shown in full (it is at most 140 characters, so the card grows to fit it), so anyone can tell what the task is about from the map. With no short summary, the opening of the task's goal: its text up to the first blank line or list item, cut at a word to at most 140 characters with "…"; the whole goal shows on hover. With neither, nothing (no empty gap).
-5. **Component counts** with icons (page, diagram, markdown).
+5. **Component counts** with icons (page, diagram, markdown), plus a small paperclip count when the task summary has attachments.
 6. **People:** the engineering approval slot (approved = filled, waiting = dashed) with "Needs 1 approval", plus the product person's avatar when product approved too (optional), or the agent working, or "Nobody working on this yet".
 
 Click a card to open its task board.
@@ -226,6 +227,7 @@ Sections:
 5. **Done when**: acceptance criteria.
 6. **Size**: estimate + who gave it.
 7. **Edit summary** (people can edit by hand). The **Short summary** field comes first: one line, with a live `n/140` counter, and it stops at 140 characters.
+8. **Attachments** (also in the epic brief drawer): list of attached reference files (icon, name, size, who added) with **Attach file** (file picker or drag-and-drop onto the panel, up to 1 MB) and remove with confirmation. Clicking a file opens it in a viewer (markdown rendered, other text in monospace, images inline, PDF embedded) with **Download**, **Prev** / **Next** (`←` / `→` keys, disabled at ends, showing position such as `2 / 5`), and `Escape` to close. Attaching or removing a file does **not** reset task approvals. Deprecated tasks keep existing attachments viewable and read-only.
 
 The short summary is part of the summary, so changing it resets approvals like any other edit. Extra spaces are collapsed when it is saved; text over 140 characters (from an agent's file) is cut at a word and ends in "…".
 
@@ -245,6 +247,8 @@ The short summary is part of the summary, so changing it resets approvals like a
 | Page | Live HTML render, scaled | Full size, can comment on any spot |
 | Diagram | Rendered mermaid, auto-sized to fit | Full size |
 | Markdown | Rendered text, grows to fit full content (scrolls if resized) | Full size, can comment on a line |
+
+The opened component view includes **Prev** and **Next** buttons (and `←` / `→` keys when focus is not in a text field) with a position indicator (e.g. `2 / 5`), disabled at the ends (no wrap), stepping through the task board's components in reading order (top-to-bottom by overlapping row, then left-to-right).
 
 ---
 
@@ -343,6 +347,8 @@ sequenceDiagram
 | Confirm / reject a link | ✓ | ✓ | ✗ | can **suggest** only |
 | Use a proposal ("Use this") | ✓ | ✓ | ✗ | ✗ |
 | Edit summary by hand | ✓ | ✓ | ✗ | drafts it |
+| Attach / remove file on epic brief | ✓ | ✓ | ✓ | ✓ (via `brief-attachments/`) |
+| Attach / remove file on task summary | ✓ | ✓ | ✗ | ✓ (via `NN-task-slug/attachments/`) |
 | Remove a person from the board | ✓ | ✓ | ✓ | ✗ |
 | Deprecate / restore a task | ✓ | ✓ | ✗ | ✗ |
 

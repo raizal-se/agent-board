@@ -3,6 +3,7 @@ import DOMPurify from 'dompurify';
 import { memo, useEffect, useMemo, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactElement } from 'react';
 import { HTML_SANDBOX } from '../../blocks/HtmlBlock';
 import { loadMermaid, mermaidReady, renderMermaidFence } from '../../blocks/markdown';
+import { PaperclipIcon } from '../attachments/icons';
 import { Avatar } from './Avatar';
 import { BotIcon, CheckIcon, DiagramIcon, MarkdownIcon, PageIcon, QuestionIcon } from './icons';
 
@@ -356,13 +357,22 @@ export function TaskCard({
         </p>
       )}
 
-      {counts.length > 0 && (
+      {(counts.length > 0 || v2.attachmentsFor(state, task.id).length > 0) && (
         <div className="ep-ic" aria-label="Components">
           {counts.map((c, i) => (
             <span key={c.key}>
               {c.icon} {i === 0 ? plural(c.n, c.one, c.many) : c.n}
             </span>
           ))}
+          {v2.attachmentsFor(state, task.id).length > 0 && (
+            <span
+              className="ep-attach-badge"
+              data-testid="task-attachment-count"
+              title={plural(v2.attachmentsFor(state, task.id).length, 'attachment', 'attachments')}
+            >
+              <PaperclipIcon size={11} /> {v2.attachmentsFor(state, task.id).length}
+            </span>
+          )}
         </div>
       )}
 

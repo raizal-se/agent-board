@@ -893,6 +893,18 @@
   font-weight: 500;
 }
 
+.v2-modal-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.v2-modal-actions .v2-btn-subtle:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .v2-modal-body {
   position: relative;
   flex: 1 1 auto;

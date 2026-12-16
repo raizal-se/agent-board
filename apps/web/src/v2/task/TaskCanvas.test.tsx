@@ -435,6 +435,75 @@ describe('E1 · TaskCanvas and ComponentEmbed on demoEpic()', () => {
     expect(opened).toEqual([v2.DEMO_IDS.payScreen]);
   });
 
+  it('steps through components in reading order with Prev/Next buttons and arrow keys in the opened view', () => {
+    const doc = v2.demoEpic();
+    const taskId = v2.DEMO_IDS.tasks.ui;
+    // Place two rows explicitly to verify reading order (top-to-bottom by row, then left-to-right).
+    v2.setComponentBox(doc, 'c-error-copy', { x: 40, y: 40, w: 300, h: 200 });
+    v2.setComponentBox(doc, v2.DEMO_IDS.payScreen, { x: 400, y: 45, w: 300, h: 200 });
+    v2.setComponentBox(doc, 'c-declined-card', { x: 40, y: 320, w: 300, h: 200 });
+    v2.setComponentBox(doc, 'c-card-states', { x: 400, y: 320, w: 300, h: 200 });
+    v2.setComponentBox(doc, v2.DEMO_IDS.validationRules, { x: 760, y: 325, w: 300, h: 200 });
+
+    const el = mount(<TaskCanvas doc={doc} taskId={taskId} />);
+
+    // Open the first component in reading order (c-error-copy).
+    const firstOpen = el.querySelector<HTMLButtonElement>('[data-component-id="c-error-copy"] button[data-action="open"]')!;
+    act(() => firstOpen.click());
+
+    const modal = () => el.querySelector('[data-testid="component-full-view"]')!;
+    const pos = () => modal().querySelector('[data-testid="component-position"]')?.textContent;
+    const prev = () => modal().querySelector<HTMLButtonElement>('button[data-action="prev-component"]')!;
+    const next = () => modal().querySelector<HTMLButtonElement>('button[data-action="next-component"]')!;
+
+    expect(modal().getAttribute('data-component-id')).toBe('c-error-copy');
+    expect(pos()).toBe('1 / 5');
+    expect(prev().disabled).toBe(true);
+    expect(next().disabled).toBe(false);
+
+    // Click Next -> moves right on row 1 to payScreen.
+    act(() => next().click());
+    expect(modal().getAttribute('data-component-id')).toBe(v2.DEMO_IDS.payScreen);
+    expect(pos()).toBe('2 / 5');
+    expect(prev().disabled).toBe(false);
+
+    // ArrowRight -> moves to row 2 left (c-declined-card).
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    });
+    expect(modal().getAttribute('data-component-id')).toBe('c-declined-card');
+    expect(pos()).toBe('3 / 5');
+
+    // ArrowRight ignored when focus is in an input.
+    const input = document.createElement('input');
+    el.appendChild(input);
+    act(() => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    });
+    expect(modal().getAttribute('data-component-id')).toBe('c-declined-card');
+
+    // ArrowLeft goes back to 2 / 5.
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    });
+    expect(modal().getAttribute('data-component-id')).toBe(v2.DEMO_IDS.payScreen);
+    expect(pos()).toBe('2 / 5');
+
+    // Step to last item (5 / 5) -> Next disabled, does not wrap.
+    act(() => next().click());
+    act(() => next().click());
+    act(() => next().click());
+    expect(modal().getAttribute('data-component-id')).toBe(v2.DEMO_IDS.validationRules);
+    expect(pos()).toBe('5 / 5');
+    expect(next().disabled).toBe(true);
+
+    // Escape closes.
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(el.querySelector('[data-testid="component-full-view"]')).toBeNull();
+  });
+
   it('renders the shared zoom pill and clamps + / - between 40% and 200%', () => {
     const doc = v2.demoEpic();
     const el = mount(<TaskCanvas doc={doc} taskId={v2.DEMO_IDS.tasks.ui} />);

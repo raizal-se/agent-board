@@ -6,6 +6,7 @@ import {
   isSafeComponentFile,
   mirrorDigest,
   nodeMirrorFs,
+  parseAttachmentRelPath,
   readMirrorManifest,
   resolveWithinRoot,
   taskDirName,
@@ -59,10 +60,11 @@ export interface SaveOptions {
 }
 
 export interface SaveOutcome {
-  result: 'version' | 'new-component' | 'put-back' | 'summary' | 'proposal' | 'brief' | 'ignored';
+  result: 'version' | 'new-component' | 'put-back' | 'summary' | 'proposal' | 'brief' | 'attachment' | 'ignored';
   why?: string;
   componentId?: string;
   versionId?: string;
+  attachmentId?: string;
   messageId?: string;
   problems?: string[];
   renamed?: boolean;
@@ -239,9 +241,162 @@ function takeLeaseIfNeeded(
   modelV2.setLease(doc, sealed);
 }
 
-function isEchoFromMirror(root: string, rel: string, text: string, fs: MirrorFs): boolean {
+function restoreBytesFile(fs: MirrorFs, root: string, relPath: string, data: Buffer | null): void {
+  const abs = resolveWithinRoot(root, relPath);
+  if (!abs) return;
+  if (data === null) {
+    if (fs.existsSync(abs)) fs.rmSync(abs, { force: true });
+    return;
+  }
+  fs.mkdirSync(dirname(abs), { recursive: true });
+  if (fs.writeFileBuffer) fs.writeFileBuffer(abs, data);
+  else fs.writeFileSync(abs, data.toString('utf8'), 'utf8');
+}
+
+function attachmentBytes(att: modelV2.Attachment | undefined): Buffer | null {
+  if (!att) return null;
+  return att.encoding === 'base64' ? Buffer.from(att.content, 'base64') : Buffer.from(att.content, 'utf8');
+}
+
+function isEchoFromMirror(root: string, rel: string, data: string | Uint8Array, fs: MirrorFs): boolean {
   const manifest = readMirrorManifest(root, fs);
-  return manifest.files[rel] === mirrorDigest(text);
+  return manifest.files[rel] === mirrorDigest(data);
+}
+
+/**
+ * Turns a file save in `brief-attachments/<name>` or `NN-task-slug/attachments/<name>` into an
+ * attachment write on the Yjs doc, or restores the file if refused by size/type/permission rules.
+ */
+export function onAttachmentSaved(
+  doc: Y.Doc,
+  root: string,
+  path: string,
+  data: string | Buffer,
+  me: V2Actor,
+  opts: SaveOptions = {},
+): SaveOutcome {
+  const rel = normalizeRel(path);
+  const parsed = parseAttachmentRelPath(rel);
+  if (!parsed) return { result: 'ignored' };
+
+  const fs = opts.fs ?? nodeMirrorFs;
+  const buf = typeof data === 'string' ? Buffer.from(data, 'utf8') : data;
+  const now = opts.now ?? Date.now;
+  const at = now();
+  const byAgent = me.byAgent ?? true;
+
+  if (isEchoFromMirror(root, rel, buf, fs)) {
+    return { result: 'ignored', unchanged: true };
+  }
+
+  const state = modelV2.readEpic(doc);
+  let target: string;
+  if (parsed.kind === 'brief') {
+    target = 'epic';
+  } else {
+    const task = findTaskForDir(state, parsed.taskDir);
+    if (!task) return { result: 'ignored' };
+    target = task.id;
+  }
+
+  const existing = state.attachments.find(
+    (a) => a.target === target && a.name.toLowerCase() === parsed.name.toLowerCase(),
+  );
+
+  const check = modelV2.validateAttachment({ name: parsed.name, size: buf.length });
+  if (!check.ok) {
+    restoreBytesFile(fs, root, rel, attachmentBytes(existing));
+    opts.onPutBack?.({ path: rel, component: null, title: parsed.name, why: check.why, at });
+    return { result: 'put-back', why: check.why };
+  }
+
+  const personActor = personActorFor(state, me);
+  const perm = modelV2.can(
+    parsed.kind === 'brief' ? 'attach-brief' : 'attach-summary',
+    personActor,
+    parsed.kind === 'brief' ? state : { ...state, task: target },
+  );
+  if (!perm.ok) {
+    restoreBytesFile(fs, root, rel, attachmentBytes(existing));
+    opts.onPutBack?.({ path: rel, component: null, title: parsed.name, why: perm.why, at });
+    return { result: 'put-back', why: perm.why };
+  }
+
+  const content = check.encoding === 'utf8' ? buf.toString('utf8') : buf.toString('base64');
+  if (existing) {
+    if (existing.content === content && existing.encoding === check.encoding) {
+      return { result: 'attachment', attachmentId: existing.id, unchanged: true };
+    }
+    modelV2.updateAttachmentContent(doc, existing.id, {
+      content,
+      size: buf.length,
+      encoding: check.encoding,
+      addedBy: me.person,
+      byAgent,
+      addedAt: at,
+    });
+    return { result: 'attachment', attachmentId: existing.id };
+  }
+
+  const attachmentId = modelV2.addAttachment(doc, {
+    target,
+    name: parsed.name,
+    mime: check.mime,
+    size: buf.length,
+    encoding: check.encoding,
+    content,
+    addedBy: me.person,
+    byAgent,
+    addedAt: at,
+  });
+  return { result: 'attachment', attachmentId };
+}
+
+/** Removes an attachment when its mirrored file is deleted locally (or restores if refused). */
+export function onAttachmentDeleted(
+  doc: Y.Doc,
+  root: string,
+  path: string,
+  me: V2Actor,
+  opts: SaveOptions = {},
+): SaveOutcome {
+  const rel = normalizeRel(path);
+  const parsed = parseAttachmentRelPath(rel);
+  if (!parsed) return { result: 'ignored' };
+
+  const fs = opts.fs ?? nodeMirrorFs;
+  const now = opts.now ?? Date.now;
+  const at = now();
+  const state = modelV2.readEpic(doc);
+
+  let target: string;
+  if (parsed.kind === 'brief') {
+    target = 'epic';
+  } else {
+    const task = findTaskForDir(state, parsed.taskDir);
+    if (!task) return { result: 'ignored' };
+    target = task.id;
+  }
+
+  const existing = state.attachments.find(
+    (a) => a.target === target && a.name.toLowerCase() === parsed.name.toLowerCase(),
+  );
+  if (!existing) return { result: 'ignored' };
+
+  const personActor = personActorFor(state, me);
+  const perm = modelV2.can(
+    parsed.kind === 'brief' ? 'attach-brief' : 'attach-summary',
+    personActor,
+    parsed.kind === 'brief' ? state : { ...state, task: target },
+  );
+  if (!perm.ok) {
+    restoreBytesFile(fs, root, rel, attachmentBytes(existing));
+    opts.onPutBack?.({ path: rel, component: null, title: existing.name, why: perm.why, at });
+    return { result: 'put-back', why: perm.why };
+  }
+
+  modelV2.removeAttachment(doc, existing.id);
+  return { result: 'attachment', attachmentId: existing.id, gone: true };
 }
 
 /**
@@ -622,8 +777,15 @@ export class V2FileTracker {
     return { result: 'version', componentId: comp.id, versionId: comp.head, renamed: true };
   }
 
+  saveAttachment(path: string, data: Buffer | string): SaveOutcome {
+    return onAttachmentSaved(this.doc, this.root, path, data, this.me, this.opts);
+  }
+
   save(path: string, text: string): SaveOutcome {
     const rel = normalizeRel(path);
+    if (parseAttachmentRelPath(rel)) {
+      return onAttachmentSaved(this.doc, this.root, rel, text, this.me, this.opts);
+    }
     const fs = this.opts.fs ?? nodeMirrorFs;
     if (isEchoFromMirror(this.root, rel, text, fs)) {
       return { result: 'ignored', unchanged: true };
@@ -682,6 +844,10 @@ export class V2FileTracker {
 
   unlink(path: string): void {
     const rel = normalizeRel(path);
+    if (parseAttachmentRelPath(rel)) {
+      onAttachmentDeleted(this.doc, this.root, rel, this.me, this.opts);
+      return;
+    }
     const slash = rel.indexOf('/');
     if (slash <= 0 || rel.indexOf('/', slash + 1) !== -1) return;
     const dir = rel.slice(0, slash);
