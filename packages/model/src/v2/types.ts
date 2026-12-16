@@ -10,6 +10,7 @@ import type { Person } from '../native';
 export type { PersonSide, Side, Person };
 
 export type ComponentType = 'page' | 'diagram' | 'markdown';
+export type AttachmentEncoding = 'utf8' | 'base64';
 export type ThreadType = 'comment' | 'question' | 'decision';
 export type ThreadState = 'unclaimed' | 'claimed' | 'agent-working' | 'change-ready' | 'resolved';
 export type TaskStatus = 'drafting' | 'in-review' | 'approved';
@@ -213,6 +214,30 @@ export interface ComponentBox {
   h?: number;
 }
 
+/**
+ * A file attached to the epic brief (`target === 'epic'`) or a task summary (`target === task.id`).
+ * Stored in the board doc so every browser and CLI copy has it. Reference material: attaching or
+ * removing a file does not reset task approvals.
+ */
+export interface Attachment {
+  id: string;
+  /** `'epic'` for the epic brief, or a task id for a task summary. */
+  target: string;
+  /** Bare file name (e.g. `tech-spec.md`). */
+  name: string;
+  /** MIME type (e.g. `text/markdown`, `image/png`, `application/pdf`). */
+  mime: string;
+  /** Decoded byte size. */
+  size: number;
+  /** Whether `content` is raw UTF-8 text or base64-encoded bytes. */
+  encoding: AttachmentEncoding;
+  /** UTF-8 text or base64 string matching `encoding`. */
+  content: string;
+  addedBy: string;
+  byAgent: boolean;
+  addedAt: number;
+}
+
 /** A plain, frozen snapshot of every v2 map (`readEpic`). Lists are sorted; keyed maps are records. */
 export interface EpicState {
   meta: { schema: number | null; id: string | null };
@@ -243,6 +268,8 @@ export interface EpicState {
   taskSizes: Record<string, number>;
   /** Component id -> place and size on its task board, once a person moved or resized it. */
   componentLayout: Record<string, ComponentBox>;
+  /** Files attached to the epic brief or task summaries, oldest first. */
+  attachments: Attachment[];
   /** The people on the board (members map), one per name. `agent`: one of their devices is a CLI. */
   people: (Person & { agent: boolean })[];
 }

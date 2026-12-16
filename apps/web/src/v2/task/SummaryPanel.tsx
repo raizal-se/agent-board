@@ -1,6 +1,7 @@
 import { v2 } from '@agent-board/model';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import type * as Y from 'yjs';
+import { AttachmentSection } from '../attachments/AttachmentSection';
 import { canActor } from '../epic/viewer';
 import { useEpic } from '../state';
 import { CompactDiff } from '../thread/CompactDiff';
@@ -69,6 +70,7 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
   const [openDraft, setOpenDraft] = useState('');
   const [doneWhenDraft, setDoneWhenDraft] = useState('');
   const [sizeDraft, setSizeDraft] = useState<'' | 'S' | 'M' | 'L'>('');
+  const panelRef = useRef<HTMLElement | null>(null);
 
   const startEdit = () => {
     if (!editCheck.ok) return;
@@ -105,7 +107,7 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
   };
 
   return (
-    <aside className="v2-summary-panel" data-testid="v2-summary-panel" data-task-id={taskId}>
+    <aside ref={panelRef} className="v2-summary-panel" data-testid="v2-summary-panel" data-task-id={taskId}>
       <div className="v2-summary-scroll">
         {summary && !editing && (
           <p className="v2-summary-byline">
@@ -273,6 +275,8 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
             {summary ? 'Edit summary' : 'Write summary'}
           </button>
         )}
+
+        <AttachmentSection doc={doc} state={state} target={taskId} actor={me} dropTargetRef={panelRef} />
       </div>
 
       <section className="v2-approve-area" data-testid="v2-approve-area" data-status={status.status}>

@@ -60,9 +60,11 @@ Every CLI mirrors a v2 epic into the same layout:
 ```text
 <folder>/
   epic.md                       # Epic brief
+  brief-attachments/            # Files attached to the epic brief (e.g. techspec.md)
   proposal.md                   # Agent's task split proposal
   01-checkout-flow/
     summary.md                  # Task summary
+    attachments/                # Files attached to the task summary (never components)
     checkout-steps.html         # Page component
     checkout-flow.mmd           # Diagram component (Mermaid)
     flow-notes.md               # Markdown component

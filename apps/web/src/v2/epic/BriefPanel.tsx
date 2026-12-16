@@ -1,6 +1,7 @@
 import { v2 } from '@agent-board/model';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type * as Y from 'yjs';
+import { AttachmentSection } from '../attachments/AttachmentSection';
 import { Avatar } from './Avatar';
 import { BriefText } from './BriefText';
 import { formatTime } from './formatTime';
@@ -23,6 +24,7 @@ export function BriefPanel({
   const voicePerm = canActor('write-customer-voice', actor, state);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(voice?.text ?? '');
+  const drawerRef = useRef<HTMLDivElement | null>(null);
 
   const authorSide = voice ? state.people.find((p) => p.name === voice.by)?.side ?? 'sales' : 'sales';
 
@@ -37,6 +39,7 @@ export function BriefPanel({
   return (
     <div className="ep-drawer-backdrop" data-testid="brief-drawer" onClick={onClose}>
       <div
+        ref={drawerRef}
         className="ep-panel ep-drawer"
         role="dialog"
         aria-label="Epic brief"
@@ -131,6 +134,8 @@ export function BriefPanel({
               <p className="ep-empty">No customer voice added yet.</p>
             )}
           </section>
+
+          <AttachmentSection doc={doc} state={state} target="epic" actor={actor} dropTargetRef={drawerRef} />
         </div>
       </div>
     </div>

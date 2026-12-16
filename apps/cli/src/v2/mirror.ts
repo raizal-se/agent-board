@@ -16,6 +16,33 @@ const RESERVED_COMPONENT_FILES = new Set(['summary.md', 'epic.md', 'proposal.md'
 /** Marker the mirror writes in a deprecated task's folder. Removed on restore. */
 export const DEPRECATED_MARKER_FILE = 'DEPRECATED.md';
 
+/** Folder at root holding epic brief attachments (`<root>/brief-attachments/<name>`). */
+export const BRIEF_ATTACHMENTS_DIR = 'brief-attachments';
+/** Subfolder inside each task folder holding summary attachments (`<root>/NN-slug/attachments/<name>`). */
+export const TASK_ATTACHMENTS_DIR = 'attachments';
+
+export type ParsedAttachmentPath =
+  | { kind: 'brief'; name: string }
+  | { kind: 'task'; taskDir: string; name: string };
+
+/**
+ * Parses a normalized relative path into a brief or task attachment path, or returns null.
+ * Never matches component paths (`NN-slug/<file>`).
+ */
+export function parseAttachmentRelPath(relPath: string): ParsedAttachmentPath | null {
+  const rel = relPath.replace(/\\/g, '/').replace(/^(\.\/)+/, '').replace(/^\/+/, '');
+  const parts = rel.split('/');
+  if (parts.length === 2 && parts[0] === BRIEF_ATTACHMENTS_DIR) {
+    const name = parts[1]!;
+    return modelV2.isSafeAttachmentName(name) ? { kind: 'brief', name } : null;
+  }
+  if (parts.length === 3 && isSafeTaskDirName(parts[0]!) && parts[1] === TASK_ATTACHMENTS_DIR) {
+    const name = parts[2]!;
+    return modelV2.isSafeAttachmentName(name) ? { kind: 'task', taskDir: parts[0]!, name } : null;
+  }
+  return null;
+}
+
 /** Text of a deprecated task's `DEPRECATED.md`: the reason and the replacement folders. */
 export function formatDeprecatedMarker(state: modelV2.EpicState, task: modelV2.Task): string {
   const d = task.deprecated;
@@ -35,6 +62,8 @@ export interface MirrorFs {
   existsSync(path: string): boolean;
   readFileSync(path: string, encoding: 'utf8'): string;
   writeFileSync(path: string, data: string, encoding: 'utf8'): void;
+  readFileBuffer?(path: string): Buffer;
+  writeFileBuffer?(path: string, data: Buffer): void;
   mkdirSync(path: string, opts: { recursive: true }): void;
   rmSync(path: string, opts: { force: true }): void;
 }
@@ -43,6 +72,8 @@ export const nodeMirrorFs: MirrorFs = {
   existsSync,
   readFileSync: (path, encoding) => readFileSync(path, encoding),
   writeFileSync: (path, data, encoding) => writeFileSync(path, data, encoding),
+  readFileBuffer: (path) => readFileSync(path),
+  writeFileBuffer: (path, data) => writeFileSync(path, data),
   mkdirSync: (path, opts) => mkdirSync(path, opts),
   rmSync: (path, opts) => rmSync(path, opts),
 };
@@ -65,9 +96,9 @@ export interface MirrorManifest {
   files: Record<string, string>;
 }
 
-/** SHA-256 digest used to detect echo saves of text the mirror just wrote. */
-export function mirrorDigest(text: string): string {
-  return createHash('sha256').update(text).digest('hex');
+/** SHA-256 digest used to detect echo saves of text or bytes the mirror just wrote. */
+export function mirrorDigest(data: string | Uint8Array): string {
+  return createHash('sha256').update(data).digest('hex');
 }
 
 /** Validates a bare component file name: no path separators, no `..`, not reserved. */
@@ -129,16 +160,32 @@ function writeMirrorManifest(root: string, manifest: MirrorManifest, fs: MirrorF
   fs.writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
 }
 
-function writeIfChanged(fs: MirrorFs, abs: string, relPath: string, text: string, written: string[]): void {
+function writeIfChanged(fs: MirrorFs, abs: string, relPath: string, data: string | Buffer, written: string[]): void {
+  if (typeof data === 'string') {
+    if (fs.existsSync(abs)) {
+      try {
+        if (fs.readFileSync(abs, 'utf8') === data) return;
+      } catch {
+        // Fall through and rewrite if unreadable
+      }
+    }
+    fs.mkdirSync(dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, data, 'utf8');
+    written.push(relPath);
+    return;
+  }
+
   if (fs.existsSync(abs)) {
     try {
-      if (fs.readFileSync(abs, 'utf8') === text) return;
+      const existing = fs.readFileBuffer ? fs.readFileBuffer(abs) : Buffer.from(fs.readFileSync(abs, 'utf8'), 'utf8');
+      if (existing.equals(data)) return;
     } catch {
       // Fall through and rewrite if unreadable
     }
   }
   fs.mkdirSync(dirname(abs), { recursive: true });
-  fs.writeFileSync(abs, text, 'utf8');
+  if (fs.writeFileBuffer) fs.writeFileBuffer(abs, data);
+  else fs.writeFileSync(abs, data.toString('utf8'), 'utf8');
   written.push(relPath);
 }
 
@@ -170,7 +217,7 @@ export function mirrorEpic(
   const written: string[] = [];
   const removed: string[] = [];
   const skipped: string[] = [];
-  const produced = new Map<string, string>();
+  const produced = new Map<string, string | Buffer>();
 
   if (state.epic) {
     produced.set('epic.md', formatsV2.formatEpicFile(state.epic));
@@ -254,18 +301,60 @@ export function mirrorEpic(
     produced.set(rel, head.text);
   }
 
+  // Mirror epic brief and task summary attachments without colliding with component files.
+  const sortedAttachments = [...state.attachments].sort(
+    (a, b) => a.addedAt - b.addedAt || a.id.localeCompare(b.id),
+  );
+  const claimedAttachments = new Map<string, Set<string>>();
+  for (const att of sortedAttachments) {
+    if (!modelV2.isSafeAttachmentName(att.name)) {
+      log(`mirror skipped unsafe attachment "${att.name}" (${att.id})`);
+      skipped.push(att.name);
+      continue;
+    }
+    let rel: string;
+    if (att.target === 'epic') {
+      rel = `${BRIEF_ATTACHMENTS_DIR}/${att.name}`;
+    } else {
+      const dir = dirByTask.get(att.target);
+      if (!dir) continue;
+      rel = `${dir}/${TASK_ATTACHMENTS_DIR}/${att.name}`;
+    }
+    const abs = resolveWithinRoot(root, rel);
+    if (!abs) {
+      log(`mirror skipped attachment outside root "${rel}" (${att.id})`);
+      skipped.push(rel);
+      continue;
+    }
+    let seenAtt = claimedAttachments.get(att.target);
+    if (!seenAtt) {
+      seenAtt = new Set<string>();
+      claimedAttachments.set(att.target, seenAtt);
+    }
+    const key = att.name.toLowerCase();
+    if (seenAtt.has(key)) {
+      log(`mirror skipped duplicate attachment "${rel}" (${att.id})`);
+      skipped.push(rel);
+      continue;
+    }
+    seenAtt.add(key);
+    const data: string | Buffer =
+      att.encoding === 'base64' ? Buffer.from(att.content, 'base64') : att.content;
+    produced.set(rel, data);
+  }
+
   const prevManifest = readMirrorManifest(root, fs);
   const nextFiles: Record<string, string> = {};
 
-  for (const [rel, text] of produced) {
+  for (const [rel, data] of produced) {
     const abs = resolveWithinRoot(root, rel);
     if (!abs) {
       log(`mirror skipped path outside root "${rel}"`);
       skipped.push(rel);
       continue;
     }
-    writeIfChanged(fs, abs, rel, text, written);
-    nextFiles[rel] = mirrorDigest(text);
+    writeIfChanged(fs, abs, rel, data, written);
+    nextFiles[rel] = mirrorDigest(data);
   }
 
   const toRemove = new Set<string>();

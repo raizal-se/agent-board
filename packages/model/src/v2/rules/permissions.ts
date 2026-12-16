@@ -28,7 +28,11 @@ export type Action =
   | 'layout-task'
   | 'remove-person'
   /** Deprecate a task (hide it, keep it) or restore it. */
-  | 'deprecate-task';
+  | 'deprecate-task'
+  /** Attach, rename, or remove a file on the epic brief. */
+  | 'attach-brief'
+  /** Attach, rename, or remove a file on a task summary. */
+  | 'attach-summary';
 
 export interface Actor {
   person: string;
@@ -63,7 +67,15 @@ export function can(action: Action, actor: Actor, ctx: PermissionContext): Permi
     return no(deprecatedWhy(ctx, taskId));
   }
   if (actor.isAgent) {
-    if (action === 'comment' || action === 'suggest-answer' || action === 'edit-summary') return OK;
+    if (
+      action === 'comment' ||
+      action === 'suggest-answer' ||
+      action === 'edit-summary' ||
+      action === 'attach-brief' ||
+      action === 'attach-summary'
+    ) {
+      return OK;
+    }
     return no('Only people can do this.');
   }
 
@@ -73,6 +85,7 @@ export function can(action: Action, actor: Actor, ctx: PermissionContext): Permi
     case 'layout-component':
     case 'layout-task':
     case 'remove-person':
+    case 'attach-brief':
       return OK;
 
     case 'pick-up': {
@@ -139,6 +152,10 @@ export function can(action: Action, actor: Actor, ctx: PermissionContext): Permi
 
     case 'edit-summary':
       if (actor.side === 'sales') return no('Only product or engineering can edit the summary. You joined as sales.');
+      return OK;
+
+    case 'attach-summary':
+      if (actor.side === 'sales') return no('Only product or engineering can attach files to a task summary. You joined as sales.');
       return OK;
 
     case 'resolve':
