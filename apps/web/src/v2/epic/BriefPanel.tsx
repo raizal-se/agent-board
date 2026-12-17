@@ -57,6 +57,13 @@ export function BriefPanel({
         </div>
 
         <div className="ep-drawer-body">
+          {epic?.status && (
+            <section className="ep-drawer-field ep-brief-status">
+              <h3 className="ep-k">Status</h3>
+              <BriefText testId="brief-status" text={epic.status} />
+            </section>
+          )}
+
           <section className="ep-drawer-field">
             <h3 className="ep-k">Problem</h3>
             <BriefText testId="brief-problem" text={epic?.problem ?? ''} fallback="No problem statement yet." />
@@ -71,6 +78,13 @@ export function BriefPanel({
             <h3 className="ep-k">Limits</h3>
             <BriefText testId="brief-limits" text={epic?.limits ?? ''} fallback="No limits listed." />
           </section>
+
+          {epic?.environments && (
+            <section className="ep-drawer-field">
+              <h3 className="ep-k">Environments</h3>
+              <BriefText testId="brief-environments" text={epic.environments} />
+            </section>
+          )}
 
           <section className="ep-voice" data-testid="customer-voice-section">
             <div className="ep-row-between">

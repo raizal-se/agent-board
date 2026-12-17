@@ -70,6 +70,8 @@ export function createEpicDoc(epic: Omit<Epic, 'id'>, opts: { id?: string } = {}
     e.set('goal', epic.goal);
     e.set('limits', epic.limits);
     e.set('customerVoice', epic.customerVoice);
+    if (epic.status) e.set('status', epic.status);
+    if (epic.environments) e.set('environments', epic.environments);
   });
   return doc;
 }
@@ -99,7 +101,18 @@ function readEpicFields(doc: Y.Doc): Epic | null {
   const e = epicMap(doc);
   if (!e.has('id')) return null;
   const voice = e.get('customerVoice') as Epic['customerVoice'] | undefined;
-  return { id: str(e.get('id')), title: str(e.get('title')), problem: str(e.get('problem')), goal: str(e.get('goal')), limits: str(e.get('limits')), customerVoice: voice ?? null };
+  const status = str(e.get('status')).trim();
+  const environments = str(e.get('environments')).trim();
+  return {
+    id: str(e.get('id')),
+    title: str(e.get('title')),
+    problem: str(e.get('problem')),
+    goal: str(e.get('goal')),
+    limits: str(e.get('limits')),
+    customerVoice: voice ?? null,
+    ...(status ? { status } : {}),
+    ...(environments ? { environments } : {}),
+  };
 }
 
 const records = <T>(map: { values(): IterableIterator<unknown> }): T[] => [...map.values()].map((v) => recordOf<T>(v)).filter((v): v is T => !!v);

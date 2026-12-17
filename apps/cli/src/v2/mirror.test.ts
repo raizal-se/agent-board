@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { v2 as modelV2 } from '@agent-board/model';
+import * as Y from 'yjs';
 import { mirrorEpic, nodeMirrorFs, taskDirName, type MirrorFs } from './mirror';
 import { checkEditPermission, isLeaseActive, onFileDeleted, onFileSaved, V2FileTracker } from './attribute';
 
@@ -512,6 +513,73 @@ describe('C2 onFileSaved, attribute, and leases', () => {
 
     mirrorEpic(doc, dir);
     expect(readFileSync(join(dir, '05-refund-in-one-tap/summary.md'), 'utf8')).toContain('## Short summary\nRefund a paid order in one tap.\n');
+  });
+
+  it('summary.md ## Delivery survives agent save -> board -> mirror, and a delivery update keeps approvals', () => {
+    const doc = modelV2.demoEpic();
+    const dir = tempDir();
+    mirrorEpic(doc, dir);
+    const me = { person: 'Dewi', side: 'product' as const };
+    const refund = modelV2.DEMO_IDS.tasks.refund;
+    const rel = '05-refund-in-one-tap/summary.md';
+    const delivery = [
+      'Status: In Review',
+      'Milestone: M2 · Refunds · due 2026-12-18',
+      'Linear: [SPL-2688](https://linear.app/x/issue/SPL-2688)',
+      'PR: [#3171](https://github.com/o/r/pull/3171) open · approved',
+      'PR: [#3170](https://github.com/o/r/pull/3170) merged',
+      'Staging: live',
+      'Production: not yet',
+      'Next: Merge #3171 after #3170 is applied',
+    ].join('\n');
+    const body = (d: string) =>
+      `## Short summary\nRefund in one tap.\n\n## Delivery\n${d}\n\n## Goal\nOne tap refund.\n\n## Decided\n\n## Open\n\n## Done when\n- Refund succeeds\n\n## Size\nS\n`;
+
+    expect(onFileSaved(doc, dir, rel, body(delivery), me)).toMatchObject({ result: 'summary' });
+    const saved = modelV2.readEpic(doc).summaries[refund]!;
+    expect(saved.delivery).toBe(delivery);
+
+    // The mirror writes summary.md back from the board record, with the same section.
+    mirrorEpic(doc, dir);
+    const mirrored = readFileSync(join(dir, rel), 'utf8');
+    expect(mirrored).toContain(`## Delivery\n${delivery}\n`);
+    expect(onFileSaved(doc, dir, rel, mirrored, me)).toMatchObject({ result: 'ignored', unchanged: true });
+
+    // A second CLI mirroring the synced doc writes the same file.
+    const peer = new Y.Doc();
+    Y.applyUpdate(peer, Y.encodeStateAsUpdate(doc));
+    const peerDir = tempDir();
+    mirrorEpic(peer, peerDir);
+    expect(readFileSync(join(peerDir, rel), 'utf8')).toBe(mirrored);
+
+    // A delivery-only change bumps the version but keeps the hash, so approvals stay valid.
+    const next = delivery.replace('Production: not yet', 'Production: live');
+    onFileSaved(doc, dir, rel, body(next), me);
+    const updated = modelV2.readEpic(doc).summaries[refund]!;
+    expect(updated.delivery).toBe(next);
+    expect(updated.version).toBe(saved.version + 1);
+    expect(updated.hash).toBe(saved.hash);
+
+    // Leaving the heading out keeps the delivery on the board.
+    onFileSaved(doc, dir, rel, body(next).replace(/## Delivery\n[\s\S]*?\n\n/, ''), me);
+    expect(modelV2.readEpic(doc).summaries[refund]!.delivery).toBe(next);
+  });
+
+  it('epic.md ## Status and ## Environments survive agent save -> board -> mirror', () => {
+    const doc = modelV2.demoEpic();
+    const dir = tempDir();
+    mirrorEpic(doc, dir);
+    const me = { person: 'Dewi', side: 'product' as const };
+    const env = '| Piece | Staging | Production |\n| --- | --- | --- |\n| Event stream | 🟢 live | ⚪ not yet |';
+    const md = `# Checkout\n\n## Status\nOn track for M2.\n\n## Problem\nP.\n\n## Goal\nG.\n\n## Limits\nL.\n\n## Environments\n${env}\n`;
+
+    expect(onFileSaved(doc, dir, 'epic.md', md, me)).toMatchObject({ result: 'brief' });
+    const epic = modelV2.readEpic(doc).epic!;
+    expect(epic.status).toBe('On track for M2.');
+    expect(epic.environments).toBe(env);
+
+    mirrorEpic(doc, dir);
+    expect(readFileSync(join(dir, 'epic.md'), 'utf8')).toBe(md);
   });
 
   it('handles brief, proposal, summary, new component, and direct delete', () => {

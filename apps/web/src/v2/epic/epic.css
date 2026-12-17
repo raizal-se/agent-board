@@ -576,6 +576,48 @@
   margin-top: 2px;
 }
 
+.ep-brief-text code {
+  padding: 0 3px;
+  border-radius: 4px;
+  font-size: 0.92em;
+  background: #f3f2ee;
+}
+
+/* GFM pipe tables in brief text (for example `## Environments`). */
+.ep-brief-table-wrap {
+  overflow-x: auto;
+}
+
+.ep-brief-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.ep-brief-table th,
+.ep-brief-table td {
+  padding: 5px 8px;
+  border: 1px solid #e6e5df;
+  text-align: left;
+  vertical-align: top;
+}
+
+.ep-brief-table th {
+  font-weight: 600;
+  background: #f6f5f1;
+}
+
+.ep-brief-status {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f6f5f1;
+}
+
+.ep-dash-headline {
+  font-size: 12.5px;
+  color: #4a4944;
+}
+
 .ep-dash-progress {
   display: flex;
   flex-direction: column;

@@ -490,18 +490,24 @@ export function summaryHash(s: Pick<Summary, 'goal' | 'decided' | 'open' | 'done
 
 /**
  * Writes the task summary; its version is the last one + 1, and `hash` is `summaryHash` of it.
- * `short` is normalised (`normaliseShortSummary`) and stored only when not empty.
+ * `short` is normalised (`normaliseShortSummary`) and stored only when not empty; `delivery` is
+ * trimmed, stored only when not empty, and left out of `hash`.
  * Two copies saving at once can both write the same version: `hash` tells them apart. Returns the new version.
  */
-export function setSummary(doc: Y.Doc, o: Omit<Summary, 'version' | 'hash' | 'at' | 'short'> & { short?: string | null; at?: number }): number {
+export function setSummary(
+  doc: Y.Doc,
+  o: Omit<Summary, 'version' | 'hash' | 'at' | 'short' | 'delivery'> & { short?: string | null; delivery?: string | null; at?: number },
+): number {
   const summaries = summariesMap(doc);
   const version = (summaries.get(o.task)?.version ?? 0) + 1;
   const short = normaliseShortSummary(o.short);
+  const delivery = (o.delivery ?? '').trim();
   const content = { goal: o.goal, decided: [...o.decided], open: [...o.open], doneWhen: [...o.doneWhen], size: o.size };
   summaries.set(o.task, {
     task: o.task,
     ...(short ? { short } : {}),
     ...content,
+    ...(delivery ? { delivery } : {}),
     version,
     hash: summaryHash({ ...content, short }),
     by: o.by,

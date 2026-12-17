@@ -1,15 +1,35 @@
+import { Fragment, type ReactNode } from 'react';
+
+export type CellAlign = 'left' | 'center' | 'right' | null;
+
 export type BriefBlock =
   | { kind: 'p'; text: string }
   | { kind: 'ul'; items: string[] }
-  | { kind: 'ol'; items: string[] };
+  | { kind: 'ol'; items: string[] }
+  | { kind: 'table'; head: string[]; align: CellAlign[]; rows: string[][] };
 
 const BULLET = /^\s*[-*•]\s+(.*)$/;
 const NUMBERED = /^\s*\d+[.)]\s+(.*)$/;
+const TABLE_ROW = /^\s*\|.*\|\s*$/;
+const TABLE_SEP = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
+
+/** The cells of a GFM pipe-table row: outer pipes dropped, `\|` kept as a literal pipe. */
+export function tableCells(line: string): string[] {
+  const inner = line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '');
+  return inner.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'));
+}
+
+function cellAlign(sep: string): CellAlign {
+  const left = sep.startsWith(':');
+  const right = sep.endsWith(':');
+  return left && right ? 'center' : right ? 'right' : left ? 'left' : null;
+}
 
 /**
- * Splits brief text (from epic.md) into paragraphs and lists. Lines starting with "- ", "* " or
- * "1. " are list items; a blank line ends a paragraph; other lines join the paragraph (or, right
- * after a list item, continue that item).
+ * Splits brief text (from epic.md) into paragraphs, lists and GFM pipe tables. Lines starting with
+ * "- ", "* " or "1. " are list items; a `| a | b |` line followed by a `| --- | --- |` line starts a
+ * table that runs while lines start and end with `|`; a blank line ends a paragraph; other lines
+ * join the paragraph (or, right after a list item, continue that item).
  */
 export function parseBriefText(text: string): BriefBlock[] {
   const blocks: BriefBlock[] = [];
@@ -25,8 +45,26 @@ export function parseBriefText(text: string): BriefBlock[] {
     list = null;
   };
 
-  for (const raw of text.split(/\r?\n/)) {
+  const lines = text.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i]!;
     const line = raw.trim();
+    if (TABLE_ROW.test(raw) && i + 1 < lines.length && TABLE_SEP.test(lines[i + 1]!) && lines[i + 1]!.includes('-')) {
+      endPara();
+      endList();
+      const head = tableCells(raw);
+      const align = tableCells(lines[i + 1]!).map(cellAlign);
+      const rows: string[][] = [];
+      i += 2;
+      while (i < lines.length && TABLE_ROW.test(lines[i]!)) {
+        const cells = tableCells(lines[i]!);
+        rows.push(head.map((_, j) => cells[j] ?? ''));
+        i++;
+      }
+      i--;
+      blocks.push({ kind: 'table', head, align, rows });
+      continue;
+    }
     if (!line) {
       endPara();
       endList();
@@ -54,7 +92,40 @@ export function parseBriefText(text: string): BriefBlock[] {
   return blocks;
 }
 
-/** Brief text rendered as paragraphs and lists. */
+const INLINE = /\[([^\]]+)\]\(([^)\s]+)\)|\*\*([^*]+)\*\*|`([^`]+)`/g;
+const SAFE_URL = /^(?:https?:|mailto:)/i;
+
+/**
+ * One line of brief text with its inline markdown: `[label](url)` links (http, https and mailto
+ * only; they open in a new tab), `**bold**` and `` `code` ``. Everything else stays plain text.
+ */
+export function InlineText({ text }: { text: string }) {
+  const out: ReactNode[] = [];
+  let last = 0;
+  for (const m of text.matchAll(INLINE)) {
+    const at = m.index ?? 0;
+    if (at > last) out.push(text.slice(last, at));
+    const key = `${at}`;
+    if (m[1] !== undefined) {
+      const url = m[2]!;
+      out.push(
+        SAFE_URL.test(url) ? (
+          <a key={key} href={url} target="_blank" rel="noopener noreferrer">
+            {m[1]}
+          </a>
+        ) : (
+          <Fragment key={key}>{m[1]}</Fragment>
+        ),
+      );
+    } else if (m[3] !== undefined) out.push(<b key={key}>{m[3]}</b>);
+    else out.push(<code key={key}>{m[4]}</code>);
+    last = at + m[0].length;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return <>{out}</>;
+}
+
+/** Brief text rendered as paragraphs, lists and tables, with inline links, bold and code. */
 export function BriefText({
   text,
   className,
@@ -72,17 +143,48 @@ export function BriefText({
       {blocks.length === 0 && fallback ? <p>{fallback}</p> : null}
       {blocks.map((b, i) =>
         b.kind === 'p' ? (
-          <p key={i}>{b.text}</p>
+          <p key={i}>
+            <InlineText text={b.text} />
+          </p>
+        ) : b.kind === 'table' ? (
+          <div key={i} className="ep-brief-table-wrap">
+            <table className="ep-brief-table">
+              <thead>
+                <tr>
+                  {b.head.map((cell, j) => (
+                    <th key={j} style={b.align[j] ? { textAlign: b.align[j]! } : undefined}>
+                      <InlineText text={cell} />
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {b.rows.map((row, r) => (
+                  <tr key={r}>
+                    {row.map((cell, j) => (
+                      <td key={j} style={b.align[j] ? { textAlign: b.align[j]! } : undefined}>
+                        <InlineText text={cell} />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         ) : b.kind === 'ul' ? (
           <ul key={i}>
             {b.items.map((item, j) => (
-              <li key={j}>{item}</li>
+              <li key={j}>
+                <InlineText text={item} />
+              </li>
             ))}
           </ul>
         ) : (
           <ol key={i}>
             {b.items.map((item, j) => (
-              <li key={j}>{item}</li>
+              <li key={j}>
+                <InlineText text={item} />
+              </li>
             ))}
           </ol>
         ),

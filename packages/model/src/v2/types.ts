@@ -24,6 +24,10 @@ export interface Epic {
   goal: string;
   limits: string;
   customerVoice: { text: string; by: string; at: number } | null;
+  /** Optional `## Status` of epic.md (free markdown headline). Absent when empty and on older docs. */
+  status?: string;
+  /** Optional `## Environments` of epic.md (free markdown, often a pipe table). Absent when empty and on older docs. */
+  environments?: string;
 }
 
 export interface Task {
@@ -175,6 +179,12 @@ export interface Summary {
   open: string[];
   doneWhen: string[];
   size: 'S' | 'M' | 'L' | null;
+  /**
+   * The `## Delivery` section of summary.md, as written (trimmed): delivery status, milestone, Linear
+   * issues, PRs and environments (`parseDelivery` in @agent-board/formats). Absent when empty and on
+   * older docs. Not part of `hash`: a delivery update does not reset approvals.
+   */
+  delivery?: string;
   /** 1 for the first summary, +1 on each change. Two saves at once can share a version: compare `hash`. */
   version: number;
   /** `summaryHash(summary)`: the hash of its content (short summary, goal, decided, open, done when, size). */

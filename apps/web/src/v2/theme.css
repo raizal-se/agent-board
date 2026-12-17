@@ -38,6 +38,26 @@
   --v2-amber: #e2b100;
   --v2-amber-bg: #fffbea;
 
+  /* Delivery tones (summary.md `## Delivery`): status pills, card edges and dashboard bars */
+  --v2-tone-done: #17803d;
+  --v2-tone-done-bg: #ecf6ef;
+  --v2-tone-deploy: #1f6fa8;
+  --v2-tone-deploy-bg: #e8f1f9;
+  --v2-tone-review: #7a3cd6;
+  --v2-tone-review-bg: #f3ecfd;
+  --v2-tone-progress: #b7791f;
+  --v2-tone-progress-bg: #fff6e0;
+  --v2-tone-todo: #8a8983;
+  --v2-tone-todo-bg: #f1f0eb;
+  --v2-tone-blocked: #a11d34;
+  --v2-tone-blocked-bg: #fdecef;
+  --v2-tone-other: #5f5e58;
+  /* Environment dots (staging / production) */
+  --v2-env-live: #17803d;
+  --v2-env-pending: #e2b100;
+  --v2-env-none: #c9c8c1;
+  --v2-env-failed: #a11d34;
+
   /* Side colours (brief section 9) */
   --v2-product: #2f54c8;
   --v2-engineering: #b4480d;

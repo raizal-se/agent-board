@@ -4,6 +4,7 @@ import { memo, useEffect, useMemo, useState, type CSSProperties, type KeyboardEv
 import { HTML_SANDBOX } from '../../blocks/HtmlBlock';
 import { loadMermaid, mermaidReady, renderMermaidFence } from '../../blocks/markdown';
 import { PaperclipIcon } from '../attachments/icons';
+import { DeliveryPill, deliveryOf, EnvDot, ExternalLink, PrChip } from '../delivery';
 import { Avatar } from './Avatar';
 import { BotIcon, CheckIcon, DiagramIcon, MarkdownIcon, PageIcon, QuestionIcon } from './icons';
 
@@ -252,7 +253,11 @@ export function TaskCard({
     }
   };
 
+  const delivery = deliveryOf(state, task.id);
+  const hasRefs = !!delivery && (delivery.linear.length > 0 || delivery.prs.length > 0);
+
   const classes = ['ep-node', `is-${status}`];
+  if (delivery) classes.push('has-delivery', `tone-${delivery.status?.tone ?? 'other'}`);
   if (isWaiting) classes.push('is-waiting');
   if (dragging) classes.push('is-dragging');
   if (resizing) classes.push('is-resizing');
@@ -295,6 +300,7 @@ export function TaskCard({
       data-testid={`task-card-${task.id}`}
       data-task-number={task.number}
       data-status={status}
+      data-delivery-tone={delivery ? (delivery.status?.tone ?? 'other') : undefined}
       data-card-width={cardWidth}
       aria-label={`${task.number} · ${task.title}. ${statusLabel}. Open its board.`}
       onClick={() => onOpen(task.id)}
@@ -334,6 +340,12 @@ export function TaskCard({
       </div>
 
       <div className="ep-chips">
+        {delivery?.status && <DeliveryPill status={delivery.status} />}
+        {delivery?.milestone?.short && (
+          <span className="dl-tag" data-testid="delivery-milestone" title={delivery.milestone.text}>
+            {delivery.milestone.short}
+          </span>
+        )}
         <span className={`ep-chip ep-status is-${isWaiting ? 'waiting' : status}`} data-testid="task-status-chip">
           {status === 'approved' && <CheckIcon size={11} />}
           <span>{statusLabel}</span>
@@ -343,6 +355,12 @@ export function TaskCard({
             <QuestionIcon size={11} />
             <span>{openCount}</span>
             <span className="v2-sr-only"> {openCount === 1 ? 'open question' : 'open questions'}</span>
+          </span>
+        )}
+        {delivery && (delivery.staging || delivery.production) && (
+          <span className="dl-envs">
+            <EnvDot letter="S" name="Staging" env={delivery.staging} />
+            <EnvDot letter="P" name="Production" env={delivery.production} />
           </span>
         )}
       </div>
@@ -355,6 +373,19 @@ export function TaskCard({
         <p className="ep-desc" data-testid="task-description" data-source={description.source} title={description.full}>
           {description.text}
         </p>
+      )}
+
+      {delivery && hasRefs && (
+        <div className="dl-refs" data-testid="delivery-refs">
+          {delivery.linear.map((l, i) => (
+            <ExternalLink key={`l-${i}`} href={l.url} className="dl-chip" title={l.url ?? l.label} testId="delivery-linear">
+              {l.label}
+            </ExternalLink>
+          ))}
+          {delivery.prs.map((pr, i) => (
+            <PrChip key={`p-${i}`} pr={pr} />
+          ))}
+        </div>
       )}
 
       {(counts.length > 0 || v2.attachmentsFor(state, task.id).length > 0) && (
