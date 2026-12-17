@@ -64,6 +64,13 @@ export function BriefPanel({
             </section>
           )}
 
+          {epic?.storylines && (
+            <section className="ep-drawer-field">
+              <h3 className="ep-k">How to read the map</h3>
+              <BriefText testId="brief-storylines" text={epic.storylines} />
+            </section>
+          )}
+
           <section className="ep-drawer-field">
             <h3 className="ep-k">Problem</h3>
             <BriefText testId="brief-problem" text={epic?.problem ?? ''} fallback="No problem statement yet." />

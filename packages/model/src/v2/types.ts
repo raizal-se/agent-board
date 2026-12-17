@@ -28,6 +28,12 @@ export interface Epic {
   status?: string;
   /** Optional `## Environments` of epic.md (free markdown, often a pipe table). Absent when empty and on older docs. */
   environments?: string;
+  /**
+   * Optional `## Storylines` of epic.md: how to read the map, one `- **<KEY> · <Title>**: <meaning>`
+   * line per storyline box (a task joins a box with a `Storyline: <KEY> · <Title>` delivery line).
+   * Absent when empty and on older docs.
+   */
+  storylines?: string;
 }
 
 export interface Task {

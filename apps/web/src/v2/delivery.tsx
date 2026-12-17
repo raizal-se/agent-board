@@ -32,6 +32,35 @@ export function deliveryOf(state: v2.EpicState, taskId: string): Delivery | null
   return text ? formatsV2.parseDelivery(text) : null;
 }
 
+/** A storyline box on the map: its label and meaning, and how many of its tasks are done. */
+export interface StorylineInfo extends formatsV2.Storyline {
+  total: number;
+  done: number;
+}
+
+/**
+ * Storyline boxes for the map: each task's `Storyline: KEY · Title` delivery line puts it in box KEY;
+ * the epic's `## Storylines` gives each box its title and meaning (a box the epic doesn't list takes
+ * the title from its tasks' line). `groups` maps task id to box key, for tasks that have one.
+ */
+export function storylinesOf(state: v2.EpicState): { groups: Record<string, string>; info: Record<string, StorylineInfo> } {
+  const listed = formatsV2.parseStorylines(state.epic?.storylines ?? '');
+  const info: Record<string, StorylineInfo> = {};
+  for (const s of listed) info[s.key] = { ...s, total: 0, done: 0 };
+  const groups: Record<string, string> = {};
+  for (const t of state.tasks) {
+    const d = deliveryOf(state, t.id);
+    const line = d?.extra.find((e) => e.label.toLowerCase() === 'storyline');
+    const label = line ? formatsV2.parseStorylineLabel(line.value) : null;
+    if (!label) continue;
+    groups[t.id] = label.key;
+    const box = (info[label.key] ??= { ...label, meaning: '', total: 0, done: 0 });
+    box.total++;
+    if (d?.status?.tone === 'done') box.done++;
+  }
+  return { groups, info };
+}
+
 const PR_GLYPH: Record<formatsV2.PrState, string> = { merged: '✓', open: '●', draft: '○', closed: '✕' };
 
 /** A PR's state as words, for titles and screen readers. */

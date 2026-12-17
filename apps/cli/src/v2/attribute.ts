@@ -443,6 +443,7 @@ export function onFileSaved(
     // Optional sections: stored trimmed, as `readEpic` gives them back.
     const nextStatus = parsed.present.status ? parsed.status.trim() : (current?.status ?? '');
     const nextEnvironments = parsed.present.environments ? parsed.environments.trim() : (current?.environments ?? '');
+    const nextStorylines = parsed.present.storylines ? parsed.storylines.trim() : (current?.storylines ?? '');
 
     if (
       !current ||
@@ -451,7 +452,8 @@ export function onFileSaved(
       current.goal !== nextGoal ||
       current.limits !== nextLimits ||
       (current.status ?? '') !== nextStatus ||
-      (current.environments ?? '') !== nextEnvironments
+      (current.environments ?? '') !== nextEnvironments ||
+      (current.storylines ?? '') !== nextStorylines
     ) {
       doc.transact(() => {
         const e = modelV2.epicMap(doc);
@@ -461,6 +463,7 @@ export function onFileSaved(
         if (parsed.present.limits) e.set('limits', nextLimits);
         if (parsed.present.status) e.set('status', nextStatus);
         if (parsed.present.environments) e.set('environments', nextEnvironments);
+        if (parsed.present.storylines) e.set('storylines', nextStorylines);
       });
     }
     return { result: 'brief', ...(parsed.problems.length ? { problems: parsed.problems } : {}) };

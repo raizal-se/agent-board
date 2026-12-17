@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   arrangeTaskMap,
   buildMapArrows,
+  groupBoxes,
   layoutTaskMap,
   makeRoomForResizedCard,
   MAP_COL_GAP,
@@ -11,6 +12,7 @@ import {
   mapExtent,
   placeSuggestions,
   polylineIntersectsRect,
+  type GroupBox,
   type MapArrow,
   type MapSuggestion,
   type Point,
@@ -514,6 +516,43 @@ describe('resizable task cards in layout, arrows, and extent', () => {
       expect(
         makeRoomForResizedCard({ resizedId: 'a', oldWidth: 360, newWidth: 360, places, widths }),
       ).toEqual({});
+    });
+  });
+
+  describe('storyline boxes', () => {
+    // A: t1 → t2; B: t3 → t4 (B depends on A through t2 → t3); C: t5 alone; t6 has no storyline.
+    const { state, ids } = makeEpic(6, [
+      { from: 1, to: 2, state: 'confirmed' },
+      { from: 2, to: 3, state: 'confirmed' },
+      { from: 3, to: 4, state: 'confirmed' },
+    ]);
+    const groups: Record<string, string> = { [ids[0]!]: 'A', [ids[1]!]: 'A', [ids[2]!]: 'B', [ids[3]!]: 'B', [ids[4]!]: 'C' };
+    const { places } = arrangeTaskMap(state, {}, {}, groups);
+    const boxes = groupBoxes(places, groups);
+    const box = (k: string) => boxes.find((b) => b.key === k)!;
+    const inside = (id: string, b: GroupBox) =>
+      places[id]!.x >= b.x && places[id]!.y >= b.y && places[id]!.x + TASK_CARD_W <= b.x + b.w && places[id]!.y + TASK_CARD_H <= b.y + b.h;
+
+    it('keeps each group inside its own box, boxes apart, and cards apart', () => {
+      expect(boxes.map((b) => b.key)).toEqual(['A', 'B', 'C']);
+      for (const b of boxes) for (const id of b.ids) expect(inside(id, b), `${id} in ${b.key}`).toBe(true);
+      for (let i = 0; i < boxes.length; i++) {
+        for (let j = i + 1; j < boxes.length; j++) {
+          expect(overlaps(boxes[i]!, boxes[j]!), `${boxes[i]!.key} and ${boxes[j]!.key} overlap`).toBe(false);
+        }
+      }
+      expectNoCardOverlaps(places);
+    });
+
+    it('puts a box right of the box it depends on and leaves the ungrouped task boxless', () => {
+      expect(box('B').x).toBeGreaterThan(box('A').x + box('A').w);
+      expect(box('C').x).toBe(box('A').x);
+      expect(boxes.some((b) => b.ids.includes(ids[5]!))).toBe(false);
+      expect(places[ids[5]!]).toBeDefined();
+    });
+
+    it('lays out exactly as before when no task has a group', () => {
+      expect(arrangeTaskMap(state, {}, {}, {})).toEqual(arrangeTaskMap(state));
     });
   });
 });

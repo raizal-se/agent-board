@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { deliveryTone, envTone, parseDelivery } from './delivery';
-import { formatEpicFile, parseEpicFile } from './epic';
+import { formatEpicFile, parseEpicFile, parseStorylineLabel, parseStorylines } from './epic';
 import { formatProposal, parseProposal } from './proposal';
 import { formatSummary, parseSummary } from './summary';
 
@@ -76,7 +76,15 @@ describe('v2 parsers', () => {
       const parsed = parseEpicFile('# Checkout\n\n## Goal\nOne screen.\n');
       expect(parsed.title).toBe('Checkout');
       expect(parsed.goal).toBe('One screen.');
-      expect(parsed.present).toEqual({ title: true, problem: false, goal: true, limits: false, status: false, environments: false });
+      expect(parsed.present).toEqual({
+        title: true,
+        problem: false,
+        goal: true,
+        limits: false,
+        status: false,
+        environments: false,
+        storylines: false,
+      });
       expect(parsed.problems).toContain('Missing "## Problem" heading.');
       expect(parsed.problems).toContain('Missing "## Limits" heading.');
     });
@@ -253,6 +261,47 @@ describe('v2 parsers', () => {
       expect(parsed.environments).toBe(ENV);
       expect(parsed.present.status && parsed.present.environments).toBe(true);
       expect(formatEpicFile(parsed)).toBe(md);
+    });
+
+    it('round-trips ## Storylines after Status and parses its lines', () => {
+      const lines = [
+        'Each box is one storyline.',
+        '',
+        '- **A · Build the pipe**: The event stream. Nothing users see.',
+        '- **B · Bell and email** — What users get.',
+        '- **C**',
+        '- **A · Duplicate**: ignored',
+        '- plain bullet, ignored',
+      ].join('\n');
+      const md = formatEpicFile({ ...DEMO_EPIC, status: 'Late.', storylines: lines });
+      expect(md.indexOf('## Status')).toBeLessThan(md.indexOf('## Storylines'));
+      expect(md.indexOf('## Storylines')).toBeLessThan(md.indexOf('## Problem'));
+      const parsed = parseEpicFile(md);
+      expect(parsed.problems).toEqual([]);
+      expect(parsed.present.storylines).toBe(true);
+      expect(parsed.storylines).toBe(lines);
+      expect(formatEpicFile(parsed)).toBe(md);
+      expect(parseStorylines(parsed.storylines)).toEqual([
+        { key: 'A', title: 'Build the pipe', meaning: 'The event stream. Nothing users see.' },
+        { key: 'B', title: 'Bell and email', meaning: 'What users get.' },
+        { key: 'C', title: 'C', meaning: '' },
+      ]);
+      expect(parseStorylineLabel('  ')).toBeNull();
+    });
+
+    it('joins wrapped storyline lines into the meaning', () => {
+      const text = [
+        'Intro paragraph.',
+        '',
+        '- **A · Build the pipe**: The plumbing that carries events',
+        '  to the service.',
+        '- **B · Safe**: One line.',
+        'Not indented, so not a continuation.',
+      ].join('\n');
+      expect(parseStorylines(text)).toEqual([
+        { key: 'A', title: 'Build the pipe', meaning: 'The plumbing that carries events to the service.' },
+        { key: 'B', title: 'Safe', meaning: 'One line.' },
+      ]);
     });
   });
 

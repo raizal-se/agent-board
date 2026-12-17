@@ -72,6 +72,7 @@ export function createEpicDoc(epic: Omit<Epic, 'id'>, opts: { id?: string } = {}
     e.set('customerVoice', epic.customerVoice);
     if (epic.status) e.set('status', epic.status);
     if (epic.environments) e.set('environments', epic.environments);
+    if (epic.storylines) e.set('storylines', epic.storylines);
   });
   return doc;
 }
@@ -103,6 +104,7 @@ function readEpicFields(doc: Y.Doc): Epic | null {
   const voice = e.get('customerVoice') as Epic['customerVoice'] | undefined;
   const status = str(e.get('status')).trim();
   const environments = str(e.get('environments')).trim();
+  const storylines = str(e.get('storylines')).trim();
   return {
     id: str(e.get('id')),
     title: str(e.get('title')),
@@ -112,6 +114,7 @@ function readEpicFields(doc: Y.Doc): Epic | null {
     customerVoice: voice ?? null,
     ...(status ? { status } : {}),
     ...(environments ? { environments } : {}),
+    ...(storylines ? { storylines } : {}),
   };
 }
 
