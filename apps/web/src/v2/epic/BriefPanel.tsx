@@ -32,7 +32,11 @@ export function BriefPanel({
     e.preventDefault();
     if (!actor || !voicePerm.ok) return;
     const trimmed = draft.trim();
-    v2.setCustomerVoice(doc, trimmed ? { text: trimmed, by: actor.person, at: Date.now() } : null);
+    v2.setCustomerVoice(
+      doc,
+      trimmed ? { text: trimmed, by: actor.person, at: Date.now() } : null,
+      { by: actor.person, byAgent: false },
+    );
     setEditing(false);
   };
 

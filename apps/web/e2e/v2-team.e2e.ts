@@ -506,5 +506,20 @@ test('v2 team e2e: comment pin, claim, scripted agent edit + reply, decision, ap
   await expect(arifPage.getByTestId('task-status-chip')).toContainText('Approved', { timeout: 25_000 });
   await shot(page, 'v2-08-reapproved', 'v2 · Approved again');
 
+  // --- 7. M0: Dewi edits the summary by hand -> header shows "Edited by Dewi", Arif sees a field-level summary diff in Still OK.
+  await expect(page.getByTestId('summary-byline')).toContainText("Draft by Dewi's agent");
+  await page.locator('button[data-action="edit-summary"]').click();
+  const goalField = page.locator('form[data-testid="summary-edit-form"] textarea[name="goal"]');
+  await goalField.fill('The buyer pays by card on the cart screen, with guest email receipt.');
+  await page.locator('form[data-testid="summary-edit-form"] button[type="submit"]').click();
+  await expect(page.getByTestId('summary-byline')).toContainText('Edited by Dewi');
+
+  const arifSummaryDiff = arifPage.locator('[data-approval-slot="engineering"] [data-testid="still-ok-summary-diff"]');
+  await expect(arifSummaryDiff).toBeVisible({ timeout: 25_000 });
+  await expect(arifSummaryDiff).toContainText('Summary · Goal');
+  await expect(arifSummaryDiff).toContainText('with guest email receipt.');
+  await arifPage.locator('[data-approval-slot="engineering"] button[data-action="still-ok"]').click();
+  await expect(arifPage.getByTestId('task-status-chip')).toContainText('Approved', { timeout: 25_000 });
+
   expect(pageErrors).toEqual([]);
 });

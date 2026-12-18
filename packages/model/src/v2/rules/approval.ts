@@ -1,4 +1,4 @@
-import type { Approval, EpicState } from '../types';
+import type { Approval, EpicState, SummaryHistoryEntry } from '../types';
 
 /**
  * Approval validity and "Still OK" diffs (docs/v2-brief.md section 8, decision 6).
@@ -8,6 +8,15 @@ import type { Approval, EpicState } from '../types';
 
 export interface StillOkChange {
   component: string;
+  before: string;
+  after: string;
+}
+
+export type SummaryDiffField = 'short' | 'goal' | 'decided' | 'open' | 'doneWhen' | 'size';
+
+export interface StillOkSummaryField {
+  field: SummaryDiffField;
+  label: string;
   before: string;
   after: string;
 }
@@ -60,4 +69,32 @@ export function stillOkDiff(s: EpicState, a: Approval): StillOkChange[] {
     });
   }
   return changes;
+}
+
+/**
+ * Field-level before/after diff between the summary `a` approved and the task's current summary.
+ * Returns `[]` when the summary did not change (or no summary exists), and `null` when the summary
+ * changed but the approved version is not in history (for example, on an older board from before M0).
+ */
+export function stillOkSummaryDiff(s: EpicState, a: Approval): StillOkSummaryField[] | null {
+  const current = s.summaries[a.task];
+  if (!current || a.summaryHash === current.hash) return [];
+
+  const matches = s.history.filter(
+    (e): e is SummaryHistoryEntry => e.kind === 'summary' && e.target === a.task && e.summary.hash === a.summaryHash,
+  );
+  if (matches.length === 0) return null;
+
+  const beforeApproval = matches.filter((e) => e.at <= a.at);
+  const prev = (beforeApproval.length > 0 ? beforeApproval[beforeApproval.length - 1] : matches[matches.length - 1])!.summary;
+
+  const fields: StillOkSummaryField[] = [
+    { field: 'short', label: 'Short summary', before: prev.short ?? '', after: current.short ?? '' },
+    { field: 'goal', label: 'Goal', before: prev.goal, after: current.goal },
+    { field: 'decided', label: 'Decided', before: prev.decided.join('\n'), after: current.decided.join('\n') },
+    { field: 'open', label: 'Open', before: prev.open.join('\n'), after: current.open.join('\n') },
+    { field: 'doneWhen', label: 'Done when', before: prev.doneWhen.join('\n'), after: current.doneWhen.join('\n') },
+    { field: 'size', label: 'Size', before: prev.size ?? '', after: current.size ?? '' },
+  ];
+  return fields.filter((f) => f.before !== f.after);
 }

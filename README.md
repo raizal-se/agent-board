@@ -28,7 +28,8 @@ flow, and both must finish before Receipt.
 
 **2. The task board.** Card form UI has two components that Dewi's agent wrote: a page and a
 markdown file. The left panel shows the task summary and the approval slots: engineering
-(required) and product (optional).
+(required) and product (required when a task changes product expectations, optional otherwise; the
+epic plan requires both). Agents never approve.
 
 ![The task board with its components and summary](docs/demo/v2-02-task-board.png)
 
@@ -49,7 +50,8 @@ the task summary.
 ![The thread marked as a decision](docs/demo/v2-05-decision.png)
 
 **6. Approve.** Arif answers the open question. Dewi approves the optional product slot; the task
-stays in review until Arif approves the engineering slot, which is all a task needs. The task is
+stays in review until Arif approves the engineering slot, which is all a task needs unless it
+changes product expectations (the epic plan needs both product and engineering). The task is
 approved.
 
 ![The task approved by engineering, with the optional product approval](docs/demo/v2-06-approved.png)

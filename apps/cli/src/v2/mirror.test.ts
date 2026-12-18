@@ -686,4 +686,48 @@ describe('C2 onFileSaved, attribute, and leases', () => {
       tracker.dispose();
     }
   });
+
+  it('records byAgent and append-only history when saving summary.md and epic.md', () => {
+    const doc = modelV2.demoEpic();
+    const dir = tempDir();
+    mirrorEpic(doc, dir);
+
+    const agentActor = { person: 'Dewi', side: 'product' as const };
+    const refund = modelV2.DEMO_IDS.tasks.refund;
+    const rel = '05-refund-in-one-tap/summary.md';
+
+    onFileSaved(
+      doc,
+      dir,
+      rel,
+      '## Short summary\nOne-tap refund.\n\n## Goal\nRefund in one tap.\n\n## Decided\n\n## Open\n\n## Done when\n- Works\n\n## Size\nS\n\n## Delivery\nStatus: planned\n',
+      agentActor,
+      { now: () => 1_800_000_001_000 },
+    );
+
+    let state = modelV2.readEpic(doc);
+    expect(state.summaries[refund]?.byAgent).toBe(true);
+    expect(modelV2.summaryHistory(state, refund)).toHaveLength(1);
+    expect(modelV2.summaryHistory(state, refund)[0]).toMatchObject({
+      by: 'Dewi',
+      byAgent: true,
+      summary: { goal: 'Refund in one tap.', delivery: 'Status: planned' },
+    });
+
+    onFileSaved(
+      doc,
+      dir,
+      'epic.md',
+      '# Checkout\n\n## Status\nIn progress.\n\n## Storylines\n- **A · Pay**: Core payment\n\n## Problem\nP.\n\n## Goal\nG.\n\n## Limits\nL.\n',
+      agentActor,
+      { now: () => 1_800_000_002_000 },
+    );
+    state = modelV2.readEpic(doc);
+    const epicHist = modelV2.epicHistory(state);
+    expect(epicHist.at(-1)).toMatchObject({
+      by: 'Dewi',
+      byAgent: true,
+      epic: { status: 'In progress.', storylines: '- **A · Pay**: Core payment' },
+    });
+  });
 });

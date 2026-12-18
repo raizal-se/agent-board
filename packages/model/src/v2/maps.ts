@@ -1,9 +1,29 @@
 import * as Y from 'yjs';
 import { activeMembers, peopleOf } from '../people';
-import type { Approval, Attachment, Component, ComponentBox, Epic, EpicState, Lease, Link, Message, Summary, Task, Thread, Version } from './types';
+import type {
+  Approval,
+  ApprovalHistoryEntry,
+  Attachment,
+  Component,
+  ComponentBox,
+  Epic,
+  EpicHistoryEntry,
+  EpicState,
+  HistoryEntry,
+  HistoryKind,
+  Lease,
+  Link,
+  Message,
+  Side,
+  Summary,
+  SummaryHistoryEntry,
+  Task,
+  Thread,
+  Version,
+} from './types';
 
 /** Top-level maps of a v2 epic document. */
-export const V2_MAPS = ['meta', 'epic', 'tasks', 'links', 'components', 'versions', 'threads', 'messages', 'summaries', 'approvals', 'leases', 'seen', 'layout', 'taskSizes', 'componentLayout', 'attachments'] as const;
+export const V2_MAPS = ['meta', 'epic', 'tasks', 'links', 'components', 'versions', 'threads', 'messages', 'summaries', 'approvals', 'leases', 'seen', 'layout', 'taskSizes', 'componentLayout', 'attachments', 'history'] as const;
 export type V2MapName = (typeof V2_MAPS)[number];
 
 /** `meta.schema` of a v2 epic document. A v1 board has no schema. */
@@ -47,6 +67,7 @@ export const layoutMap = (doc: Y.Doc) => doc.getMap<{ x: number; y: number }>('l
 export const taskSizesMap = (doc: Y.Doc) => doc.getMap<number>('taskSizes');
 export const componentLayoutMap = (doc: Y.Doc) => doc.getMap<ComponentBox>('componentLayout');
 export const attachmentsMap = (doc: Y.Doc) => doc.getMap<Attachment>('attachments');
+export const historyMap = (doc: Y.Doc) => doc.getMap<HistoryEntry>('history');
 
 /** The schema of a document: 2 for a v2 epic, null for a v1 board (or one not loaded yet). */
 export function schemaOf(doc: Y.Doc): number | null {
@@ -175,6 +196,32 @@ export function readEpic(doc: Y.Doc): EpicState {
     taskSizes,
     componentLayout: Object.fromEntries(componentLayoutMap(doc).entries()),
     attachments: [...attachmentsMap(doc).values()].sort((a, b) => a.addedAt - b.addedAt || a.id.localeCompare(b.id)),
+    history: [...historyMap(doc).values()].sort(byAt),
     people: peopleWithAgents(doc),
   });
+}
+
+/** History entries from a `readEpic` snapshot, optionally filtered by `kind` and/or `target`, oldest first. */
+export function historyOf(state: EpicState, kind?: HistoryKind, target?: string): HistoryEntry[] {
+  return state.history.filter((e) => (!kind || e.kind === kind) && (target === undefined || e.target === target));
+}
+
+/** Summary history entries for `task`, oldest first. */
+export function summaryHistory(state: EpicState, task: string): SummaryHistoryEntry[] {
+  return state.history.filter((e): e is SummaryHistoryEntry => e.kind === 'summary' && e.target === task);
+}
+
+/** Epic brief / plan history entries, oldest first. */
+export function epicHistory(state: EpicState): EpicHistoryEntry[] {
+  return state.history.filter((e): e is EpicHistoryEntry => e.kind === 'epic');
+}
+
+/** Approval history entries, optionally filtered by `task` and/or `side`, oldest first. */
+export function approvalHistory(state: EpicState, task?: string, side?: Side): ApprovalHistoryEntry[] {
+  return state.history.filter(
+    (e): e is ApprovalHistoryEntry =>
+      e.kind === 'approval' &&
+      (task === undefined || e.approval.task === task) &&
+      (side === undefined || e.approval.side === side),
+  );
 }

@@ -100,6 +100,7 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
       // The form does not edit delivery (agents keep it in summary.md); keep it as it is.
       delivery: summary?.delivery,
       by: me.person,
+      byAgent: false,
     });
     setEditing(false);
   };
@@ -117,10 +118,15 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
         {delivery && !editing && <DeliveryBlock delivery={delivery} />}
 
         {summary && !editing && (
-          <p className="v2-summary-byline">
+          <p className="v2-summary-byline" data-testid="summary-byline">
             <SummaryIcon />
             <span>
-              Summary by {summary.by} · from {liveCount} {liveCount === 1 ? 'component' : 'components'} and{' '}
+              {summary.byAgent === true
+                ? `Draft by ${summary.by}'s agent`
+                : summary.byAgent === false
+                  ? `Edited by ${summary.by}`
+                  : `Summary by ${summary.by}`}{' '}
+              · from {liveCount} {liveCount === 1 ? 'component' : 'components'} and{' '}
               {decisions.length} {decisions.length === 1 ? 'decision' : 'decisions'}
             </span>
           </p>
@@ -297,6 +303,7 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
           const disabledReason = !perm.ok ? perm.why : !readyCheck.ok ? readyCheck.why : null;
           const slotState = valid ? 'approved' : stale ? 'stale' : 'waiting';
           const diffs = stale ? v2.stillOkDiff(state, stale) : [];
+          const summaryDiffs = stale ? v2.stillOkSummaryDiff(state, stale) : [];
           const summaryChanged = stale !== null && summary !== null && stale.summaryHash !== summary.hash;
           const action = stale ? 'still-ok' : 'approve';
           const verb = stale ? 'Still OK' : 'Approve';
@@ -332,7 +339,21 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
                         <TriangleIcon size={12} />
                         <span>Changed since {stale.person} approved</span>
                       </div>
-                      {summaryChanged && <p className="v2-stale-note">The summary changed.</p>}
+                      {summaryChanged && summaryDiffs && summaryDiffs.length > 0 ? (
+                        summaryDiffs.map((f) => (
+                          <div
+                            key={f.field}
+                            className="v2-still-ok-diff"
+                            data-testid="still-ok-summary-diff"
+                            data-summary-field={f.field}
+                          >
+                            <div className="v2-stale-title">Summary · {f.label}</div>
+                            <CompactDiff before={f.before} after={f.after} />
+                          </div>
+                        ))
+                      ) : summaryChanged ? (
+                        <p className="v2-stale-note">The summary changed.</p>
+                      ) : null}
                       {diffs.map((d) => (
                         <div key={d.component} className="v2-still-ok-diff" data-testid="still-ok-diff" data-component-id={d.component}>
                           <div className="v2-stale-title">{componentTitle(d.component)}</div>

@@ -21,9 +21,11 @@ the rule.
 
 The demo team: Dewi (product), Arif and Nia (engineering), Sari (sales).
 
-- **Product** owns the *what*. Writes the brief, uses a proposal to make the tasks, approves the
-  product slot of each task.
-- **Engineering** owns the *how*. Approves the engineering slot of each task. Gives the size.
+- **Product** owns the *what*. Writes the brief, approves the epic plan alongside engineering, uses
+  a proposal to make the tasks, and approves a task when it changes product expectations (optional
+  on other tasks).
+- **Engineering** owns the *how*. Approves the epic plan alongside product, and approves the
+  engineering slot of each task. Gives the size.
 - **Sales** is the customer voice. Writes what customers say on the brief, comments, and suggests
   answers to questions. Sales has no agent, picks up no threads and does not approve.
 - **Agents** each belong to one product or engineering person and run on their laptop. They draft
@@ -50,8 +52,10 @@ proposal and edit a summary by hand. A disabled button stays on screen and says 
    wrote. The author then gets a notice: "Changed by Arif's agent · Pay screen".
 7. **Decide.** A person marks the thread a **Decision** (it goes into the summary) or a
    **Question** (it blocks approval until it is answered).
-8. **Approve.** A task is approved when it has a summary, no open questions, its earlier tasks are
-   approved, and one product person and one engineering person clicked **Approve**.
+8. **Approve.** The epic plan needs one product approval and one engineering approval. A task is
+   approved when it has a summary, no open questions, its earlier tasks are approved, one
+   engineering person clicked **Approve**, and — when the task changes product expectations — one
+   product person clicked **Approve** too. Agents never approve.
 9. **Change after approval.** Any later change to the summary or a component, even a typo, resets
    the approvals. Each approver sees before and after, and clicks **Still OK** to approve again.
 
@@ -67,8 +71,9 @@ The epic is done when every task is approved.
    request waits its turn, and the board says who is editing.
 4. **If it matters, make it a question or a decision.** A comment blocks nothing. A question blocks
    approval. A decision goes into the summary.
-5. **Anyone on a side may approve.** One product and one engineering approval per task. Trust the
-   team.
+5. **Anyone on a side may approve.** One product and one engineering approval for the plan; one
+   engineering approval per task, plus one product approval when the task changes product
+   expectations. Agents never approve. Trust the team.
 6. **No reminders.** Nobody is nagged about an open question. It stays in the counts and in Needs
    you for the person or side it is for.
 
