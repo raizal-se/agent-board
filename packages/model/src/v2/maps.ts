@@ -14,6 +14,7 @@ import type {
   Lease,
   Link,
   Message,
+  PlanCommitment,
   Side,
   Summary,
   SummaryHistoryEntry,
@@ -91,6 +92,13 @@ export function createEpicDoc(epic: Omit<Epic, 'id'>, opts: { id?: string } = {}
     e.set('goal', epic.goal);
     e.set('limits', epic.limits);
     e.set('customerVoice', epic.customerVoice);
+    if (epic.successCriteria) e.set('successCriteria', epic.successCriteria);
+    if (epic.context) e.set('context', epic.context);
+    if (epic.scopeIn) e.set('scopeIn', epic.scopeIn);
+    if (epic.approach) e.set('approach', epic.approach);
+    if (epic.uncertainty) e.set('uncertainty', epic.uncertainty);
+    const commitment = cleanCommitment(epic.commitment);
+    if (commitment) e.set('commitment', commitment);
     if (epic.status) e.set('status', epic.status);
     if (epic.environments) e.set('environments', epic.environments);
     if (epic.storylines) e.set('storylines', epic.storylines);
@@ -119,10 +127,32 @@ function frozen<T>(v: T): T {
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 const byAt = <T extends { at: number; id: string }>(a: T, b: T) => a.at - b.at || a.id.localeCompare(b.id);
 
+function cleanCommitment(raw: unknown): PlanCommitment | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const c = raw as Partial<PlanCommitment>;
+  const start = str(c.start).trim();
+  const end = str(c.end).trim();
+  const period = str(c.period).trim();
+  const responsible = str(c.responsible).trim();
+  if (!start && !end && !period && !responsible) return undefined;
+  return {
+    ...(start ? { start } : {}),
+    ...(end ? { end } : {}),
+    ...(period ? { period } : {}),
+    ...(responsible ? { responsible } : {}),
+  };
+}
+
 function readEpicFields(doc: Y.Doc): Epic | null {
   const e = epicMap(doc);
   if (!e.has('id')) return null;
   const voice = e.get('customerVoice') as Epic['customerVoice'] | undefined;
+  const successCriteria = str(e.get('successCriteria')).trim();
+  const context = str(e.get('context')).trim();
+  const scopeIn = str(e.get('scopeIn')).trim();
+  const approach = str(e.get('approach')).trim();
+  const uncertainty = str(e.get('uncertainty')).trim();
+  const commitment = cleanCommitment(e.get('commitment'));
   const status = str(e.get('status')).trim();
   const environments = str(e.get('environments')).trim();
   const storylines = str(e.get('storylines')).trim();
@@ -132,6 +162,12 @@ function readEpicFields(doc: Y.Doc): Epic | null {
     problem: str(e.get('problem')),
     goal: str(e.get('goal')),
     limits: str(e.get('limits')),
+    ...(successCriteria ? { successCriteria } : {}),
+    ...(context ? { context } : {}),
+    ...(scopeIn ? { scopeIn } : {}),
+    ...(approach ? { approach } : {}),
+    ...(uncertainty ? { uncertainty } : {}),
+    ...(commitment ? { commitment } : {}),
     customerVoice: voice ?? null,
     ...(status ? { status } : {}),
     ...(environments ? { environments } : {}),

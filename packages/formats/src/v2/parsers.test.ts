@@ -81,12 +81,18 @@ describe('v2 parsers', () => {
         problem: false,
         goal: true,
         limits: false,
+        successCriteria: false,
+        context: false,
+        scopeIn: false,
+        approach: false,
+        uncertainty: false,
+        commitment: false,
         status: false,
         environments: false,
         storylines: false,
       });
-      expect(parsed.problems).toContain('Missing "## Problem" heading.');
-      expect(parsed.problems).toContain('Missing "## Limits" heading.');
+      expect(parsed.problems).toContain('Missing "## Intention" (or "## Problem") heading.');
+      expect(parsed.problems).toContain('Missing "## Scope out" (or "## Limits") heading.');
     });
 
     it('reports a missing title heading', () => {
@@ -253,8 +259,8 @@ describe('v2 parsers', () => {
       expect(plain).not.toContain('## Environments');
 
       const md = formatEpicFile({ ...DEMO_EPIC, status: 'On track for M2.', environments: ENV });
-      expect(md.indexOf('## Status')).toBeLessThan(md.indexOf('## Problem'));
-      expect(md.indexOf('## Environments')).toBeGreaterThan(md.indexOf('## Limits'));
+      expect(md.indexOf('## Status')).toBeLessThan(md.indexOf('## Intention'));
+      expect(md.indexOf('## Environments')).toBeGreaterThan(md.indexOf('## Scope out'));
       const parsed = parseEpicFile(md);
       expect(parsed.problems).toEqual([]);
       expect(parsed.status).toBe('On track for M2.');
@@ -275,7 +281,7 @@ describe('v2 parsers', () => {
       ].join('\n');
       const md = formatEpicFile({ ...DEMO_EPIC, status: 'Late.', storylines: lines });
       expect(md.indexOf('## Status')).toBeLessThan(md.indexOf('## Storylines'));
-      expect(md.indexOf('## Storylines')).toBeLessThan(md.indexOf('## Problem'));
+      expect(md.indexOf('## Storylines')).toBeLessThan(md.indexOf('## Intention'));
       const parsed = parseEpicFile(md);
       expect(parsed.problems).toEqual([]);
       expect(parsed.present.storylines).toBe(true);
@@ -302,6 +308,52 @@ describe('v2 parsers', () => {
         { key: 'A', title: 'Build the pipe', meaning: 'The plumbing that carries events to the service.' },
         { key: 'B', title: 'Safe', meaning: 'One line.' },
       ]);
+    });
+
+    it('round-trips all Plan Contract sections, commitment fields, and legacy headings', () => {
+      const full = {
+        ...DEMO_EPIC,
+        successCriteria: '- [req] Checkout completes under 30s (source: spec.md)',
+        context: '- [fact] Existing flow uses 3 pages (source: audit.md)',
+        scopeIn: '- Inline card form\n- Guest receipt email',
+        approach: '- [inference] Embed card fields on cart screen',
+        uncertainty: '- 3-D Secure flow (source: thread #2)',
+        commitment: {
+          start: '2026-01-05',
+          end: '2026-01-30',
+          period: 'Sprint 4',
+          responsible: 'Dewi & Arif',
+        },
+      };
+      const md = formatEpicFile(full);
+      expect(md).toContain('## Intention');
+      expect(md).toContain('## Outcome');
+      expect(md).toContain('## Success criteria');
+      expect(md).toContain('## Context');
+      expect(md).toContain('## Scope in');
+      expect(md).toContain('## Scope out');
+      expect(md).toContain('## Approach');
+      expect(md).toContain('## Uncertainty');
+      expect(md).toContain('## Commitment');
+      const parsed = parseEpicFile(md);
+      expect(parsed.problems).toEqual([]);
+      expect(parsed.problem).toBe(full.problem);
+      expect(parsed.goal).toBe(full.goal);
+      expect(parsed.limits).toBe(full.limits);
+      expect(parsed.successCriteria).toBe(full.successCriteria);
+      expect(parsed.context).toBe(full.context);
+      expect(parsed.scopeIn).toBe(full.scopeIn);
+      expect(parsed.approach).toBe(full.approach);
+      expect(parsed.uncertainty).toBe(full.uncertainty);
+      expect(parsed.commitment).toEqual(full.commitment);
+      expect(formatEpicFile(parsed)).toBe(md);
+
+      // Legacy ## Problem / ## Goal / ## Limits still parse cleanly
+      const legacy = parseEpicFile('# Checkout\n\n## Problem\nOld P\n\n## Goal\nOld G\n\n## Limits\nOld L\n');
+      expect(legacy.problems).toEqual([]);
+      expect(legacy.problem).toBe('Old P');
+      expect(legacy.goal).toBe('Old G');
+      expect(legacy.limits).toBe('Old L');
     });
   });
 

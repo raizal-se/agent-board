@@ -86,6 +86,7 @@ export function ProposalCard({
   if (!proposal) return null;
 
   const usePerm = canActor('use-proposal', actor, state);
+  const planNotAgreed = v2.planStatus(state).status !== 'agreed';
   const titleByKey = new Map(proposal.tasks.map((t) => [t.key, t.title]));
   const showDiff = isRevision && isNewest && !proposal.usedBy;
   const diff = useMemo(
@@ -169,6 +170,12 @@ export function ProposalCard({
             </span>
           ))}
         </div>
+      )}
+
+      {planNotAgreed && !proposal.usedBy && isNewest && (
+        <p className="ep-proposal-plan-warn" data-testid="proposal-plan-warning">
+          Plan not agreed yet. You can still split into tasks, or agree the plan first.
+        </p>
       )}
 
       <div className="ep-proposal-actions">

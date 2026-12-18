@@ -15,6 +15,9 @@ export interface AttachmentSectionProps {
   actor: v2.Actor | null;
   /** Optional enclosing panel element that also accepts file drops. */
   dropTargetRef?: RefObject<HTMLElement | null>;
+  /** Optional controlled viewer attachment id (used when opening from a provenance source link). */
+  openId?: string | null;
+  onOpenChange?: (id: string | null) => void;
 }
 
 function readAsText(file: File): Promise<string> {
@@ -80,7 +83,15 @@ export async function attachBrowserFiles(
  * Attachments list + Attach file button + drag-and-drop + viewer modal,
  * shared by the epic brief drawer and the task summary panel.
  */
-export function AttachmentSection({ doc, state, target, actor, dropTargetRef }: AttachmentSectionProps) {
+export function AttachmentSection({
+  doc,
+  state,
+  target,
+  actor,
+  dropTargetRef,
+  openId: controlledOpenId,
+  onOpenChange,
+}: AttachmentSectionProps) {
   const items = v2.attachmentsFor(state, target);
   const action = target === 'epic' ? 'attach-brief' : 'attach-summary';
   const perm = canActor(action, actor, target === 'epic' ? state : { ...state, task: target });
@@ -88,7 +99,12 @@ export function AttachmentSection({ doc, state, target, actor, dropTargetRef }: 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [internalOpenId, setInternalOpenId] = useState<string | null>(null);
+  const openId = controlledOpenId !== undefined ? controlledOpenId : internalOpenId;
+  const setOpenId = (next: string | null) => {
+    if (onOpenChange) onOpenChange(next);
+    else setInternalOpenId(next);
+  };
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
 
   const handleFiles = useCallback(

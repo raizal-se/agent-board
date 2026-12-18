@@ -710,4 +710,74 @@ describe('guardV2', () => {
     stopGuardB();
     listB.destroy();
   });
+
+  it('M1 T1.3: accepts valid signed plan approvals from product and engineering, and refuses forged or sales plan approvals', () => {
+    const { doc: peerA, list: listA, dewi, arif, sari } = setupBoard();
+    v2.setEpic(peerA, { approach: 'Inline card form', by: 'Dewi', byAgent: false, at: 500 });
+
+    const peerB = cloneDoc(peerA);
+    const listB = new MemberList(peerB, () => rootOf(peerB));
+    const stopGuardA = guardV2(peerA, listA);
+    const stopGuardB = guardV2(peerB, listB);
+
+    // Valid product plan approval signed by Dewi
+    const prodApp = signV2(peerA, dewi, 'approval', {
+      task: v2.PLAN_APPROVAL_TARGET,
+      side: 'product',
+      person: 'Dewi',
+      at: 510,
+      summaryVersion: 1,
+      summaryHash: v2.planHash(v2.readEpic(peerA).epic!),
+      heads: {},
+    });
+    v2.approvalsMap(peerA).set(v2.approvalKey(v2.PLAN_APPROVAL_TARGET, 'product'), prodApp);
+
+    // Valid engineering plan approval signed by Arif
+    const engApp = signV2(peerA, arif, 'approval', {
+      task: v2.PLAN_APPROVAL_TARGET,
+      side: 'engineering',
+      person: 'Arif',
+      at: 520,
+      summaryVersion: 1,
+      summaryHash: v2.planHash(v2.readEpic(peerA).epic!),
+      heads: {},
+    });
+    v2.approvalsMap(peerA).set(v2.approvalKey(v2.PLAN_APPROVAL_TARGET, 'engineering'), engApp);
+
+    syncOneWay(peerA, peerB);
+    expect(v2.planStatus(v2.readEpic(peerB)).status).toBe('agreed');
+
+    // Forged sales plan approval on a third doc -> refused and reverted by peerB's guard
+    const peerC = cloneDoc(peerB);
+    const forgedSales = signV2(peerC, sari, 'approval', {
+      task: v2.PLAN_APPROVAL_TARGET,
+      side: 'product',
+      person: 'Sari',
+      at: 530,
+      summaryVersion: 1,
+      summaryHash: v2.planHash(v2.readEpic(peerC).epic!),
+      heads: {},
+    });
+    v2.approvalsMap(peerC).set(v2.approvalKey(v2.PLAN_APPROVAL_TARGET, 'product'), forgedSales);
+    syncOneWay(peerC, peerB);
+    expect(v2.approvalsMap(peerB).get(v2.approvalKey(v2.PLAN_APPROVAL_TARGET, 'product'))?.person).toBe('Dewi');
+
+    // Wrong-side plan approval (Dewi product tries to sign engineering slot) -> refused
+    const wrongSide = signV2(peerC, dewi, 'approval', {
+      task: v2.PLAN_APPROVAL_TARGET,
+      side: 'engineering',
+      person: 'Dewi',
+      at: 540,
+      summaryVersion: 1,
+      summaryHash: v2.planHash(v2.readEpic(peerC).epic!),
+      heads: {},
+    });
+    v2.approvalsMap(peerC).set(v2.approvalKey(v2.PLAN_APPROVAL_TARGET, 'engineering'), wrongSide);
+    syncOneWay(peerC, peerB);
+    expect(v2.approvalsMap(peerB).get(v2.approvalKey(v2.PLAN_APPROVAL_TARGET, 'engineering'))?.person).toBe('Arif');
+
+    stopGuardA();
+    stopGuardB();
+    listB.destroy();
+  });
 });

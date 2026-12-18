@@ -1,4 +1,4 @@
-import type { v2 } from '@agent-board/model';
+import { v2 } from '@agent-board/model';
 import type { ConnectionStatus } from '@agent-board/sync';
 import { useEffect, useRef, useState } from 'react';
 import type { Session } from '../../peer/session';
@@ -28,6 +28,7 @@ export function TopBar({
   onConnectAgentOpenChange,
   state,
   onOpenAgentRequest,
+  onOpenBrief,
 }: {
   epicTitle: string;
   status: ConnectionStatus;
@@ -45,6 +46,8 @@ export function TopBar({
   state?: v2.EpicState;
   /** A row in an agent's queue was clicked: go to its task and thread, or epic chat. */
   onOpenAgentRequest?: (item: v2.AgentQueueItem) => void;
+  /** Clicking the Plan status chip opens the epic brief / Plan Contract drawer. */
+  onOpenBrief?: () => void;
 }) {
   const sessionView = useSession(session);
   const agents = session ? agentsOnBoard(sessionView) : [];
@@ -81,6 +84,14 @@ export function TopBar({
     return () => window.removeEventListener('pointerdown', close);
   }, [inviteOpen]);
 
+  const plan = state ? v2.planStatus(state) : null;
+  const planChipLabel =
+    plan?.status === 'agreed'
+      ? 'Plan: agreed'
+      : plan?.status === 'in-review'
+        ? 'Plan: in review'
+        : 'Plan: drafting';
+
   return (
     <header className="ep-bar" data-testid="epic-topbar">
       <a className="ep-brand ep-brand-link" href="?home" data-testid="home-link" title="Home: start a board, connect your agent, share it">
@@ -96,6 +107,18 @@ export function TopBar({
       <h1 className="ep-epic-title" data-testid="epic-title">
         {epicTitle || 'Untitled epic'}
       </h1>
+      {plan && (
+        <button
+          type="button"
+          className={`ep-plan-badge is-${plan.status} ep-plan-badge-btn`}
+          data-testid="topbar-plan-status"
+          data-plan-status={plan.status}
+          title={plan.next}
+          onClick={onOpenBrief}
+        >
+          {planChipLabel}
+        </button>
+      )}
 
       <div className="ep-spacer" />
 

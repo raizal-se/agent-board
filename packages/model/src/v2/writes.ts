@@ -45,6 +45,7 @@ import type {
   Lease,
   Link,
   Message,
+  PlanCommitment,
   Proposal,
   Side,
   Summary,
@@ -94,11 +95,76 @@ function latestHistoryId(doc: Y.Doc, kind: HistoryKind, target: string): string 
   return latest?.id ?? null;
 }
 
+/** Target key for epic-level Plan Contract approvals in `approvalsMap`. */
+export const PLAN_APPROVAL_TARGET = 'epic' as const;
+
+function normalizeCommitment(raw: PlanCommitment | null | undefined): PlanCommitment | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const start = (raw.start ?? '').trim();
+  const end = (raw.end ?? '').trim();
+  const period = (raw.period ?? '').trim();
+  const responsible = (raw.responsible ?? '').trim();
+  if (!start && !end && !period && !responsible) return undefined;
+  return {
+    ...(start ? { start } : {}),
+    ...(end ? { end } : {}),
+    ...(period ? { period } : {}),
+    ...(responsible ? { responsible } : {}),
+  };
+}
+
+/** Formats a `PlanCommitment` as human-readable lines (for diffs and previews). */
+export function formatCommitment(c: PlanCommitment | null | undefined): string {
+  if (!c) return '';
+  const lines: string[] = [];
+  if (c.start) lines.push(`Start: ${c.start}`);
+  if (c.end) lines.push(`End: ${c.end}`);
+  if (c.period) lines.push(`Period: ${c.period}`);
+  if (c.responsible) lines.push(`Responsible: ${c.responsible}`);
+  return lines.join('\n');
+}
+
+/**
+ * Hash of the Plan Contract fields only: Intention (`problem`), Outcome (`goal`), Success criteria,
+ * Context, Scope in, Scope out (`limits`), Approach, Uncertainty, and Commitment.
+ * Customer voice, status, environments, storylines and attachments are intentionally excluded so
+ * editing them does not invalidate plan approvals (T1.3).
+ */
+export function planHash(
+  epic: Pick<
+    Epic,
+    'problem' | 'goal' | 'limits' | 'successCriteria' | 'context' | 'scopeIn' | 'approach' | 'uncertainty' | 'commitment'
+  >,
+): string {
+  const c = normalizeCommitment(epic.commitment);
+  const content = [
+    epic.problem ?? '',
+    epic.goal ?? '',
+    epic.successCriteria ?? '',
+    epic.context ?? '',
+    epic.scopeIn ?? '',
+    epic.limits ?? '',
+    epic.approach ?? '',
+    epic.uncertainty ?? '',
+    c?.start ?? '',
+    c?.end ?? '',
+    c?.period ?? '',
+    c?.responsible ?? '',
+  ];
+  return shortHash(JSON.stringify(content));
+}
+
 /** Reads the current epic fields from `epicMap(doc)` as a plain snapshot for history. */
 function currentEpicSnapshot(doc: Y.Doc): EpicHistorySnapshot {
   const e = epicMap(doc);
   const str = (v: unknown) => (typeof v === 'string' ? v : '');
   const voice = e.get('customerVoice') as Epic['customerVoice'] | undefined;
+  const successCriteria = str(e.get('successCriteria')).trim();
+  const context = str(e.get('context')).trim();
+  const scopeIn = str(e.get('scopeIn')).trim();
+  const approach = str(e.get('approach')).trim();
+  const uncertainty = str(e.get('uncertainty')).trim();
+  const commitment = normalizeCommitment(e.get('commitment') as PlanCommitment | undefined);
   const status = str(e.get('status')).trim();
   const environments = str(e.get('environments')).trim();
   const storylines = str(e.get('storylines')).trim();
@@ -107,6 +173,12 @@ function currentEpicSnapshot(doc: Y.Doc): EpicHistorySnapshot {
     problem: str(e.get('problem')),
     goal: str(e.get('goal')),
     limits: str(e.get('limits')),
+    ...(successCriteria ? { successCriteria } : {}),
+    ...(context ? { context } : {}),
+    ...(scopeIn ? { scopeIn } : {}),
+    ...(approach ? { approach } : {}),
+    ...(uncertainty ? { uncertainty } : {}),
+    ...(commitment ? { commitment } : {}),
     customerVoice: voice ? { ...voice } : null,
     ...(status ? { status } : {}),
     ...(environments ? { environments } : {}),
@@ -620,15 +692,26 @@ export function approve(
     historyId?: string;
   },
 ): Approval {
-  const summary = summariesMap(doc).get(o.task);
+  const isPlan = o.task === PLAN_APPROVAL_TARGET;
+  const summary = isPlan ? undefined : summariesMap(doc).get(o.task);
+  let defaultVersion = summary?.version ?? 0;
+  let defaultHash = summary?.hash ?? '';
+  if (isPlan) {
+    let epicEdits = 0;
+    for (const e of historyMap(doc).values()) {
+      if (e.kind === 'epic') epicEdits++;
+    }
+    defaultVersion = Math.max(1, epicEdits);
+    defaultHash = epicMap(doc).has('id') ? planHash(currentEpicSnapshot(doc)) : '';
+  }
   const a: Approval = {
     task: o.task,
     side: o.side,
     person: o.person,
     at: o.at ?? Date.now(),
-    summaryVersion: o.summaryVersion ?? summary?.version ?? 0,
-    summaryHash: o.summaryHash ?? summary?.hash ?? '',
-    heads: o.heads ? { ...o.heads } : headsOf(doc, o.task),
+    summaryVersion: o.summaryVersion ?? defaultVersion,
+    summaryHash: o.summaryHash ?? defaultHash,
+    heads: o.heads ? { ...o.heads } : isPlan ? {} : headsOf(doc, o.task),
   };
   if (o.device !== undefined) a.device = o.device;
   if (o.sig !== undefined) a.sig = o.sig;
@@ -650,6 +733,24 @@ export function approve(
     historyMap(doc).set(id, entry);
   });
   return { ...a, heads: { ...a.heads } };
+}
+
+/**
+ * Fills the side's Plan Contract approval slot (`task: 'epic'`), pinned to the current `planHash`,
+ * and appends an immutable approval history entry in the same Yjs transaction.
+ */
+export function approvePlan(
+  doc: Y.Doc,
+  o: {
+    side: Side;
+    person: string;
+    at?: number;
+    device?: string;
+    sig?: string;
+    historyId?: string;
+  },
+): Approval {
+  return approve(doc, { ...o, task: PLAN_APPROVAL_TARGET });
 }
 
 export function clearApprovals(doc: Y.Doc, task: string): void {
@@ -687,6 +788,12 @@ export interface SetEpicOptions {
   problem?: string;
   goal?: string;
   limits?: string;
+  successCriteria?: string | null;
+  context?: string | null;
+  scopeIn?: string | null;
+  approach?: string | null;
+  uncertainty?: string | null;
+  commitment?: PlanCommitment | null;
   status?: string | null;
   environments?: string | null;
   storylines?: string | null;
@@ -709,6 +816,16 @@ export function setEpic(doc: Y.Doc, o: SetEpicOptions): string {
     if (o.problem !== undefined) e.set('problem', o.problem);
     if (o.goal !== undefined) e.set('goal', o.goal);
     if (o.limits !== undefined) e.set('limits', o.limits);
+    if (o.successCriteria !== undefined) e.set('successCriteria', (o.successCriteria ?? '').trim());
+    if (o.context !== undefined) e.set('context', (o.context ?? '').trim());
+    if (o.scopeIn !== undefined) e.set('scopeIn', (o.scopeIn ?? '').trim());
+    if (o.approach !== undefined) e.set('approach', (o.approach ?? '').trim());
+    if (o.uncertainty !== undefined) e.set('uncertainty', (o.uncertainty ?? '').trim());
+    if (o.commitment !== undefined) {
+      const cleaned = normalizeCommitment(o.commitment);
+      if (cleaned) e.set('commitment', cleaned);
+      else e.delete('commitment');
+    }
     if (o.status !== undefined) e.set('status', (o.status ?? '').trim());
     if (o.environments !== undefined) e.set('environments', (o.environments ?? '').trim());
     if (o.storylines !== undefined) e.set('storylines', (o.storylines ?? '').trim());

@@ -5,6 +5,7 @@ import { AttachmentSection } from '../attachments/AttachmentSection';
 import { DeliveryPill, deliveryOf, EnvDot, ExternalLink, envToneLabel, prStateText, type Delivery } from '../delivery';
 import { InlineText } from '../epic/BriefText';
 import { canActor } from '../epic/viewer';
+import { ProvenanceItemView } from '../provenance/ProvenanceItemView';
 import { useEpic } from '../state';
 import { CompactDiff } from '../thread/CompactDiff';
 import { CheckIcon, TriangleIcon } from './icons';
@@ -73,7 +74,33 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
   const [openDraft, setOpenDraft] = useState('');
   const [doneWhenDraft, setDoneWhenDraft] = useState('');
   const [sizeDraft, setSizeDraft] = useState<'' | 'S' | 'M' | 'L'>('');
+  const [openAttachmentId, setOpenAttachmentId] = useState<string | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
+  const taskAttachments = v2.attachmentsFor(state, taskId);
+  const allAttachments = [...taskAttachments, ...v2.attachmentsFor(state, 'epic')];
+
+  const handleChangeSummaryItemKind = (
+    listKey: 'decided' | 'open' | 'doneWhen',
+    index: number,
+    kind: v2.ProvenanceKind | null,
+  ) => {
+    if (!me || !editCheck.ok || !summary) return;
+    const nextList = summary[listKey].map((item, idx) =>
+      idx === index ? v2.setProvenanceKind(item, kind) : item,
+    );
+    v2.setSummary(doc, {
+      task: taskId,
+      short: summary.short,
+      goal: summary.goal,
+      decided: listKey === 'decided' ? nextList : summary.decided,
+      open: listKey === 'open' ? nextList : summary.open,
+      doneWhen: listKey === 'doneWhen' ? nextList : summary.doneWhen,
+      size: summary.size,
+      delivery: summary.delivery,
+      by: me.person,
+      byAgent: false,
+    });
+  };
 
   const startEdit = () => {
     if (!editCheck.ok) return;
@@ -204,7 +231,17 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
               ) : (
                 <ul className="v2-summary-list">
                   {summary.decided.map((item, i) => (
-                    <li key={`d-${i}`}>{item}</li>
+                    <li key={`d-${i}`}>
+                      <ProvenanceItemView
+                        raw={item}
+                        attachments={allAttachments}
+                        threads={taskThreads}
+                        canEdit={editCheck.ok && !!me}
+                        onOpenAttachment={(id) => setOpenAttachmentId(id)}
+                        onOpenThread={onOpenThread}
+                        onChangeKind={(kind) => handleChangeSummaryItemKind('decided', i, kind)}
+                      />
+                    </li>
                   ))}
                   {decisions.map((th) => (
                     <li key={th.id}>
@@ -249,7 +286,20 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
                       </li>
                     );
                   })}
-                  {openQuestions.length === 0 && summary.open.map((text, i) => <li key={`o-${i}`}>{text}</li>)}
+                  {openQuestions.length === 0 &&
+                    summary.open.map((text, i) => (
+                      <li key={`o-${i}`}>
+                        <ProvenanceItemView
+                          raw={text}
+                          attachments={allAttachments}
+                          threads={taskThreads}
+                          canEdit={editCheck.ok && !!me}
+                          onOpenAttachment={(id) => setOpenAttachmentId(id)}
+                          onOpenThread={onOpenThread}
+                          onChangeKind={(kind) => handleChangeSummaryItemKind('open', i, kind)}
+                        />
+                      </li>
+                    ))}
                 </ul>
               </section>
             )}
@@ -261,7 +311,17 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
               ) : (
                 <ul className="v2-summary-list">
                   {summary.doneWhen.map((item, i) => (
-                    <li key={`w-${i}`}>{item}</li>
+                    <li key={`w-${i}`}>
+                      <ProvenanceItemView
+                        raw={item}
+                        attachments={allAttachments}
+                        threads={taskThreads}
+                        canEdit={editCheck.ok && !!me}
+                        onOpenAttachment={(id) => setOpenAttachmentId(id)}
+                        onOpenThread={onOpenThread}
+                        onChangeKind={(kind) => handleChangeSummaryItemKind('doneWhen', i, kind)}
+                      />
+                    </li>
                   ))}
                 </ul>
               )}
@@ -289,7 +349,15 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
           </button>
         )}
 
-        <AttachmentSection doc={doc} state={state} target={taskId} actor={me} dropTargetRef={panelRef} />
+        <AttachmentSection
+          doc={doc}
+          state={state}
+          target={taskId}
+          actor={me}
+          dropTargetRef={panelRef}
+          openId={openAttachmentId}
+          onOpenChange={setOpenAttachmentId}
+        />
       </div>
 
       <section className="v2-approve-area" data-testid="v2-approve-area" data-status={status.status}>

@@ -1,10 +1,27 @@
 import { stripFrontMatter } from '../links';
 
+export interface ParsedEpicCommitment {
+  start?: string;
+  end?: string;
+  period?: string;
+  responsible?: string;
+}
+
 export interface ParsedEpicFile {
   title: string;
+  /** Intention (`## Intention` or legacy `## Problem`). */
   problem: string;
+  /** Outcome (`## Outcome` or legacy `## Goal`). */
   goal: string;
+  /** Scope out (`## Scope out` or legacy `## Limits`). */
   limits: string;
+  /** Optional Plan Contract sections, '' (or undefined for commitment) when absent. */
+  successCriteria: string;
+  context: string;
+  scopeIn: string;
+  approach: string;
+  uncertainty: string;
+  commitment?: ParsedEpicCommitment;
   /** Optional `## Status` (free markdown, a one-paragraph headline), '' when absent. */
   status: string;
   /** Optional `## Environments` (free markdown, often a pipe table), '' when absent. */
@@ -16,11 +33,66 @@ export interface ParsedEpicFile {
     problem: boolean;
     goal: boolean;
     limits: boolean;
+    successCriteria: boolean;
+    context: boolean;
+    scopeIn: boolean;
+    approach: boolean;
+    uncertainty: boolean;
+    commitment: boolean;
     status: boolean;
     environments: boolean;
     storylines: boolean;
   };
   problems: string[];
+}
+
+/** Parses a `## Commitment` section into optional start/end dates, free-text period, and responsible line (U8, U11). */
+export function parseCommitmentSection(text: string): ParsedEpicCommitment | undefined {
+  let start = '';
+  let end = '';
+  let responsible = '';
+  const periodLines: string[] = [];
+
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim().replace(/^[-*+][ \t]+/, '');
+    if (!line) continue;
+    const m = /^(start|end|period|delivery period|responsible)[ \t]*:[ \t]*(.*)$/i.exec(line);
+    if (m) {
+      const key = m[1]!.toLowerCase();
+      const val = m[2]!.trim();
+      if (!val) continue;
+      if (key === 'start') start = val;
+      else if (key === 'end') end = val;
+      else if (key === 'responsible') responsible = val;
+      else periodLines.push(val);
+    } else {
+      periodLines.push(line);
+    }
+  }
+
+  const period = periodLines.join('\n').trim();
+  if (!start && !end && !period && !responsible) return undefined;
+  return {
+    ...(start ? { start } : {}),
+    ...(end ? { end } : {}),
+    ...(period ? { period } : {}),
+    ...(responsible ? { responsible } : {}),
+  };
+}
+
+/** Formats a commitment object into `## Commitment` body lines. */
+export function formatCommitmentSection(c?: ParsedEpicCommitment): string {
+  if (!c) return '';
+  const lines: string[] = [];
+  if (c.start?.trim()) lines.push(`Start: ${c.start.trim()}`);
+  if (c.end?.trim()) lines.push(`End: ${c.end.trim()}`);
+  if (c.period?.trim()) {
+    const periodLines = c.period.trim().split(/\r?\n/);
+    lines.push(`Period: ${periodLines[0]!}`);
+    for (let i = 1; i < periodLines.length; i++) lines.push(periodLines[i]!);
+  }
+  if (c.responsible?.trim()) lines.push(`Responsible: ${c.responsible.trim()}`);
+  return lines.join('\n');
 }
 
 function escapeBody(text: string): string {
@@ -54,9 +126,11 @@ function h2Sections(body: string): { heading: string; lines: string[] }[] {
 }
 
 /**
- * Parses `epic.md`: `# <title>`, then `## Problem`, `## Goal`, and `## Limits`, with optional
- * `## Status` and `## Environments`. Missing required headings are reported in `problems`; every
- * missing heading is marked `false` in `present`.
+ * Parses `epic.md`: `# <title>`, then Plan Contract sections (`## Intention`/`## Problem`,
+ * `## Outcome`/`## Goal`, `## Success criteria`, `## Context`, `## Scope in`,
+ * `## Scope out`/`## Limits`, `## Approach`, `## Uncertainty`, `## Commitment`), plus optional
+ * `## Status`, `## Storylines`, and `## Environments`. Missing core headings are reported in
+ * `problems`; every missing heading is marked `false` in `present`.
  */
 export function parseEpicFile(text: string): ParsedEpicFile {
   const body = stripFrontMatter(text);
@@ -78,14 +152,16 @@ export function parseEpicFile(text: string): ParsedEpicFile {
   const found = new Map<string, string>();
   for (const s of h2Sections(body)) {
     const key = s.heading.toLowerCase();
-    if (
-      key === 'problem' ||
-      key === 'goal' ||
-      key === 'limits' ||
-      key === 'status' ||
-      key === 'environments' ||
-      key === 'storylines'
-    ) {
+    if (key === 'problem' || key === 'intention') found.set('problem', unescapeBody(s.lines));
+    else if (key === 'goal' || key === 'outcome') found.set('goal', unescapeBody(s.lines));
+    else if (key === 'limits' || key === 'scope out' || key === 'out of scope') found.set('limits', unescapeBody(s.lines));
+    else if (key === 'success criteria') found.set('successCriteria', unescapeBody(s.lines));
+    else if (key === 'context') found.set('context', unescapeBody(s.lines));
+    else if (key === 'scope in' || key === 'in scope') found.set('scopeIn', unescapeBody(s.lines));
+    else if (key === 'approach') found.set('approach', unescapeBody(s.lines));
+    else if (key === 'uncertainty' || key === 'uncertainties') found.set('uncertainty', unescapeBody(s.lines));
+    else if (key === 'commitment') found.set('commitment', unescapeBody(s.lines));
+    else if (key === 'status' || key === 'environments' || key === 'storylines') {
       found.set(key, unescapeBody(s.lines));
     }
   }
@@ -94,15 +170,23 @@ export function parseEpicFile(text: string): ParsedEpicFile {
   const hasGoal = found.has('goal');
   const hasLimits = found.has('limits');
 
-  if (!hasProblem) problems.push('Missing "## Problem" heading.');
-  if (!hasGoal) problems.push('Missing "## Goal" heading.');
-  if (!hasLimits) problems.push('Missing "## Limits" heading.');
+  if (!hasProblem) problems.push('Missing "## Intention" (or "## Problem") heading.');
+  if (!hasGoal) problems.push('Missing "## Outcome" (or "## Goal") heading.');
+  if (!hasLimits) problems.push('Missing "## Scope out" (or "## Limits") heading.');
+
+  const commitment = found.has('commitment') ? parseCommitmentSection(found.get('commitment') ?? '') : undefined;
 
   return {
     title,
     problem: found.get('problem') ?? '',
     goal: found.get('goal') ?? '',
     limits: found.get('limits') ?? '',
+    successCriteria: found.get('successCriteria') ?? '',
+    context: found.get('context') ?? '',
+    scopeIn: found.get('scopeIn') ?? '',
+    approach: found.get('approach') ?? '',
+    uncertainty: found.get('uncertainty') ?? '',
+    ...(commitment ? { commitment } : {}),
     status: found.get('status') ?? '',
     environments: found.get('environments') ?? '',
     storylines: found.get('storylines') ?? '',
@@ -111,6 +195,12 @@ export function parseEpicFile(text: string): ParsedEpicFile {
       problem: hasProblem,
       goal: hasGoal,
       limits: hasLimits,
+      successCriteria: found.has('successCriteria'),
+      context: found.has('context'),
+      scopeIn: found.has('scopeIn'),
+      approach: found.has('approach'),
+      uncertainty: found.has('uncertainty'),
+      commitment: found.has('commitment'),
       status: found.has('status'),
       environments: found.has('environments'),
       storylines: found.has('storylines'),
@@ -120,15 +210,22 @@ export function parseEpicFile(text: string): ParsedEpicFile {
 }
 
 /**
- * Formats an epic brief as `epic.md`, round-tripping stably with `parseEpicFile`. `## Status` and
- * `## Storylines` (after the title) and `## Environments` (after the limits) are written only when
- * not empty.
+ * Formats an epic brief / Plan Contract as `epic.md`, round-tripping stably with `parseEpicFile`.
+ * Optional sections (`## Status`, `## Storylines`, `## Success criteria`, `## Context`,
+ * `## Scope in`, `## Approach`, `## Uncertainty`, `## Commitment`, `## Environments`) are written
+ * only when not empty.
  */
 export function formatEpicFile(epic: {
   title: string;
   problem: string;
   goal: string;
   limits: string;
+  successCriteria?: string;
+  context?: string;
+  scopeIn?: string;
+  approach?: string;
+  uncertainty?: string;
+  commitment?: ParsedEpicCommitment;
   status?: string;
   environments?: string;
   storylines?: string;
@@ -137,20 +234,32 @@ export function formatEpicFile(epic: {
   const status = (epic.status ?? '').trim();
   const environments = (epic.environments ?? '').trim();
   const storylines = (epic.storylines ?? '').trim();
+  const successCriteria = (epic.successCriteria ?? '').trim();
+  const context = (epic.context ?? '').trim();
+  const scopeIn = (epic.scopeIn ?? '').trim();
+  const approach = (epic.approach ?? '').trim();
+  const uncertainty = (epic.uncertainty ?? '').trim();
+  const commitment = formatCommitmentSection(epic.commitment);
   return [
     `# ${cleanTitle}`,
     '',
     ...(status ? ['## Status', escapeBody(status), ''] : []),
     ...(storylines ? ['## Storylines', escapeBody(storylines), ''] : []),
-    '## Problem',
+    '## Intention',
     escapeBody(epic.problem),
     '',
-    '## Goal',
+    '## Outcome',
     escapeBody(epic.goal),
     '',
-    '## Limits',
+    ...(successCriteria ? ['## Success criteria', escapeBody(successCriteria), ''] : []),
+    ...(context ? ['## Context', escapeBody(context), ''] : []),
+    ...(scopeIn ? ['## Scope in', escapeBody(scopeIn), ''] : []),
+    '## Scope out',
     escapeBody(epic.limits),
     '',
+    ...(approach ? ['## Approach', escapeBody(approach), ''] : []),
+    ...(uncertainty ? ['## Uncertainty', escapeBody(uncertainty), ''] : []),
+    ...(commitment ? ['## Commitment', escapeBody(commitment), ''] : []),
     ...(environments ? ['## Environments', escapeBody(environments), ''] : []),
   ].join('\n');
 }

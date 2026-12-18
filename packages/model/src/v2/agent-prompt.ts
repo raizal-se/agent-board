@@ -73,7 +73,7 @@ People talk in chat threads, you put results on the board by writing files, and 
 ## 1. Connect
 ${connectSection}
 ## 2. Folder layout
-- \`${folder}/epic.md\`: the epic brief (\`# Title\`, \`## Problem\`, \`## Goal\`, \`## Limits\`).
+- \`${folder}/epic.md\`: the epic Plan Contract (\`# Title\`, \`## Intention\`, \`## Outcome\`, \`## Success criteria\`, \`## Context\`, \`## Scope in\`, \`## Scope out\`, \`## Approach\`, \`## Uncertainty\`, \`## Commitment\`).
 - \`${folder}/brief-attachments/<file>\`: reference files attached to the epic brief (e.g. tech spec \`.md\`, text, images, PDF; up to 1 MB each).
 - \`${folder}/proposal.md\`: your split of the brief into tasks (\`## 1. Title\`, goal, optional \`Before: 2, 3\`).
 - \`${folder}/NN-task-slug/summary.md\`: the task summary (\`## Short summary\`, \`## Goal\`, \`## Decided\`, \`## Open\`, \`## Done when\`, \`## Size\`).
@@ -112,8 +112,10 @@ ${connectSection}
    Then run \`${cli} wait ${folderArg}\` again and keep listening until ${p.name} tells you to stop.
 
 ## 4. Rules
+- Keep \`epic.md\` up to date with the Plan Contract sections (\`## Intention\`, \`## Outcome\`, \`## Success criteria\`, \`## Context\`, \`## Scope in\`, \`## Scope out\`, \`## Approach\`, \`## Uncertainty\`, \`## Commitment\` with optional \`Start:\`, \`End:\`, \`Period:\`, \`Responsible:\`). If a section does not apply, write \`Not applicable — <reason>\`.
+- Tag list items in \`epic.md\` and \`summary.md\` with provenance: a leading tag (\`[req]\` or \`[inference]\`) and an optional trailing source (\`(source: <attachment name | thread #n | URL>)\`). Untagged items you write are stored as \`[inference]\`. Never tag or promote an item to \`[fact]\` or \`[decision]\` — only people can mark facts and decisions (the CLI will put the file back if you try).
 - Every time you write or change a \`summary.md\`, start it with \`## Short summary\`: one plain sentence (at most ${SHORT_SUMMARY_MAX} characters) saying what the task delivers. The epic map shows it on the task card. Never leave it empty.
-- Only people approve tasks, confirm links, mark decisions, and answer questions. Never claim a thread or approve for ${p.name}.
+- Only people approve plans and tasks, confirm links, mark decisions, and answer questions. Never claim a thread or approve for ${p.name}. You may evaluate plan readiness and point out gaps or open questions (raise them as Question threads or list them in \`## Uncertainty\`), but never approve.
 - Keep replies short and plain. Name the files or changes clearly.
 - Reference attachments in \`brief-attachments/\` and \`NN-task-slug/attachments/\` are mirrored from the board. You can read them or add a new attachment by writing a file there (up to 1 MB); attaching a file does not reset task approvals.
 - A task marked deprecated (its folder has \`DEPRECATED.md\`) is read-only: \`wait\` and \`queue\` skip it, the CLI refuses writes to it, and file edits there are not copied back. Work in its replacement tasks instead.

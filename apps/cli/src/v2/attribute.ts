@@ -436,10 +436,55 @@ export function onFileSaved(
     }
     const parsed = formatsV2.parseEpicFile(text);
     const current = state.epic;
+
+    // T1.2: Only a person can mark an item as fact or decision. Refuse agent files that do so.
+    if (byAgent) {
+      const planSections: [boolean, string, string][] = [
+        [parsed.present.problem, parsed.problem, current?.problem ?? ''],
+        [parsed.present.goal, parsed.goal, current?.goal ?? ''],
+        [parsed.present.successCriteria, parsed.successCriteria, current?.successCriteria ?? ''],
+        [parsed.present.context, parsed.context, current?.context ?? ''],
+        [parsed.present.scopeIn, parsed.scopeIn, current?.scopeIn ?? ''],
+        [parsed.present.limits, parsed.limits, current?.limits ?? ''],
+        [parsed.present.approach, parsed.approach, current?.approach ?? ''],
+        [parsed.present.uncertainty, parsed.uncertainty, current?.uncertainty ?? ''],
+      ];
+      const incomingItems = planSections
+        .filter(([present]) => present)
+        .flatMap(([, incoming]) => modelV2.extractMarkdownListItems(incoming));
+      const existingItems = planSections.flatMap(([, , existing]) => modelV2.extractMarkdownListItems(existing));
+      const disallowed = modelV2.findDisallowedAgentProvenance(incomingItems, existingItems);
+      if (disallowed.length > 0) {
+        const why = 'Only a person can mark an item as fact or decision.';
+        restoreTextFile(fs, root, rel, current ? formatsV2.formatEpicFile(current) : null);
+        opts.onPutBack?.({ path: rel, component: null, title: 'Epic brief', why, at });
+        return { result: 'put-back', why };
+      }
+    }
+
+    const tagSection = (incoming: string, existing: string) =>
+      byAgent ? modelV2.tagUntaggedAgentMarkdownListItems(incoming, existing) : incoming;
+
     const nextTitle = parsed.present.title ? parsed.title : (current?.title ?? '');
-    const nextProblem = parsed.present.problem ? parsed.problem : (current?.problem ?? '');
-    const nextGoal = parsed.present.goal ? parsed.goal : (current?.goal ?? '');
-    const nextLimits = parsed.present.limits ? parsed.limits : (current?.limits ?? '');
+    const nextProblem = parsed.present.problem ? tagSection(parsed.problem, current?.problem ?? '') : (current?.problem ?? '');
+    const nextGoal = parsed.present.goal ? tagSection(parsed.goal, current?.goal ?? '') : (current?.goal ?? '');
+    const nextLimits = parsed.present.limits ? tagSection(parsed.limits, current?.limits ?? '') : (current?.limits ?? '');
+    const nextSuccessCriteria = parsed.present.successCriteria
+      ? tagSection(parsed.successCriteria.trim(), current?.successCriteria ?? '')
+      : (current?.successCriteria ?? '');
+    const nextContext = parsed.present.context
+      ? tagSection(parsed.context.trim(), current?.context ?? '')
+      : (current?.context ?? '');
+    const nextScopeIn = parsed.present.scopeIn
+      ? tagSection(parsed.scopeIn.trim(), current?.scopeIn ?? '')
+      : (current?.scopeIn ?? '');
+    const nextApproach = parsed.present.approach
+      ? tagSection(parsed.approach.trim(), current?.approach ?? '')
+      : (current?.approach ?? '');
+    const nextUncertainty = parsed.present.uncertainty
+      ? tagSection(parsed.uncertainty.trim(), current?.uncertainty ?? '')
+      : (current?.uncertainty ?? '');
+    const nextCommitment = parsed.present.commitment ? parsed.commitment : current?.commitment;
     // Optional sections: stored trimmed, as `readEpic` gives them back.
     const nextStatus = parsed.present.status ? parsed.status.trim() : (current?.status ?? '');
     const nextEnvironments = parsed.present.environments ? parsed.environments.trim() : (current?.environments ?? '');
@@ -451,6 +496,12 @@ export function onFileSaved(
       current.problem !== nextProblem ||
       current.goal !== nextGoal ||
       current.limits !== nextLimits ||
+      (current.successCriteria ?? '') !== nextSuccessCriteria ||
+      (current.context ?? '') !== nextContext ||
+      (current.scopeIn ?? '') !== nextScopeIn ||
+      (current.approach ?? '') !== nextApproach ||
+      (current.uncertainty ?? '') !== nextUncertainty ||
+      JSON.stringify(current.commitment ?? null) !== JSON.stringify(nextCommitment ?? null) ||
       (current.status ?? '') !== nextStatus ||
       (current.environments ?? '') !== nextEnvironments ||
       (current.storylines ?? '') !== nextStorylines
@@ -460,6 +511,12 @@ export function onFileSaved(
         ...(parsed.present.problem ? { problem: nextProblem } : {}),
         ...(parsed.present.goal ? { goal: nextGoal } : {}),
         ...(parsed.present.limits ? { limits: nextLimits } : {}),
+        ...(parsed.present.successCriteria ? { successCriteria: nextSuccessCriteria } : {}),
+        ...(parsed.present.context ? { context: nextContext } : {}),
+        ...(parsed.present.scopeIn ? { scopeIn: nextScopeIn } : {}),
+        ...(parsed.present.approach ? { approach: nextApproach } : {}),
+        ...(parsed.present.uncertainty ? { uncertainty: nextUncertainty } : {}),
+        ...(parsed.present.commitment ? { commitment: nextCommitment ?? null } : {}),
         ...(parsed.present.status ? { status: nextStatus } : {}),
         ...(parsed.present.environments ? { environments: nextEnvironments } : {}),
         ...(parsed.present.storylines ? { storylines: nextStorylines } : {}),
@@ -532,12 +589,37 @@ export function onFileSaved(
     }
     const parsed = formatsV2.parseSummary(text);
     const existing = state.summaries[task.id];
+
+    // T1.2: Only a person can mark an item as fact or decision. Refuse agent files that do so.
+    if (byAgent) {
+      const incomingItems = [
+        ...(parsed.present.decided ? parsed.decided : []),
+        ...(parsed.present.open ? parsed.open : []),
+        ...(parsed.present.doneWhen ? parsed.doneWhen : []),
+      ];
+      const existingItems = [
+        ...(existing?.decided ?? []),
+        ...(existing?.open ?? []),
+        ...(existing?.doneWhen ?? []),
+      ];
+      const disallowed = modelV2.findDisallowedAgentProvenance(incomingItems, existingItems);
+      if (disallowed.length > 0) {
+        const why = 'Only a person can mark an item as fact or decision.';
+        restoreTextFile(fs, root, rel, existing ? formatsV2.formatSummary(existing, task.title) : null);
+        opts.onPutBack?.({ path: rel, component: null, title: `${task.title} summary`, why, at });
+        return { result: 'put-back', why };
+      }
+    }
+
+    const tagList = (incoming: string[], prev: readonly string[]) =>
+      byAgent ? modelV2.tagUntaggedAgentListItems(incoming, prev) : incoming;
+
     const nextSummary = {
       short: parsed.present.short ? parsed.short : (existing?.short ?? ''),
       goal: parsed.present.goal ? parsed.goal : (existing?.goal ?? ''),
-      decided: parsed.present.decided ? parsed.decided : [...(existing?.decided ?? [])],
-      open: parsed.present.open ? parsed.open : [...(existing?.open ?? [])],
-      doneWhen: parsed.present.doneWhen ? parsed.doneWhen : [...(existing?.doneWhen ?? [])],
+      decided: parsed.present.decided ? tagList(parsed.decided, existing?.decided ?? []) : [...(existing?.decided ?? [])],
+      open: parsed.present.open ? tagList(parsed.open, existing?.open ?? []) : [...(existing?.open ?? [])],
+      doneWhen: parsed.present.doneWhen ? tagList(parsed.doneWhen, existing?.doneWhen ?? []) : [...(existing?.doneWhen ?? [])],
       size: parsed.present.size ? parsed.size : (existing?.size ?? null),
     };
     const nextHash = modelV2.summaryHash(nextSummary);
