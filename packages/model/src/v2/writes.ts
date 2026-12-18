@@ -8,6 +8,7 @@ import {
   componentLayoutMap,
   componentsMap,
   epicMap,
+  historyMap,
   layoutMap,
   leasesMap,
   linksMap,
@@ -37,12 +38,18 @@ import type {
   Decision,
   Deprecation,
   Epic,
+  EpicHistoryEntry,
+  EpicHistorySnapshot,
+  HistoryEntry,
+  HistoryKind,
   Lease,
   Link,
   Message,
   Proposal,
   Side,
   Summary,
+  SummaryHistoryEntry,
+  ApprovalHistoryEntry,
   Thread,
   ThreadState,
   ThreadType,
@@ -74,6 +81,38 @@ const recordIn = (map: Y.Map<RecordMap>, id: string): RecordMap | undefined => {
   const r = map.get(id);
   return r instanceof Y.Map ? r : undefined;
 };
+
+/** Latest history entry id for `(kind, target)` by `at` then `id`, or null if none yet. */
+function latestHistoryId(doc: Y.Doc, kind: HistoryKind, target: string): string | null {
+  let latest: HistoryEntry | null = null;
+  for (const e of historyMap(doc).values()) {
+    if (e.kind !== kind || e.target !== target) continue;
+    if (!latest || e.at > latest.at || (e.at === latest.at && e.id.localeCompare(latest.id) > 0)) {
+      latest = e;
+    }
+  }
+  return latest?.id ?? null;
+}
+
+/** Reads the current epic fields from `epicMap(doc)` as a plain snapshot for history. */
+function currentEpicSnapshot(doc: Y.Doc): EpicHistorySnapshot {
+  const e = epicMap(doc);
+  const str = (v: unknown) => (typeof v === 'string' ? v : '');
+  const voice = e.get('customerVoice') as Epic['customerVoice'] | undefined;
+  const status = str(e.get('status')).trim();
+  const environments = str(e.get('environments')).trim();
+  const storylines = str(e.get('storylines')).trim();
+  return {
+    title: str(e.get('title')),
+    problem: str(e.get('problem')),
+    goal: str(e.get('goal')),
+    limits: str(e.get('limits')),
+    customerVoice: voice ? { ...voice } : null,
+    ...(status ? { status } : {}),
+    ...(environments ? { environments } : {}),
+    ...(storylines ? { storylines } : {}),
+  };
+}
 
 // --- tasks and links ---
 
@@ -492,27 +531,62 @@ export function summaryHash(s: Pick<Summary, 'goal' | 'decided' | 'open' | 'done
  * Writes the task summary; its version is the last one + 1, and `hash` is `summaryHash` of it.
  * `short` is normalised (`normaliseShortSummary`) and stored only when not empty; `delivery` is
  * trimmed, stored only when not empty, and left out of `hash`.
+ * Appends an immutable `prev`-linked summary history entry in the same Yjs transaction.
  * Two copies saving at once can both write the same version: `hash` tells them apart. Returns the new version.
  */
 export function setSummary(
   doc: Y.Doc,
-  o: Omit<Summary, 'version' | 'hash' | 'at' | 'short' | 'delivery'> & { short?: string | null; delivery?: string | null; at?: number },
+  o: Omit<Summary, 'version' | 'hash' | 'at' | 'short' | 'delivery'> & {
+    short?: string | null;
+    delivery?: string | null;
+    at?: number;
+    historyId?: string;
+  },
 ): number {
   const summaries = summariesMap(doc);
   const version = (summaries.get(o.task)?.version ?? 0) + 1;
   const short = normaliseShortSummary(o.short);
   const delivery = (o.delivery ?? '').trim();
+  const at = o.at ?? Date.now();
   const content = { goal: o.goal, decided: [...o.decided], open: [...o.open], doneWhen: [...o.doneWhen], size: o.size };
-  summaries.set(o.task, {
+  const hash = summaryHash({ ...content, short });
+  const record: Summary = {
     task: o.task,
     ...(short ? { short } : {}),
     ...content,
     ...(delivery ? { delivery } : {}),
     version,
-    hash: summaryHash({ ...content, short }),
+    hash,
     by: o.by,
-    at: o.at ?? Date.now(),
-  } satisfies Summary);
+    ...(o.byAgent !== undefined ? { byAgent: o.byAgent } : {}),
+    at,
+  };
+  doc.transact(() => {
+    const prev = latestHistoryId(doc, 'summary', o.task);
+    const id = o.historyId ?? newId('h');
+    const entry: SummaryHistoryEntry = {
+      id,
+      kind: 'summary',
+      target: o.task,
+      prev,
+      by: o.by,
+      ...(o.byAgent !== undefined ? { byAgent: o.byAgent } : {}),
+      at,
+      summary: {
+        ...(short ? { short } : {}),
+        goal: content.goal,
+        decided: [...content.decided],
+        open: [...content.open],
+        doneWhen: [...content.doneWhen],
+        size: content.size,
+        ...(delivery ? { delivery } : {}),
+        version,
+        hash,
+      },
+    };
+    summaries.set(o.task, record);
+    historyMap(doc).set(id, entry);
+  });
   return version;
 }
 
@@ -527,12 +601,24 @@ export function headsOf(doc: Y.Doc, task: string): Record<string, string> {
 }
 
 /**
- * Fills the side's approval slot. Without `summaryVersion`, `summaryHash` and `heads`, the approval
+ * Fills the side's approval slot and appends an immutable `prev`-linked approval history entry
+ * in the same Yjs transaction. Without `summaryVersion`, `summaryHash` and `heads`, the approval
  * is of the summary and the component heads as they are now ('' and 0 when there is no summary).
  */
 export function approve(
   doc: Y.Doc,
-  o: { task: string; side: Side; person: string; at?: number; summaryVersion?: number; summaryHash?: string; heads?: Record<string, string>; device?: string; sig?: string },
+  o: {
+    task: string;
+    side: Side;
+    person: string;
+    at?: number;
+    summaryVersion?: number;
+    summaryHash?: string;
+    heads?: Record<string, string>;
+    device?: string;
+    sig?: string;
+    historyId?: string;
+  },
 ): Approval {
   const summary = summariesMap(doc).get(o.task);
   const a: Approval = {
@@ -546,7 +632,23 @@ export function approve(
   };
   if (o.device !== undefined) a.device = o.device;
   if (o.sig !== undefined) a.sig = o.sig;
-  approvalsMap(doc).set(approvalKey(o.task, o.side), a);
+  const target = approvalKey(o.task, o.side);
+  doc.transact(() => {
+    const prev = latestHistoryId(doc, 'approval', target);
+    const id = o.historyId ?? newId('h');
+    const entry: ApprovalHistoryEntry = {
+      id,
+      kind: 'approval',
+      target,
+      prev,
+      by: o.person,
+      byAgent: false,
+      at: a.at,
+      approval: { ...a, heads: { ...a.heads } },
+    };
+    approvalsMap(doc).set(target, a);
+    historyMap(doc).set(id, entry);
+  });
   return { ...a, heads: { ...a.heads } };
 }
 
@@ -580,9 +682,77 @@ export function markSeen(doc: Y.Doc, person: string, item: string, at = Date.now
   seenMap(doc).set(seenKey(person, item), at);
 }
 
-/** The customer voice of the brief; null removes it. */
-export function setCustomerVoice(doc: Y.Doc, voice: Epic['customerVoice']): void {
-  epicMap(doc).set('customerVoice', voice ? { ...voice } : null);
+export interface SetEpicOptions {
+  title?: string;
+  problem?: string;
+  goal?: string;
+  limits?: string;
+  status?: string | null;
+  environments?: string | null;
+  storylines?: string | null;
+  by: string;
+  byAgent?: boolean;
+  at?: number;
+  historyId?: string;
+}
+
+/**
+ * Updates one or more epic brief / plan fields and appends an immutable `prev`-linked epic
+ * history entry in the same Yjs transaction. Returns the new history entry id.
+ */
+export function setEpic(doc: Y.Doc, o: SetEpicOptions): string {
+  const at = o.at ?? Date.now();
+  const id = o.historyId ?? newId('h');
+  doc.transact(() => {
+    const e = epicMap(doc);
+    if (o.title !== undefined) e.set('title', o.title);
+    if (o.problem !== undefined) e.set('problem', o.problem);
+    if (o.goal !== undefined) e.set('goal', o.goal);
+    if (o.limits !== undefined) e.set('limits', o.limits);
+    if (o.status !== undefined) e.set('status', (o.status ?? '').trim());
+    if (o.environments !== undefined) e.set('environments', (o.environments ?? '').trim());
+    if (o.storylines !== undefined) e.set('storylines', (o.storylines ?? '').trim());
+    const prev = latestHistoryId(doc, 'epic', 'epic');
+    const entry: EpicHistoryEntry = {
+      id,
+      kind: 'epic',
+      target: 'epic',
+      prev,
+      by: o.by,
+      ...(o.byAgent !== undefined ? { byAgent: o.byAgent } : {}),
+      at,
+      epic: currentEpicSnapshot(doc),
+    };
+    historyMap(doc).set(id, entry);
+  });
+  return id;
+}
+
+/** The customer voice of the brief; null removes it. Appends an epic history entry in the same transaction. */
+export function setCustomerVoice(
+  doc: Y.Doc,
+  voice: Epic['customerVoice'],
+  o: { by?: string; byAgent?: boolean; at?: number; historyId?: string } = {},
+): void {
+  const at = voice ? voice.at : (o.at ?? Date.now());
+  const by = voice ? voice.by : (o.by ?? '');
+  const byAgent = o.byAgent ?? false;
+  doc.transact(() => {
+    epicMap(doc).set('customerVoice', voice ? { ...voice } : null);
+    const prev = latestHistoryId(doc, 'epic', 'epic');
+    const id = o.historyId ?? newId('h');
+    const entry: EpicHistoryEntry = {
+      id,
+      kind: 'epic',
+      target: 'epic',
+      prev,
+      by,
+      byAgent,
+      at,
+      epic: currentEpicSnapshot(doc),
+    };
+    historyMap(doc).set(id, entry);
+  });
 }
 
 /** Saves a task's line colour on the map (`TASK_COLORS`). Unknown task or colour: false. */

@@ -196,6 +196,8 @@ export interface Summary {
   /** `summaryHash(summary)`: the hash of its content (short summary, goal, decided, open, done when, size). */
   hash: string;
   by: string;
+  /** True when drafted by `<by>`'s agent, false when edited by `<by>`. Absent on summaries written before T0.2. */
+  byAgent?: boolean;
   at: number;
 }
 
@@ -254,6 +256,76 @@ export interface Attachment {
   addedAt: number;
 }
 
+export type HistoryKind = 'summary' | 'epic' | 'approval';
+
+/** Snapshot of a task summary stored in an immutable history entry. */
+export interface SummaryHistorySnapshot {
+  short?: string;
+  goal: string;
+  decided: string[];
+  open: string[];
+  doneWhen: string[];
+  size: 'S' | 'M' | 'L' | null;
+  delivery?: string;
+  version: number;
+  hash: string;
+}
+
+/** Snapshot of epic brief / plan fields stored in an immutable history entry. */
+export interface EpicHistorySnapshot {
+  title: string;
+  problem: string;
+  goal: string;
+  limits: string;
+  customerVoice: Epic['customerVoice'];
+  status?: string;
+  environments?: string;
+  storylines?: string;
+}
+
+/** Snapshot of an approval stored in an immutable history entry. */
+export interface ApprovalHistorySnapshot {
+  task: string;
+  side: Side;
+  person: string;
+  at: number;
+  summaryVersion: number;
+  summaryHash: string;
+  heads: Record<string, string>;
+  device?: string;
+  sig?: string;
+}
+
+export interface HistoryEntryBase {
+  id: string;
+  kind: HistoryKind;
+  /** Task id for `'summary'`, `'epic'` for `'epic'`, `approvalKey(task, side)` for `'approval'`. */
+  target: string;
+  /** Previous history entry id for the same `(kind, target)`, or null. */
+  prev: string | null;
+  by: string;
+  byAgent?: boolean;
+  at: number;
+}
+
+export interface SummaryHistoryEntry extends HistoryEntryBase {
+  kind: 'summary';
+  summary: SummaryHistorySnapshot;
+}
+
+export interface EpicHistoryEntry extends HistoryEntryBase {
+  kind: 'epic';
+  epic: EpicHistorySnapshot;
+}
+
+export interface ApprovalHistoryEntry extends HistoryEntryBase {
+  kind: 'approval';
+  approval: ApprovalHistorySnapshot;
+}
+
+/** Append-only, `prev`-linked record of an agreement change (summary, epic brief, or approval). */
+export type HistoryEntry = SummaryHistoryEntry | EpicHistoryEntry | ApprovalHistoryEntry;
+
 /** A plain, frozen snapshot of every v2 map (`readEpic`). Lists are sorted; keyed maps are records. */
 export interface EpicState {
   meta: { schema: number | null; id: string | null };
@@ -286,6 +358,8 @@ export interface EpicState {
   componentLayout: Record<string, ComponentBox>;
   /** Files attached to the epic brief or task summaries, oldest first. */
   attachments: Attachment[];
+  /** Append-only history of summaries, epic brief fields and approvals, oldest first. */
+  history: HistoryEntry[];
   /** The people on the board (members map), one per name. `agent`: one of their devices is a CLI. */
   people: (Person & { agent: boolean })[];
 }

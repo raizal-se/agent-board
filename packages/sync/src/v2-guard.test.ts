@@ -655,4 +655,59 @@ describe('guardV2', () => {
     stopGuardB();
     listB.destroy();
   });
+
+  it('preserves additive history entries across guarded peers including concurrent summary edits', () => {
+    const { doc: peerA, list: listA, dewi, arif, taskId } = setupBoard();
+    const peerB = cloneDoc(peerA);
+    const listB = new MemberList(peerB, () => rootOf(peerB));
+
+    const stopSignA = autoSignV2(peerA, { device: dewi, name: 'Dewi' });
+    const stopSignB = autoSignV2(peerB, { device: arif, name: 'Arif' });
+    const stopGuardA = guardV2(peerA, listA);
+    const stopGuardB = guardV2(peerB, listB);
+
+    v2.setSummary(peerA, {
+      task: taskId,
+      goal: 'Dewi agent summary',
+      decided: ['Use Stripe'],
+      open: [],
+      doneWhen: ['Works'],
+      size: 'S',
+      by: 'Dewi',
+      byAgent: true,
+      at: 600,
+      historyId: 'h-dewi',
+    });
+    v2.setSummary(peerB, {
+      task: taskId,
+      goal: 'Arif manual summary',
+      decided: ['Use Adyen'],
+      open: [],
+      doneWhen: ['Works'],
+      size: 'M',
+      by: 'Arif',
+      byAgent: false,
+      at: 601,
+      historyId: 'h-arif',
+    });
+    v2.setEpic(peerA, { status: 'On track', by: 'Dewi', byAgent: true, at: 602, historyId: 'h-epic-1' });
+    v2.approve(peerB, { task: taskId, side: 'engineering', person: 'Arif', at: 603, historyId: 'h-app-1' });
+
+    syncOneWay(peerA, peerB);
+    syncOneWay(peerB, peerA);
+
+    for (const d of [peerA, peerB]) {
+      const s = v2.readEpic(d);
+      const sumHist = v2.summaryHistory(s, taskId);
+      expect(sumHist.map((e) => e.id)).toEqual(expect.arrayContaining(['h-dewi', 'h-arif']));
+      expect(v2.epicHistory(s).map((e) => e.id)).toContain('h-epic-1');
+      expect(v2.approvalHistory(s, taskId, 'engineering').map((e) => e.id)).toContain('h-app-1');
+    }
+
+    stopSignA();
+    stopSignB();
+    stopGuardA();
+    stopGuardB();
+    listB.destroy();
+  });
 });

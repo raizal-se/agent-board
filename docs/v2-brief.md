@@ -76,9 +76,9 @@ flowchart TB
 | **Thread** | component and anchor (spot on the component), or none for a task-level thread, type (comment / question / decision), to (for a question: product / engineering / a person), state, claimed by, messages | Shown as a numbered pin. A task-level thread has no pin; the threads list labels it "Task". |
 | **Message** | author (person or agent), to (thread / an agent / @person), text, attached change | |
 | **Change** | components changed, before/after, by agent, thread | Can be undone. |
-| **Summary** | short summary, goal, decided, open questions, done when, size, drafted by, version | The thing people approve. The short summary is one sentence (at most 140 characters) for the task card on the map. Summaries saved before it existed have none and still load. |
+| **Summary** | short summary, goal, decided, open questions, done when, size, delivery, drafted by (`by`, `byAgent`), version | The thing people approve. The short summary is one sentence (at most 140 characters) for the task card on the map. Summaries saved before it existed have none and still load. `byAgent` records whether an agent drafted it or a person edited it (absent on older summaries). Every edit appends to agreement history. |
 | **Attachment** | target (`epic` or task id), name, mime, size, encoding, content, added by, time | Reference file (up to 1 MB) attached to the epic brief or a task summary (markdown, text, JSON, YAML, CSV, HTML, Mermaid, images, PDF). Stored on the board and mirrored to `brief-attachments/` or `NN-task-slug/attachments/`. Does not reset approvals. |
-| **Approval** | person, side, time, summary version | One from product and one from engineering. Reset when the summary or a component changes. |
+| **Approval** | person, side, time, summary version | One from product and one from engineering. Reset when the summary or a component changes. Every approval appends to agreement history. |
 | **Person** | name, colour, side (product / engineering / sales), online, has agent | Sales usually has no agent. |
 | **Agent** | owner person, status (listening / working / offline), current job | Runs on the owner's laptop. |
 
@@ -217,7 +217,7 @@ Notes:
 
 ### Summary tab
 
-Drafted by an agent from the components and the decided threads. Shows "Draft by Dewi's agent · from 5 components and 2 decisions · 4m".
+Drafted by an agent from the components and the decided threads, or edited by a person in the web form. Shows "Draft by Dewi's agent · from 5 components and 2 decisions" when written by an agent, "Edited by Dewi · …" when edited by a person, or "Summary by Dewi · …" on older summaries without authorship tracking.
 
 Sections:
 1. **Short summary**: one sentence, at most 140 characters, shown on the task's card on the map. Shown only when there is one.
@@ -238,7 +238,7 @@ The short summary is part of the summary, so changing it resets approvals like a
 - Given approval: filled chip with a check icon, "Dewi · 10:31".
 - Not possible yet: disabled button with the next step: "Arif · Next: answer 1 question".
 - Note: "If the summary changes, approvals reset."
-- After a reset, each approver sees what changed (before / after) and a one-click **Still OK**.
+- After a reset, each approver sees what changed (before / after for changed components, and a field-level before / after diff for changed summary fields from agreement history; older boards without history show "The summary changed.") and a one-click **Still OK**.
 
 ### Component types
 

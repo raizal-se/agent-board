@@ -252,10 +252,12 @@ function addCheckoutFlow(doc: Y.Doc, t: DemoTime) {
     doneWhen: ['Every step has a screen', 'A declined card goes back to Pay'],
     size: 'S',
     by: 'Dewi',
+    byAgent: true,
     at: t(9, 45),
+    historyId: 'h-flow-summary-1',
   });
-  approve(doc, { task: T.flow, side: 'product', person: 'Dewi', at: t(9, 50), device: demoDevice('Dewi') });
-  approve(doc, { task: T.flow, side: 'engineering', person: 'Arif', at: t(9, 55), device: demoDevice('Arif') });
+  approve(doc, { task: T.flow, side: 'product', person: 'Dewi', at: t(9, 50), device: demoDevice('Dewi'), historyId: 'h-flow-approve-product-1' });
+  approve(doc, { task: T.flow, side: 'engineering', person: 'Arif', at: t(9, 55), device: demoDevice('Arif'), historyId: 'h-flow-approve-engineering-1' });
 }
 
 /** 2 · Card form UI: the task board and the comment chat of the reference screens. */
@@ -309,7 +311,9 @@ function addCardFormUi(doc: Y.Doc, t: DemoTime, opts: { payScreen: string; start
     doneWhen: ['Pays on the cart screen', 'Declined card keeps the form', '3-D Secure returns to the page', 'Errors show under the field'],
     size: 'M',
     by: 'Dewi',
+    byAgent: true,
     at: t(10, 10),
+    historyId: 'h-ui-summary-1',
   });
 }
 
@@ -353,9 +357,11 @@ function addThreadOne(doc: Y.Doc, t: DemoTime) {
     doneWhen: ['Pays on the cart screen', 'Declined card keeps the form', '3-D Secure returns to the page', 'Errors show under the field'],
     size: 'M',
     by: 'Dewi',
+    byAgent: true,
     at: t(10, 28),
+    historyId: 'h-ui-summary-2',
   });
-  approve(doc, { task: T.ui, side: 'product', person: 'Dewi', at: t(10, 31), device: demoDevice('Dewi') });
+  approve(doc, { task: T.ui, side: 'product', person: 'Dewi', at: t(10, 31), device: demoDevice('Dewi'), historyId: 'h-ui-approve-product-1' });
 }
 
 /** Threads 2 to 4 of Card form UI (numbered by time: 10:21, 10:29, 10:32): a question for Arif (it blocks approval), one resolved, one nobody has. */
@@ -499,7 +505,11 @@ export function demoEpic(opts: DemoEpicOptions = {}): Y.Doc {
   );
   doc.transact(() => {
     if (opts.people !== false) addPeople(doc, t);
-    setCustomerVoice(doc, { text: 'Customers ask for a receipt by email, also when they pay as a guest.', by: 'Sari', at: t(9, 20) });
+    setCustomerVoice(
+      doc,
+      { text: 'Customers ask for a receipt by email, also when they pay as a guest.', by: 'Sari', at: t(9, 20) },
+      { historyId: 'h-epic-voice-1' },
+    );
     addEpicChat(doc, t);
     addCheckoutFlow(doc, t);
     addCardFormUi(doc, t, { payScreen: opts.payScreen ?? PAY_SCREEN_V1, start });

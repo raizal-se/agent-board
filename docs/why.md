@@ -38,9 +38,10 @@ changes while you read the thread, a question closes, a task turns green.
 
 agent-board v2: a shared planning space for a product team and their agents. An epic is split into
 tasks. Each task has a board with components. People comment on the components, and the person who
-picks up a comment has their agent do the work. Each task is approved by one product person and one
-engineering person. How it works: [how-we-work.md](how-we-work.md) and
-[design.md](design.md#what-changed-on-2026-12-15).
+picks up a comment has their agent do the work. The epic plan is approved by one product person and
+one engineering person; each task is approved by one engineering person, plus one product person
+when the task changes product expectations. Agents never approve. How it works:
+[how-we-work.md](how-we-work.md) and [design.md](design.md#what-changed-on-2026-12-15).
 
 ## What planning is
 
@@ -48,8 +49,9 @@ engineering person. How it works: [how-we-work.md](how-we-work.md) and
 > agree to build.**
 
 - **In:** an idea or a problem. On the board, this is the **epic brief**.
-- **Out:** **approved tasks**. Each has a summary (goal, decisions, done when, size), its
-  components, no open questions, and approvals from both sides.
+- **Out:** an **agreed plan** (approved by product and engineering) and **approved tasks**. Each
+  task has a summary (goal, decisions, done when, size), its components, no open questions,
+  engineering approval, and product approval when it changes product expectations.
 - **Done** when every task is approved: both sides can say "We know what we build, why, and roughly
   how."
 

@@ -8,6 +8,11 @@
 - **Browser storage.** The audit said browser-only peers keep no local copy of the board. They do: browser peers store the board and their device key in IndexedDB (`apps/web/src/peer/browserPeer.ts:31, 70, 90`, `apps/web/src/peer/idb.ts:1`).
 - **How a local tab's approval is signed.** A local browser tab (served by `watch`) has no key of its own. Its writes reach the CLI over the trusted WebSocket (`apps/cli/src/server.ts:93`) and are signed with the **CLI's** device key (`packages/sync/src/peer.ts:160` `autoSignV2`). That is the same key the person's agent's CLI uses. This is the core of the agent-approval weakness (see M3).
 
+**Updated after c220ca8/e88f8c4:** Two commits landed on `build/v2` after the audit (`2fff5a2`):
+- `c220ca8` added an optional `## Delivery` section on `summary.md` (`Summary.delivery`, outside `summaryHash` so delivery updates keep approvals) with key-value lines (`Status`, `Milestone`, `Linear`, `PR`, `Staging`, `Production`, `Next`), rendered as card status pills, Linear/PR chips, S/P environment dots, a summary Delivery block, and dashboard delivery + per-milestone bars; plus optional `## Status` and `## Environments` sections on `epic.md` and the brief drawer.
+- `e88f8c4` added `## Storylines` on `epic.md` and storyline boxes on the epic map (tasks join via `Storyline: KEY · Title` in `## Delivery`, with "X of N done" progress per box).
+M0's history covers these new summary and epic fields, and M6 (T6.1) below is adjusted to build on `## Delivery`, epic `## Status` / `## Environments`, and storyline progress instead of duplicating them.
+
 **Relative size unit.** **A** = the attachments feature: one new record kind through model, sync, CLI mirror and web, with tests. It was one commit, `4fd4d9e`, 28 files, +2,287 lines. Sizes:
 
 | Size | Meaning |
@@ -497,21 +502,25 @@ All tasks share these rules:
 
 ### M6 · Execution readiness and tracking
 
-**T6.1 · Ready to start and execution states**
-- **Objective:** separate execution readiness from planning agreement, and track work to done.
-- **Context:** `TaskStatus` stops at approved (`types.ts:16`); the derived status is in `rules/status.ts`.
+**T6.1 · Ready to start and execution states** *(Updated after c220ca8/e88f8c4)*
+- **Objective:** separate execution readiness from planning agreement, and give the existing delivery tracking human-only state transitions and Done verification.
+- **Context:**
+  - `TaskStatus` stops at approved (`types.ts:16`); the derived status is in `rules/status.ts`.
+  - `c220ca8` and `e88f8c4` already provide `Summary.delivery` (`Status`, `Milestone`, `Linear`, `PR`, `Staging`, `Production`, `Next`, `Storyline`), card status pills, Linear/PR chips, S/P env dots, dashboard delivery + per-milestone bars, epic `## Status` / `## Environments`, and storyline "X of N done" boxes — currently written as free text in `summary.md`.
 - **Deliverable:**
-  - After approval: **Ready to start** (blocking dependencies approved, and an engineer confirms readiness), then In progress, Done (acceptance items ticked), Verified.
-  - Reopen goes back to In review.
-  - Manual evidence links (a PR URL or a Linear URL) on Done.
+  - Build on `Summary.delivery` and the existing delivery UI rather than adding a second status or link system:
+    - After approval: **Ready to start** (blocking dependencies approved, and an engineer confirms readiness), then In progress, Done (every Done-when item ticked, backed by the existing `PR` / `Linear` links in `## Delivery`), Verified.
+    - Reopen goes back to In review.
+    - Keep the dashboard's planning readiness counts clearly separated from the existing delivery/execution bars.
 - **Boundaries:**
   - No Linear or GitHub API.
+  - No duplicate delivery status, PR/Linear link fields, or dashboard bars beyond what `c220ca8`/`e88f8c4` provide.
   - No assignment workflow beyond the free-text Responsible field.
 - **Acceptance:**
-  - States are derived or set by people only.
+  - Execution state transitions (Ready to start, Done, Verified, Reopen) are derived or set by people only, and sync with `Summary.delivery` / the existing card and dashboard delivery views.
   - Done needs every Done-when item ticked.
   - The dashboard shows execution and planning counts separately.
-- **Size:** M. **[P]**
+- **Size:** S–M (reduced from M by `c220ca8`/`e88f8c4`). **[P]**
 
 ---
 

@@ -455,15 +455,17 @@ export function onFileSaved(
       (current.environments ?? '') !== nextEnvironments ||
       (current.storylines ?? '') !== nextStorylines
     ) {
-      doc.transact(() => {
-        const e = modelV2.epicMap(doc);
-        if (parsed.present.title) e.set('title', nextTitle);
-        if (parsed.present.problem) e.set('problem', nextProblem);
-        if (parsed.present.goal) e.set('goal', nextGoal);
-        if (parsed.present.limits) e.set('limits', nextLimits);
-        if (parsed.present.status) e.set('status', nextStatus);
-        if (parsed.present.environments) e.set('environments', nextEnvironments);
-        if (parsed.present.storylines) e.set('storylines', nextStorylines);
+      modelV2.setEpic(doc, {
+        ...(parsed.present.title ? { title: nextTitle } : {}),
+        ...(parsed.present.problem ? { problem: nextProblem } : {}),
+        ...(parsed.present.goal ? { goal: nextGoal } : {}),
+        ...(parsed.present.limits ? { limits: nextLimits } : {}),
+        ...(parsed.present.status ? { status: nextStatus } : {}),
+        ...(parsed.present.environments ? { environments: nextEnvironments } : {}),
+        ...(parsed.present.storylines ? { storylines: nextStorylines } : {}),
+        by: me.person,
+        byAgent,
+        at,
       });
     }
     return { result: 'brief', ...(parsed.problems.length ? { problems: parsed.problems } : {}) };
@@ -547,6 +549,7 @@ export function onFileSaved(
         ...nextSummary,
         delivery: nextDelivery,
         by: me.person,
+        byAgent,
         at,
       });
     }

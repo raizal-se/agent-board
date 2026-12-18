@@ -214,5 +214,105 @@ describe('E2 · SummaryPanel and approvals', () => {
     const el = mount(<SummaryPanel doc={doc} taskId="t-old" me={DEWI} />);
     expect(el.querySelector('[data-testid="summary-short"]')).toBeNull();
     expect(el.textContent).toContain('An old goal.');
+    expect(el.querySelector('[data-testid="summary-byline"]')?.textContent).toContain('Summary by Dewi');
+  });
+
+  it('T0.2: shows "Draft by X\'s agent" for agent summaries and "Edited by X" after a web form edit', () => {
+    const doc = v2.demoEpic();
+    const taskId = v2.DEMO_IDS.tasks.ui;
+    v2.setSummary(doc, {
+      task: taskId,
+      goal: 'Agent drafted goal.',
+      decided: [],
+      open: [],
+      doneWhen: ['Done'],
+      size: 'M',
+      by: 'Dewi',
+      byAgent: true,
+    });
+    const el = mount(<SummaryPanel doc={doc} taskId={taskId} me={ARIF} />);
+    expect(el.querySelector('[data-testid="summary-byline"]')?.textContent).toContain("Draft by Dewi's agent");
+
+    // Arif edits in the web form -> marked byAgent: false and header updates to "Edited by Arif".
+    act(() => (el.querySelector('button[data-action="edit-summary"]') as HTMLButtonElement).click());
+    const goalInput = el.querySelector('textarea[name="goal"]') as HTMLTextAreaElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+    act(() => {
+      setter.call(goalInput, 'Human edited goal.');
+      goalInput.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const form = el.querySelector('form[data-testid="summary-edit-form"]') as HTMLFormElement;
+    act(() => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+
+    expect(v2.readEpic(doc).summaries[taskId]?.byAgent).toBe(false);
+    expect(el.querySelector('[data-testid="summary-byline"]')?.textContent).toContain('Edited by Arif');
+  });
+
+  it('T0.1: Still OK shows a field-level summary diff when the summary changes after approval', () => {
+    const doc = v2.demoEpic();
+    const taskId = v2.DEMO_IDS.tasks.flow;
+    const before = v2.readEpic(doc).summaries[taskId]!;
+    v2.setSummary(doc, {
+      task: taskId,
+      short: before.short,
+      goal: 'One-screen checkout with Apple Pay.',
+      decided: [...before.decided, 'Support Apple Pay'],
+      open: before.open,
+      doneWhen: before.doneWhen,
+      size: 'M',
+      by: 'Dewi',
+      byAgent: true,
+    });
+
+    const el = mount(<SummaryPanel doc={doc} taskId={taskId} me={ARIF} />);
+    const engSlot = el.querySelector('[data-approval-slot="engineering"]')!;
+    expect(engSlot.getAttribute('data-slot-state')).toBe('stale');
+
+    const summaryDiffs = [...engSlot.querySelectorAll('[data-testid="still-ok-summary-diff"]')];
+    expect(summaryDiffs.map((d) => d.getAttribute('data-summary-field'))).toEqual(['goal', 'decided', 'size']);
+    expect(engSlot.textContent).toContain('Summary · Goal');
+    expect(engSlot.textContent).toContain('One-screen checkout with Apple Pay.');
+    expect(engSlot.textContent).toContain('Summary · Decided');
+    expect(engSlot.textContent).toContain('Support Apple Pay');
+    expect(engSlot.textContent).toContain('Summary · Size');
+    expect(engSlot.textContent).not.toContain('The summary changed.');
+  });
+
+  it('T0.1: Still OK falls back to "The summary changed." when an older board has no summary history', () => {
+    const doc = v2.createEpicDoc({ title: 'Old', problem: 'p', goal: 'g', limits: 'l', customerVoice: null });
+    const taskId = v2.addTask(doc, { title: 'Task 1', goal: 'g', by: 'Dewi', at: 1 });
+    const oldHash = v2.summaryHash({ goal: 'Legacy goal', decided: [], open: [], doneWhen: [], size: 'S' });
+    v2.summariesMap(doc).set(taskId, {
+      task: taskId,
+      goal: 'Legacy goal',
+      decided: [],
+      open: [],
+      doneWhen: [],
+      size: 'S',
+      version: 1,
+      hash: oldHash,
+      by: 'Dewi',
+      at: 2,
+    });
+    v2.approve(doc, { task: taskId, side: 'engineering', person: 'Arif', at: 3 });
+    v2.setSummary(doc, {
+      task: taskId,
+      goal: 'Updated goal',
+      decided: [],
+      open: [],
+      doneWhen: [],
+      size: 'S',
+      by: 'Dewi',
+      byAgent: false,
+      at: 4,
+    });
+
+    const el = mount(<SummaryPanel doc={doc} taskId={taskId} me={ARIF} />);
+    const engSlot = el.querySelector('[data-approval-slot="engineering"]')!;
+    expect(engSlot.getAttribute('data-slot-state')).toBe('stale');
+    expect(engSlot.querySelectorAll('[data-testid="still-ok-summary-diff"]')).toHaveLength(0);
+    expect(engSlot.textContent).toContain('The summary changed.');
   });
 });
