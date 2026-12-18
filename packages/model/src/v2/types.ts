@@ -14,15 +14,51 @@ export type AttachmentEncoding = 'utf8' | 'base64';
 export type ThreadType = 'comment' | 'question' | 'decision';
 export type ThreadState = 'unclaimed' | 'claimed' | 'agent-working' | 'change-ready' | 'resolved';
 export type TaskStatus = 'drafting' | 'in-review' | 'approved';
+export type PlanStatus = 'drafting' | 'in-review' | 'agreed';
+export type ProvenanceKind = 'fact' | 'requirement' | 'decision' | 'inference';
 /** Who a question is for: a whole side, or one person. */
 export type Addressee = { side: PersonSide } | { person: string };
+
+/** Parsed provenance tag on a Plan Contract or summary list item (U9). */
+export interface ProvenanceItem {
+  kind: ProvenanceKind | null;
+  text: string;
+  source: string | null;
+}
+
+/** Delivery period and responsible line in the Plan Contract commitment section (U8, U11). */
+export interface PlanCommitment {
+  /** Optional delivery period start date (e.g. `2026-01-05`). */
+  start?: string;
+  /** Optional delivery period end date (e.g. `2026-01-30`). */
+  end?: string;
+  /** Free-text delivery period or cadence notes. */
+  period?: string;
+  /** Free-text responsible line; no permissions attached (U11). */
+  responsible?: string;
+}
 
 export interface Epic {
   id: string;
   title: string;
+  /** Intention (= Problem on pre-M1 boards). */
   problem: string;
+  /** Outcome (= Goal on pre-M1 boards). */
   goal: string;
+  /** Scope out (= Limits on pre-M1 boards). */
   limits: string;
+  /** Optional Plan Contract: Success criteria. Absent when empty and on older docs. */
+  successCriteria?: string;
+  /** Optional Plan Contract: Context. Absent when empty and on older docs. */
+  context?: string;
+  /** Optional Plan Contract: Scope in. Absent when empty and on older docs. */
+  scopeIn?: string;
+  /** Optional Plan Contract: Approach. Absent when empty and on older docs. */
+  approach?: string;
+  /** Optional Plan Contract: Uncertainty (links to question threads). Absent when empty and on older docs. */
+  uncertainty?: string;
+  /** Optional Plan Contract: Commitment (delivery period + responsible). Absent when empty and on older docs. */
+  commitment?: PlanCommitment;
   customerVoice: { text: string; by: string; at: number } | null;
   /** Optional `## Status` of epic.md (free markdown headline). Absent when empty and on older docs. */
   status?: string;
@@ -277,6 +313,12 @@ export interface EpicHistorySnapshot {
   problem: string;
   goal: string;
   limits: string;
+  successCriteria?: string;
+  context?: string;
+  scopeIn?: string;
+  approach?: string;
+  uncertainty?: string;
+  commitment?: PlanCommitment;
   customerVoice: Epic['customerVoice'];
   status?: string;
   environments?: string;

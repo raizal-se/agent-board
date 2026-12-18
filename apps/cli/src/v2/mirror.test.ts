@@ -579,7 +579,12 @@ describe('C2 onFileSaved, attribute, and leases', () => {
     expect(epic.environments).toBe(env);
 
     mirrorEpic(doc, dir);
-    expect(readFileSync(join(dir, 'epic.md'), 'utf8')).toBe(md);
+    const mirrored = readFileSync(join(dir, 'epic.md'), 'utf8');
+    expect(mirrored).toContain('## Status\nOn track for M2.\n');
+    expect(mirrored).toContain('## Intention\nP.\n');
+    expect(mirrored).toContain('## Outcome\nG.\n');
+    expect(mirrored).toContain('## Scope out\nL.\n');
+    expect(mirrored).toContain(`## Environments\n${env}\n`);
   });
 
   it('handles brief, proposal, summary, new component, and direct delete', () => {
@@ -729,5 +734,106 @@ describe('C2 onFileSaved, attribute, and leases', () => {
       byAgent: true,
       epic: { status: 'In progress.', storylines: '- **A · Pay**: Core payment' },
     });
+  });
+
+  it('M1 T1.1 & T1.2: round-trips Plan Contract sections, tags untagged agent items as inference, and puts back agent fact/decision tags', () => {
+    const doc = modelV2.demoEpic();
+    const dir = tempDir();
+    // Seed a human-authored fact on the board first.
+    modelV2.setEpic(doc, {
+      context: '- [fact] Current flow uses 3 pages (source: audit.md)',
+      by: 'Dewi',
+      byAgent: false,
+      at: 1_800_000_000_000,
+    });
+    mirrorEpic(doc, dir);
+
+    const agentActor = { person: 'Dewi', side: 'product' as const, byAgent: true };
+    const planMd = [
+      '# Checkout',
+      '',
+      '## Intention',
+      'Paying takes three pages.',
+      '',
+      '## Outcome',
+      'One-screen card payment.',
+      '',
+      '## Success criteria',
+      '- [req] Checkout under 30s (source: spec.md)',
+      '- Conversion improves',
+      '',
+      '## Context',
+      '- [fact] Current flow uses 3 pages (source: audit.md)',
+      '',
+      '## Scope in',
+      '- Card form on cart screen',
+      '',
+      '## Scope out',
+      'No new payment provider.',
+      '',
+      '## Approach',
+      '- [inference] Inline card fields',
+      '',
+      '## Uncertainty',
+      '- 3-D Secure popup vs redirect (source: thread #2)',
+      '',
+      '## Commitment',
+      'Start: 2026-01-05',
+      'End: 2026-01-30',
+      'Period: Sprint 4',
+      'Responsible: Dewi & Arif',
+      '',
+    ].join('\n');
+
+    // Agent save succeeds (keeps existing human [fact], tags untagged items as [inference]).
+    const res = onFileSaved(doc, dir, 'epic.md', planMd, agentActor, { now: () => 1_800_000_001_000 });
+    expect(res.result).toBe('brief');
+    const epic = modelV2.readEpic(doc).epic!;
+    expect(epic.successCriteria).toBe(
+      '- [req] Checkout under 30s (source: spec.md)\n- [inference] Conversion improves',
+    );
+    expect(epic.scopeIn).toBe('- [inference] Card form on cart screen');
+    expect(epic.approach).toBe('- [inference] Inline card fields');
+    expect(epic.commitment).toEqual({
+      start: '2026-01-05',
+      end: '2026-01-30',
+      period: 'Sprint 4',
+      responsible: 'Dewi & Arif',
+    });
+
+    // Removing a section from epic.md keeps the board value.
+    const withoutApproach = planMd.replace(/## Approach\n[\s\S]*?\n\n/, '');
+    expect(onFileSaved(doc, dir, 'epic.md', withoutApproach, agentActor, { now: () => 1_800_000_002_000 }).result).toBe('brief');
+    expect(modelV2.readEpic(doc).epic!.approach).toBe('- [inference] Inline card fields');
+
+    // Mirror round-trips cleanly.
+    mirrorEpic(doc, dir);
+    const mirrored = readFileSync(join(dir, 'epic.md'), 'utf8');
+    expect(mirrored).toContain('- [req] Checkout under 30s (source: spec.md)');
+    expect(mirrored).toContain('- [inference] Conversion improves');
+    expect(mirrored).toContain('## Commitment\nStart: 2026-01-05\nEnd: 2026-01-30\nPeriod: Sprint 4\nResponsible: Dewi & Arif\n');
+
+    // Agent trying to add or promote an item to [fact] or [decision] is refused with a put-back.
+    const putBacks: string[] = [];
+    const badEpicMd = mirrored.replace('- [inference] Inline card fields', '- [decision] Inline card fields');
+    const refusedEpic = onFileSaved(doc, dir, 'epic.md', badEpicMd, agentActor, {
+      now: () => 1_800_000_003_000,
+      onPutBack: (info) => putBacks.push(info.why),
+    });
+    expect(refusedEpic.result).toBe('put-back');
+    expect(putBacks).toContain('Only a person can mark an item as fact or decision.');
+    expect(readFileSync(join(dir, 'epic.md'), 'utf8')).toBe(mirrored);
+
+    // Same enforcement on summary.md
+    const refund = modelV2.DEMO_IDS.tasks.refund;
+    const sumRel = '05-refund-in-one-tap/summary.md';
+    const goodSum = '## Short summary\nRefund.\n\n## Goal\nRefund.\n\n## Decided\n- Full refund\n\n## Open\n\n## Done when\n- [req] Works\n\n## Size\nS\n';
+    expect(onFileSaved(doc, dir, sumRel, goodSum, agentActor, { now: () => 1_800_000_004_000 }).result).toBe('summary');
+    expect(modelV2.readEpic(doc).summaries[refund]?.decided).toEqual(['[inference] Full refund']);
+    expect(modelV2.readEpic(doc).summaries[refund]?.doneWhen).toEqual(['[req] Works']);
+
+    const badSum = goodSum.replace('- Full refund', '- [fact] Full refund');
+    const refusedSum = onFileSaved(doc, dir, sumRel, badSum, agentActor, { now: () => 1_800_000_005_000 });
+    expect(refusedSum.result).toBe('put-back');
   });
 });

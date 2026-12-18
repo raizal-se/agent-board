@@ -1,4 +1,5 @@
-import type { Approval, EpicState, SummaryHistoryEntry } from '../types';
+import type { Approval, EpicHistoryEntry, EpicState, SummaryHistoryEntry } from '../types';
+import { formatCommitment, PLAN_APPROVAL_TARGET, planHash } from '../writes';
 
 /**
  * Approval validity and "Still OK" diffs (docs/v2-brief.md section 8, decision 6).
@@ -21,8 +22,29 @@ export interface StillOkSummaryField {
   after: string;
 }
 
-/** True while the approval matches the task's current summary hash and every component head. */
+export type PlanDiffField =
+  | 'problem'
+  | 'goal'
+  | 'successCriteria'
+  | 'context'
+  | 'scopeIn'
+  | 'limits'
+  | 'approach'
+  | 'uncertainty'
+  | 'commitment';
+
+export interface StillOkPlanField {
+  field: PlanDiffField;
+  label: string;
+  before: string;
+  after: string;
+}
+
+/** True while the approval matches the task's current summary hash and component heads, or the epic's current `planHash`. */
 export function approvalValid(s: EpicState, a: Approval): boolean {
+  if (a.task === PLAN_APPROVAL_TARGET) {
+    return !!s.epic && a.summaryHash === planHash(s.epic);
+  }
   const summary = s.summaries[a.task];
   if (!summary || a.summaryHash !== summary.hash) return false;
   const comps = s.components.filter((c) => c.task === a.task);
@@ -95,6 +117,37 @@ export function stillOkSummaryDiff(s: EpicState, a: Approval): StillOkSummaryFie
     { field: 'open', label: 'Open', before: prev.open.join('\n'), after: current.open.join('\n') },
     { field: 'doneWhen', label: 'Done when', before: prev.doneWhen.join('\n'), after: current.doneWhen.join('\n') },
     { field: 'size', label: 'Size', before: prev.size ?? '', after: current.size ?? '' },
+  ];
+  return fields.filter((f) => f.before !== f.after);
+}
+
+/**
+ * Field-level before/after diff between the Plan Contract `a` approved and the epic's current
+ * Plan Contract fields. Returns `[]` when the plan did not change (or no epic exists), and `null`
+ * when the plan changed but the approved version is not in history.
+ */
+export function stillOkPlanDiff(s: EpicState, a: Approval): StillOkPlanField[] | null {
+  if (a.task !== PLAN_APPROVAL_TARGET || !s.epic) return [];
+  if (a.summaryHash === planHash(s.epic)) return [];
+
+  const matches = s.history.filter(
+    (e): e is EpicHistoryEntry => e.kind === 'epic' && planHash(e.epic) === a.summaryHash,
+  );
+  if (matches.length === 0) return null;
+
+  const beforeApproval = matches.filter((e) => e.at <= a.at);
+  const prev = (beforeApproval.length > 0 ? beforeApproval[beforeApproval.length - 1] : matches[matches.length - 1])!.epic;
+
+  const fields: StillOkPlanField[] = [
+    { field: 'problem', label: 'Intention', before: prev.problem, after: s.epic.problem },
+    { field: 'goal', label: 'Outcome', before: prev.goal, after: s.epic.goal },
+    { field: 'successCriteria', label: 'Success criteria', before: prev.successCriteria ?? '', after: s.epic.successCriteria ?? '' },
+    { field: 'context', label: 'Context', before: prev.context ?? '', after: s.epic.context ?? '' },
+    { field: 'scopeIn', label: 'Scope in', before: prev.scopeIn ?? '', after: s.epic.scopeIn ?? '' },
+    { field: 'limits', label: 'Scope out', before: prev.limits, after: s.epic.limits },
+    { field: 'approach', label: 'Approach', before: prev.approach ?? '', after: s.epic.approach ?? '' },
+    { field: 'uncertainty', label: 'Uncertainty', before: prev.uncertainty ?? '', after: s.epic.uncertainty ?? '' },
+    { field: 'commitment', label: 'Commitment', before: formatCommitment(prev.commitment), after: formatCommitment(s.epic.commitment) },
   ];
   return fields.filter((f) => f.before !== f.after);
 }

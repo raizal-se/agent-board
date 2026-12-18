@@ -69,7 +69,7 @@ flowchart TB
 
 | Object | Main fields | Notes |
 |---|---|---|
-| **Epic** | title, brief (problem, goal, limits, customer voice), tasks, links, chat | One per feature. The brief is a markdown file. Sales or product writes the customer voice. |
+| **Epic** | title, Plan Contract (intention/problem, outcome/goal, success criteria, context, scope in, scope out/limits, approach, uncertainty, commitment), customer voice, plan approvals, tasks, links, chat | One per feature. The brief (`epic.md`) holds the Plan Contract and a scoped delivery period. Product and engineering both approve the Plan Contract. Sales or product writes the customer voice (editing it does not reset plan approvals). |
 | **Task** | number, title, goal, status, components, threads, summary, approvals, cover, line colour, deprecated (by, time, reason, replaced by) | Has its own board. A task can be a feature ("Receipt") or one discipline ("Card form UI", "Payments API"). Links set the order. No owner role. A deprecated task is hidden and read-only but kept (see **Deprecated tasks** under §8). |
 | **Link** | from task, to task, state (suggested / confirmed), suggested by | "From" must be done before "to". |
 | **Component** | type (page / diagram / markdown), file, title, author, last editor, position on the board | A file written by an agent or a person. The board holds its content. Every person's CLI keeps a copy, so any claimer's agent can edit it. |
@@ -78,7 +78,7 @@ flowchart TB
 | **Change** | components changed, before/after, by agent, thread | Can be undone. |
 | **Summary** | short summary, goal, decided, open questions, done when, size, delivery, drafted by (`by`, `byAgent`), version | The thing people approve. The short summary is one sentence (at most 140 characters) for the task card on the map. Summaries saved before it existed have none and still load. `byAgent` records whether an agent drafted it or a person edited it (absent on older summaries). Every edit appends to agreement history. |
 | **Attachment** | target (`epic` or task id), name, mime, size, encoding, content, added by, time | Reference file (up to 1 MB) attached to the epic brief or a task summary (markdown, text, JSON, YAML, CSV, HTML, Mermaid, images, PDF). Stored on the board and mirrored to `brief-attachments/` or `NN-task-slug/attachments/`. Does not reset approvals. |
-| **Approval** | person, side, time, summary version | One from product and one from engineering. Reset when the summary or a component changes. Every approval appends to agreement history. |
+| **Approval** | person, side, time, summary/plan hash | At the plan level (`epic`), both product and engineering must approve; any Plan Contract change resets both and shows a Still OK field diff from agreement history. At the task level, 1 engineer is required (product optional); reset when the summary or a component changes. Every approval appends to agreement history. |
 | **Person** | name, colour, side (product / engineering / sales), online, has agent | Sales usually has no agent. |
 | **Agent** | owner person, status (listening / working / offline), current job | Runs on the owner's laptop. |
 
@@ -133,15 +133,31 @@ Shown at the web app root (https://agent-board-9nb.pages.dev/) when there is no 
 
 **Layout (desktop, about 1440 × 900):**
 
-- **Top bar:** logo, `Epic` tag + epic name, **For you** (count), live status ("Live · 3 here"), avatars of people online (each with a small "listening" or "working" badge when their agent is connected; with open requests the badge adds a count such as "3 queued · 1 working", and clicking it opens that agent's queue: see **Agent queue popover** under §8 Claim and queue), **Connect your agent** (disabled for sales; shows a subtle dot when nobody's agent is connected), **Invite** (shows requests waiting to join, who is on the board with the option to remove someone, the board link, and personal invites).
+- **Top bar:** logo, `Epic` tag + epic name, clickable **Plan status** chip (`Plan: drafting` / `Plan: in review` / `Plan: agreed`, opens the brief drawer), **For you** (count), live status ("Live · 3 here"), avatars of people online (each with a small "listening" or "working" badge when their agent is connected; with open requests the badge adds a count such as "3 queued · 1 working", and clicking it opens that agent's queue: see **Agent queue popover** under §8 Claim and queue), **Connect your agent** (disabled for sales; shows a subtle dot when nobody's agent is connected), **Invite** (shows requests waiting to join, who is on the board with the option to remove someone, the board link, and personal invites).
 - **Left · Dashboard panel** (about 340 px):
   - Brief summary (goal + limits) and **Open brief**.
+  - **Plan readiness** (shown separately from task approvals): `Plan: drafting` / `Plan: in review` / `Plan: agreed`, with next-step copy ("Plan not agreed yet", "Waiting on engineering", etc.). Pre-M1 epics with no Plan Contract sections show empty sections and "Plan not agreed yet".
   - Progress: "1 of 5 tasks approved" with a segmented bar (one segment per task). Deprecated tasks are not counted here, in the stats, in the top bar or in the agent queue counts.
   - 4 stats: In review, Drafting, Waiting on another task, Open questions (red).
-  - **Needs you:** max 3 items for the viewer (approve a task, confirm a link, answer a question). Only engineering people are asked to approve; product approval is optional and never asked for. Each has **Go**. Show the next step the viewer can take now: if a task can't be approved yet because of a question for them, show "Answer 1 question in Card form UI", not "Approve".
+  - **Needs you:** max 3 items for the viewer (approve the plan for both product and engineering when in review, approve a task for engineering only, confirm a link, answer a question). Each has **Go**. Show the next step the viewer can take now: if a task can't be approved yet because of a question for them, show "Answer 1 question in Card form UI", not "Approve".
   - **Live activity:** newest first, short lines ("Arif's agent is changing Payments API").
 - **Centre · Task map:** an Excalidraw canvas with task cards and arrows. The board lays the cards out from the links at first. After that, people may move or resize cards, and the arrows follow.
-- **Right · Epic chat** (about 340 px): chat with the team or with your own agent. A **To** picker (My agent / @person / everyone) that keeps the choice the person picked after sending, falling back to Everyone if My agent is no longer allowed.
+- **Right · Epic chat** (about 340 px): chat with the team or with your own agent. A **To** picker (My agent / @person / everyone) that keeps the choice the person picked after sending, falling back to Everyone if My agent is no longer allowed. Proposal cards warn when the plan is not agreed yet, without blocking **Use this**.
+
+### Epic brief drawer (Plan Contract & dual approval)
+
+The epic brief drawer shows the **Plan Contract** (mirrored in `epic.md`), a deterministic **Plan checklist** highlighting empty dimensions (or bare "Not applicable" without a reason), an **Edit plan** form for product and engineering, and the **Plan approval** section:
+
+1. **Intention** (`## Intention`, or legacy `## Problem`)
+2. **Outcome** (`## Outcome`, or legacy `## Goal`) and **Success criteria** (`## Success criteria`)
+3. **Context** (`## Context`)
+4. **Scope in** (`## Scope in`) and **Scope out** (`## Scope out`, or legacy `## Limits`)
+5. **Approach** (`## Approach`)
+6. **Uncertainty** (`## Uncertainty`, plus open question thread count)
+7. **Commitment** (`## Commitment`: optional `Start:` / `End:` dates, free-text `Period:`, and free-text `Responsible:`)
+
+- **Provenance tags:** list items in Plan Contract sections and task summaries (`Decided`, `Open`, `Done when`) may carry a leading tag (`[fact]`, `[req]`, `[decision]`, `[inference]`) and an optional trailing source (`(source: <attachment | thread #n | URL>)`). Untagged items written by an agent are stored as `[inference]` and shown with a distinct dashed amber chip. People can change an item's kind inline; clicking a source naming an attachment opens it in the attachment viewer. Only people can mark items as `fact` or `decision` — the CLI refuses agent files that add or promote items to `fact` or `decision` with a put-back.
+- **Dual plan approval:** both **Product** and **Engineering** must approve the Plan Contract. Sales cannot approve. Approvals pin a hash of the Plan Contract fields only — editing Customer voice, Status, Environments, Storylines, or attachments does not reset plan approvals. Any Plan Contract edit resets both approvals and shows a field-level before/after **Still OK** diff from agreement history.
 
 ### Task card on the map
 

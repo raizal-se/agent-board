@@ -1803,3 +1803,240 @@
 .v2-map-canvas .App-bottom-bar {
   display: none !important;
 }
+
+/* --- M1: Plan Contract, dual approval, and planning readiness --- */
+
+.ep-plan-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.ep-plan-badge.is-agreed {
+  background: #e6f4ea;
+  color: #137333;
+  border: 1px solid #b7e1c2;
+}
+
+.ep-plan-badge.is-in-review {
+  background: #fef7e0;
+  color: #8a5300;
+  border: 1px solid #f2d28b;
+}
+
+.ep-plan-badge.is-drafting {
+  background: #f1f0ea;
+  color: #5f5e5a;
+  border: 1px solid #dcdad2;
+}
+
+.ep-plan-badge-btn {
+  cursor: pointer;
+}
+
+.ep-plan-badge-btn:hover {
+  filter: brightness(0.96);
+}
+
+.ep-dash-plan {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--v2-line, #e6e4dc);
+}
+
+.ep-drawer-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ep-plan-checklist {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--v2-surface-2, #f7f6f1);
+  border: 1px solid var(--v2-line, #e6e4dc);
+  margin-bottom: 14px;
+}
+
+.ep-plan-missing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.ep-plan-missing-chip {
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px dashed #c8c6bd;
+  color: #5f5e5a;
+}
+
+.ep-plan-complete {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: #137333;
+}
+
+.ep-plan-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.ep-plan-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ep-plan-field textarea,
+.ep-plan-field input {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 8px;
+  border: 1px solid var(--v2-line, #dcdad2);
+  border-radius: 6px;
+  background: #fff;
+}
+
+.ep-plan-commitment-fields {
+  border: 1px solid var(--v2-line, #e6e4dc);
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+}
+
+.ep-plan-dates {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.ep-commitment-dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+
+.ep-commitment-dl dt {
+  color: var(--v2-muted, #6b6a68);
+  font-weight: 500;
+}
+
+.ep-commitment-dl dd {
+  margin: 0;
+}
+
+.ep-plan-questions-note {
+  margin: 6px 0 0;
+  font-size: 12px;
+}
+
+.ep-plan-approve {
+  margin: 16px 0;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--v2-surface-2, #f7f6f1);
+  border: 1px solid var(--v2-line, #e6e4dc);
+}
+
+.ep-plan-approve-note {
+  margin: 6px 0 10px;
+  font-size: 12px;
+}
+
+.ep-plan-slots {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ep-plan-slot {
+  padding: 10px;
+  border-radius: 6px;
+  background: #fff;
+  border: 1px solid var(--v2-line, #e6e4dc);
+}
+
+.ep-plan-slot.is-approved {
+  border-color: #b7e1c2;
+  background: #f5fbf6;
+}
+
+.ep-plan-slot.is-stale {
+  border-color: #f2d28b;
+  background: #fffdf5;
+}
+
+.ep-plan-slot-label {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ep-plan-approved-by {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #137333;
+}
+
+.ep-plan-stale-box {
+  margin-top: 8px;
+  padding: 8px;
+  border-radius: 6px;
+  background: #fef7e0;
+  border: 1px solid #f2d28b;
+  font-size: 12px;
+}
+
+.ep-plan-stale-banner {
+  font-weight: 600;
+  color: #8a5300;
+  margin-bottom: 6px;
+}
+
+.ep-plan-diff {
+  margin-top: 6px;
+}
+
+.ep-plan-diff-title {
+  font-weight: 600;
+  font-size: 11.5px;
+  margin-bottom: 3px;
+}
+
+.ep-plan-slot-actions {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.ep-proposal-plan-warn {
+  margin: 8px 0 6px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #fef7e0;
+  border: 1px solid #f2d28b;
+  color: #8a5300;
+  font-size: 12px;
+}

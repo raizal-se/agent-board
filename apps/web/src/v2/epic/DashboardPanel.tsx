@@ -121,6 +121,7 @@ export function DashboardPanel({
   }, [state]);
 
   const delivery = useMemo(() => deliveryStats(state), [state]);
+  const plan = useMemo(() => v2.planStatus(state), [state]);
   const needs = useMemo(() => (me ? v2.needsYou(state, me) : []), [state, me]);
   const activity = useMemo(() => liveActivity(state), [state]);
   const now = Date.now();
@@ -128,6 +129,16 @@ export function DashboardPanel({
   const goal = state.epic?.goal?.trim() ?? '';
   const limits = state.epic?.limits?.trim() ?? '';
   const headline = state.epic?.status?.trim() ?? '';
+  const planStatusLabel =
+    plan.status === 'agreed'
+      ? 'Plan: agreed'
+      : plan.status === 'in-review'
+        ? 'Plan: in review'
+        : 'Plan: drafting';
+  const planSubLabel =
+    plan.status === 'agreed'
+      ? `${plan.approvals.product!.person} & ${plan.approvals.engineering!.person}`
+      : plan.next;
 
   return (
     <aside className="ep-panel ep-dash" aria-label="Epic dashboard" data-testid="epic-dashboard">
@@ -143,6 +154,20 @@ export function DashboardPanel({
         <div className="ep-dash-goal" data-testid="brief-goal-preview">
           <BriefText text={goal} fallback="No goal written yet." />
           {limits && <BriefText text={limits} className="ep-mu" testId="brief-limits-preview" />}
+        </div>
+      </section>
+
+      <section
+        className="ep-dash-plan"
+        aria-label="Plan readiness"
+        data-testid="dashboard-plan-status"
+        data-plan-status={plan.status}
+      >
+        <div className="ep-row-between">
+          <span className={`ep-plan-badge is-${plan.status}`}>{planStatusLabel}</span>
+          <span className="ep-mu" data-testid="dashboard-plan-next">
+            {planSubLabel}
+          </span>
         </div>
       </section>
 

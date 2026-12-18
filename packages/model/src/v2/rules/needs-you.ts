@@ -1,13 +1,14 @@
 import type { Addressee, EpicState, PersonSide, Thread } from '../types';
 import { approvalValid } from './approval';
 import { approvalRequired, canApproveTask, taskStatus } from './status';
+import { canApprovePlan, planStatus } from './plan';
 import { activeEpic } from './deprecated';
 
 /**
  * Open questions, Needs you, and Catch-up lists (docs/v2-brief.md sections 5, 8, 11, decisions 13–14).
  */
 
-export type NeedKind = 'answer' | 'approve' | 'confirm-link' | 'changed-by';
+export type NeedKind = 'answer' | 'approve' | 'approve-plan' | 'confirm-link' | 'changed-by';
 
 export interface NeedItem {
   kind: NeedKind;
@@ -76,7 +77,18 @@ export function needsYou(all: EpicState, me: Viewer, opts: { max?: number } = {}
     items.push({ kind: 'answer', label, task: t.id, thread: qs[0]!.id });
   }
 
-  // 2. Approvals I can give right now: only the required one (engineering). Product may approve,
+  // 2a. Plan Contract approval: asks BOTH product and engineering when the plan is in review (T1.3).
+  if (me.side === 'product' || me.side === 'engineering') {
+    const plan = planStatus(s);
+    if (plan.status === 'in-review' && plan.approvals[me.side] === null && canApprovePlan(s).ok) {
+      items.push({
+        kind: 'approve-plan',
+        label: plan.stale[me.side] ? 'Review plan changes' : 'Approve the plan',
+      });
+    }
+  }
+
+  // 2b. Task approvals I can give right now: only the required one (engineering). Product may approve,
   // but it is optional, so it is never asked for.
   if (approvalRequired(me.side)) {
     for (const t of s.tasks) {

@@ -24,6 +24,7 @@ export function EpicBoard({
   onGoNeed: onGoNeedProp,
   renderNeedItem,
   onOpenAgentRequest: onOpenAgentRequestProp,
+  initialBriefOpen = false,
 }: {
   conn: BoardConnection;
   me?: v2.Actor;
@@ -32,12 +33,13 @@ export function EpicBoard({
   renderNeedItem?: (need: v2.NeedItem) => ReactNode;
   /** A row in an agent's queue (agent badge popover) was clicked. Default: open its task, or show it in epic chat. */
   onOpenAgentRequest?: (item: v2.AgentQueueItem) => void;
+  initialBriefOpen?: boolean;
 }) {
   const state = useEpic(conn.doc);
   const status = useStatus(conn);
   const view = useSession(conn.session);
 
-  const [briefOpen, setBriefOpen] = useState(false);
+  const [briefOpen, setBriefOpen] = useState(initialBriefOpen);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [connectAgentOpen, setConnectAgentOpen] = useState(false);
   const agents = useMemo(() => (conn.session ? agentsOnBoard(view) : []), [conn.session, view]);
@@ -97,6 +99,10 @@ export function EpicBoard({
 
   const handleGoNeed = useCallback(
     (need: v2.NeedItem) => {
+      if (need.kind === 'approve-plan') {
+        setBriefOpen(true);
+        return;
+      }
       if (onGoNeedProp) {
         onGoNeedProp(need);
         return;
@@ -137,6 +143,7 @@ export function EpicBoard({
         onConnectAgentOpenChange={setConnectAgentOpen}
         state={active}
         onOpenAgentRequest={handleOpenAgentRequest}
+        onOpenBrief={() => setBriefOpen(true)}
       />
 
       <div className="ep-body">
