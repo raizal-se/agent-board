@@ -440,13 +440,20 @@ export function onFileSaved(
     const nextProblem = parsed.present.problem ? parsed.problem : (current?.problem ?? '');
     const nextGoal = parsed.present.goal ? parsed.goal : (current?.goal ?? '');
     const nextLimits = parsed.present.limits ? parsed.limits : (current?.limits ?? '');
+    // Optional sections: stored trimmed, as `readEpic` gives them back.
+    const nextStatus = parsed.present.status ? parsed.status.trim() : (current?.status ?? '');
+    const nextEnvironments = parsed.present.environments ? parsed.environments.trim() : (current?.environments ?? '');
+    const nextStorylines = parsed.present.storylines ? parsed.storylines.trim() : (current?.storylines ?? '');
 
     if (
       !current ||
       current.title !== nextTitle ||
       current.problem !== nextProblem ||
       current.goal !== nextGoal ||
-      current.limits !== nextLimits
+      current.limits !== nextLimits ||
+      (current.status ?? '') !== nextStatus ||
+      (current.environments ?? '') !== nextEnvironments ||
+      (current.storylines ?? '') !== nextStorylines
     ) {
       doc.transact(() => {
         const e = modelV2.epicMap(doc);
@@ -454,6 +461,9 @@ export function onFileSaved(
         if (parsed.present.problem) e.set('problem', nextProblem);
         if (parsed.present.goal) e.set('goal', nextGoal);
         if (parsed.present.limits) e.set('limits', nextLimits);
+        if (parsed.present.status) e.set('status', nextStatus);
+        if (parsed.present.environments) e.set('environments', nextEnvironments);
+        if (parsed.present.storylines) e.set('storylines', nextStorylines);
       });
     }
     return { result: 'brief', ...(parsed.problems.length ? { problems: parsed.problems } : {}) };
@@ -529,10 +539,13 @@ export function onFileSaved(
       size: parsed.present.size ? parsed.size : (existing?.size ?? null),
     };
     const nextHash = modelV2.summaryHash(nextSummary);
-    if (!existing || existing.hash !== nextHash) {
+    // Delivery is not in the hash (a delivery update keeps approvals), so compare it on its own.
+    const nextDelivery = parsed.present.delivery ? parsed.delivery.trim() : (existing?.delivery ?? '');
+    if (!existing || existing.hash !== nextHash || (existing.delivery ?? '') !== nextDelivery) {
       modelV2.setSummary(doc, {
         task: task.id,
         ...nextSummary,
+        delivery: nextDelivery,
         by: me.person,
         at,
       });

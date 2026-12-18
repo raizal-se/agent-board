@@ -10,6 +10,8 @@ export interface ParsedSummary {
   open: string[];
   doneWhen: string[];
   size: ParsedSummarySize;
+  /** The `## Delivery` section's text as written (see `parseDelivery`), or '' when there is none. */
+  delivery: string;
   present: {
     short: boolean;
     goal: boolean;
@@ -17,6 +19,7 @@ export interface ParsedSummary {
     open: boolean;
     doneWhen: boolean;
     size: boolean;
+    delivery: boolean;
   };
   problems: string[];
 }
@@ -84,8 +87,8 @@ function formatList(items: readonly string[]): string[] {
 }
 
 /**
- * Parses `summary.md`: headings `## Short summary` (one sentence, joined to one line), `## Goal`, `## Decided`, `## Open`, `## Done when`, `## Size`.
- * Missing headings or invalid size are reported in `problems`.
+ * Parses `summary.md`: headings `## Short summary` (one sentence, joined to one line), `## Goal`, `## Decided`, `## Open`, `## Done when`, `## Size`,
+ * and the optional `## Delivery` (kept as text). Missing headings (except `## Delivery`) or invalid size are reported in `problems`.
  */
 export function parseSummary(text: string): ParsedSummary {
   const body = stripFrontMatter(text);
@@ -100,6 +103,7 @@ export function parseSummary(text: string): ParsedSummary {
     else if (key === 'open' || key === 'open questions') found.set('open', s.lines);
     else if (key === 'done when') found.set('doneWhen', s.lines);
     else if (key === 'size') found.set('size', s.lines);
+    else if (key === 'delivery') found.set('delivery', s.lines);
   }
 
   const hasShort = found.has('short');
@@ -141,6 +145,7 @@ export function parseSummary(text: string): ParsedSummary {
     open,
     doneWhen,
     size,
+    delivery: unescapeBody(found.get('delivery') ?? []),
     present: {
       short: hasShort,
       goal: hasGoal,
@@ -148,12 +153,13 @@ export function parseSummary(text: string): ParsedSummary {
       open: hasOpen,
       doneWhen: hasDoneWhen,
       size: hasSize,
+      delivery: found.has('delivery'),
     },
     problems,
   };
 }
 
-/** Formats a task summary as `summary.md`, round-tripping stably with `parseSummary`. */
+/** Formats a task summary as `summary.md`, round-tripping stably with `parseSummary`. `## Delivery` is written only when not empty. */
 export function formatSummary(
   summary: {
     short?: string;
@@ -162,6 +168,7 @@ export function formatSummary(
     open: readonly string[];
     doneWhen: readonly string[];
     size: ParsedSummarySize;
+    delivery?: string;
   },
   title?: string,
 ): string {
@@ -170,6 +177,8 @@ export function formatSummary(
     lines.push(`# ${title.replace(/\r?\n/g, ' ').trim()}`, '');
   }
   lines.push('## Short summary', escapeBody(summary.short ?? ''), '');
+  const delivery = (summary.delivery ?? '').trim();
+  if (delivery) lines.push('## Delivery', escapeBody(delivery), '');
   lines.push('## Goal', escapeBody(summary.goal), '');
   lines.push('## Decided', ...formatList(summary.decided), '');
   lines.push('## Open', ...formatList(summary.open), '');

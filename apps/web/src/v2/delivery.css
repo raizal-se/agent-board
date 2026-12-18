@@ -1,0 +1,293 @@
+/*
+ * Delivery status (summary.md `## Delivery`): tone pills, env dots, PR and Linear chips, used on the
+ * epic map cards, the task summary panel and the dashboard. Tone colours live in theme.css.
+ */
+
+.dl-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  max-width: 100%;
+  padding: 0 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #fff;
+  background: var(--dl-tone, var(--v2-tone-todo));
+  flex: none;
+}
+
+.tone-done { --dl-tone: var(--v2-tone-done); --dl-tone-bg: var(--v2-tone-done-bg); }
+.tone-deploy { --dl-tone: var(--v2-tone-deploy); --dl-tone-bg: var(--v2-tone-deploy-bg); }
+.tone-review { --dl-tone: var(--v2-tone-review); --dl-tone-bg: var(--v2-tone-review-bg); }
+.tone-progress { --dl-tone: var(--v2-tone-progress); --dl-tone-bg: var(--v2-tone-progress-bg); }
+.tone-todo { --dl-tone: var(--v2-tone-todo); --dl-tone-bg: var(--v2-tone-todo-bg); }
+.tone-blocked { --dl-tone: var(--v2-tone-blocked); --dl-tone-bg: var(--v2-tone-blocked-bg); }
+.tone-other { --dl-tone: var(--v2-tone-other); --dl-tone-bg: var(--v2-tone-todo-bg); }
+
+.dl-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 5px;
+  border: 1px solid var(--v2-line-strong);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--v2-muted);
+  background: var(--v2-panel);
+  white-space: nowrap;
+  flex: none;
+}
+
+.dl-envs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  flex: none;
+}
+
+.dl-env {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--v2-muted);
+}
+
+.dl-env i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--dl-env, var(--v2-env-none));
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.06);
+}
+
+.env-live { --dl-env: var(--v2-env-live); }
+.env-pending { --dl-env: var(--v2-env-pending); }
+.env-none { --dl-env: var(--v2-env-none); }
+.env-failed { --dl-env: var(--v2-env-failed); }
+.env-other { --dl-env: var(--v2-env-none); }
+
+.dl-refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.dl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+  color: var(--v2-slate);
+  background: var(--v2-slate-bg);
+}
+
+.v2-root a.dl-chip {
+  color: var(--v2-slate);
+}
+
+.v2-root a.dl-chip:hover {
+  color: var(--v2-ink);
+  text-decoration: underline;
+}
+
+.dl-chip.pr-merged span[aria-hidden='true'] { color: var(--v2-tone-review); }
+.dl-chip.pr-open span[aria-hidden='true'] { color: var(--v2-green); }
+.dl-chip.pr-draft span[aria-hidden='true'] { color: var(--v2-faint); }
+.dl-chip.pr-closed span[aria-hidden='true'] { color: var(--v2-red); }
+.dl-chip.is-changes { box-shadow: inset 0 0 0 1px var(--v2-red); }
+
+/* Epic map card: the left edge carries the tone, so the map reads as a heatmap of status. */
+.v2-root .ep-node.has-delivery {
+  border-left: 4px solid var(--dl-tone);
+  padding-left: 7px;
+}
+
+/* Task summary panel */
+.dl-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  margin-bottom: 12px;
+  border: 1px solid var(--v2-line);
+  border-left: 4px solid var(--dl-tone, var(--v2-line-strong));
+  border-radius: 10px;
+  background: var(--v2-panel);
+}
+
+.dl-block-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dl-milestone {
+  font-size: 12px;
+  color: var(--v2-muted);
+}
+
+.dl-row {
+  display: flex;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.dl-row > .v2-k {
+  flex: none;
+  width: 64px;
+  margin: 0;
+}
+
+.dl-row-value {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dl-pr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dl-pr-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.dl-pr-state {
+  color: var(--v2-muted);
+}
+
+.dl-env-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.dl-env-table th {
+  width: 84px;
+  padding: 3px 0;
+  text-align: left;
+  font-weight: 600;
+  color: var(--v2-muted);
+}
+
+.dl-env-table td {
+  padding: 3px 0;
+}
+
+.dl-env-table .dl-env {
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+
+.dl-next {
+  padding: 6px 8px;
+  border-radius: 8px;
+  font-size: 12px;
+  background: var(--v2-amber-bg);
+  border: 1px solid #f0dc8a;
+}
+
+.dl-next b {
+  margin-right: 4px;
+}
+
+/* Dashboard */
+.dl-bar {
+  display: flex;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--v2-line);
+}
+
+.dl-bar.is-mini {
+  height: 6px;
+  border-radius: 3px;
+}
+
+.dl-bar-seg {
+  height: 100%;
+  background: var(--dl-tone);
+}
+
+.dl-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 11.5px;
+  color: var(--v2-muted);
+}
+
+.dl-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dl-legend i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--dl-tone);
+}
+
+.dl-legend b {
+  color: var(--v2-ink);
+}
+
+.dl-milestones {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dl-milestones li {
+  display: grid;
+  grid-template-columns: 56px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+}
+
+.dl-milestones .dl-ms-name {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dl-milestones .dl-ms-count {
+  color: var(--v2-muted);
+}

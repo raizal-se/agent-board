@@ -2,6 +2,8 @@ import { v2 } from '@agent-board/model';
 import { useRef, useState, type FormEvent } from 'react';
 import type * as Y from 'yjs';
 import { AttachmentSection } from '../attachments/AttachmentSection';
+import { DeliveryPill, deliveryOf, EnvDot, ExternalLink, envToneLabel, prStateText, type Delivery } from '../delivery';
+import { InlineText } from '../epic/BriefText';
 import { canActor } from '../epic/viewer';
 import { useEpic } from '../state';
 import { CompactDiff } from '../thread/CompactDiff';
@@ -53,6 +55,7 @@ function linesToList(text: string): string[] {
 export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProps) {
   const state = useEpic(doc);
   const summary = state.summaries[taskId] ?? null;
+  const delivery = deliveryOf(state, taskId);
   const status = v2.taskStatus(state, taskId);
   const readyCheck = v2.canApproveTask(state, taskId);
   const staleList = v2.staleApprovals(state, taskId);
@@ -94,6 +97,8 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
       open: linesToList(openDraft),
       doneWhen: linesToList(doneWhenDraft),
       size: sizeDraft || null,
+      // The form does not edit delivery (agents keep it in summary.md); keep it as it is.
+      delivery: summary?.delivery,
       by: me.person,
     });
     setEditing(false);
@@ -109,6 +114,8 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
   return (
     <aside ref={panelRef} className="v2-summary-panel" data-testid="v2-summary-panel" data-task-id={taskId}>
       <div className="v2-summary-scroll">
+        {delivery && !editing && <DeliveryBlock delivery={delivery} />}
+
         {summary && !editing && (
           <p className="v2-summary-byline">
             <SummaryIcon />
@@ -392,6 +399,89 @@ export function SummaryPanel({ doc, taskId, me, onOpenThread }: SummaryPanelProp
         <p className="v2-approve-note">If the summary or a component changes, approvals reset.</p>
       </section>
     </aside>
+  );
+}
+
+/** The task's delivery (summary.md `## Delivery`): status, milestone, Linear, PRs, environments, next step. */
+function DeliveryBlock({ delivery }: { delivery: Delivery }) {
+  const tone = delivery.status?.tone ?? 'other';
+  const envs = [
+    { letter: 'S', name: 'Staging', env: delivery.staging },
+    { letter: 'P', name: 'Production', env: delivery.production },
+  ];
+  return (
+    <section className={`dl-block tone-${tone}`} data-testid="summary-delivery" aria-label="Delivery">
+      <div className="dl-block-head">
+        <h3 className="v2-k">Delivery</h3>
+        {delivery.status && <DeliveryPill status={delivery.status} />}
+        {delivery.milestone && (
+          <span className="dl-milestone" data-testid="summary-delivery-milestone">
+            {delivery.milestone.text}
+          </span>
+        )}
+      </div>
+
+      {delivery.linear.length > 0 && (
+        <div className="dl-row">
+          <span className="v2-k">Linear</span>
+          <span className="dl-row-value">
+            {delivery.linear.map((l, i) => (
+              <ExternalLink key={i} href={l.url} title={l.url ?? undefined}>
+                {l.label}
+              </ExternalLink>
+            ))}
+          </span>
+        </div>
+      )}
+
+      {delivery.prs.length > 0 && (
+        <div className="dl-row">
+          <span className="v2-k">PRs</span>
+          <ul className="dl-pr-list" data-testid="summary-delivery-prs">
+            {delivery.prs.map((pr, i) => (
+              <li key={i}>
+                <ExternalLink href={pr.url} title={pr.raw}>
+                  {pr.number !== null ? `#${pr.number}` : pr.label}
+                </ExternalLink>
+                {prStateText(pr) && <span className={`dl-pr-state pr-${pr.state ?? 'other'}`}>{prStateText(pr)}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {(delivery.staging || delivery.production) && (
+        <table className="dl-env-table" data-testid="summary-delivery-envs">
+          <tbody>
+            {envs.map(({ letter, name, env }) => (
+              <tr key={letter}>
+                <th scope="row">
+                  <EnvDot letter={letter} name={name} env={env} />
+                  {name}
+                </th>
+                <td title={envToneLabel(env) ?? undefined}>{env?.text ? <InlineText text={env.text} /> : <span className="v2-muted">not set</span>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      {delivery.next && (
+        <p className="dl-next" data-testid="summary-delivery-next">
+          <b>Next</b>
+          <InlineText text={delivery.next} />
+        </p>
+      )}
+
+      {delivery.extra.map((row, i) => (
+        <div key={i} className="dl-row" data-testid="summary-delivery-extra">
+          {row.label && <span className="v2-k">{row.label}</span>}
+          <span className="dl-row-value">
+            <InlineText text={row.value} />
+          </span>
+        </div>
+      ))}
+    </section>
   );
 }
 

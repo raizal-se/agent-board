@@ -140,6 +140,16 @@ export function arrangeTaskMap(
   state: v2.EpicState,
   heights: Record<string, number> = {},
   widths: Record<string, number> = {},
+  groups: Record<string, string> = {},
+): MapLayoutResult {
+  if (state.tasks.some((t) => groups[t.id])) return arrangeGroupedTaskMap(state, heights, widths, groups);
+  return arrangeFlatTaskMap(state, heights, widths);
+}
+
+function arrangeFlatTaskMap(
+  state: v2.EpicState,
+  heights: Record<string, number>,
+  widths: Record<string, number>,
 ): MapLayoutResult {
   const tasks = [...state.tasks].sort((a, b) => a.number - b.number || a.id.localeCompare(b.id));
   const taskById = new Map(tasks.map((t) => [t.id, t]));
@@ -508,6 +518,164 @@ export function arrangeTaskMap(
     colGap,
     crossings,
   };
+}
+
+/** Padding between a storyline box edge and the cards inside it. */
+export const GROUP_PAD = 20;
+/** Height of a storyline box header (title, one-line meaning, progress) above its cards. */
+export const GROUP_HEAD_H = 76;
+/** Narrowest storyline box, so its header text has room. */
+export const GROUP_MIN_W = 340;
+/** Vertical gap between storyline boxes stacked in one column. */
+const GROUP_ROW_GAP = 56;
+/** Horizontal gap between storyline box columns (room for arrows between boxes). */
+const GROUP_COL_GAP = 140;
+
+/** A storyline box: the group key and the rectangle around its cards. */
+export interface GroupBox {
+  key: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  ids: string[];
+}
+
+/**
+ * Lays tasks out as storyline boxes: each group (`groups[taskId]`, '' for none) is arranged on its own
+ * with only the links inside it, then the boxes are placed in columns by the links between groups
+ * (a box sits right of every box it depends on) and stacked in key order within a column.
+ */
+function arrangeGroupedTaskMap(
+  state: v2.EpicState,
+  heights: Record<string, number>,
+  widths: Record<string, number>,
+  groups: Record<string, string>,
+): MapLayoutResult {
+  const keyOf = (id: string) => groups[id] ?? '';
+  const heightOf = (id: string) => heights[id] ?? TASK_CARD_H;
+  const widthOf = (id: string) => taskCardWidth(state, id, widths);
+  const taskIds = new Set(state.tasks.map((t) => t.id));
+  const links = state.links.filter((l) => l.from !== l.to && taskIds.has(l.from) && taskIds.has(l.to));
+  const keys = [...new Set(state.tasks.map((t) => keyOf(t.id)))].sort((a, b) =>
+    a === '' ? 1 : b === '' ? -1 : a.localeCompare(b),
+  );
+
+  // 1. Arrange each group on its own, with only the links inside it.
+  const subs = new Map<string, { res: MapLayoutResult; w: number; h: number }>();
+  for (const k of keys) {
+    const ids = new Set(state.tasks.filter((t) => keyOf(t.id) === k).map((t) => t.id));
+    const res = arrangeFlatTaskMap(
+      {
+        ...state,
+        tasks: state.tasks.filter((t) => ids.has(t.id)),
+        links: links.filter((l) => ids.has(l.from) && ids.has(l.to)),
+      },
+      heights,
+      widths,
+    );
+    let maxX = MAP_ORIGIN_X;
+    let maxY = MAP_ORIGIN_Y;
+    for (const [id, p] of Object.entries(res.places)) {
+      maxX = Math.max(maxX, p.x + widthOf(id));
+      maxY = Math.max(maxY, p.y + heightOf(id));
+    }
+    const w = Math.max(GROUP_MIN_W, maxX - MAP_ORIGIN_X + 2 * GROUP_PAD);
+    const h = maxY - MAP_ORIGIN_Y + GROUP_HEAD_H + 2 * GROUP_PAD;
+    subs.set(k, { res, w, h });
+  }
+
+  // 2. A column per group: longest path over the links between groups (a cycle-closing link is ignored).
+  const adj = new Map<string, Set<string>>();
+  const pred = new Map<string, Set<string>>();
+  for (const l of links) {
+    const a = keyOf(l.from);
+    const b = keyOf(l.to);
+    if (a === b || adj.get(a)?.has(b) || canReach(adj, b, a)) continue;
+    if (!adj.has(a)) adj.set(a, new Set());
+    adj.get(a)!.add(b);
+    if (!pred.has(b)) pred.set(b, new Set());
+    pred.get(b)!.add(a);
+  }
+  const col = new Map<string, number>();
+  const colOf = (k: string): number => {
+    const known = col.get(k);
+    if (known !== undefined) return known;
+    let c = 0;
+    for (const p of pred.get(k) ?? []) c = Math.max(c, colOf(p) + 1);
+    col.set(k, c);
+    return c;
+  };
+  for (const k of keys) colOf(k);
+  const numCols = Math.max(0, ...col.values()) + 1;
+  const byCol: string[][] = Array.from({ length: numCols }, () => []);
+  for (const k of keys) byCol[col.get(k)!]!.push(k);
+
+  // 3. Place the boxes, then shift each group's cards and edge waypoints into its box.
+  const places: Record<string, Point> = {};
+  const waypoints: Record<string, EdgeWaypoint[]> = {};
+  const reversedLinks = new Set<string>();
+  const columns: string[][] = [];
+  let crossings = 0;
+  let colX = MAP_ORIGIN_X;
+  for (const colKeys of byCol) {
+    let y = MAP_ORIGIN_Y;
+    let colW = 0;
+    for (const k of colKeys) {
+      const { res, w, h } = subs.get(k)!;
+      const dx = colX + GROUP_PAD - MAP_ORIGIN_X;
+      const dy = y + GROUP_HEAD_H + GROUP_PAD - MAP_ORIGIN_Y;
+      for (const [id, p] of Object.entries(res.places)) places[id] = { x: p.x + dx, y: p.y + dy };
+      for (const [id, wps] of Object.entries(res.waypoints)) {
+        waypoints[id] = wps.map((wp) => ({ ...wp, colX: wp.colX + dx, y: wp.y + dy }));
+      }
+      for (const id of res.reversedLinks) reversedLinks.add(id);
+      columns.push(...res.columns);
+      crossings += res.crossings;
+      colW = Math.max(colW, w);
+      y += h + GROUP_ROW_GAP;
+    }
+    colX += colW + GROUP_COL_GAP;
+  }
+
+  return { places, waypoints, reversedLinks, columns, colGap: TASK_CARD_W + MAP_COL_SPACE, crossings };
+}
+
+/**
+ * The storyline boxes around the cards' current places, so a dragged card takes its box with it.
+ * Tasks without a group get no box.
+ */
+export function groupBoxes(
+  places: Record<string, Point>,
+  groups: Record<string, string>,
+  heights: Record<string, number> = {},
+  widths: Record<string, number> = {},
+): GroupBox[] {
+  const members = new Map<string, string[]>();
+  for (const id of Object.keys(places)) {
+    const k = groups[id];
+    if (!k) continue;
+    if (!members.has(k)) members.set(k, []);
+    members.get(k)!.push(id);
+  }
+  const boxes: GroupBox[] = [];
+  for (const [key, ids] of members) {
+    let x1 = Infinity;
+    let y1 = Infinity;
+    let x2 = -Infinity;
+    let y2 = -Infinity;
+    for (const id of ids) {
+      const p = places[id]!;
+      x1 = Math.min(x1, p.x);
+      y1 = Math.min(y1, p.y);
+      x2 = Math.max(x2, p.x + (widths[id] ?? TASK_CARD_W));
+      y2 = Math.max(y2, p.y + (heights[id] ?? TASK_CARD_H));
+    }
+    const x = x1 - GROUP_PAD;
+    const y = y1 - GROUP_PAD - GROUP_HEAD_H;
+    boxes.push({ key, x, y, w: Math.max(GROUP_MIN_W, x2 - x1 + 2 * GROUP_PAD), h: y2 - y + GROUP_PAD, ids });
+  }
+  return boxes.sort((a, b) => a.key.localeCompare(b.key));
 }
 
 export interface MakeRoomOptions {

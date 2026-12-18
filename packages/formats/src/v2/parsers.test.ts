@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { formatEpicFile, parseEpicFile } from './epic';
+import { deliveryTone, envTone, parseDelivery } from './delivery';
+import { formatEpicFile, parseEpicFile, parseStorylineLabel, parseStorylines } from './epic';
 import { formatProposal, parseProposal } from './proposal';
 import { formatSummary, parseSummary } from './summary';
 
@@ -75,7 +76,15 @@ describe('v2 parsers', () => {
       const parsed = parseEpicFile('# Checkout\n\n## Goal\nOne screen.\n');
       expect(parsed.title).toBe('Checkout');
       expect(parsed.goal).toBe('One screen.');
-      expect(parsed.present).toEqual({ title: true, problem: false, goal: true, limits: false });
+      expect(parsed.present).toEqual({
+        title: true,
+        problem: false,
+        goal: true,
+        limits: false,
+        status: false,
+        environments: false,
+        storylines: false,
+      });
       expect(parsed.problems).toContain('Missing "## Problem" heading.');
       expect(parsed.problems).toContain('Missing "## Limits" heading.');
     });
@@ -225,12 +234,147 @@ describe('v2 parsers', () => {
         open: false,
         doneWhen: false,
         size: true,
+        delivery: false,
       });
       expect(parsed.problems).toContain('Missing "## Short summary" heading: write one sentence for the task card on the epic map.');
       expect(parsed.problems).toContain('Missing "## Decided" heading.');
       expect(parsed.problems).toContain('Missing "## Open" heading.');
       expect(parsed.problems).toContain('Missing "## Done when" heading.');
       expect(parsed.problems.some((p) => p.includes('S, M, or L'))).toBe(true);
+    });
+  });
+
+  describe('epic.md Status and Environments', () => {
+    const ENV = '| Piece | Staging | Production |\n| --- | --- | --- |\n| Event stream | 🟢 live | 🟡 partial |';
+
+    it('reads optional sections without problems and writes them only when present', () => {
+      const plain = formatEpicFile(DEMO_EPIC);
+      expect(plain).not.toContain('## Status');
+      expect(plain).not.toContain('## Environments');
+
+      const md = formatEpicFile({ ...DEMO_EPIC, status: 'On track for M2.', environments: ENV });
+      expect(md.indexOf('## Status')).toBeLessThan(md.indexOf('## Problem'));
+      expect(md.indexOf('## Environments')).toBeGreaterThan(md.indexOf('## Limits'));
+      const parsed = parseEpicFile(md);
+      expect(parsed.problems).toEqual([]);
+      expect(parsed.status).toBe('On track for M2.');
+      expect(parsed.environments).toBe(ENV);
+      expect(parsed.present.status && parsed.present.environments).toBe(true);
+      expect(formatEpicFile(parsed)).toBe(md);
+    });
+
+    it('round-trips ## Storylines after Status and parses its lines', () => {
+      const lines = [
+        'Each box is one storyline.',
+        '',
+        '- **A · Build the pipe**: The event stream. Nothing users see.',
+        '- **B · Bell and email** — What users get.',
+        '- **C**',
+        '- **A · Duplicate**: ignored',
+        '- plain bullet, ignored',
+      ].join('\n');
+      const md = formatEpicFile({ ...DEMO_EPIC, status: 'Late.', storylines: lines });
+      expect(md.indexOf('## Status')).toBeLessThan(md.indexOf('## Storylines'));
+      expect(md.indexOf('## Storylines')).toBeLessThan(md.indexOf('## Problem'));
+      const parsed = parseEpicFile(md);
+      expect(parsed.problems).toEqual([]);
+      expect(parsed.present.storylines).toBe(true);
+      expect(parsed.storylines).toBe(lines);
+      expect(formatEpicFile(parsed)).toBe(md);
+      expect(parseStorylines(parsed.storylines)).toEqual([
+        { key: 'A', title: 'Build the pipe', meaning: 'The event stream. Nothing users see.' },
+        { key: 'B', title: 'Bell and email', meaning: 'What users get.' },
+        { key: 'C', title: 'C', meaning: '' },
+      ]);
+      expect(parseStorylineLabel('  ')).toBeNull();
+    });
+
+    it('joins wrapped storyline lines into the meaning', () => {
+      const text = [
+        'Intro paragraph.',
+        '',
+        '- **A · Build the pipe**: The plumbing that carries events',
+        '  to the service.',
+        '- **B · Safe**: One line.',
+        'Not indented, so not a continuation.',
+      ].join('\n');
+      expect(parseStorylines(text)).toEqual([
+        { key: 'A', title: 'Build the pipe', meaning: 'The plumbing that carries events to the service.' },
+        { key: 'B', title: 'Safe', meaning: 'One line.' },
+      ]);
+    });
+  });
+
+  describe('summary.md Delivery', () => {
+    const DELIVERY = [
+      'Status: In Review',
+      'Milestone: M2 · Notify Suppliers of Manufacturer Actions · due 2026-12-18',
+      'Linear: [SPL-2688](https://linear.app/x/issue/SPL-2688)',
+      'PR: [#3171](https://github.com/o/r/pull/3171) open · approved',
+      'PR: [#3170](https://github.com/o/r/pull/3170) merged',
+      'Staging: live',
+      'Production: not yet',
+      'Next: Merge #3171 after #3170 is applied',
+      'Owner: Arif',
+    ].join('\n');
+
+    it('keeps the section text, writes it only when present, and round-trips stably', () => {
+      expect(formatSummary(DEMO_SUMMARY)).not.toContain('## Delivery');
+      const plain = parseSummary(formatSummary(DEMO_SUMMARY));
+      expect(plain.delivery).toBe('');
+      expect(plain.present.delivery).toBe(false);
+
+      const md = formatSummary({ ...DEMO_SUMMARY, delivery: DELIVERY }, 'Notify');
+      const parsed = parseSummary(md);
+      expect(parsed.problems).toEqual([]);
+      expect(parsed.present.delivery).toBe(true);
+      expect(parsed.delivery).toBe(DELIVERY);
+      expect(formatSummary(parsed, 'Notify')).toBe(md);
+    });
+
+    it('parses status, milestone, Linear, PRs, environments, next and extra rows', () => {
+      const d = parseDelivery(DELIVERY);
+      expect(d.status).toEqual({ label: 'In Review', tone: 'review' });
+      expect(d.milestone).toEqual({ text: 'M2 · Notify Suppliers of Manufacturer Actions · due 2026-12-18', short: 'M2' });
+      expect(d.linear).toEqual([{ label: 'SPL-2688', url: 'https://linear.app/x/issue/SPL-2688' }]);
+      expect(d.prs).toEqual([
+        { number: 3171, url: 'https://github.com/o/r/pull/3171', label: '#3171', state: 'open', review: 'approved', raw: '[#3171](https://github.com/o/r/pull/3171) open · approved' },
+        { number: 3170, url: 'https://github.com/o/r/pull/3170', label: '#3170', state: 'merged', review: null, raw: '[#3170](https://github.com/o/r/pull/3170) merged' },
+      ]);
+      expect(d.staging).toEqual({ text: 'live', tone: 'live' });
+      expect(d.production).toEqual({ text: 'not yet', tone: 'none' });
+      expect(d.next).toBe('Merge #3171 after #3170 is applied');
+      expect(d.extra).toEqual([{ label: 'Owner', value: 'Arif' }]);
+    });
+
+    it('reads repeated Linear links, plain values, drafts and changes requested', () => {
+      const d = parseDelivery('- Linear: [SPL-1](u1), [SPL-2](u2)\nLinear: SPL-3\nPR: #12 draft · changes requested\nfree note');
+      expect(d.linear.map((l) => l.label)).toEqual(['SPL-1', 'SPL-2', 'SPL-3']);
+      expect(d.linear[2]!.url).toBeNull();
+      expect(d.prs[0]).toMatchObject({ number: 12, url: null, state: 'draft', review: 'changes-requested' });
+      expect(d.extra).toEqual([{ label: '', value: 'free note' }]);
+      expect(d.status).toBeNull();
+    });
+
+    it('maps status labels and environment values to tones', () => {
+      const tones: [string, string | null][] = [
+        ['Done', 'done'], ['merged', 'done'], ['LIVE', 'done'], ['Shipped', 'done'],
+        ['Pending deploy', 'deploy'], ['Deploying', 'deploy'], ['merged-not-deployed', 'deploy'],
+        ['In Review', 'review'], ['review', 'review'],
+        ['In progress', 'progress'], ['Doing', 'progress'],
+        ['Todo', 'todo'], ['Backlog', 'todo'], ['Not started', 'todo'],
+        ['Blocked on infra', 'blocked'], ['Failed', 'blocked'], ['broken', 'blocked'],
+        ['Something else', null],
+      ];
+      for (const [label, tone] of tones) expect(deliveryTone(label), label).toBe(tone);
+      const envs: [string, string | null][] = [
+        ['live', 'live'], ['applied', 'live'], ['🟢 deployed', 'live'], ['on', 'live'], ['done', 'live'],
+        ['partial', 'pending'], ['pending', 'pending'], ['applying', 'pending'], ['merged', 'pending'], ['waiting on #3170', 'pending'],
+        ['not yet', 'none'], ['none', 'none'], ['off', 'none'], ['no', 'none'], ['never', 'none'],
+        ['failed', 'failed'], ['broken', 'failed'], ['down', 'failed'],
+        ['unknown', null],
+      ];
+      for (const [text, tone] of envs) expect(envTone(text), text).toBe(tone);
     });
   });
 });

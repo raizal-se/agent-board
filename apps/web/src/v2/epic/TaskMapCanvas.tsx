@@ -5,7 +5,10 @@ import { ArrowRightIcon, QuestionIcon } from './icons';
 import {
   arrangeTaskMap,
   buildMapArrows,
+  groupBoxes,
   layoutTaskMap,
+  MAP_ORIGIN_X,
+  MAP_ORIGIN_Y,
   makeRoomForResizedCard,
   mapExtent,
   placeSuggestions,
@@ -34,6 +37,7 @@ import { OrderStrip } from './OrderStrip';
 import { TASK_CARD_H, TASK_CARD_W, TaskCard } from './TaskCard';
 import { canActor, READ_ONLY_WHY } from './viewer';
 import { DeprecatedCardNote, DeprecateTaskDialog, TaskCardMenu } from './DeprecateTask';
+import { storylinesOf } from '../delivery';
 
 /** A press that moves less than this is a click (opens the task), not a drag. */
 const DRAG_SLOP = 4;
@@ -168,7 +172,11 @@ export function TaskMapCanvas({
     for (const t of state.tasks) out[t.id] = taskCardWidth(state, t.id);
     return out;
   }, [state]);
-  const arranged = useMemo(() => arrangeTaskMap(state, heights, baseWidths), [state, heights, baseWidths]);
+  const storylines = useMemo(() => storylinesOf(state), [state]);
+  const arranged = useMemo(
+    () => arrangeTaskMap(state, heights, baseWidths, storylines.groups),
+    [state, heights, baseWidths, storylines],
+  );
   const basePlaces = useMemo(() => layoutTaskMap(state, heights, arranged, baseWidths), [state, heights, arranged, baseWidths]);
 
   // While a card is dragged or resized, its place/width is local; written once, on release.
@@ -214,10 +222,16 @@ export function TaskMapCanvas({
     if (missingColor) v2.assignTaskColors(doc);
   }, [doc, missingColor]);
 
-  const extent = useMemo(
-    () => mapExtent(basePlaces, baseSuggestions, heights, baseArrows, baseWidths),
-    [basePlaces, baseSuggestions, heights, baseArrows, baseWidths],
-  );
+  // Storyline boxes follow the cards' current places, so a dragged card takes its box along.
+  const boxes = useMemo(() => groupBoxes(places, storylines.groups, heights, widths), [places, storylines, heights, widths]);
+  const extent = useMemo(() => {
+    const e = mapExtent(basePlaces, baseSuggestions, heights, baseArrows, baseWidths);
+    for (const b of groupBoxes(basePlaces, storylines.groups, heights, baseWidths)) {
+      e.width = Math.max(e.width, Math.ceil(b.x + b.w + MAP_ORIGIN_X));
+      e.height = Math.max(e.height, Math.ceil(b.y + b.h + MAP_ORIGIN_Y));
+    }
+    return e;
+  }, [basePlaces, baseSuggestions, heights, baseArrows, baseWidths, storylines]);
   const { viewRef, size } = useViewSize();
 
   const [openSuggId, setOpenSuggId] = useState<string | null>(null);
@@ -290,7 +304,7 @@ export function TaskMapCanvas({
       const saved = activeState.layout[t.id];
       prev[t.id] = saved ? { x: saved.x, y: saved.y } : null;
     }
-    const next = arrangeTaskMap(activeState, heights);
+    const next = arrangeTaskMap(activeState, heights, {}, storylinesOf(activeState).groups);
     v2.setTaskPlaces(doc, next.places);
     setUserView(null);
     setOpenSuggId(null);
@@ -653,6 +667,30 @@ export function TaskMapCanvas({
             transform: `translate(${view.x}px, ${view.y}px) scale(${view.zoom})`,
           }}
         >
+          {boxes.map((b) => {
+            const s = storylines.info[b.key];
+            const complete = !!s && s.total > 0 && s.done === s.total;
+            return (
+              <div
+                key={b.key}
+                className={`ep-storyline${complete ? ' is-complete' : ''}`}
+                data-storyline={b.key}
+                style={{ left: b.x, top: b.y, width: b.w, height: b.h }}
+              >
+                <div className="ep-storyline-head">
+                  <span className="ep-storyline-key">{b.key}</span>
+                  <b className="ep-storyline-title">{s?.title ?? b.key}</b>
+                  {s && s.total > 0 && (
+                    <span className="ep-storyline-progress" data-testid={`storyline-progress-${b.key}`}>
+                      {s.done} of {s.total} done
+                    </span>
+                  )}
+                </div>
+                {s?.meaning && <p className="ep-storyline-meaning">{s.meaning}</p>}
+              </div>
+            );
+          })}
+
           <svg className="ep-map-arrows" width={extent.width} height={extent.height} aria-hidden="true">
             <defs>
               {arrowColors.map((color) => (

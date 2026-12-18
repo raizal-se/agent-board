@@ -34,9 +34,45 @@ Every CLI mirrors the epic into the same layout:
 
 Rules for files:
 
-- **`epic.md`**: `# <Title>`, then `## Problem`, `## Goal`, and `## Limits`.
+- **`epic.md`**: `# <Title>`, then `## Problem`, `## Goal`, and `## Limits`. Two optional sections:
+  `## Status` (free markdown, a one-paragraph headline shown at the top of the brief and on the
+  dashboard) and `## Environments` (free markdown, often a pipe table such as
+  `| Piece | Staging | Production |`, shown in the brief as a table).
 - **`proposal.md`**: `# Proposal`, then `## 1. <Title>` sections with goal text and optional `Before: 2, 3` lines for tasks that depend on this one.
 - **`NN-task-slug/summary.md`**: `## Goal`, `## Decided`, `## Open`, `## Done when`, and `## Size` (`S`, `M`, or `L`).
+  An optional `## Delivery` section tracks the task after planning (see below).
+
+### `## Delivery` in summary.md
+
+Optional. Without it, the task shows no delivery UI. With it, the epic map card shows a status pill,
+a tinted left edge, Linear and PR chips, staging (`S`) and production (`P`) dots and the milestone
+tag; the task summary shows a Delivery block; the dashboard counts tasks by status and milestone.
+A change to this section does not reset approvals.
+
+```markdown
+## Delivery
+Status: In Review
+Milestone: M2 · Notify Suppliers of Manufacturer Actions · due 2026-12-18
+Linear: [SPL-2688](https://linear.app/x/issue/SPL-2688)
+PR: [#3171](https://github.com/o/r/pull/3171) open · approved
+PR: [#3170](https://github.com/o/r/pull/3170) merged
+Staging: live
+Production: not yet
+Next: Merge #3171 after #3170 is applied
+```
+
+- One `Key: value` per line (a leading `- ` is allowed). Keys are case-insensitive.
+- `Status`: the label is shown as written; its first words pick the colour: done, merged, live,
+  shipped (green); pending deploy, deploying, merged-not-deployed (blue); in review, review
+  (purple); in progress, doing (amber); todo, backlog, not started (grey); blocked, failed, broken
+  (red).
+- `Milestone`: the text before the first ` · ` is the short tag on the card (`M2`).
+- `Linear` and `PR` may repeat. A PR value has a `[#123](url)` link and state words: `merged`,
+  `open`, `draft` or `closed`, and `approved` or `changes requested`.
+- `Staging` and `Production`: live, applied, deployed, on, done (green); partial, pending,
+  applying, merged, waiting (amber); not yet, none, off, no, never (grey); failed, broken, down
+  (red). A leading emoji is ignored.
+- `Next`: one line, highlighted on the task page. Any other key is shown as an extra row.
 - **Component files** inside `NN-task-slug/`:
   - `.html` becomes a page component. Keep it in one file with inline CSS and scripts. Do not use `localStorage`, `sessionStorage`, cookies, or IndexedDB.
   - `.mmd` becomes a rendered Mermaid diagram component.
