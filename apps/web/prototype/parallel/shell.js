@@ -226,7 +226,7 @@ function search(){
  filter();input.focus()
 }
 function scenarios(){
- panel('scenario','Explore the prototype',`<p>Choose a sample starting point. Switching resets simulated edits in this tab.</p>${[['empty','Empty board','Start the Planning pipeline Epic from an idea or your own sources.'],['planning','Planning','Brief v1 is published. Decide what the For-you badge counts.'],['delivery','Delivery','Compare v2.6.0 with v2.7.0, deployed to production 19 Dec 09:10.']].map(([s,t,d])=>`<button class="ux-row" data-shell="reset" data-mode="${s}">${icon(state.scenario===s?'check':'arrow')}<div><strong>${t}</strong><small>${d}</small></div></button>`).join('')}`)
+ panel('scenario','Explore the prototype',`<p>Choose a sample starting point. Switching resets simulated edits in this tab.</p><p class="ux-reason">Prototype build r2</p>${[['empty','Empty board','Start the Planning pipeline Epic from an idea or your own sources.'],['planning','Planning','Brief v1 is published. Decide what the For-you badge counts.'],['delivery','Delivery','Compare v2.6.0 with v2.7.0, deployed to production 19 Dec 09:10.']].map(([s,t,d])=>`<button class="ux-row" data-shell="reset" data-mode="${s}">${icon(state.scenario===s?'check':'arrow')}<div><strong>${t}</strong><small>${d}</small></div></button>`).join('')}`)
 }
 function command(cmd,el){
  switch(cmd){

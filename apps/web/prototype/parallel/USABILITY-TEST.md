@@ -79,6 +79,7 @@ The participant sees only the task card, not the criteria.
 | Round | Who | T1 | T2 | T3 | T4 | T5 | Overall |
 |---|---|---|---|---|---|---|---|
 | 1 · 19 Dec | Agent walkthrough (fresh Opus, no docs) | 3 · partly | 5 · yes | 4 · yes | 5 · partly | 6 · yes | 6.0 / 10 (agent; compare rounds only) |
+| 2 · 19 Dec (build r2) | Agent walkthrough (new fresh Opus) | 5 · yes | 5 · yes | 4 · yes | 6 · yes | 4 · yes | 6.3 / 10 (agent; compare rounds only) |
 
 ### Round 1 issues (agent walkthrough)
 
@@ -93,3 +94,16 @@ The participant sees only the task card, not the criteria.
   - Parallel work isn't shown on the task page.
   - OR-6 depends on OR-4, yet it's listed as "actionable now".
 - **T5:** no major issues. "Evolution" is understood only after reading the subtitle "Release history".
+
+### Round 2 issues (agent walkthrough, build r2)
+
+An earlier round-2 run was discarded: the browser had cached round-1 code. The server now sends `Cache-Control: no-store`, and the scenario panel shows the build label.
+
+- **T1:** nothing says whose For you you're looking at. "For you · 5" should say "For You (Product lead)", and switching person needs a more visible way in than the avatar.
+- **T2:** "Decide as Product" still reads as being at the bottom of a long panel. Confirming only works through "Simulate Theo confirming"; a real user expects "Request confirmation from Theo" and a sign that Theo was notified.
+- **T3:**
+  - After generating, the success notice is easy to miss, and the button already offers v4.
+  - "Compare" looks like a version tab rather than an action.
+  - The word-level diff in §9 interleaves old and new text until it can't be read; it should show whole sentences as removed or added.
+- **T4:** the prerequisite row "OR-1 … D07 + U12 wait" makes it unclear whether OR-1 is done.
+- **T5:** "What's live" needs a second view, and release history is full of jargon ("production-only hotfix", "unmatched entry", "Original delta only"). Story's "Releases" button and Evolution's "Releases" tab duplicate each other.
