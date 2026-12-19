@@ -1,0 +1,141 @@
+/* UX-04 · Plan map. Every rule is scoped under .ux-plan. */
+.ux-plan{overflow:hidden}
+.ux-plan .start{max-width:560px;margin:12vh auto;padding:0 24px}
+.ux-plan .start h1,.ux-plan .hd h1{font-size:30px;line-height:1.15;margin:2px 0 0;letter-spacing:-.01em}
+.ux-plan .start p{color:var(--muted);margin:10px 0 22px}
+
+.ux-plan .planner{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr);height:100%;min-height:520px}
+.ux-plan .hd{grid-column:1/-1;display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:20px 28px 16px;border-bottom:1px solid var(--line);background:var(--paper)}
+.ux-plan .hd-actions{display:flex;gap:8px;flex-wrap:wrap}
+.ux-plan .hd .count{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--red);color:#fff;font-size:11px}
+.ux-plan .hd [aria-pressed=true]{border-color:var(--ink);background:var(--wash)}
+
+/* canvas */
+.ux-plan .stage{grid-column:1;grid-row:2;position:relative;overflow:hidden;touch-action:none;cursor:grab;outline:none}
+.ux-plan .stage:focus-visible{box-shadow:inset 0 0 0 2px var(--blue)}
+.ux-plan .stage.grabbing{cursor:grabbing}
+.ux-plan .world{position:absolute;left:0;top:0;transform-origin:0 0}
+.ux-plan .edges{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.ux-plan .edges path{fill:none;stroke:#a6b6ab;stroke-width:1.6}
+.ux-plan .edges path.on{stroke:var(--accent);stroke-width:2.2}
+.ux-plan .edges path.risky{stroke:var(--amber);stroke-dasharray:6 5}
+.ux-plan .tools{position:absolute;left:16px;bottom:16px;display:flex;align-items:center;gap:2px;padding:3px;background:var(--paper);border:1px solid var(--line);border-radius:9px;box-shadow:0 4px 14px rgba(32,34,31,.08);cursor:default}
+.ux-plan .tools .btn{min-height:32px;padding:4px 9px}
+.ux-plan .tools .zoom{min-width:56px;font-variant-numeric:tabular-nums}
+.ux-plan .tools .sep{width:1px;height:20px;background:var(--line);margin:0 4px}
+.ux-plan .hint{position:absolute;right:16px;bottom:16px;margin:0;font-size:12px;color:var(--muted);pointer-events:none}
+
+/* cards */
+.ux-plan .node{position:absolute;left:0;top:0;width:280px;padding:12px 14px 10px;background:var(--paper);border:1px solid var(--line);border-left:4px solid var(--tone,var(--line));border-radius:10px;box-shadow:0 2px 8px rgba(32,34,31,.06);cursor:grab;user-select:none;transition:opacity .15s,box-shadow .15s}
+.ux-plan .node[data-status=Agreed]{--tone:var(--green)}
+.ux-plan .node[data-status=Partial]{--tone:var(--blue)}
+.ux-plan .node[data-status=Open]{--tone:var(--red)}
+.ux-plan .node[data-status="In review"],.ux-plan .node[data-status="Change proposed"],.ux-plan .node[data-status="Reopen requested"]{--tone:var(--amber)}
+.ux-plan .node.focused{box-shadow:0 0 0 2px var(--accent),0 8px 24px rgba(32,34,31,.12);z-index:2}
+.ux-plan .node.dim{opacity:.32}
+.ux-plan .node:has(.more){z-index:3}
+.ux-plan .node .top,.ux-plan .panel .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ux-plan .node .title{display:block;width:100%;margin:6px 0 2px;padding:0;border:0;background:none;text-align:left;font-size:16px;font-weight:650;line-height:1.3}
+.ux-plan .node .title:hover{text-decoration:underline;text-underline-offset:3px}
+.ux-plan .node .text{margin:0 0 6px;color:var(--ink);font-size:13px}
+.ux-plan .node .meta{margin:0 0 6px;font-size:12px;color:var(--muted)}
+.ux-plan .flag{margin:0 0 6px;padding:4px 8px;border-radius:6px;font-size:12px}
+.ux-plan .flag.red{background:#fbeeef;color:var(--red)}
+.ux-plan .flag.amber{background:#fbf3e6;color:var(--amber)}
+.ux-plan .node .foot{display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:6px;border-top:1px solid var(--line);font-size:12px}
+.ux-plan .node .foot .btn{min-height:30px;padding:3px 6px;font-size:12px}
+.ux-plan .pick{display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:550}
+.ux-plan .pick input{width:16px;height:16px;accent-color:var(--accent)}
+.ux-plan .blocked{display:inline-flex;align-items:center;gap:4px;color:var(--red);font-weight:600}
+.ux-plan .blocked svg{width:14px;height:14px}
+.ux-plan .more{margin:4px 0 8px;font-size:12px}
+.ux-plan .more img{width:100%;border:1px solid var(--line);border-radius:6px;display:block}
+.ux-plan .more p{margin:6px 0}
+.ux-plan .world.far .text,.ux-plan .world.far .meta,.ux-plan .world.far .flag,.ux-plan .world.far .more,.ux-plan .world.far .foot .btn{display:none}
+.ux-plan .world.far .title{font-size:24px}
+.ux-plan .world.far .node .eyebrow{font-size:14px}
+
+/* chips */
+.ux-plan .chip{display:inline-flex;align-items:center;white-space:nowrap;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:650;color:var(--c,var(--blue));background:color-mix(in srgb,var(--c,var(--blue)) 11%,white)}
+.ux-plan .chip[data-tone=green]{--c:var(--green)}
+.ux-plan .chip[data-tone=amber]{--c:var(--amber)}
+.ux-plan .chip[data-tone=red]{--c:var(--red)}
+.ux-plan .chip[data-tone=blue]{--c:var(--blue)}
+
+/* side panel */
+.ux-plan .panel{grid-column:2;grid-row:2;width:420px;overflow:auto;background:var(--paper);border-left:1px solid var(--line);overscroll-behavior:contain}
+.ux-plan .planner.wide .panel{grid-column:1/-1;width:auto;z-index:4;border-left:0}
+.ux-plan .planner.wide .panel .body{max-width:860px;margin:0 auto}
+.ux-plan .panel .bar{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;padding:8px 10px 8px 22px;background:var(--paper);border-bottom:1px solid var(--line)}
+.ux-plan .panel .body{padding:18px 22px 40px}
+.ux-plan .panel h2{font-size:22px;line-height:1.25;margin:0 0 6px;outline:none}
+.ux-plan .panel h3{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:22px 0 8px}
+.ux-plan .panel p{margin:6px 0}
+.ux-plan .panel .lead{color:var(--muted);margin-bottom:12px}
+.ux-plan .links,.ux-plan .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}
+.ux-plan .links .btn{padding:4px 8px}
+.ux-plan .status-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ux-plan .linkish{border:0;background:none;padding:0;color:var(--blue);font-weight:600;text-align:left}
+.ux-plan .linkish:hover{text-decoration:underline}
+.ux-plan .notice{margin:12px 0;padding:12px 14px;border-radius:8px;border:1px solid var(--line);background:var(--wash)}
+.ux-plan .notice.green{border-color:color-mix(in srgb,var(--green) 30%,white);background:color-mix(in srgb,var(--green) 6%,white)}
+.ux-plan .notice.amber{border-color:color-mix(in srgb,var(--amber) 30%,white);background:color-mix(in srgb,var(--amber) 6%,white)}
+.ux-plan .notice.red{border-color:color-mix(in srgb,var(--red) 30%,white);background:color-mix(in srgb,var(--red) 5%,white)}
+.ux-plan .notice .btn{margin-top:6px}
+.ux-plan figure{margin:0}
+.ux-plan figure img{width:100%;display:block;border:1px solid var(--line);border-radius:8px}
+.ux-plan figcaption{font-size:12px;color:var(--muted);margin-top:6px}
+.ux-plan .panel textarea,.ux-plan .panel input:not([type]),.ux-plan .panel select{width:100%;margin-top:4px;padding:8px 10px;border:1px solid var(--line);border-radius:7px;background:var(--paper)}
+.ux-plan .panel textarea{min-height:72px;resize:vertical}
+.ux-plan .panel input[readonly]{background:var(--wash);color:var(--muted)}
+.ux-plan .panel label{display:block;margin:10px 0;font-size:13px;font-weight:600}
+.ux-plan .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ux-plan details{margin:14px 0;border-top:1px solid var(--line);padding-top:10px}
+.ux-plan summary{cursor:pointer;font-weight:600}
+.ux-plan .rejected{margin:8px 0;padding-left:10px;border-left:2px solid var(--line)}
+.ux-plan .rejected b{text-decoration:line-through;text-decoration-color:var(--muted)}
+.ux-plan .branches{list-style:none;margin:0;padding:0}
+.ux-plan .branches li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line)}
+
+/* decision alternatives side by side */
+.ux-plan .options{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.ux-plan .panel .option{position:relative;display:flex;flex-direction:column;gap:5px;margin:0;padding:10px;border:1px solid var(--line);border-radius:9px;font-weight:400;cursor:pointer}
+.ux-plan .option.chosen{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.ux-plan .option input{position:absolute;top:10px;right:10px;accent-color:var(--accent)}
+.ux-plan .option img{width:100%;aspect-ratio:16/10;object-fit:cover;object-position:top;border-radius:6px;border:1px solid var(--line)}
+.ux-plan .option b{padding-right:20px}
+.ux-plan .tags{display:flex;flex-wrap:wrap;gap:4px}
+.ux-plan .tags span{font-size:11px;padding:1px 7px;border-radius:5px;background:var(--wash);border:1px solid var(--line);color:var(--muted)}
+.ux-plan .tags .shared{color:var(--purple);border-color:color-mix(in srgb,var(--purple) 30%,white)}
+.ux-plan .tags .new{color:var(--blue);border-color:color-mix(in srgb,var(--blue) 30%,white)}
+.ux-plan .impact{margin:14px 0;padding:14px;border:1px solid var(--line);border-radius:9px}
+.ux-plan .impact h3{margin-top:0}
+.ux-plan table{width:100%;border-collapse:collapse;font-size:12px;margin:10px 0}
+.ux-plan th{text-align:left;color:var(--muted);font-weight:600}
+.ux-plan th,.ux-plan td{padding:6px 6px 6px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.ux-plan .agent{margin:10px 0;padding:10px 12px;border-left:3px solid var(--purple);background:var(--wash);border-radius:0 7px 7px 0}
+
+/* issues and proposal */
+.ux-plan .issue{padding:12px 0;border-bottom:1px solid var(--line)}
+.ux-plan .issue.closed{opacity:.6}
+.ux-plan .phase{margin:16px 0;padding-top:12px;border-top:2px solid var(--ink)}
+.ux-plan .ptask{margin:10px 0;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--paper)}
+.ux-plan .ptask.out{background:var(--wash);opacity:.6}
+.ux-plan .ptask.out input{text-decoration:line-through}
+.ux-plan .ptask input{font-weight:600}
+.ux-plan .ptask .row{margin:2px 0 0}
+.ux-plan .row.sticky{position:sticky;bottom:0;padding:10px 0;background:var(--paper);border-top:1px solid var(--line)}
+.ux-plan .btn[disabled]{opacity:.5;cursor:not-allowed}
+
+@media (max-width:760px){
+  .ux-plan .hd{padding:14px 16px 12px}
+  .ux-plan .hd h1{font-size:26px}
+  .ux-plan .hint{display:none}
+  .ux-plan .tools{left:10px;bottom:10px}
+  .ux-plan .tools [data-action=layout]{font-size:12px}
+  .ux-plan .panel{grid-column:1/-1;width:auto;align-self:end;max-height:78%;z-index:4;border-left:0;border-top:1px solid var(--line);border-radius:14px 14px 0 0;box-shadow:0 -10px 30px rgba(32,34,31,.14)}
+  .ux-plan .planner.wide .panel{max-height:100%;height:100%;border-radius:0}
+  .ux-plan .panel .body{padding:14px 16px 32px}
+  .ux-plan .grid2{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:reduce){.ux-plan .node{transition:none}}

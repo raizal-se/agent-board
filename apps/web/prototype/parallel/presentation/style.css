@@ -1,0 +1,1307 @@
+/* UX-08 Presentation — scoped strictly under .ux-presentation */
+
+.ux-presentation {
+  --p-primary: var(--accent, #185845);
+  --p-secondary: var(--blue, #235dba);
+  --p-surface: var(--paper, #ffffff);
+  --p-wash: var(--wash, #f7f8f5);
+  --p-ink: var(--ink, #20221f);
+  --p-muted: var(--muted, #60655f);
+  --p-line: var(--line, #dedfd9);
+  --p-radius: 10px;
+  --p-slide-bg: #ffffff;
+  --p-slide-ink: #20221f;
+  --p-slide-muted: #5b615a;
+  --p-slide-line: #e2e4de;
+  --p-slide-card: #f7f8f5;
+  --p-slide-font: Inter, system-ui, -apple-system, sans-serif;
+  --p-slide-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  background: var(--p-wash);
+  color: var(--p-ink);
+  font-family: Inter, system-ui, sans-serif;
+}
+
+.ux-presentation[data-theme="dark"] {
+  --p-slide-bg: #171a18;
+  --p-slide-ink: #f2f4f1;
+  --p-slide-muted: #a3aba2;
+  --p-slide-line: #2d332e;
+  --p-slide-card: #202522;
+}
+
+.ux-presentation[data-font="technical"] {
+  --p-slide-font: Inter, system-ui, sans-serif;
+}
+
+.ux-presentation[data-font="executive"] {
+  --p-slide-font: Georgia, "Times New Roman", serif;
+}
+
+.ux-presentation *,
+.ux-presentation *::before,
+.ux-presentation *::after {
+  box-sizing: border-box;
+}
+
+.ux-presentation h1,
+.ux-presentation h2,
+.ux-presentation h3,
+.ux-presentation h4,
+.ux-presentation p {
+  margin: 0;
+}
+
+.ux-presentation svg {
+  flex-shrink: 0;
+}
+
+/* Top bar */
+.ux-presentation .pres-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 24px;
+  background: var(--p-surface);
+  border-bottom: 1px solid var(--p-line);
+}
+
+.ux-presentation .pres-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ux-presentation .pres-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.ux-presentation .pres-h1 {
+  font-size: 26px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.ux-presentation .pres-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ux-presentation .pres-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--p-line);
+  background: var(--p-wash);
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--p-muted);
+  white-space: nowrap;
+}
+
+.ux-presentation .pres-pill.ok {
+  color: var(--green, #18734e);
+  border-color: #c2dfd1;
+  background: #eff7f3;
+}
+
+.ux-presentation .pres-pill.warn {
+  color: var(--amber, #8e5507);
+  border-color: #e6d1a8;
+  background: #fdf7eb;
+}
+
+.ux-presentation .pres-pill.info {
+  color: var(--blue, #235dba);
+  border-color: #c5d7f2;
+  background: #f0f5fc;
+}
+
+.ux-presentation .pres-pill.agent {
+  color: var(--purple, #7242ab);
+  border-color: #d9c8ee;
+  background: #f7f2fc;
+}
+
+.ux-presentation .pres-pill.danger {
+  color: var(--red, #b43038);
+  border-color: #ecc4c7;
+  background: #fdf1f2;
+}
+
+.ux-presentation .pres-btn-sm {
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.ux-presentation .pres-btn-icon {
+  min-height: 30px;
+  min-width: 30px;
+  padding: 4px;
+}
+
+.ux-presentation .pres-select {
+  min-height: 34px;
+  padding: 5px 10px;
+  border: 1px solid var(--p-line);
+  border-radius: 7px;
+  background: var(--p-surface);
+  font-size: 13px;
+  color: var(--p-ink);
+}
+
+/* Banners */
+.ux-presentation .pres-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 24px;
+  background: #fdf7eb;
+  border-bottom: 1px solid #e6d1a8;
+  font-size: 13px;
+}
+
+.ux-presentation .pres-banner.empty-banner {
+  background: #f0f5fc;
+  border-bottom-color: #c5d7f2;
+}
+
+.ux-presentation .pres-banner-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ux-presentation .pres-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Config strip */
+.ux-presentation .pres-config {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px 20px;
+  padding: 14px 24px;
+  background: var(--p-surface);
+  border-bottom: 1px solid var(--p-line);
+}
+
+.ux-presentation .pres-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ux-presentation .pres-field-label {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--p-muted);
+}
+
+.ux-presentation .pres-segmented {
+  display: inline-flex;
+  border: 1px solid var(--p-line);
+  border-radius: 8px;
+  background: var(--p-wash);
+  padding: 2px;
+  gap: 2px;
+}
+
+.ux-presentation .pres-seg-btn {
+  border: 0;
+  background: transparent;
+  padding: 5px 11px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--p-muted);
+  min-height: 30px;
+}
+
+.ux-presentation .pres-seg-btn.active {
+  background: var(--p-surface);
+  color: var(--p-ink);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+.ux-presentation .pres-duration-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ux-presentation .pres-duration-input {
+  width: 64px;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--p-line);
+  border-radius: 7px;
+  background: var(--p-surface);
+  font-size: 13px;
+  text-align: center;
+}
+
+.ux-presentation .pres-config-right {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Studio layout */
+.ux-presentation .pres-studio {
+  display: grid;
+  grid-template-columns: 310px minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+
+/* Storyboard outline */
+.ux-presentation .pres-outline {
+  display: flex;
+  flex-direction: column;
+  background: var(--p-surface);
+  border-right: 1px solid var(--p-line);
+  padding: 16px;
+  gap: 12px;
+}
+
+.ux-presentation .pres-outline-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ux-presentation .pres-outline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ux-presentation .pres-outline-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--p-line);
+  border-radius: 9px;
+  background: var(--p-surface);
+  cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.ux-presentation .pres-outline-item:hover {
+  border-color: #bfc4bc;
+}
+
+.ux-presentation .pres-outline-item.selected {
+  border-color: var(--p-primary);
+  background: #f4f8f6;
+}
+
+.ux-presentation .pres-outline-item.is-hidden {
+  opacity: 0.62;
+  border-style: dashed;
+}
+
+.ux-presentation .pres-outline-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ux-presentation .pres-outline-num {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--p-muted);
+  min-width: 20px;
+}
+
+.ux-presentation .pres-outline-title {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--p-ink);
+}
+
+.ux-presentation .pres-outline-min {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--p-muted);
+  white-space: nowrap;
+}
+
+.ux-presentation .pres-outline-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.ux-presentation .pres-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 550;
+  background: var(--p-wash);
+  color: var(--p-muted);
+  border: 1px solid var(--p-line);
+}
+
+.ux-presentation .pres-tag.stale {
+  color: var(--amber, #8e5507);
+  border-color: #e6d1a8;
+  background: #fdf7eb;
+}
+
+.ux-presentation .pres-tag.locked {
+  color: var(--p-ink);
+  border-color: #c4c8c1;
+  background: #eceee9;
+}
+
+.ux-presentation .pres-tag.edited {
+  color: var(--blue, #235dba);
+  border-color: #c5d7f2;
+  background: #f0f5fc;
+}
+
+.ux-presentation .pres-outline-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--p-line);
+}
+
+.ux-presentation .pres-mini-btn {
+  border: 1px solid var(--p-line);
+  background: var(--p-surface);
+  border-radius: 5px;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--p-muted);
+  min-height: 24px;
+}
+
+.ux-presentation .pres-mini-btn:hover {
+  color: var(--p-ink);
+  border-color: #b5bbb2;
+}
+
+.ux-presentation .pres-mini-btn.active {
+  background: var(--p-ink);
+  color: #ffffff;
+  border-color: var(--p-ink);
+}
+
+/* Main Editor Column */
+.ux-presentation .pres-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 20px 24px 32px;
+  min-width: 0;
+}
+
+.ux-presentation .pres-stage-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ux-presentation .pres-stage-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Branded 16:9 Slide Stage */
+.ux-presentation .pres-slide {
+  position: relative;
+  width: 100%;
+  min-height: 460px;
+  background: var(--p-slide-bg);
+  color: var(--p-slide-ink);
+  border: 1px solid var(--p-slide-line);
+  border-radius: 12px;
+  padding: 28px 34px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  font-family: var(--p-slide-font);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+  overflow: hidden;
+}
+
+.ux-presentation .pres-slide-accent-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: var(--p-primary);
+}
+
+.ux-presentation .pres-slide-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.ux-presentation .pres-brand-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  color: var(--p-slide-muted);
+  font-family: Inter, system-ui, sans-serif;
+}
+
+.ux-presentation .pres-slide-kicker {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--p-primary);
+  font-family: Inter, system-ui, sans-serif;
+  margin-bottom: 4px;
+}
+
+.ux-presentation[data-theme="dark"] .pres-slide-kicker {
+  color: #7cd4b3;
+}
+
+.ux-presentation .pres-slide-title {
+  font-size: 28px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--p-slide-ink);
+}
+
+.ux-presentation .pres-slide-subtitle {
+  margin-top: 6px;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--p-slide-muted);
+  max-width: 72ch;
+}
+
+.ux-presentation .pres-slide-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+}
+
+.ux-presentation .pres-slide-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--p-slide-line);
+  font-size: 12px;
+  color: var(--p-slide-muted);
+  font-family: Inter, system-ui, sans-serif;
+}
+
+/* Cover & Closing layouts */
+.ux-presentation .pres-cover-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.9fr);
+  gap: 24px;
+  align-items: center;
+  padding: 12px 0;
+}
+
+.ux-presentation .pres-cover-title {
+  font-size: 34px;
+  line-height: 1.14;
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+
+.ux-presentation .pres-cover-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+  font-family: Inter, system-ui, sans-serif;
+}
+
+.ux-presentation .pres-cover-card {
+  background: var(--p-slide-card);
+  border: 1px solid var(--p-slide-line);
+  border-radius: 10px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-family: Inter, system-ui, sans-serif;
+}
+
+.ux-presentation .pres-bullets {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.ux-presentation .pres-bullets li::marker {
+  color: var(--p-primary);
+}
+
+/* Comparison layout */
+.ux-presentation .pres-compare-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: Inter, system-ui, sans-serif;
+}
+
+.ux-presentation .pres-compare-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.ux-presentation .pres-compare-card {
+  background: var(--p-slide-card);
+  border: 1px solid var(--p-slide-line);
+  border-radius: 10px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-family: Inter, system-ui, sans-serif;
+}
+
+.ux-presentation .pres-compare-card.highlight {
+  border-color: var(--p-primary);
+}
+
+.ux-presentation .pres-capture-frame {
+  border: 1px solid var(--p-slide-line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.ux-presentation .pres-capture-frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 220px;
+  object-fit: cover;
+  object-position: top;
+}
+
+/* Walkthrough / Replay layout */
+.ux-presentation .pres-replay-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.85fr);
+  gap: 18px;
+  align-items: start;
+  font-family: Inter, system-ui, sans-serif;
+}
+
+.ux-presentation .pres-replay-stage {
+  background: var(--p-slide-card);
+  border: 1px solid var(--p-slide-line);
+  border-radius: 10px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ux-presentation .pres-replay-img {
+  width: 100%;
+  max-height: 270px;
+  object-fit: contain;
+  border-radius: 7px;
+  border: 1px solid var(--p-slide-line);
+  background: #ffffff;
+}
+
+.ux-presentation .pres-step-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ux-presentation .pres-step-btn {
+  border: 1px solid var(--p-slide-line);
+  background: var(--p-slide-bg);
+  color: var(--p-slide-ink);
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.ux-presentation .pres-step-btn.active {
+  background: var(--p-primary);
+  color: #ffffff;
+  border-color: var(--p-primary);
+}
+
+/* Diagram layout */
+.ux-presentation .pres-diagram-wrap {
+  background: var(--p-slide-card);
+  border: 1px solid var(--p-slide-line);
+  border-radius: 10px;
+  padding: 16px;
+  overflow: auto;
+  font-family: Inter, system-ui, sans-serif;
+}
+
+.ux-presentation .pres-diagram-canvas {
+  transform-origin: top left;
+  transition: transform 0.16s ease;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(170px, 1fr));
+  gap: 14px;
+}
+
+.ux-presentation .pres-node {
+  background: var(--p-slide-bg);
+  border: 1px solid var(--p-slide-line);
+  border-radius: 8px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ux-presentation .pres-node.confirmed {
+  border-left: 3px solid var(--green, #18734e);
+}
+
+.ux-presentation .pres-node.blocked {
+  border-left: 3px solid var(--red, #b43038);
+}
+
+.ux-presentation .pres-node.attention {
+  border-left: 3px solid var(--amber, #8e5507);
+}
+
+.ux-presentation .pres-node.active {
+  border-left: 3px solid var(--p-secondary);
+}
+
+.ux-presentation .pres-node-title {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.ux-presentation .pres-node-desc {
+  font-size: 12px;
+  color: var(--p-slide-muted);
+  line-height: 1.4;
+}
+
+/* Metrics / Outcomes layout */
+.ux-presentation .pres-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  font-family: Inter, system-ui, sans-serif;
+}
+
+.ux-presentation .pres-metric-card {
+  background: var(--p-slide-card);
+  border: 1px solid var(--p-slide-line);
+  border-radius: 10px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ux-presentation .pres-metric-val {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.ux-presentation .pres-metric-val.unknown {
+  color: var(--amber, #8e5507);
+}
+
+/* Timeline layout */
+.ux-presentation .pres-timeline {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 12px;
+  font-family: Inter, system-ui, sans-serif;
+}
+
+.ux-presentation .pres-tl-item {
+  background: var(--p-slide-card);
+  border: 1px solid var(--p-slide-line);
+  border-top: 3px solid var(--p-primary);
+  border-radius: 8px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ux-presentation .pres-tl-item.secondary {
+  border-top-color: var(--p-secondary);
+}
+
+.ux-presentation .pres-tl-item.amber {
+  border-top-color: var(--amber, #8e5507);
+}
+
+/* Evidence links */
+.ux-presentation .pres-evidence-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-family: Inter, system-ui, sans-serif;
+}
+
+.ux-presentation .pres-ev-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--p-slide-line);
+  background: var(--p-slide-card);
+  color: var(--p-slide-ink);
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.ux-presentation .pres-ev-chip:hover {
+  border-color: var(--p-primary);
+}
+
+/* Inline Editor + Private Notes panels below slide */
+.ux-presentation .pres-editor-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 16px;
+}
+
+.ux-presentation .pres-card {
+  background: var(--p-surface);
+  border: 1px solid var(--p-line);
+  border-radius: 10px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ux-presentation .pres-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ux-presentation .pres-input,
+.ux-presentation .pres-textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--p-line);
+  border-radius: 7px;
+  background: var(--p-surface);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.ux-presentation .pres-textarea {
+  min-height: 84px;
+  resize: vertical;
+}
+
+.ux-presentation .pres-private-card {
+  background: #fbfbf9;
+  border-color: #d6d9d2;
+}
+
+/* Full-screen Present Mode */
+.ux-presentation.is-present {
+  background: #111312;
+  color: #f2f4f1;
+  min-height: 100vh;
+}
+
+.ux-presentation.is-present .pres-present-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 28px 16px;
+  gap: 14px;
+  max-width: 1360px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.ux-presentation.is-present .pres-slide {
+  flex: 1;
+  min-height: calc(100vh - 116px);
+  padding: 36px 46px 26px;
+}
+
+.ux-presentation .pres-present-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: #1c201e;
+  border: 1px solid #2f3531;
+  color: #e6eae5;
+}
+
+.ux-presentation .pres-present-bar .btn {
+  background: #272c29;
+  color: #f2f4f1;
+  border-color: #3a423d;
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.ux-presentation .pres-present-bar .btn.primary {
+  background: var(--p-primary);
+  border-color: var(--p-primary);
+  color: #ffffff;
+}
+
+/* Annotation & Pointer overlay on slide */
+.ux-presentation .pres-ink-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.ux-presentation .pres-ink-layer.drawing {
+  pointer-events: auto;
+  cursor: crosshair;
+}
+
+.ux-presentation .pres-laser-dot {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: rgba(180, 48, 56, 0.85);
+  border: 2px solid #ffffff;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 6;
+  display: none;
+}
+
+/* Dual-screen Presenter Console */
+.ux-presentation.is-presenter {
+  background: #141715;
+  color: #edf0ec;
+  min-height: 100vh;
+}
+
+.ux-presentation .pres-dual-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.ux-presentation .pres-dual-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 20px;
+  background: #1c201e;
+  border-bottom: 1px solid #2e3430;
+}
+
+.ux-presentation .pres-dual-top .btn {
+  background: #282d2a;
+  color: #edf0ec;
+  border-color: #3a413d;
+  min-height: 32px;
+  font-size: 12px;
+}
+
+.ux-presentation .pres-dual-top .btn.primary {
+  background: var(--p-primary);
+  border-color: var(--p-primary);
+  color: #ffffff;
+}
+
+.ux-presentation .pres-dual-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.85fr);
+  gap: 16px;
+  padding: 16px 20px;
+}
+
+.ux-presentation .pres-dual-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.ux-presentation .pres-pane-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #b7bfb6;
+}
+
+.ux-presentation .pres-private-box {
+  background: #1e2320;
+  border: 1px solid #323934;
+  border-radius: 10px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ux-presentation .pres-private-box .pres-textarea,
+.ux-presentation .pres-private-box .pres-input {
+  background: #151917;
+  border-color: #363e38;
+  color: #edf0ec;
+}
+
+.ux-presentation .pres-private-box .btn {
+  background: #282d2a;
+  color: #edf0ec;
+  border-color: #3a413d;
+  min-height: 30px;
+  font-size: 12px;
+}
+
+.ux-presentation .pres-timer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ux-presentation .pres-timer-readout {
+  font-family: var(--p-slide-mono);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.ux-presentation .pres-qa-log {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 190px;
+  overflow: auto;
+}
+
+.ux-presentation .pres-qa-msg {
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  background: #262c28;
+  border: 1px solid #38403a;
+}
+
+.ux-presentation .pres-qa-msg.user {
+  background: #1c2735;
+  border-color: #2d425c;
+}
+
+/* Slide Overview Overlay */
+.ux-presentation .pres-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 12px;
+  padding: 16px;
+  background: #1c201e;
+  border: 1px solid #323934;
+  border-radius: 10px;
+}
+
+.ux-presentation .pres-overview-tile {
+  text-align: left;
+  background: #262b28;
+  border: 1px solid #3a423d;
+  border-radius: 8px;
+  padding: 12px;
+  color: #f2f4f1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ux-presentation .pres-overview-tile.active {
+  border-color: #7cd4b3;
+  background: #20312b;
+}
+
+/* Drawers / Modals (Refresh, Branding, PPTX Export) */
+.ux-presentation .pres-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 23, 21, 0.52);
+  display: flex;
+  justify-content: flex-end;
+  z-index: 40;
+}
+
+.ux-presentation .pres-drawer {
+  width: min(560px, 100vw);
+  height: 100%;
+  background: var(--p-surface);
+  color: var(--p-ink);
+  border-left: 1px solid var(--p-line);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.ux-presentation .pres-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--p-line);
+}
+
+.ux-presentation .pres-drawer-body {
+  flex: 1;
+  overflow: auto;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ux-presentation .pres-drawer-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--p-line);
+  background: var(--p-wash);
+}
+
+.ux-presentation .pres-diff-item {
+  border: 1px solid var(--p-line);
+  border-radius: 9px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--p-surface);
+}
+
+.ux-presentation .pres-diff-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  font-size: 12px;
+}
+
+.ux-presentation .pres-diff-box {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--p-wash);
+  border: 1px solid var(--p-line);
+}
+
+.ux-presentation .pres-diff-box.after {
+  background: #eff7f3;
+  border-color: #c2dfd1;
+}
+
+.ux-presentation .pres-pptx-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ux-presentation .pres-pptx-card {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid var(--p-line);
+  border-radius: 8px;
+  background: var(--p-wash);
+  align-items: center;
+}
+
+.ux-presentation .pres-pptx-thumb {
+  width: 92px;
+  height: 54px;
+  border-radius: 5px;
+  border: 1px solid var(--p-slide-line);
+  background: var(--p-slide-bg);
+  color: var(--p-slide-ink);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  font-size: 10px;
+  font-weight: 650;
+  position: relative;
+}
+
+.ux-presentation .pres-pptx-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ux-presentation .pres-swatch-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ux-presentation .pres-swatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 2px solid transparent;
+  padding: 0;
+}
+
+.ux-presentation .pres-swatch.active {
+  border-color: var(--p-ink);
+  outline: 2px solid #ffffff;
+  outline-offset: -3px;
+}
+
+/* Responsive (tablet & 390px mobile) */
+@media (max-width: 980px) {
+  .ux-presentation .pres-studio {
+    grid-template-columns: 1fr;
+  }
+
+  .ux-presentation .pres-outline {
+    border-right: 0;
+    border-bottom: 1px solid var(--p-line);
+  }
+
+  .ux-presentation .pres-editor-grid,
+  .ux-presentation .pres-dual-grid,
+  .ux-presentation .pres-cover-grid,
+  .ux-presentation .pres-replay-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .ux-presentation .pres-topbar,
+  .ux-presentation .pres-config,
+  .ux-presentation .pres-workspace,
+  .ux-presentation .pres-banner {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
+  .ux-presentation .pres-h1 {
+    font-size: 22px;
+  }
+
+  .ux-presentation .pres-slide {
+    padding: 20px 16px 16px;
+    min-height: 360px;
+  }
+
+  .ux-presentation .pres-slide-title,
+  .ux-presentation .pres-cover-title {
+    font-size: 22px;
+  }
+
+  .ux-presentation .pres-compare-grid,
+  .ux-presentation .pres-metrics-grid,
+  .ux-presentation .pres-diff-cols {
+    grid-template-columns: 1fr;
+  }
+
+  .ux-presentation .pres-config-right {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .ux-presentation.is-present .pres-present-wrap {
+    padding: 10px 10px 12px;
+  }
+
+  .ux-presentation.is-present .pres-slide {
+    min-height: calc(100vh - 120px);
+    padding: 22px 16px 16px;
+  }
+}

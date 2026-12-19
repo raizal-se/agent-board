@@ -1,0 +1,1339 @@
+const FALLBACK_ESC = (s) =>
+  String(s ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;')
+
+function createHelpers(ctx) {
+  return {
+    esc: typeof ctx.esc === 'function' ? ctx.esc : FALLBACK_ESC,
+    capture: typeof ctx.capture === 'function' ? ctx.capture : (id) => `../captures/${id}.png`,
+    icon: typeof ctx.icon === 'function' ? ctx.icon : () => '',
+    go: typeof ctx.go === 'function' ? ctx.go : () => {},
+    preview: typeof ctx.preview === 'function' ? ctx.preview : (p, id) => (typeof ctx.go === 'function' ? ctx.go(p, id) : undefined),
+    update: typeof ctx.update === 'function' ? ctx.update : () => {},
+    toast: typeof ctx.toast === 'function' ? ctx.toast : () => {},
+    connect: typeof ctx.connect === 'function' ? ctx.connect : () => {},
+    job: typeof ctx.job === 'function' ? ctx.job : () => null,
+  }
+}
+
+function getScope(id) {
+  if (id === 'v1.8.0') return 'v1.8.0'
+  if (id === 'v1.7.0') return 'v1.7.0'
+  return 'product'
+}
+
+function isBoardEmpty(state) {
+  return (
+    state.scenario === 'empty' &&
+    !state.briefVersion &&
+    (!Array.isArray(state.sources) || state.sources.length === 0) &&
+    !String(state.idea || '').trim()
+  )
+}
+
+function isConceptOnly(state) {
+  return (
+    state.scenario === 'empty' &&
+    !state.briefVersion &&
+    (!Array.isArray(state.sources) || state.sources.length === 0) &&
+    Boolean(String(state.idea || '').trim())
+  )
+}
+
+function ensureLocal(local, state) {
+  if (typeof local.navCollapsed !== 'boolean') local.navCollapsed = false
+  if (typeof local.simulateMissing !== 'boolean') local.simulateMissing = false
+  if (typeof local.ideaDraft !== 'string') local.ideaDraft = state.idea || ''
+  if (typeof local.ideaAgentNote !== 'string') local.ideaAgentNote = ''
+  if (!local.accepted || typeof local.accepted !== 'object') local.accepted = {}
+  if (!local.proposals || typeof local.proposals !== 'object') {
+    local.proposals = {
+      'product:progress': {
+        author: 'Story agent',
+        sourceLabel: 'PR #251 & Decision 04',
+        sourcePage: 'tasks',
+        sourceId: 'NC-44',
+        text:
+          'Release v1.8.0 shipped direct approval links (PR #248) and preference confirmation (PR #246). PR #251 now logs expired-link failures, but NC-44 remains blocked until Product and Engineering confirm the fallback destination. Reviewer completion rate has not yet been measured.',
+        open: false,
+        comments: [
+          {
+            author: 'Mira · Product',
+            text: 'Good catch keeping completion rate explicitly unknown. Let us verify the NC-44 wording before accepting.',
+          },
+        ],
+      },
+      'v1.8.0:progress': {
+        author: 'Story agent',
+        sourceLabel: 'Evolution · v1.8.0',
+        sourcePage: 'evolution',
+        sourceId: 'v1.8.0',
+        text:
+          'v1.8.0 is live in production (Dec 18) with direct approval links and saved preference states. Two follow-ups remain visible: reviewing the bundled button label change in PR #248 and confirming the expired-link fallback for NC-44.',
+        open: false,
+        comments: [],
+      },
+    }
+  }
+}
+
+function buildVisualCatalog(state) {
+  const planning = state.scenario === 'planning'
+  return {
+    approval: {
+      id: 'approval',
+      title: 'Direct approval from email',
+      img: 'mail',
+      alt: 'Notification email opening the approval request directly',
+      maturity: planning ? 'Prototype · Proposal' : 'Production · v1.8.0',
+      maturityTone: planning ? 'is-purple' : 'is-green',
+      isProposal: planning,
+      caption: planning
+        ? 'Proposed direct link from the approval email to the matching request after an access check.'
+        : 'Reviewers skip the workspace and land straight on the matching request after checking access (NC-42 / PR #248).',
+      compareImg: 'old',
+      compareLabel: 'Baseline · v1.7.0 (Workspace landing)',
+      currentLabel: planning ? 'Prototype · Proposal (Direct request)' : 'Production · v1.8.0 (Direct request)',
+      sourcePage: planning ? 'workshop' : 'evolution',
+      sourceId: planning ? 'mockup' : 'PR-248',
+      sourceLabel: planning ? 'Prototype source' : 'PR #248',
+      featurePage: 'features',
+      featureId: 'approval',
+      featureLabel: 'Open Feature map',
+    },
+    preferences: {
+      id: 'preferences',
+      title: 'Saved email preferences',
+      img: planning ? 'prefs' : 'saved',
+      alt: 'Email notification preferences screen with confirmation',
+      maturity: planning ? 'Design · In review' : 'Production · v1.8.0',
+      maturityTone: planning ? 'is-blue' : 'is-green',
+      isProposal: false,
+      caption: planning
+        ? 'Respects opted-out email settings while leaving existing web alerts unchanged (NC-43).'
+        : 'Reviewers see an explicit confirmation step after saving email alert preferences (NC-43 / PR #246).',
+      compareImg: 'prefs',
+      compareLabel: 'Baseline · v1.7.0 (No confirmation step)',
+      currentLabel: 'Production · v1.8.0 (Confirmation shown)',
+      sourcePage: 'workshop',
+      sourceId: 'prd',
+      sourceLabel: 'PRD source',
+      featurePage: 'features',
+      featureId: 'preferences',
+      featureLabel: 'Open Feature map',
+    },
+    labelDiff: {
+      id: 'labelDiff',
+      title: 'Button label change in PR #248',
+      img: 'regression',
+      alt: 'Approval screen showing changed primary button label',
+      maturity: state.labelReviewed ? 'Reviewed · v1.8.0' : 'Needs review · v1.8.0',
+      maturityTone: state.labelReviewed ? 'is-green' : 'is-amber',
+      isProposal: false,
+      caption: state.labelReviewed
+        ? 'Button label change bundled in PR #248 has been reviewed in Feature map.'
+        : 'The primary button label changed alongside the direct link destination in PR #248 and needs separate review.',
+      compareImg: 'review',
+      compareLabel: 'Baseline · v1.7.0 (Previous label)',
+      currentLabel: 'Production · v1.8.0 (Updated label)',
+      sourcePage: 'evolution',
+      sourceId: 'PR-248',
+      sourceLabel: 'Inspect PR #248',
+      featurePage: 'features',
+      featureId: 'label',
+      featureLabel: 'Compare in Feature map',
+    },
+    expiredProposal: {
+      id: 'expiredProposal',
+      title: 'Expired-link fallback (unresolved)',
+      img: 'denied',
+      alt: 'Proposed fallback screen when an approval link has expired',
+      maturity: state.agreed ? 'Agreed · Ready for NC-44' : 'Prototype · Proposal',
+      maturityTone: state.agreed ? 'is-green' : 'is-purple',
+      isProposal: !state.agreed,
+      caption: state.agreed
+        ? `Confirmed fallback: ${state.expiry || 'Safe route without exposing expired request details'}. NC-44 is unblocked.`
+        : 'Planned fallback only — not released. Redirecting without an agreed destination risks exposing private request details.',
+      compareImg: 'mail',
+      compareLabel: 'Valid link · Direct request',
+      currentLabel: state.agreed ? 'Agreed fallback · NC-44' : 'Proposal · Awaiting confirmation',
+      sourcePage: 'plan',
+      sourceId: 'expiry',
+      sourceLabel: 'Inspect Decision 04',
+      featurePage: 'tasks',
+      featureId: 'NC-44',
+      featureLabel: 'Open NC-44',
+    },
+    baselineApproval: {
+      id: 'baselineApproval',
+      title: 'Workspace-first approval landing',
+      img: 'old',
+      alt: 'v1.7.0 workspace landing screen before direct links',
+      maturity: 'Baseline · v1.7.0',
+      maturityTone: '',
+      isProposal: false,
+      caption: 'In v1.7.0 (Dec 11), clicking an approval email opened the shared workspace and required reviewers to search for their request.',
+      compareImg: 'mail',
+      compareLabel: 'v1.8.0 · Direct request',
+      currentLabel: 'Baseline · v1.7.0 (Workspace landing)',
+      sourcePage: 'evolution',
+      sourceId: 'v1.8.0',
+      sourceLabel: 'Release history',
+      featurePage: 'features',
+      featureId: 'approval',
+      featureLabel: 'Compare in Feature map',
+    },
+    baselinePrefs: {
+      id: 'baselinePrefs',
+      title: 'Opt-out suppression without confirmation',
+      img: 'prefs',
+      alt: 'v1.7.0 email preference controls',
+      maturity: 'Baseline · v1.7.0',
+      maturityTone: '',
+      isProposal: false,
+      caption: 'PR #245 suppressed emails for opted-out reviewers in v1.7.0, before the saved confirmation state arrived in v1.8.0.',
+      compareImg: 'saved',
+      compareLabel: 'v1.8.0 · Confirmation shown',
+      currentLabel: 'Baseline · v1.7.0 (Preferences form)',
+      sourcePage: 'workshop',
+      sourceId: 'prd',
+      sourceLabel: 'PRD source',
+      featurePage: 'features',
+      featureId: 'preferences',
+      featureLabel: 'Compare in Feature map',
+    },
+  }
+}
+
+function getDefaultPublishedText(scope, chapterId, state) {
+  const planning = state.scenario === 'planning'
+  const expiryStatus = state.agreed
+    ? `The expired-link fallback (${state.expiry || 'confirmed in Plan map'}) is agreed and NC-44 is ready for delivery.`
+    : state.expiry
+      ? `A fallback proposal (“${state.expiry}”) is under review; NC-44 remains blocked until Engineering confirms it.`
+      : 'The expired-link destination is still unresolved, keeping NC-44 blocked while independent work proceeds.'
+
+  if (scope === 'product') {
+    if (chapterId === 'overview') {
+      return 'Notification Centre sends one timely email per assigned reviewer so approvals do not stall in a busy inbox. After checking access, reviewers land straight on the request that needs their decision while existing web alerts and email opt-out preferences stay intact.'
+    }
+    if (chapterId === 'walkthrough') {
+      return planning
+        ? 'The planned workflow replaces the old multi-step workspace detour with a direct, access-checked link into the request, paired with clear email preference controls.'
+        : 'In production (v1.8.0), clicking an approval email skips the workspace entirely after an access check. Saving email preferences now confirms the updated setting without altering web alerts.'
+    }
+    if (chapterId === 'brief') {
+      return 'Workshop owns the Brief — the versioned planning document where requirements, assumptions, source evidence, and open questions are reviewed. Story summarizes the agreed direction and links directly to the Brief without duplicating approvals.'
+    }
+    if (chapterId === 'progress') {
+      return planning
+        ? `Brief v${state.briefVersion || 1} is published and Decision 04 covers direct access-checked links. ${expiryStatus} NC-43 can proceed independently once its own prerequisites hold.`
+        : `Release v1.8.0 shipped direct approval links (NC-42 / PR #248) and preference confirmation (NC-43 / PR #246). ${expiryStatus} Reviewer completion rate remains unknown.`
+    }
+  }
+
+  if (scope === 'v1.8.0') {
+    if (chapterId === 'changes') {
+      return 'Reviewers previously landed in the general workspace and had to locate the right request manually. Version v1.8.0 routes signed-in reviewers directly to the matching request after verifying access, and confirms saved email preference changes.'
+    }
+    if (chapterId === 'walkthrough') {
+      return 'Compare the v1.8.0 production screens against the v1.7.0 baseline below. Planned screens for unresolved follow-up work are marked with dashed proposal borders so they are never mistaken for shipped behavior.'
+    }
+    if (chapterId === 'scope') {
+      return `In scope for v1.8.0: NC-42 (direct link via PR #248) and NC-43 (preference confirmation via PR #246). Remaining open: ${expiryStatus} ${state.labelReviewed ? 'The button label change in PR #248 has been reviewed.' : 'The button label change bundled in PR #248 still needs separate review.'} Completion rate has not been measured.`
+    }
+    if (chapterId === 'progress') {
+      return `v1.8.0 reached production on Dec 18. PR #251 merged Dec 19 to log expired-link failures, leaving the user-facing fallback for NC-44 separate. ${expiryStatus}`
+    }
+  }
+
+  if (scope === 'v1.7.0') {
+    if (chapterId === 'baseline') {
+      return 'Version v1.7.0 (Dec 11) established opt-out email suppression (PR #245) while keeping approval links pointed at the shared workspace.'
+    }
+    if (chapterId === 'screens') {
+      return 'These baseline captures represent the approved v1.7.0 experience used as the comparison reference for v1.8.0 verification.'
+    }
+    if (chapterId === 'progress') {
+      return 'v1.7.0 is superseded in production by v1.8.0. Use v1.8.0 or Feature map to inspect what changed between releases.'
+    }
+  }
+
+  return ''
+}
+
+function getChaptersForScope(scope) {
+  if (scope === 'v1.8.0') {
+    return [
+      { id: 'changes', label: 'What changes', eyebrow: 'Release narrative' },
+      { id: 'walkthrough', label: 'Walkthrough', eyebrow: 'Visual evidence' },
+      { id: 'scope', label: 'In scope & open', eyebrow: 'Release boundaries' },
+      { id: 'progress', label: 'Progress', eyebrow: 'Shared updates' },
+    ]
+  }
+  if (scope === 'v1.7.0') {
+    return [
+      { id: 'baseline', label: 'Baseline summary', eyebrow: 'v1.7.0 · Dec 11' },
+      { id: 'screens', label: 'Baseline screens', eyebrow: 'Approved reference' },
+      { id: 'progress', label: 'Progress', eyebrow: 'Release status' },
+    ]
+  }
+  return [
+    { id: 'overview', label: 'Overview', eyebrow: 'Product introduction' },
+    { id: 'walkthrough', label: 'How it works', eyebrow: 'Illustrated journeys' },
+    { id: 'brief', label: 'Scope & Brief', eyebrow: 'Planning source' },
+    { id: 'progress', label: 'Progress', eyebrow: 'Shared updates' },
+  ]
+}
+
+export function mount(root, ctx) {
+  const h = createHelpers(ctx)
+  const signal = ctx.signal
+  const state = ctx.state || {}
+  const local = ctx.local || {}
+  ensureLocal(local, state)
+
+  let scope = getScope(ctx.id)
+  let observer = null
+  let lightboxVisualId = null
+  let lightboxCompare = false
+  let lastEmptyMode = isBoardEmpty(state)
+  let lastConceptMode = isConceptOnly(state)
+
+  function propKey(chapterId) {
+    return `${scope}:${chapterId}`
+  }
+
+  function getPublished(chapterId) {
+    const k = propKey(chapterId)
+    return typeof local.accepted[k] === 'string'
+      ? local.accepted[k]
+      : getDefaultPublishedText(scope, chapterId, state)
+  }
+
+  function renderVisualFrameHtml(vis) {
+    if (local.simulateMissing) {
+      return `<div class="story-visual-missing">
+        <span class="story-pill is-amber">Capture unavailable</span>
+        <strong>${h.esc(vis.title)} (${h.esc(vis.img)}.png)</strong>
+        <p>The screenshot could not be loaded. The narrative and source links remain intact. Capture a fresh run in Feature map or inspect the linked source directly.</p>
+      </div>`
+    }
+    return `<img src="${h.esc(h.capture(vis.img))}" alt="${h.esc(vis.alt)}" data-story-img="${h.esc(vis.id)}">`
+  }
+
+  function renderVisualCard(vis) {
+    return `<article class="story-visual-card${vis.isProposal ? ' is-proposal' : ''}" data-visual-card="${h.esc(vis.id)}">
+      <div class="story-visual-head">
+        <span class="story-visual-title">${h.esc(vis.title)}</span>
+        <span class="story-pill ${vis.maturityTone}">${h.esc(vis.maturity)}</span>
+      </div>
+      <div class="story-visual-frame" role="button" tabindex="0" aria-label="Enlarge ${h.esc(vis.title)}" data-action="enlarge-visual" data-visual-id="${h.esc(vis.id)}" data-visual-frame="${h.esc(vis.id)}">
+        ${renderVisualFrameHtml(vis)}
+      </div>
+      <div class="story-visual-body">
+        <p class="story-visual-caption">${h.esc(vis.caption)}</p>
+        <div class="story-visual-actions">
+          <button type="button" class="btn story-btn-sm" data-action="enlarge-visual" data-visual-id="${h.esc(vis.id)}">${h.icon('expand')} Enlarge</button>
+          <button type="button" class="btn story-btn-sm" data-action="compare-visual" data-visual-id="${h.esc(vis.id)}">Compare</button>
+          <button type="button" class="btn quiet story-btn-sm" data-action="preview" data-page="${h.esc(vis.sourcePage)}" data-id="${h.esc(vis.sourceId)}">${h.icon('link')} ${h.esc(vis.sourceLabel)}</button>
+          <button type="button" class="btn quiet story-btn-sm" data-action="go" data-page="${h.esc(vis.featurePage)}" data-id="${h.esc(vis.featureId)}">${h.esc(vis.featureLabel)} ${h.icon('arrow')}</button>
+        </div>
+      </div>
+    </article>`
+  }
+
+  function renderProposalPanel(chapterId) {
+    const key = propKey(chapterId)
+    const prop = local.proposals[key]
+    if (!prop || !prop.open) return ''
+    const published = getPublished(chapterId)
+    const commentsHtml = (prop.comments || [])
+      .map(
+        (c) => `<div class="story-comment"><strong>${h.esc(c.author)}</strong>: ${h.esc(c.text)}</div>`
+      )
+      .join('')
+
+    return `<div class="story-proposal-box" data-proposal-panel="${h.esc(chapterId)}">
+      <div class="story-proposal-head">
+        <div>
+          <span class="story-pill is-purple">${h.icon('agent')} Pending proposal · ${h.esc(prop.author)}</span>
+          <div class="muted" style="font-size:12.5px;margin-top:4px;">Published text stays visible to all readers until you accept this replacement. Accepting changes only this section; Brief and Plan approvals stay untouched.</div>
+        </div>
+        <button type="button" class="btn quiet story-btn-sm" data-action="toggle-proposal" data-chapter="${h.esc(chapterId)}">${h.icon('close')} Close review</button>
+      </div>
+      <div class="story-proposal-cols">
+        <div class="story-proposal-pane">
+          <span class="eyebrow">Published (visible to everyone)</span>
+          <p>${h.esc(published)}</p>
+        </div>
+        <div class="story-proposal-pane is-proposed">
+          <span class="eyebrow">Proposed replacement (editable)</span>
+          <textarea class="story-textarea" aria-label="Edit proposed section text" data-proposal-input="${h.esc(chapterId)}">${h.esc(prop.text)}</textarea>
+          <div class="story-visual-actions">
+            <button type="button" class="btn primary story-btn-sm" data-action="accept-proposal" data-chapter="${h.esc(chapterId)}">${h.icon('check')} Accept for this section</button>
+            <button type="button" class="btn story-btn-sm" data-action="regen-proposal" data-chapter="${h.esc(chapterId)}">${h.icon('agent')} Regenerate</button>
+            <button type="button" class="btn quiet story-btn-sm" data-action="dismiss-proposal" data-chapter="${h.esc(chapterId)}">Keep published</button>
+          </div>
+          <div data-proposal-notice="${h.esc(chapterId)}"></div>
+        </div>
+      </div>
+      <div class="story-comments">
+        <span class="eyebrow">Section discussion</span>
+        ${commentsHtml || '<span class="muted" style="font-size:12.5px;">No comments on this proposal yet.</span>'}
+        <div class="story-comment-form">
+          <input type="text" class="story-input" placeholder="Add a note for this section…" aria-label="Add section comment" data-comment-input="${h.esc(chapterId)}">
+          <button type="button" class="btn story-btn-sm" data-action="add-comment" data-chapter="${h.esc(chapterId)}">Comment</button>
+        </div>
+      </div>
+    </div>`
+  }
+
+  function renderSectionTools(chapterId) {
+    const prop = local.proposals[propKey(chapterId)]
+    if (prop) {
+      return `<span class="story-pill is-purple">1 proposal pending</span>
+        <button type="button" class="btn story-btn-sm" data-action="toggle-proposal" data-chapter="${h.esc(chapterId)}">${prop.open ? 'Hide review' : 'Review proposal'}</button>`
+    }
+    return `<button type="button" class="btn quiet story-btn-sm" data-action="start-proposal" data-chapter="${h.esc(chapterId)}">${h.icon('agent')} Propose update</button>`
+  }
+
+  function renderProgressItems() {
+    const planning = state.scenario === 'planning'
+    const agreed = Boolean(state.agreed)
+    const labelReviewed = Boolean(state.labelReviewed)
+    const expiryLabel = state.expiry ? `Proposed: ${state.expiry}` : 'Destination undecided'
+
+    const items = []
+
+    if (!agreed) {
+      items.push({
+        next: true,
+        pillClass: 'is-red',
+        pillText: 'Next action · Blocked',
+        title: 'Decide where expired approval links go (NC-44)',
+        desc: planning
+          ? `Decision 04 covers direct access-checked links, but the expired-link fallback is unresolved (${expiryLabel}). NC-43 can still proceed independently.`
+          : `PR #251 logs expired-link failures, but NC-44 stays blocked until Product and Engineering confirm the fallback destination (${expiryLabel}).`,
+        actions: [
+          { label: 'Decide in Plan map', page: 'plan', id: 'expiry', primary: true },
+          { label: 'Inspect NC-44', page: 'tasks', id: 'NC-44' },
+        ],
+      })
+    } else {
+      items.push({
+        next: true,
+        pillClass: 'is-green',
+        pillText: 'Next action · Ready',
+        title: 'NC-44 is unblocked and ready for delivery',
+        desc: `Expired-link fallback confirmed (${state.expiry || 'agreed in Plan map'}). Engineering can implement the route and add an E2E check.`,
+        actions: [
+          { label: 'Open NC-44 in Task map', page: 'tasks', id: 'NC-44', primary: true },
+          { label: 'View Plan map', page: 'plan', id: 'expiry' },
+        ],
+      })
+    }
+
+    if (!planning) {
+      items.push({
+        next: false,
+        pillClass: labelReviewed ? 'is-green' : 'is-amber',
+        pillText: labelReviewed ? 'Reviewed' : 'Needs review',
+        title: 'Review the button label change in v1.8.0 (PR #248)',
+        desc: labelReviewed
+          ? 'The button label change bundled with PR #248 has been reviewed in Feature map.'
+          : 'The shorter approval route was intended, while the button label changed unexpectedly in PR #248 and needs separate sign-off.',
+        actions: [
+          { label: 'Compare in Feature map', page: 'features', id: 'label' },
+          { label: 'Inspect PR #248', page: 'evolution', id: 'PR-248' },
+        ],
+      })
+
+      items.push({
+        next: false,
+        pillClass: 'is-green',
+        pillText: 'Shipped · v1.8.0',
+        title: 'Direct approval link & preference confirmation are live',
+        desc: 'NC-42 (PR #248) and NC-43 (PR #246) deployed Dec 18. Reviewer completion rate remains unknown (not yet measured).',
+        actions: [
+          { label: 'Open Evolution v1.8.0', page: 'evolution', id: 'v1.8.0' },
+          { label: 'Inspect NC-42', page: 'tasks', id: 'NC-42' },
+        ],
+      })
+    } else {
+      items.push({
+        next: false,
+        pillClass: 'is-blue',
+        pillText: 'Ready in parallel',
+        title: 'NC-43 · Respect email preferences can proceed now',
+        desc: 'Opt-out suppression and confirmation do not depend on the expired-link decision.',
+        actions: [
+          { label: 'Open Task map', page: 'tasks', id: 'NC-43' },
+          { label: 'Inspect Decision 04', page: 'plan', id: 'D04' },
+        ],
+      })
+    }
+
+    return items
+      .map(
+        (it) => `<div class="story-progress-item${it.next ? ' is-next' : ''}">
+        <div class="story-progress-copy">
+          <div><span class="story-pill ${it.pillClass}">${h.esc(it.pillText)}</span></div>
+          <strong>${h.esc(it.title)}</strong>
+          <p>${h.esc(it.desc)}</p>
+        </div>
+        <div class="story-progress-actions">
+          ${it.actions
+            .map(
+              (a) =>
+                `<button type="button" class="btn${a.primary ? ' primary' : ''} story-btn-sm" data-action="go" data-page="${h.esc(a.page)}" data-id="${h.esc(a.id)}">${h.esc(a.label)}</button>`
+            )
+            .join('')}
+        </div>
+      </div>`
+      )
+      .join('')
+  }
+
+  function renderEmptyView() {
+    const connected = Boolean(state.connected)
+    return `<div class="story-topbar">
+      <div class="story-scope-group">
+        <span class="story-scope-badge">Product Story · Empty board</span>
+        <span class="story-pill">${connected ? 'Agent connected' : 'Offline · Manual work ready'}</span>
+      </div>
+      <div class="story-topbar-actions">
+        <button type="button" class="btn story-btn-sm" data-action="go" data-page="workshop" data-id="">${h.icon('workshop')} Open Workshop</button>
+      </div>
+    </div>
+    <div class="story-empty-wrap">
+      <header class="story-hero">
+        <div class="story-hero-meta">
+          <span class="eyebrow">Notification Centre</span>
+          <span class="story-pill">No brief yet</span>
+        </div>
+        <h1>Start your product story</h1>
+        <p class="story-lead">Begin with a rough idea or bring existing materials like a PRD, deck, or prototype. Either path works on its own and leads into the same shared brief and plan.</p>
+      </header>
+
+      <div class="story-empty-grid">
+        <section class="story-empty-card">
+          <span class="eyebrow">Path 1 · Start from an idea</span>
+          <h2>Describe your idea</h2>
+          <p>Write a few sentences about who this helps and what should change. You can refine it with a connected agent or save it manually right away.</p>
+          <textarea class="story-textarea" rows="4" placeholder="Example: Send one approval email per reviewer that opens the matching request directly after an access check…" aria-label="Describe your product idea" data-idea-input>${h.esc(local.ideaDraft)}</textarea>
+          <div class="story-visual-actions">
+            <button type="button" class="btn primary" data-action="save-idea">${h.icon('check')} Save idea &amp; start Story</button>
+            <button type="button" class="btn" data-action="discuss-idea">${h.icon('agent')} Discuss with agent</button>
+          </div>
+          <div data-idea-feedback>
+            ${
+              local.ideaAgentNote
+                ? `<div class="story-notice"><span>${h.esc(local.ideaAgentNote)}</span></div>`
+                : !connected
+                  ? `<div class="story-notice"><span>No agent connected. You can save your idea manually now, or connect an agent to explore it together.</span><button type="button" class="btn story-btn-sm" data-action="connect-agent">Connect agent</button></div>`
+                  : ''
+            }
+          </div>
+        </section>
+
+        <section class="story-empty-card">
+          <span class="eyebrow">Path 2 · Start from files</span>
+          <h2>Bring existing materials</h2>
+          <p>Already have a PRD, mockup, or notes? Jump straight into Workshop to collect sources and generate Brief v1 without filling in the idea form.</p>
+          <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
+            <button type="button" class="btn primary" data-action="go" data-page="workshop" data-id="">${h.icon('workshop')} Open Workshop to add materials</button>
+            <button type="button" class="btn" data-action="load-starter-sources">${h.icon('plus')} Load Notification Centre PRD &amp; prototype</button>
+          </div>
+          <p class="muted" style="font-size:12.5px;">Workshop owns source collection and Brief generation. Story updates automatically once Brief v1 is drafted.</p>
+        </section>
+      </div>
+
+      <section>
+        <div class="eyebrow" style="margin-bottom:10px;">What happens next</div>
+        <div class="story-steps-strip">
+          <div class="story-step-item"><strong>1. Collect inputs</strong><span>Capture an idea on Story or arrange PRDs and mockups in Workshop.</span></div>
+          <div class="story-step-item"><strong>2. Generate Brief v1</strong><span>Review the agent’s synthesis, pin open questions, and publish inside Workshop.</span></div>
+          <div class="story-step-item"><strong>3. Agree on the plan</strong><span>Confirm decisions in Plan map so independent tasks can start safely.</span></div>
+          <div class="story-step-item"><strong>4. Deliver &amp; verify</strong><span>Track tasks, compare screenshot journeys, and verify releases in Evolution.</span></div>
+        </div>
+      </section>
+    </div>`
+  }
+
+  function renderConceptView() {
+    return `<div class="story-topbar">
+      <div class="story-scope-group">
+        <span class="story-scope-badge">Product Story · Concept</span>
+        <span class="story-pill is-purple">Draft idea · No brief yet</span>
+      </div>
+      <div class="story-topbar-actions">
+        <button type="button" class="btn primary story-btn-sm" data-action="go" data-page="workshop" data-id="">${h.icon('workshop')} Continue in Workshop</button>
+      </div>
+    </div>
+    <div class="story-empty-wrap">
+      <header class="story-hero">
+        <div class="story-hero-meta">
+          <span class="eyebrow">Notification Centre</span>
+          <span class="story-pill is-purple">Concept · Unreviewed</span>
+        </div>
+        <h1>Starting idea captured</h1>
+        <p class="story-lead">${h.esc(state.idea)}</p>
+        <div class="story-hero-actions">
+          <button type="button" class="btn primary" data-action="go" data-page="workshop" data-id="">${h.icon('workshop')} Add materials &amp; generate Brief v1</button>
+          <button type="button" class="btn" data-action="edit-idea">Edit idea</button>
+        </div>
+      </header>
+      <div class="story-callout">
+        <div class="story-callout-copy">
+          <strong>Next step: turn this idea into Brief v1</strong>
+          <p>Open Workshop to attach supporting PRDs, notes, or prototypes and generate your first versioned Brief. Story will stay in sync as decisions and visuals arrive.</p>
+        </div>
+        <button type="button" class="btn" data-action="load-starter-sources">${h.icon('plus')} Add sample PRD &amp; mockup in Workshop</button>
+      </div>
+    </div>`
+  }
+
+  function renderNarrativeView() {
+    const chapters = getChaptersForScope(scope)
+    const visuals = buildVisualCatalog(state)
+    const planning = state.scenario === 'planning'
+    const activeId = local.activeChapter?.[scope] || chapters[0].id
+
+    const hero =
+      scope === 'v1.8.0'
+        ? {
+            eyebrow: planning ? 'Version Story · v1.8.0 (Planned)' : 'Version Story · v1.8.0 · Dec 18',
+            pillClass: planning ? 'is-blue' : 'is-green',
+            pillText: planning ? 'In planning' : 'Production release',
+            title: 'Open the request directly from email',
+            lead: 'Reviewers used to land in the workspace and search for the right request. Version v1.8.0 takes them straight there after an access check and confirms saved email preferences.',
+            primaryAction: { label: 'Open v1.8.0 in Evolution', page: 'evolution', id: 'v1.8.0', icon: 'evolution' },
+            secondaryAction: { label: 'Compare approval journey', page: 'features', id: 'approval', icon: 'features' },
+          }
+        : scope === 'v1.7.0'
+          ? {
+              eyebrow: 'Version Story · v1.7.0 · Dec 11',
+              pillClass: '',
+              pillText: 'Approved baseline',
+              title: 'Workspace-first alerts and opt-out suppression',
+              lead: 'The v1.7.0 baseline suppressed emails for opted-out reviewers while routing approval links to the general workspace.',
+              primaryAction: { label: 'Switch to v1.8.0', page: 'story', id: 'v1.8.0', icon: 'story' },
+              secondaryAction: { label: 'Inspect baseline in Feature map', page: 'features', id: 'approval', icon: 'features' },
+            }
+          : {
+              eyebrow: 'Product Story · Notification Centre',
+              pillClass: planning ? 'is-blue' : 'is-green',
+              pillText: planning ? 'Planning · Brief v1' : 'Live · v1.8.0',
+              title: 'Reach the right approval request in one click',
+              lead: 'Notification Centre helps reviewers act on assigned approvals from email without losing context, while keeping web alerts and email opt-outs under their control.',
+              primaryAction: state.agreed
+                ? { label: 'Open NC-44 in Task map', page: 'tasks', id: 'NC-44', icon: 'tasks' }
+                : { label: 'Resolve expired-link fallback', page: 'plan', id: 'expiry', icon: 'plan' },
+              secondaryAction: { label: 'Read v1.8.0 Version Story', page: 'story', id: 'v1.8.0', icon: 'arrow' },
+            }
+
+    const chapterListItems = chapters
+      .map((ch) => {
+        const hasProp = Boolean(local.proposals[propKey(ch.id)])
+        return `<li>
+          <button type="button" class="story-chapter-btn${ch.id === activeId ? ' is-active' : ''}" data-action="jump-chapter" data-chapter="${h.esc(ch.id)}">
+            <span>${h.esc(ch.label)}</span>
+            ${hasProp ? '<span class="story-chapter-dot" title="Pending section proposal"></span>' : ''}
+          </button>
+        </li>`
+      })
+      .join('')
+
+    const mobileChapterButtons = chapters
+      .map(
+        (ch) => `<button type="button" class="story-chapter-btn${ch.id === activeId ? ' is-active' : ''}" data-action="jump-chapter" data-chapter="${h.esc(ch.id)}">${h.esc(ch.label)}</button>`
+      )
+      .join('')
+
+    const chapterSections = chapters
+      .map((ch) => {
+        const published = getPublished(ch.id)
+        let extra = ''
+
+        if (scope === 'product' && ch.id === 'overview') {
+          extra = `<div class="story-pillars">
+            <div class="story-pillar">
+              <span class="eyebrow">Who it helps</span>
+              <h3>Assigned reviewers</h3>
+              <p>People approving requests from email who previously had to search the workspace after clicking a link.</p>
+            </div>
+            <div class="story-pillar">
+              <span class="eyebrow">Why it matters</span>
+              <h3>Faster, safer handoff</h3>
+              <p>Eliminates an extra workspace detour while enforcing an access check before any private details appear.</p>
+            </div>
+            <div class="story-pillar">
+              <span class="eyebrow">How it works</span>
+              <h3>One email, user control</h3>
+              <p>Sends one email per assigned reviewer, honors email opt-outs, and keeps existing web alerts unchanged.</p>
+            </div>
+          </div>`
+        } else if (scope === 'product' && ch.id === 'walkthrough') {
+          extra = `<div class="story-visual-grid">
+            ${renderVisualCard(visuals.approval)}
+            ${renderVisualCard(visuals.preferences)}
+          </div>`
+        } else if (scope === 'product' && ch.id === 'brief') {
+          extra = `<div class="story-callout">
+            <div class="story-callout-copy">
+              <span class="eyebrow">Owned by Workshop</span>
+              <strong>Brief v${state.briefVersion || 1} · Approval notifications</strong>
+              <p>Review the full requirements, assumptions, source snapshots, and the unresolved expired-link question inside Workshop. Accepting edits on Story never alters Brief or Plan approvals.</p>
+            </div>
+            <div class="story-progress-actions">
+              <button type="button" class="btn primary story-btn-sm" data-action="go" data-page="brief" data-id="${state.briefVersion ? 'expiry' : 'v1'}">${h.icon('brief')} Open Brief in Workshop</button>
+              <button type="button" class="btn story-btn-sm" data-action="go" data-page="workshop" data-id="prd">${h.icon('workshop')} View PRD source</button>
+              <button type="button" class="btn quiet story-btn-sm" data-action="preview" data-page="workshop" data-id="mockup">Preview prototype</button>
+            </div>
+          </div>`
+        } else if (scope === 'v1.8.0' && ch.id === 'walkthrough') {
+          const steps = [
+            ['inbox', '1. Open inbox'],
+            ['mail', '2. Open direct link'],
+            ['review', '3. Approve request'],
+          ]
+          extra = `<div class="story-strip" aria-label="v1.8.0 approval journey steps">
+            ${steps
+              .map(
+                ([imgId, lbl]) => `<div class="story-strip-step">
+                  <div data-strip-frame="${h.esc(imgId)}" data-strip-label="${h.esc(lbl)}">${
+                    local.simulateMissing
+                      ? `<div class="story-visual-missing" style="min-height:112px;padding:12px;"><span class="story-pill is-amber">Missing</span><strong>${h.esc(imgId)}.png</strong></div>`
+                      : `<img src="${h.esc(h.capture(imgId))}" alt="${h.esc(lbl)}">`
+                  }</div>
+                  <div class="story-strip-label"><span>${h.esc(lbl)}</span><span class="muted">v1.8.0</span></div>
+                </div>`
+              )
+              .join('')}
+          </div>
+          <div class="story-visual-grid">
+            ${renderVisualCard(visuals.approval)}
+            ${renderVisualCard(visuals.labelDiff)}
+          </div>
+          <div class="story-visual-grid is-single">
+            ${renderVisualCard(visuals.expiredProposal)}
+          </div>`
+        } else if (scope === 'v1.8.0' && ch.id === 'scope') {
+          extra = `<div class="story-pillars">
+            <div class="story-pillar">
+              <span class="story-pill is-green" style="width:fit-content;">Shipped · NC-42</span>
+              <h3>Direct approval link</h3>
+              <p>PR #248 routes signed-in reviewers directly to the request after an access check.</p>
+            </div>
+            <div class="story-pillar">
+              <span class="story-pill is-green" style="width:fit-content;">Shipped · NC-43</span>
+              <h3>Preference confirmation</h3>
+              <p>PR #246 adds a confirmation state after saving email alert preferences.</p>
+            </div>
+            <div class="story-pillar">
+              <span class="story-pill is-amber" style="width:fit-content;">Open · Unknown metric</span>
+              <h3>Completion rate unmeasured</h3>
+              <p>No completion rate is claimed yet. Expired-link fallback (NC-44) and label review remain tracked separately.</p>
+            </div>
+          </div>`
+        } else if (scope === 'v1.7.0' && ch.id === 'screens') {
+          extra = `<div class="story-visual-grid">
+            ${renderVisualCard(visuals.baselineApproval)}
+            ${renderVisualCard(visuals.baselinePrefs)}
+          </div>`
+        }
+
+        if (ch.id === 'progress') {
+          extra = `<div class="story-progress-list" data-progress-list>${renderProgressItems()}</div>`
+        }
+
+        return `<section class="story-chapter" data-chapter-section="${h.esc(ch.id)}">
+          <div class="story-chapter-head">
+            <div>
+              <span class="eyebrow">${h.esc(ch.eyebrow)}</span>
+              <h2>${h.esc(ch.label)}</h2>
+            </div>
+            <div class="story-section-tools" data-section-tools="${h.esc(ch.id)}">
+              ${renderSectionTools(ch.id)}
+            </div>
+          </div>
+          <p class="story-prose" data-published-text="${h.esc(ch.id)}">${h.esc(published)}</p>
+          <div data-proposal-slot="${h.esc(ch.id)}">${renderProposalPanel(ch.id)}</div>
+          ${extra}
+        </section>`
+      })
+      .join('')
+
+    return `<div class="story-topbar">
+      <div class="story-scope-group">
+        <div class="story-scope-tabs" role="tablist" aria-label="Story scope">
+          <button type="button" class="story-scope-tab" role="tab" aria-selected="${scope === 'product'}" data-action="set-scope" data-scope="product">Product Story</button>
+          <button type="button" class="story-scope-tab" role="tab" aria-selected="${scope === 'v1.8.0'}" data-action="set-scope" data-scope="v1.8.0">v1.8.0</button>
+          <button type="button" class="story-scope-tab" role="tab" aria-selected="${scope === 'v1.7.0'}" data-action="set-scope" data-scope="v1.7.0">v1.7.0</button>
+        </div>
+        ${
+          scope !== 'product'
+            ? `<button type="button" class="btn quiet story-btn-sm" data-action="set-scope" data-scope="product">${h.icon('back')} Product overview</button>`
+            : ''
+        }
+      </div>
+      <div class="story-topbar-actions">
+        <button type="button" class="btn quiet story-btn-sm" data-action="toggle-missing" aria-pressed="${local.simulateMissing}">
+          ${local.simulateMissing ? 'Restore captures' : 'Simulate missing capture'}
+        </button>
+        <button type="button" class="btn story-btn-sm" data-action="go" data-page="brief" data-id="${state.briefVersion ? 'expiry' : 'v1'}">${h.icon('brief')} Brief</button>
+        <button type="button" class="btn story-btn-sm" data-action="go" data-page="evolution" data-id="v1.8.0">${h.icon('evolution')} Releases</button>
+      </div>
+    </div>
+
+    <div class="story-layout${local.navCollapsed ? ' nav-collapsed' : ''}" data-story-layout>
+      <aside class="story-chapters" aria-label="Story chapters">
+        <div class="story-chapters-head">
+          <span class="eyebrow">Chapters</span>
+          <button type="button" class="btn quiet story-collapse-btn" data-action="toggle-nav" aria-label="${local.navCollapsed ? 'Expand chapter navigation' : 'Collapse chapter navigation'}" title="${local.navCollapsed ? 'Expand chapters' : 'Collapse chapters'}">
+            ${local.navCollapsed ? h.icon('right') || '›' : h.icon('left') || '‹'}
+          </button>
+        </div>
+        <ul class="story-chapter-list">${chapterListItems}</ul>
+        <div class="story-rail-meta">
+          <span class="eyebrow">Related workspaces</span>
+          <button type="button" class="story-rail-link" data-action="go" data-page="workshop" data-id="prd">${h.icon('workshop')} Workshop &amp; Brief</button>
+          <button type="button" class="story-rail-link" data-action="go" data-page="plan" data-id="D04">${h.icon('plan')} Plan map · D04</button>
+          <button type="button" class="story-rail-link" data-action="go" data-page="tasks" data-id="NC-44">${h.icon('tasks')} Task map · NC-44</button>
+          <button type="button" class="story-rail-link" data-action="go" data-page="features" data-id="approval">${h.icon('features')} Feature map</button>
+          <button type="button" class="story-rail-link" data-action="go" data-page="evolution" data-id="v1.8.0">${h.icon('evolution')} Evolution · v1.8.0</button>
+        </div>
+      </aside>
+
+      <main class="story-article">
+        <nav class="story-mobile-chapters" aria-label="Jump to chapter">${mobileChapterButtons}</nav>
+
+        <header class="story-hero">
+          <div class="story-hero-meta">
+            <span class="eyebrow">${h.esc(hero.eyebrow)}</span>
+            <span class="story-pill ${hero.pillClass}">${h.esc(hero.pillText)}</span>
+          </div>
+          <h1>${h.esc(hero.title)}</h1>
+          <p class="story-lead">${h.esc(hero.lead)}</p>
+          <div class="story-hero-actions">
+            <button type="button" class="btn primary" data-action="go" data-page="${h.esc(hero.primaryAction.page)}" data-id="${h.esc(hero.primaryAction.id)}">${h.icon(hero.primaryAction.icon)} ${h.esc(hero.primaryAction.label)}</button>
+            <button type="button" class="btn" data-action="go" data-page="${h.esc(hero.secondaryAction.page)}" data-id="${h.esc(hero.secondaryAction.id)}">${h.icon(hero.secondaryAction.icon)} ${h.esc(hero.secondaryAction.label)}</button>
+          </div>
+        </header>
+
+        ${chapterSections}
+      </main>
+    </div>
+
+    <div class="story-lightbox" hidden role="dialog" aria-modal="true" aria-label="Visual evidence preview" data-lightbox>
+      <div class="story-lightbox-dialog" data-lightbox-body></div>
+    </div>`
+  }
+
+  function renderLightbox() {
+    const el = root.querySelector('[data-lightbox]')
+    const body = root.querySelector('[data-lightbox-body]')
+    if (!el || !body) return
+    if (!lightboxVisualId) {
+      el.hidden = true
+      return
+    }
+    const vis = buildVisualCatalog(state)[lightboxVisualId]
+    if (!vis) {
+      el.hidden = true
+      return
+    }
+
+    const compareHtml = lightboxCompare
+      ? `<figure class="story-lightbox-pane">
+          ${
+            local.simulateMissing
+              ? `<div class="story-visual-missing"><span class="story-pill is-amber">Capture unavailable</span><strong>${h.esc(vis.compareImg)}.png</strong><p>Comparison capture unavailable.</p></div>`
+              : `<img src="${h.esc(h.capture(vis.compareImg))}" alt="${h.esc(vis.compareLabel)}">`
+          }
+          <figcaption>${h.esc(vis.compareLabel)}</figcaption>
+        </figure>`
+      : ''
+
+    body.innerHTML = `<div class="story-lightbox-head">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <strong>${h.esc(vis.title)}</strong>
+          <span class="story-pill ${vis.maturityTone}">${h.esc(vis.maturity)}</span>
+        </div>
+        <div class="story-visual-actions">
+          <button type="button" class="btn story-btn-sm" data-action="toggle-lightbox-compare" aria-pressed="${lightboxCompare}">
+            ${lightboxCompare ? 'Single view' : 'Compare earlier version'}
+          </button>
+          <button type="button" class="btn quiet story-btn-sm" data-action="close-lightbox">${h.icon('close')} Close</button>
+        </div>
+      </div>
+      <div class="story-lightbox-body">
+        <div class="story-lightbox-compare${lightboxCompare ? '' : ' is-single'}">
+          ${compareHtml}
+          <figure class="story-lightbox-pane">
+            ${
+              local.simulateMissing
+                ? `<div class="story-visual-missing"><span class="story-pill is-amber">Capture unavailable</span><strong>${h.esc(vis.img)}.png</strong><p>Capture unavailable. Inspect the linked source or Feature map to collect fresh evidence.</p></div>`
+                : `<img src="${h.esc(h.capture(vis.img))}" alt="${h.esc(vis.alt)}">`
+            }
+            <figcaption>${h.esc(vis.currentLabel)}</figcaption>
+          </figure>
+        </div>
+        <p class="story-visual-caption">${h.esc(vis.caption)}</p>
+        <div class="story-visual-actions">
+          <button type="button" class="btn story-btn-sm" data-action="preview" data-page="${h.esc(vis.sourcePage)}" data-id="${h.esc(vis.sourceId)}">${h.icon('link')} Inspect ${h.esc(vis.sourceLabel)}</button>
+          <button type="button" class="btn primary story-btn-sm" data-action="go" data-page="${h.esc(vis.featurePage)}" data-id="${h.esc(vis.featureId)}">${h.esc(vis.featureLabel)} ${h.icon('arrow')}</button>
+        </div>
+      </div>`
+    el.hidden = false
+  }
+
+  function updateChapterHighlight(activeId) {
+    if (!local.activeChapter) local.activeChapter = {}
+    local.activeChapter[scope] = activeId
+    root.querySelectorAll('.story-chapter-btn[data-chapter]').forEach((btn) => {
+      btn.classList.toggle('is-active', btn.dataset.chapter === activeId)
+    })
+  }
+
+  function setupScrollSpy() {
+    if (observer) {
+      observer.disconnect()
+      observer = null
+    }
+    const sections = root.querySelectorAll('[data-chapter-section]')
+    if (!sections.length || typeof IntersectionObserver === 'undefined') return
+
+    observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
+        if (visible.length) {
+          updateChapterHighlight(visible[0].target.dataset.chapterSection)
+        }
+      },
+      { root, rootMargin: '-12% 0px -65% 0px', threshold: 0 }
+    )
+
+    sections.forEach((sec) => observer.observe(sec))
+  }
+
+  function updateSectionInPlace(chapterId) {
+    const tools = root.querySelector(`[data-section-tools="${chapterId}"]`)
+    const slot = root.querySelector(`[data-proposal-slot="${chapterId}"]`)
+    const prose = root.querySelector(`[data-published-text="${chapterId}"]`)
+    if (prose) prose.textContent = getPublished(chapterId)
+    if (tools) tools.innerHTML = renderSectionTools(chapterId)
+    if (slot) slot.innerHTML = renderProposalPanel(chapterId)
+
+    // Update chapter rail dot indicator without full re-render
+    const hasProp = Boolean(local.proposals[propKey(chapterId)])
+    root.querySelectorAll(`.story-chapter-list .story-chapter-btn[data-chapter="${chapterId}"]`).forEach((btn) => {
+      const dot = btn.querySelector('.story-chapter-dot')
+      if (hasProp && !dot) {
+        const span = document.createElement('span')
+        span.className = 'story-chapter-dot'
+        span.title = 'Pending section proposal'
+        btn.appendChild(span)
+      } else if (!hasProp && dot) {
+        dot.remove()
+      }
+    })
+  }
+
+  function updateVisualFramesInPlace() {
+    const visuals = buildVisualCatalog(state)
+    root.querySelectorAll('[data-visual-frame]').forEach((frame) => {
+      const vis = visuals[frame.dataset.visualFrame]
+      if (vis) frame.innerHTML = renderVisualFrameHtml(vis)
+    })
+    root.querySelectorAll('[data-strip-frame]').forEach((frame) => {
+      const imgId = frame.dataset.stripFrame
+      const lbl = frame.dataset.stripLabel || imgId
+      frame.innerHTML = local.simulateMissing
+        ? `<div class="story-visual-missing" style="min-height:112px;padding:12px;"><span class="story-pill is-amber">Missing</span><strong>${h.esc(imgId)}.png</strong></div>`
+        : `<img src="${h.esc(h.capture(imgId))}" alt="${h.esc(lbl)}">`
+    })
+    const btn = root.querySelector('[data-action="toggle-missing"]')
+    if (btn) {
+      btn.setAttribute('aria-pressed', String(local.simulateMissing))
+      btn.textContent = local.simulateMissing ? 'Restore captures' : 'Simulate missing capture'
+    }
+    if (lightboxVisualId) renderLightbox()
+  }
+
+  function renderFull() {
+    lastEmptyMode = isBoardEmpty(state)
+    lastConceptMode = isConceptOnly(state)
+    if (lastEmptyMode) {
+      root.innerHTML = renderEmptyView()
+      if (observer) observer.disconnect()
+      return
+    }
+    if (lastConceptMode) {
+      root.innerHTML = renderConceptView()
+      if (observer) observer.disconnect()
+      return
+    }
+    root.innerHTML = renderNarrativeView()
+    setupScrollSpy()
+  }
+
+  // Handle broken images gracefully so a missing visual never hides the narrative
+  root.addEventListener(
+    'error',
+    (e) => {
+      const img = e.target
+      if (!img || img.tagName !== 'IMG' || !img.dataset.storyImg) return
+      const vis = buildVisualCatalog(state)[img.dataset.storyImg]
+      const frame = img.closest('[data-visual-frame]')
+      if (frame && vis) {
+        frame.innerHTML = `<div class="story-visual-missing">
+          <span class="story-pill is-amber">Capture unavailable</span>
+          <strong>${h.esc(vis.title)}</strong>
+          <p>The image could not be loaded. The narrative and source links remain intact.</p>
+        </div>`
+      }
+    },
+    { capture: true, signal }
+  )
+
+  // Live input capture without re-rendering
+  root.addEventListener(
+    'input',
+    (e) => {
+      const t = e.target
+      if (!t) return
+      if (t.matches('[data-idea-input]')) {
+        local.ideaDraft = t.value
+      } else if (t.matches('[data-proposal-input]')) {
+        const ch = t.dataset.proposalInput
+        const prop = local.proposals[propKey(ch)]
+        if (prop) prop.text = t.value
+      }
+    },
+    { signal }
+  )
+
+  // Keyboard support for visual frames and lightbox
+  root.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        const frame = e.target.closest?.('[data-action="enlarge-visual"]')
+        if (frame && frame.tagName !== 'BUTTON') {
+          e.preventDefault()
+          lightboxVisualId = frame.dataset.visualId
+          lightboxCompare = false
+          renderLightbox()
+        }
+      }
+    },
+    { signal }
+  )
+
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key === 'Escape' && lightboxVisualId) {
+        lightboxVisualId = null
+        renderLightbox()
+      }
+    },
+    { signal }
+  )
+
+  // Delegated click handler on root
+  root.addEventListener(
+    'click',
+    (e) => {
+      if (e.target.matches('[data-lightbox]')) {
+        lightboxVisualId = null
+        renderLightbox()
+        return
+      }
+      const btn = e.target.closest('[data-action]')
+      if (!btn) return
+      const action = btn.dataset.action
+
+      if (action === 'go') {
+        lightboxVisualId = null
+        const page = btn.dataset.page
+        const id = btn.dataset.id || ''
+        if (page === 'story') {
+          h.go('story', id)
+        } else {
+          h.go(page, id)
+        }
+        return
+      }
+
+      if (action === 'preview') {
+        h.preview(btn.dataset.page, btn.dataset.id || '')
+        return
+      }
+
+      if (action === 'set-scope') {
+        const nextScope = btn.dataset.scope
+        h.go('story', nextScope === 'product' ? '' : nextScope)
+        return
+      }
+
+      if (action === 'toggle-nav') {
+        local.navCollapsed = !local.navCollapsed
+        const layout = root.querySelector('[data-story-layout]')
+        if (layout) layout.classList.toggle('nav-collapsed', local.navCollapsed)
+        btn.setAttribute('aria-label', local.navCollapsed ? 'Expand chapter navigation' : 'Collapse chapter navigation')
+        btn.innerHTML = local.navCollapsed ? h.icon('right') || '›' : h.icon('left') || '‹'
+        return
+      }
+
+      if (action === 'jump-chapter') {
+        const ch = btn.dataset.chapter
+        const target = root.querySelector(`[data-chapter-section="${ch}"]`)
+        if (target) {
+          target.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          updateChapterHighlight(ch)
+        }
+        return
+      }
+
+      if (action === 'enlarge-visual') {
+        lightboxVisualId = btn.dataset.visualId
+        lightboxCompare = false
+        renderLightbox()
+        return
+      }
+
+      if (action === 'compare-visual') {
+        lightboxVisualId = btn.dataset.visualId
+        lightboxCompare = true
+        renderLightbox()
+        return
+      }
+
+      if (action === 'toggle-lightbox-compare') {
+        lightboxCompare = !lightboxCompare
+        renderLightbox()
+        return
+      }
+
+      if (action === 'close-lightbox') {
+        lightboxVisualId = null
+        renderLightbox()
+        return
+      }
+
+      if (action === 'toggle-missing') {
+        local.simulateMissing = !local.simulateMissing
+        updateVisualFramesInPlace()
+        return
+      }
+
+      if (action === 'toggle-proposal') {
+        const ch = btn.dataset.chapter
+        const prop = local.proposals[propKey(ch)]
+        if (prop) {
+          prop.open = !prop.open
+          updateSectionInPlace(ch)
+        }
+        return
+      }
+
+      if (action === 'start-proposal') {
+        const ch = btn.dataset.chapter
+        const k = propKey(ch)
+        local.proposals[k] = {
+          author: 'You & Story agent',
+          sourceLabel: 'Current section',
+          sourcePage: 'story',
+          sourceId: scope === 'product' ? '' : scope,
+          text: getPublished(ch),
+          open: true,
+          comments: [],
+        }
+        updateSectionInPlace(ch)
+        return
+      }
+
+      if (action === 'accept-proposal') {
+        const ch = btn.dataset.chapter
+        const k = propKey(ch)
+        const prop = local.proposals[k]
+        if (!prop) return
+        const nextText = String(prop.text || '').trim()
+        if (!nextText) {
+          h.toast('Proposed text cannot be empty.')
+          return
+        }
+        local.accepted[k] = nextText
+        delete local.proposals[k]
+        updateSectionInPlace(ch)
+        h.toast('Section updated. Other sections, Brief, and Plan approvals are unchanged.')
+        return
+      }
+
+      if (action === 'dismiss-proposal') {
+        const ch = btn.dataset.chapter
+        delete local.proposals[propKey(ch)]
+        updateSectionInPlace(ch)
+        h.toast('Kept published section.')
+        return
+      }
+
+      if (action === 'regen-proposal') {
+        const ch = btn.dataset.chapter
+        const k = propKey(ch)
+        const prop = local.proposals[k]
+        if (!prop) return
+        const noticeEl = root.querySelector(`[data-proposal-notice="${ch}"]`)
+        const task = h.job(`Draft Story update · ${ch}`)
+        if (!task) {
+          if (noticeEl) {
+            noticeEl.innerHTML = `<div class="story-notice"><span>No agent connected. Your draft edits are preserved.</span><button type="button" class="btn story-btn-sm" data-action="connect-agent">Connect agent</button></div>`
+          }
+          return
+        }
+        if (noticeEl) {
+          noticeEl.innerHTML = `<span class="story-pill is-purple">Drafting alternative phrasing…</span>`
+        }
+        setTimeout(() => {
+          if (signal?.aborted) return
+          task.finish()
+          prop.text = `${getPublished(ch)} (Refreshed from latest shared delivery evidence; completion rate remains unknown.)`
+          updateSectionInPlace(ch)
+          h.toast('Proposal refreshed. Review before accepting.')
+        }, 420)
+        return
+      }
+
+      if (action === 'add-comment') {
+        const ch = btn.dataset.chapter
+        const input = root.querySelector(`[data-comment-input="${ch}"]`)
+        const prop = local.proposals[propKey(ch)]
+        if (!input || !prop) return
+        const text = input.value.trim()
+        if (!text) return
+        prop.comments = prop.comments || []
+        prop.comments.push({ author: 'You', text })
+        updateSectionInPlace(ch)
+        return
+      }
+
+      if (action === 'connect-agent') {
+        h.connect()
+        return
+      }
+
+      if (action === 'save-idea') {
+        const text = String(local.ideaDraft || '').trim()
+        if (!text) {
+          h.toast('Describe your idea in a sentence or two first.')
+          const inp = root.querySelector('[data-idea-input]')
+          if (inp) inp.focus()
+          return
+        }
+        h.update({ idea: text })
+        h.toast('Idea saved as the starting point for Story.')
+        renderFull()
+        return
+      }
+
+      if (action === 'discuss-idea') {
+        const fb = root.querySelector('[data-idea-feedback]')
+        const task = h.job('Discuss starting idea')
+        if (!task) {
+          if (fb) {
+            fb.innerHTML = `<div class="story-notice"><span>Connect an agent to discuss your idea, or save it manually to continue offline.</span><button type="button" class="btn story-btn-sm" data-action="connect-agent">Connect agent</button></div>`
+          }
+          return
+        }
+        if (fb) fb.innerHTML = `<span class="story-pill is-purple">Agent reviewing your idea…</span>`
+        setTimeout(() => {
+          if (signal?.aborted) return
+          task.finish()
+          if (!local.ideaDraft.trim()) {
+            local.ideaDraft =
+              'Send one approval email per assigned reviewer that opens the matching request directly after an access check, while respecting email opt-outs and keeping web alerts.'
+            const inp = root.querySelector('[data-idea-input]')
+            if (inp) inp.value = local.ideaDraft
+          }
+          local.ideaAgentNote =
+            'Agent suggestion: Clarify what happens when an approval link expires, then bring your PRD or mockup into Workshop to draft Brief v1.'
+          if (fb) fb.innerHTML = `<div class="story-notice"><span>${h.esc(local.ideaAgentNote)}</span></div>`
+        }, 420)
+        return
+      }
+
+      if (action === 'edit-idea') {
+        local.ideaDraft = state.idea || local.ideaDraft
+        h.update({ idea: '' })
+        renderFull()
+        return
+      }
+
+      if (action === 'load-starter-sources') {
+        const starterSources = [
+          {
+            id: 'prd',
+            title: 'Approval notifications · PRD',
+            text: 'Send one email to each reviewer. Open the matching request after checking access. Respect email preferences and keep web alerts.',
+          },
+          {
+            id: 'mockup',
+            title: 'Direct approval · Prototype',
+            text: 'The email links directly to the request. What happens when a link expires?',
+          },
+        ]
+        h.update({ sources: starterSources })
+        h.toast('Starter materials added in Workshop.')
+        h.go('workshop', 'prd')
+      }
+    },
+    { signal }
+  )
+
+  // Sync external updates (e.g., agreeing on expiry in Plan map or connecting agent) without losing local edits
+  window.addEventListener(
+    'uxchange',
+    () => {
+      const nowEmpty = isBoardEmpty(state)
+      const nowConcept = isConceptOnly(state)
+      if (nowEmpty !== lastEmptyMode || nowConcept !== lastConceptMode) {
+        renderFull()
+        return
+      }
+      const progressList = root.querySelector('[data-progress-list]')
+      if (progressList) {
+        progressList.innerHTML = renderProgressItems()
+      }
+      if (!local.accepted[propKey('progress')]) {
+        const prose = root.querySelector('[data-published-text="progress"]')
+        if (prose) prose.textContent = getPublished('progress')
+      }
+      if (!local.accepted[propKey('scope')]) {
+        const prose = root.querySelector('[data-published-text="scope"]')
+        if (prose) prose.textContent = getPublished('scope')
+      }
+    },
+    { signal }
+  )
+
+  if (signal) {
+    signal.addEventListener(
+      'abort',
+      () => {
+        if (observer) observer.disconnect()
+      },
+      { once: true }
+    )
+  }
+
+  renderFull()
+}

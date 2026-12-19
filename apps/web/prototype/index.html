@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Notification Centre · Agent Board prototype</title>
+  <link rel="stylesheet" href="style.css" />
+  <body>
+    <aside>
+      <div class="brand">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="#5347cd">
+          <path
+            d="M1 8 14 1l13 7-13 7zM1 14l4-2 9 5 9-5 4 2-13 7zM1 20l4-2 9 5 9-5 4 2-13 7z"
+          /></svg
+        >Agent Board
+      </div>
+      <nav></nav>
+      <footer>Local prototype<br />Sample data · resets on reload</footer>
+    </aside>
+    <div id="workspace">
+      <header>
+        <b>Notification Centre</b> <span>/</span> <span id="crumb"></span
+        ><small class="end">Demo project</small>
+      </header>
+      <main></main>
+    </div>
+    <dialog>
+      <form method="dialog"><button aria-label="Close">×</button></form>
+      <div id="detail"></div>
+    </dialog>
+    <script src="board.js"></script>
+  </body>
+</html>
