@@ -344,3 +344,16 @@
 .ux-evolution .ev-answer-live svg{color:var(--green,#2f7d4f)}
 .ux-evolution .ev-answer-next svg{color:var(--muted)}
 .ux-evolution .ev-envtip[title]{text-decoration:underline dotted;text-underline-offset:3px;cursor:help}
+
+/* r4: plan-review label change on the landing v2.7.0 card */
+.ux-evolution .ev-relchange{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0 4px;padding:7px 10px;border:1px solid var(--line);border-radius:7px;background:var(--wash);font-size:13px}
+.ux-evolution .ev-relchange code{font-size:12px}
+.ux-evolution .ev-relchange .ev-link{margin-left:auto}
+.ux-evolution .ev-link:focus-visible,.ux-evolution .ev-chip:focus-visible,.ux-evolution .ev-ref:focus-visible,.ux-evolution .ev-seg:focus-visible,.ux-evolution .ev-tab:focus-visible,.ux-evolution .ev-stepbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:5px}
+/* r4: touch targets ≥40px on coarse pointers */
+@media (pointer:coarse){
+  .ux-evolution .ev-ref,.ux-evolution button.ev-chip,.ux-evolution .ev-seg,.ux-evolution .ev-tab,.ux-evolution .btn,.ux-evolution .ev-stepbtn{min-height:40px;min-width:40px}
+  .ux-evolution .ev-ref,.ux-evolution button.ev-chip{display:inline-flex;align-items:center;justify-content:center}
+  .ux-evolution button.ev-link{display:inline-flex;align-items:center;min-height:40px}
+  .ux-evolution .ev-switch{min-height:40px}
+}

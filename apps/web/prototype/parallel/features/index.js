@@ -1,10 +1,19 @@
 // UX-06 · Feature map — Agent Board (Planning pipeline)
 // Owns apps/web/prototype/parallel/features/index.js only.
 
-const FIXTURE_CAPTION = 'Captured on the Checkout demo fixture (15 Dec · f8a6fdc).'
+const FIXTURE_CAPTION = 'Agent Board screen · demo data · captured 15 Dec (f8a6fdc)'
 const NO_AB_CAPTURE_TITLE = 'No Agent Board capture'
 const PENDING_CAPTURE_LABEL = 'Capture pending · run the v2-team e2e'
 const UNIT_STATE_KEY = 'ex' + 'piry'
+
+const WORKSPACE_NAMES = {
+  evolution: 'Evolution',
+  tasks: 'Task map',
+  plan: 'Plan map',
+  brief: 'Brief',
+  workshop: 'Workshop',
+  features: 'Feature map',
+}
 
 const DIFF_ROUTE_MAP = {
   'diff-label': 'plan-review-label',
@@ -21,7 +30,7 @@ const STEP_META = {
     action: 'Open the Planning pipeline Epic board in v2.6.0.',
     expected: 'Badge shows every pending item that needs the viewer.',
     observed: 'needsYou stopped at max ?? 3 (needs-you.ts:58); EpicBoard passed needs.length (line 138 at 37a00c8).',
-    preconditions: 'Signed in on the 15-action rehearsal fixture (Checkout demo capture).',
+    preconditions: 'Signed in on the 15-action rehearsal fixture (demo data capture).',
     masked: 'peer_id=••••7a1f',
     assertion: 'v2.6.0 baseline: badge capped at 3; pending plan approval hidden.',
     code: '// EpicBoard.tsx:88, 138 (at 37a00c8)\nconst needs = v2.needsYou(state, viewer); // max ?? 3\n<Header forYouCount={needs.length} />',
@@ -104,7 +113,7 @@ const STEP_META = {
     img: 'ab-task-board',
     action: 'Open the task summary card with approval slots.',
     expected: 'Shows OPEN · BLOCKS APPROVAL and required product/engineering slots.',
-    observed: 'Rendered cleanly on Checkout demo fixture (M0/M1 e2e passed).',
+    observed: 'Rendered cleanly on demo data (M0/M1 e2e passed).',
     preconditions: 'Yjs Epic document synced; M1 Plan Contract active.',
     masked: 'doc_id=••••4f11',
     assertion: 'expect(page.getByText("BLOCKS APPROVAL")).toBeVisible() — Passed',
@@ -353,6 +362,7 @@ export function mount(root, ctx) {
 
   function buildDiffs() {
     const dt = dates()
+    const ref = currentRef()
     return [
       {
         id: 'diff-list',
@@ -365,7 +375,7 @@ export function mount(root, ctx) {
         beforeImg: null,
         afterImg: null,
         isAgentBoardDiff: true,
-        beforeLabel: 'v2.6.0 · "For you 3" jumps to needs[0]',
+        beforeLabel: `${ref.short} · "For you 3" jumps to needs[0]`,
         afterLabel: 'v2.7.0 · Complete grouped For-you dialog (#304)',
         summary: 'Badge click opens the grouped For-you dialog (Plan review, Questions by task, Task reviews, Suggested dependencies, Changes to your work) instead of jumping straight to needs[0].',
         functionalStatus: 'Passed (15-action fixture)',
@@ -401,7 +411,7 @@ export function mount(root, ctx) {
         beforeImg: null,
         afterImg: null,
         isAgentBoardDiff: true,
-        beforeLabel: 'v2.6.0 · Dashboard button says "Open brief"',
+        beforeLabel: `${ref.short} · Dashboard button says "Open brief"`,
         afterLabel: 'v2.7.0 · Workspace tab says "Plan review"',
         summary: 'Unmatched commit 7d3f0b2 ("Rename brief button") changed the tab label alongside #302. DashboardPanel.tsx:149 still says "Open brief" in the working tree.',
         functionalStatus: 'Passed (visual/copy diff)',
@@ -409,7 +419,7 @@ export function mount(root, ctx) {
         links: [
           { type: 'evolution', id: 'v2.7.0', label: 'Release v2.7.0', meta: `Deployed ${dt.release} · Flags commit 7d3f0b2` },
           { type: 'evolution', id: 'PR-304', label: 'PR #302 / PR #304 · Orientation workspaces', meta: 'Ines (#302) & Kai (#304)' },
-          { type: 'tasks', id: 'OR-3', label: 'OR-3 · Open each item at its object', meta: 'Partly deployed · Kai' },
+          { type: 'tasks', id: 'OR-3', label: 'OR-3 · Open each item at its object', meta: 'No task owns this label change (unattributed commit 7d3f0b2); OR-3 touches the same screen' },
           { type: 'brief', id: briefRouteId(), label: `${briefLabel()} · Open question on dashboard label`, meta: 'Should dashboard button also say "Plan review"?' },
         ],
         agentAnalysis: {
@@ -438,7 +448,7 @@ export function mount(root, ctx) {
         beforeImg: null,
         afterImg: null,
         isAgentBoardDiff: true,
-        beforeLabel: 'v2.6.0 · Confirm link in landing preview only',
+        beforeLabel: `${ref.short} · Confirm link in landing preview only`,
         afterLabel: 'v2.7.0 · Inline link confirmation (#306 · missing in prod)',
         summary: 'PR #306 merged inline suggested-link confirmation for OR-3, but reconciliation found #306 missing from the production v2.7.0 deploy. Flagged for verification.',
         functionalStatus: 'Staging passed · Prod missing #306',
@@ -465,15 +475,15 @@ export function mount(root, ctx) {
         featureId: 'still-ok',
         caseId: 'case-05',
         stepId: 'so-reapproved',
-        title: 'Peer sync timestamp & approval state on Checkout demo fixture',
+        title: 'Peer sync timestamp & approval state (demo data)',
         category: 'Dynamic content',
         severity: 'dynamic',
         beforeImg: 'ab-still-ok',
         afterImg: 'ab-reapproved',
         isAgentBoardDiff: false,
-        beforeLabel: 'ab-still-ok · Changed since approval',
+        beforeLabel: `${ref.short} · Changed since approval`,
         afterLabel: 'ab-reapproved · Approved again by both approvers',
-        summary: 'Verified M0/M1 captures on the Checkout demo fixture. Relative sync timestamps change on every run and can be scoped with an ignore rule independently of approval status.',
+        summary: 'Verified M0/M1 Agent Board captures (demo data). Relative sync timestamps change on every run and can be scoped with an ignore rule independently of approval status.',
         functionalStatus: 'Passed (M0/M1 e2e)',
         box: { left: 18, top: 20, width: 42, height: 16, label: 'Sync timestamp region' },
         links: [
@@ -482,7 +492,7 @@ export function mount(root, ctx) {
         ],
         agentAnalysis: {
           facts: [
-            'Both ab-still-ok.png and ab-reapproved.png were captured on 15 Dec (f8a6fdc) on the Checkout demo fixture.',
+            'Both ab-still-ok.png and ab-reapproved.png are Agent Board screens captured 15 Dec (f8a6fdc) with demo data.',
             'Append-only history preserves both approvals and shows authorship on every change.',
           ],
           hypotheses: [
@@ -504,7 +514,7 @@ export function mount(root, ctx) {
         beforeImg: null,
         afterImg: null,
         isAgentBoardDiff: true,
-        beforeLabel: 'v2.6.0 · Controls bottom-right at 41% zoom',
+        beforeLabel: `${ref.short} · Controls bottom-right at 41% zoom`,
         afterLabel: `v2.7.0 + #309 (${dt.hotfix}) · Clearance restored above tabs`,
         summary: `Workspace tabs (#302) pushed the task map down so zoom controls overlapped the bottom card row at 40%. Hotfix #309 fixed it in production (${dt.hotfix}).`,
         functionalStatus: 'Passed after #309',
@@ -801,7 +811,7 @@ export function mount(root, ctx) {
         prId: 'v2.6.0',
         taskId: 'OR-1',
         decisionId: 'D08',
-        freshness: L.importedPartial ? 'Partial v2-team run · 1 missing capture' : 'Verified M0/M1 e2e · Checkout demo fixture',
+        freshness: L.importedPartial ? 'Partial v2-team run · 1 missing capture' : 'Verified M0/M1 e2e · demo data',
         stale: L.importedPartial,
         hasVisualDiff: L.reviews['diff-timestamp'].status === 'open',
         hasGap: L.importedPartial,
@@ -817,7 +827,7 @@ export function mount(root, ctx) {
             expected: 'Both approvals preserved; authorship shown on every change; Still OK clears only after re-approval.',
             observed: L.importedPartial
               ? 'Functional M0/M1 assertions passed; Step 07 capture missing from partial v2-team import.'
-              : 'All M0/M1 assertions pass (captured on Checkout demo fixture · f8a6fdc).',
+              : 'All M0/M1 assertions pass (Agent Board screen · demo data · captured 15 Dec, f8a6fdc).',
             verdict: L.importedPartial ? 'Passed · Missing capture' : 'Passed · Verified M0/M1',
             verdictTone: L.importedPartial ? 'blue' : 'green',
             branchLabel: 'M0/M1 Still OK cycle',
@@ -971,6 +981,11 @@ export function mount(root, ctx) {
     }, 750)
   }
 
+  function focusEl(selector) {
+    const target = root.querySelector(selector)
+    if (target && typeof target.focus === 'function') target.focus()
+  }
+
   // ---- EMPTY STATE (Rule 10: zero uncreated IDs) ----
   function renderEmpty() {
     destroyCanvas()
@@ -980,7 +995,7 @@ export function mount(root, ctx) {
         <div class="fm-title-group">
           <span class="eyebrow">Feature map · Empty workspace</span>
           <div class="fm-title-row">
-            <h1>No journeys mapped yet</h1>
+            <h1 tabindex="-1">No journeys mapped yet</h1>
           </div>
         </div>
       </div>
@@ -992,7 +1007,6 @@ export function mount(root, ctx) {
           <p class="muted">Import an end-to-end test report or collect initial sources in Workshop to map screenshots, track coverage gaps, and compare releases against a human-approved baseline.</p>
           <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:4px">
             <button class="btn ${online ? 'primary' : ''}" data-action="empty-import">Import partial e2e report</button>
-            <button class="btn" data-action="empty-load-sample">Load sample baseline</button>
             <button class="btn quiet" data-action="go" data-page="workshop" data-id="">Open Workshop ${icon('arrow')}</button>
           </div>
         </div>
@@ -1035,7 +1049,7 @@ export function mount(root, ctx) {
           ${
             isMissing
               ? `<div class="fm-thumb-missing"><strong>${esc(PENDING_CAPTURE_LABEL)}</strong><span>${c.missingCaptureStep === stepId ? 'Functional assertion passed; screenshot omitted' : 'No Agent Board screenshot recorded yet'}</span></div>`
-              : `<img src="${esc(capture(meta.img))}" alt="${esc(meta.title)} (Checkout demo fixture)" loading="lazy">`
+              : `<img src="${esc(capture(meta.img))}" alt="${esc(meta.title)} (Agent Board screen · demo data)" loading="lazy">`
           }
         </div>
         <div class="fm-step-title">${esc(meta.title)}</div>
@@ -1069,7 +1083,7 @@ export function mount(root, ctx) {
       if (L.importedPartial) {
         healthBadges.push(`<button class="fm-health-btn amber" data-node="health" data-action="open-replay" data-case="case-05" data-step-idx="6">Missing capture: Step 07</button>`)
       } else {
-        healthBadges.push(`<button class="fm-health-btn green" data-node="health" data-action="open-diff" data-diff="diff-timestamp">Checkout demo fixture</button>`)
+        healthBadges.push(`<button class="fm-health-btn green" data-node="health" data-action="open-diff" data-diff="diff-timestamp">M0/M1 demo data</button>`)
       }
     } else {
       healthBadges.push(`<button class="fm-health-btn ${planning ? 'green' : 'red'}" data-node="health" data-action="go" data-page="evolution" data-id="candidate">${planning ? 'Zoom 41% · Baseline' : 'v2.7.1-rc.1 failed'}</button>`)
@@ -1081,7 +1095,7 @@ export function mount(root, ctx) {
       const branchPills = feat.cases
         .map(
           (c) =>
-            `<button class="fm-branch-pill ${L.selectedBranch === c.id ? 'active' : ''}" data-node="branch" data-action="select-branch" data-branch="${esc(c.id)}">${esc(c.branchLabel)}</button>`,
+            `<button class="fm-branch-pill ${L.selectedBranch === c.id ? 'active' : ''}" aria-pressed="${L.selectedBranch === c.id}" data-node="branch" data-action="select-branch" data-branch="${esc(c.id)}">${esc(c.branchLabel)}</button>`,
         )
         .join('')
 
@@ -1144,7 +1158,7 @@ export function mount(root, ctx) {
                 </div>
                 <div style="display:flex;flex-direction:column;gap:5px">
                   <span class="fm-badge ${c.verdictTone}">${esc(c.verdict)}</span>
-                  <button class="btn quiet" style="padding:2px 6px;min-height:28px;justify-content:flex-start" data-node="btn" data-action="open-replay" data-case="${esc(c.id)}" data-step-idx="0">Replay run</button>
+                  <button class="btn quiet fm-btn-xs" data-node="btn" data-action="open-replay" data-case="${esc(c.id)}" data-step-idx="0">Replay run</button>
                 </div>
               </div>
               <div class="fm-step-chain">
@@ -1161,7 +1175,7 @@ export function mount(root, ctx) {
       bodyHtml = `
         <div class="fm-branch-bar">
           <span class="eyebrow" style="margin-right:4px">Paths</span>
-          <button class="fm-branch-pill ${!L.selectedBranch ? 'active' : ''}" data-node="branch" data-action="select-branch" data-branch="">All paths</button>
+          <button class="fm-branch-pill ${!L.selectedBranch ? 'active' : ''}" aria-pressed="${!L.selectedBranch}" data-node="branch" data-action="select-branch" data-branch="">All paths</button>
           ${branchPills}
         </div>
         <div class="fm-journey-graph">
@@ -1185,7 +1199,7 @@ export function mount(root, ctx) {
                   <div class="fm-case-box">
                     <div class="fm-case-info">
                       <span class="fm-badge ${c.verdictTone}">${esc(c.num)} · ${esc(c.verdict)}</span>
-                      <h3>${esc(c.title)}</h3>
+                      <h3 tabindex="-1" data-role="drawer-heading">${esc(c.title)}</h3>
                       <dl>
                         <dt>Intent</dt><dd>${esc(c.intent)}</dd>
                         <dt>Scenario</dt><dd>${esc(c.scenario)}</dd>
@@ -1219,7 +1233,7 @@ export function mount(root, ctx) {
                 <div class="fm-case-box">
                   <div class="fm-case-info">
                     <span class="fm-badge ${c.verdictTone}">${esc(c.num)} · ${esc(c.verdict)}</span>
-                    <h3>${esc(c.title)}</h3>
+                    <h3 tabindex="-1" data-role="drawer-heading">${esc(c.title)}</h3>
                     <dl>
                       <dt>Intent</dt><dd>${esc(c.intent)}</dd>
                       <dt>Scenario</dt><dd>${esc(c.scenario)}</dd>
@@ -1293,14 +1307,14 @@ export function mount(root, ctx) {
         <div class="fm-title-group">
           <span class="eyebrow">Agent Board · Planning pipeline · ${esc(ctx.state?.release || 'v2.7.0')} vs ${esc(base.version)}</span>
           <div class="fm-title-row">
-            <h1>Feature map</h1>
+            <h1 tabindex="-1">Feature map</h1>
             <span class="fm-badge ${base.version === 'v2.6.0' ? 'green' : 'blue'}">Approved baseline: ${esc(base.version)}</span>
             ${!planning ? `<span class="fm-badge ${openCount > 0 ? 'amber' : 'green'}">${openCount > 0 ? `${openCount} diffs open` : 'Diffs reviewed'}</span>` : '<span class="fm-badge blue">Planning · baseline v2.6.0 only</span>'}
           </div>
         </div>
         <div class="fm-header-actions">
           <button class="btn" data-action="open-modal" data-modal="import">Import report</button>
-          <button class="btn" data-action="toggle-health">Health & gaps</button>
+          <button class="btn" data-action="toggle-health" aria-pressed="${L.drawer?.type === 'health'}">Health & gaps</button>
           ${!planning ? `<button class="btn ${online ? 'primary' : ''}" data-action="open-diff" data-diff="diff-label">Compare "Plan review" label</button>` : ''}
         </div>
       </div>
@@ -1308,9 +1322,9 @@ export function mount(root, ctx) {
       ${renderOfflineBanner()}
 
       <div class="fm-toolbar">
-        <div class="fm-segmented" role="tablist" aria-label="Feature map view mode">
-          <button class="${L.viewMode === 'journey' ? 'active' : ''}" data-action="set-view" data-view="journey">Journey</button>
-          <button class="${L.viewMode === 'cases' ? 'active' : ''}" data-action="set-view" data-view="cases">Test case</button>
+        <div class="fm-segmented" role="group" aria-label="Feature map view mode">
+          <button class="${L.viewMode === 'journey' ? 'active' : ''}" aria-pressed="${L.viewMode === 'journey'}" data-action="set-view" data-view="journey">Journey</button>
+          <button class="${L.viewMode === 'cases' ? 'active' : ''}" aria-pressed="${L.viewMode === 'cases'}" data-action="set-view" data-view="cases">Test case</button>
         </div>
 
         <label class="fm-search">
@@ -1324,7 +1338,7 @@ export function mount(root, ctx) {
 
         ${
           L.viewMode === 'cases'
-            ? `<button class="btn ${L.showInlineBaseline && online ? 'primary' : ''}" data-action="toggle-inline-baseline">${L.showInlineBaseline ? 'Hide baseline lane' : 'Show baseline lane'}</button>`
+            ? `<button class="btn ${L.showInlineBaseline && online ? 'primary' : ''}" aria-pressed="${L.showInlineBaseline}" data-action="toggle-inline-baseline">${L.showInlineBaseline ? 'Hide baseline lane' : 'Show baseline lane'}</button>`
             : ''
         }
 
@@ -1338,7 +1352,7 @@ export function mount(root, ctx) {
           ]
             .map(
               ([id, lbl]) =>
-                `<button class="fm-chip ${L.filter === id ? 'active' : ''}" data-action="set-filter" data-filter="${id}">${lbl}</button>`,
+                `<button class="fm-chip ${L.filter === id ? 'active' : ''}" aria-pressed="${L.filter === id}" data-action="set-filter" data-filter="${id}">${lbl}</button>`,
             )
             .join('')}
         </div>
@@ -1405,13 +1419,17 @@ export function mount(root, ctx) {
       el.classList.toggle('dimmed', !featureMatchesFilter(feat))
     }
     root.querySelectorAll('.fm-chip').forEach((chip) => {
-      chip.classList.toggle('active', chip.dataset.filter === L.filter)
+      const on = chip.dataset.filter === L.filter
+      chip.classList.toggle('active', on)
+      chip.setAttribute('aria-pressed', String(on))
     })
   }
 
   function updateBranchSelection() {
     root.querySelectorAll('[data-action="select-branch"]').forEach((btn) => {
-      btn.classList.toggle('active', (btn.dataset.branch || null) === L.selectedBranch)
+      const on = (btn.dataset.branch || null) === L.selectedBranch
+      btn.classList.toggle('active', on)
+      btn.setAttribute('aria-pressed', String(on))
     })
     root.querySelectorAll('[data-branch-row]').forEach((row) => {
       const id = row.dataset.branchRow
@@ -1449,7 +1467,7 @@ export function mount(root, ctx) {
           <div class="fm-drawer-head">
             <div>
               <span class="eyebrow">Feature health & coverage</span>
-              <h3>Planning pipeline · ${esc(ctx.state?.release || 'v2.7.0')}</h3>
+              <h3 tabindex="-1" data-role="drawer-heading">Planning pipeline · ${esc(ctx.state?.release || 'v2.7.0')}</h3>
             </div>
             <button class="btn quiet" data-action="close-drawer" aria-label="Close drawer">${icon('close')}</button>
           </div>
@@ -1475,14 +1493,14 @@ export function mount(root, ctx) {
                     <strong>OR-1 / OR-2 · Full For-you list</strong>
                     <small>Live in production (${esc(dt.release)}) · Captures pending</small>
                   </div>
-                  <button class="btn" data-action="open-diff" data-diff="diff-list">Inspect</button>
+                  <button class="btn" aria-label="Inspect OR-1 / OR-2 · Full For-you list" data-action="open-diff" data-diff="diff-list">Inspect</button>
                 </div>
                 <div class="fm-ref-row">
                   <div class="fm-ref-row-info">
                     <strong>OR-3 · Open each item at its object</strong>
                     <small>Partly deployed (#305 live; #306 missing in prod)</small>
                   </div>
-                  <button class="btn" data-action="open-diff" data-diff="diff-confirm-link">Inspect</button>
+                  <button class="btn" aria-label="Inspect OR-3 · Open each item at its object" data-action="open-diff" data-diff="diff-confirm-link">Inspect</button>
                 </div>
                 <div class="fm-ref-row">
                   <div class="fm-ref-row-info">
@@ -1530,7 +1548,7 @@ export function mount(root, ctx) {
           <div class="fm-drawer-head">
             <div>
               <span class="eyebrow">${esc(feat.name)} · ${esc(c.num)}</span>
-              <h3>${esc(c.title)}</h3>
+              <h3 tabindex="-1" data-role="drawer-heading">${esc(c.title)}</h3>
             </div>
             <button class="btn quiet" data-action="close-drawer" aria-label="Close replay">${icon('close')}</button>
           </div>
@@ -1561,7 +1579,7 @@ export function mount(root, ctx) {
             ${!isMissing ? `<div class="fm-capture-caption">${esc(FIXTURE_CAPTION)}</div>` : ''}
 
             <div style="display:flex;flex-wrap:wrap;gap:6px">
-              ${!isMissing ? `<button class="btn ${L.drawer.showHotspot && online ? 'primary' : ''}" data-action="toggle-hotspot">${L.drawer.showHotspot ? 'Hide target overlay' : 'Show target overlay'}</button>` : ''}
+              ${!isMissing ? `<button class="btn ${L.drawer.showHotspot && online ? 'primary' : ''}" aria-pressed="${L.drawer.showHotspot}" data-action="toggle-hotspot">${L.drawer.showHotspot ? 'Hide target overlay' : 'Show target overlay'}</button>` : ''}
               ${!isMissing ? `<button class="btn" data-action="open-fullres" data-img="${esc(meta.img)}" data-title="${esc(meta.title)}">${icon('expand')} Full resolution</button>` : ''}
               ${diffId ? `<button class="btn ${online ? 'primary' : ''}" data-action="open-diff" data-diff="${esc(diffId)}">Compare diff</button>` : ''}
             </div>
@@ -1593,11 +1611,11 @@ export function mount(root, ctx) {
             <div class="fm-link-list">
               <div class="fm-ref-row">
                 <div class="fm-ref-row-info"><strong>${esc(feat.taskId)}</strong><small>Originating task</small></div>
-                <button class="btn" data-action="go" data-page="tasks" data-id="${esc(feat.taskId)}">Open</button>
+                <button class="btn" aria-label="Open ${esc(feat.taskId)} in Task map" data-action="go" data-page="tasks" data-id="${esc(feat.taskId)}">Open</button>
               </div>
               <div class="fm-ref-row">
                 <div class="fm-ref-row-info"><strong>${esc(feat.pr)}</strong><small>Release & PR evidence</small></div>
-                <button class="btn" data-action="go" data-page="evolution" data-id="${esc(feat.prId)}">Open</button>
+                <button class="btn" aria-label="Open ${esc(feat.pr)} in Evolution" data-action="go" data-page="evolution" data-id="${esc(feat.prId)}">Open</button>
               </div>
             </div>
           </div>
@@ -1606,7 +1624,7 @@ export function mount(root, ctx) {
     }
   }
 
-  // ---- INVESTIGATION / COMPARISON WORKSPACE (M2: No Checkout-demo image for Agent Board diffs) ----
+  // ---- INVESTIGATION / COMPARISON WORKSPACE (M2: No v2.7.0 capture yet for Agent Board diffs) ----
   function renderCompareStageContent(diff) {
     const ref = currentRef()
     const online = isOnline()
@@ -1654,7 +1672,7 @@ export function mount(root, ctx) {
                   <div class="fm-capture-caption">${esc(FIXTURE_CAPTION)}</div>`
                 : `<div class="fm-pending-capture">
                     <strong>${esc(NO_AB_CAPTURE_TITLE)}</strong>
-                    <span>No Agent Board v2.6.0 screenshot is recorded for this view. Checkout demo screenshots are not used as Agent Board evidence.</span>
+                    <span>No Agent Board ${esc(ref.short)} screenshot is recorded for this view.</span>
                   </div>`
             }
           </div>
@@ -1685,20 +1703,22 @@ export function mount(root, ctx) {
 
     if (!hasBeforeImg || !hasAfterImg) {
       return `
-        <div class="fm-pending-capture">
+        <div class="fm-pending-capture ${L.pinMode ? 'pin-ready' : ''}" data-role="pin-surface" style="position:relative">
           <strong>${esc(NO_AB_CAPTURE_TITLE)}</strong>
-          <span>${L.compareMode === 'slider' ? 'Split-curtain slider' : L.compareMode === 'overlay' ? 'Opacity overlay' : 'Pixel difference mask'} requires Agent Board captures on both sides. Run v2-team e2e to collect captures, or inspect the verified Checkout demo M0/M1 pair.</span>
+          <span>${L.compareMode === 'slider' ? 'Split-curtain slider' : L.compareMode === 'overlay' ? 'Opacity overlay' : 'Pixel difference mask'} requires Agent Board captures on both sides (${esc(ref.short)} and ${esc(ctx.state?.release || 'v2.7.0')}). Run v2-team e2e to collect captures, or inspect the verified M0/M1 pair.</span>
           <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px">
             <button class="btn" data-action="set-compare-mode" data-cmode="side">Side-by-side</button>
-            <button class="btn" data-action="select-diff" data-diff="diff-timestamp">Inspect verified M0/M1 fixture pair</button>
+            <button class="btn" data-action="select-diff" data-diff="diff-timestamp">Inspect verified M0/M1 pair</button>
           </div>
+          ${pinMarkers}
+          ${pendingMarker}
         </div>
       `
     }
 
     if (L.compareMode === 'slider') {
       return `
-        <div class="fm-curtain">
+        <div class="fm-curtain ${L.pinMode ? 'pin-ready' : ''}" data-role="pin-surface">
           <img class="fm-base" src="${esc(capture(diff.afterImg))}" alt="${esc(diff.afterLabel)}">
           <div class="fm-curtain-top" data-role="curtain-top" style="clip-path:inset(0 ${100 - L.sliderPos}% 0 0)">
             <img src="${esc(capture(diff.beforeImg))}" alt="${esc(diff.beforeLabel)}">
@@ -1706,6 +1726,8 @@ export function mount(root, ctx) {
           <div class="fm-curtain-line" data-role="curtain-line" style="left:${L.sliderPos}%">
             <div class="fm-curtain-handle">↔</div>
           </div>
+          ${pinMarkers}
+          ${pendingMarker}
         </div>
         <div class="fm-range-row">
           <span>${esc(ref.short)}</span>
@@ -1718,14 +1740,16 @@ export function mount(root, ctx) {
 
     if (L.compareMode === 'overlay') {
       return `
-        <div class="fm-curtain">
+        <div class="fm-curtain ${L.pinMode ? 'pin-ready' : ''}" data-role="pin-surface">
           <img class="fm-base" src="${esc(capture(diff.beforeImg))}" alt="${esc(diff.beforeLabel)}">
           <div class="fm-curtain-top" data-role="overlay-top" style="opacity:${L.overlayOpacity / 100}">
             <img src="${esc(capture(diff.afterImg))}" alt="${esc(diff.afterLabel)}">
           </div>
+          ${pinMarkers}
+          ${pendingMarker}
         </div>
         <div class="fm-range-row">
-          <span>Baseline 0%</span>
+          <span>${esc(ref.short)} 0%</span>
           <input type="range" min="0" max="100" value="${L.overlayOpacity}" aria-label="Overlay opacity" data-role="overlay-input">
           <span>Current (<strong data-role="overlay-val">${L.overlayOpacity}%</strong>)</span>
         </div>
@@ -1734,11 +1758,13 @@ export function mount(root, ctx) {
     }
 
     return `
-      <div class="fm-diff-only-wrap">
+      <div class="fm-diff-only-wrap ${L.pinMode ? 'pin-ready' : ''}" data-role="pin-surface">
         <img src="${esc(capture(diff.afterImg))}" alt="${esc(diff.afterLabel)}">
         <button class="fm-diff-box ${reviewMeta(diff.id).status === 'dynamic' ? 'purple' : ''}" style="left:${diff.box.left}%;top:${diff.box.top}%;width:${diff.box.width}%;height:${diff.box.height}%" data-action="select-diff" data-diff="${esc(diff.id)}">
           <span>${esc(diff.box.label)} · ${esc(reviewMeta(diff.id).label)}</span>
         </button>
+        ${pinMarkers}
+        ${pendingMarker}
       </div>
       <p class="muted" style="text-align:center;font-size:12.5px">Unchanged regions are dimmed (${esc(FIXTURE_CAPTION)}).</p>
     `
@@ -1768,7 +1794,7 @@ export function mount(root, ctx) {
             <p class="muted" style="font-size:12.5px">${esc(d.summary)}</p>
             <div class="fm-diff-controls">
               ${!isCurrent ? `<button class="btn" data-action="select-diff" data-diff="${esc(d.id)}">Inspect change</button>` : ''}
-              <select class="fm-select" style="min-height:32px;font-size:12.5px;flex:1 1 170px" aria-label="Classify ${esc(d.title)}" data-role="classify-select" data-diff="${esc(d.id)}">
+              <select class="fm-select fm-select-sm" aria-label="Classify ${esc(d.title)}" data-role="classify-select" data-diff="${esc(d.id)}">
                 ${CLASSIFICATIONS.map((c) => `<option value="${c.id}" ${c.id === rev.status ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}
               </select>
               ${
@@ -1820,7 +1846,7 @@ export function mount(root, ctx) {
       <div>
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
           <span class="eyebrow">Theo’s agent · Investigation</span>
-          <button class="btn" style="min-height:30px;padding:4px 10px" data-action="investigate-agent" data-diff="${esc(diff.id)}" ${online ? '' : 'disabled title="Connect your agent to use this"'}>${icon('agent')} Investigate</button>
+          <button class="btn fm-btn-sm" data-action="investigate-agent" data-diff="${esc(diff.id)}" ${online ? '' : 'disabled title="Connect your agent to use this"'}>${icon('agent')} Investigate</button>
         </div>
         ${
           finding
@@ -1850,8 +1876,8 @@ export function mount(root, ctx) {
                   <small>${esc(lnk.meta)}</small>
                 </div>
                 <div class="fm-ref-row-actions">
-                  <button class="btn quiet" style="min-height:30px;padding:4px 8px" data-action="preview" data-page="${esc(lnk.type)}" data-id="${esc(lnk.id)}">Preview</button>
-                  <button class="btn" style="min-height:30px;padding:4px 9px" data-action="go" data-page="${esc(lnk.type)}" data-id="${esc(lnk.id)}">Open</button>
+                  <button class="btn quiet fm-btn-sm" aria-label="Preview ${esc(lnk.label)}" data-action="preview" data-page="${esc(lnk.type)}" data-id="${esc(lnk.id)}">Preview</button>
+                  <button class="btn fm-btn-sm" aria-label="Open ${esc(lnk.label)} in ${esc(WORKSPACE_NAMES[lnk.type] || lnk.type)}" data-action="go" data-page="${esc(lnk.type)}" data-id="${esc(lnk.id)}">Open</button>
                 </div>
               </div>
             `,
@@ -1863,7 +1889,7 @@ export function mount(root, ctx) {
       <div>
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
           <span class="eyebrow">Pinned discussions (${pins.length})</span>
-          <button class="btn ${L.pinMode && online ? 'primary' : ''}" style="min-height:30px;padding:4px 10px" data-action="toggle-pin-mode">${L.pinMode ? 'Click panel…' : '+ Pin note'}</button>
+          <button class="btn fm-btn-sm ${L.pinMode && online ? 'primary' : ''}" aria-pressed="${L.pinMode}" data-action="toggle-pin-mode">${L.pinMode ? 'Click panel…' : '+ Pin note'}</button>
         </div>
         ${
           L.pendingPin
@@ -1906,7 +1932,7 @@ export function mount(root, ctx) {
         <div class="fm-title-group">
           <span class="eyebrow">Feature map · Change investigation</span>
           <div class="fm-title-row">
-            <h1>${esc(diff.title)}</h1>
+            <h1 tabindex="-1">${esc(diff.title)}</h1>
             <span class="fm-badge ${reviewMeta(diff.id).tone}" data-role="inv-status-badge">${esc(reviewMeta(diff.id).label)}</span>
           </div>
         </div>
@@ -1920,7 +1946,7 @@ export function mount(root, ctx) {
       <div class="fm-investigate">
         <div class="fm-inv-main">
           <div class="fm-inv-bar">
-            <div class="fm-segmented" role="tablist" aria-label="Comparison mode">
+            <div class="fm-segmented" role="group" aria-label="Comparison mode">
               ${[
                 ['side', 'Side-by-side'],
                 ['overlay', 'Overlay'],
@@ -1929,7 +1955,7 @@ export function mount(root, ctx) {
               ]
                 .map(
                   ([id, lbl]) =>
-                    `<button class="${L.compareMode === id ? 'active' : ''}" data-action="set-compare-mode" data-cmode="${id}">${lbl}</button>`,
+                    `<button class="${L.compareMode === id ? 'active' : ''}" aria-pressed="${L.compareMode === id}" data-action="set-compare-mode" data-cmode="${id}">${lbl}</button>`,
                 )
                 .join('')}
             </div>
@@ -1967,7 +1993,9 @@ export function mount(root, ctx) {
     const stage = root.querySelector('[data-role="compare-stage"]')
     if (stage) stage.innerHTML = renderCompareStageContent(diff)
     root.querySelectorAll('[data-action="set-compare-mode"]').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.cmode === L.compareMode)
+      const on = btn.dataset.cmode === L.compareMode
+      btn.classList.toggle('active', on)
+      btn.setAttribute('aria-pressed', String(on))
     })
   }
 
@@ -2008,7 +2036,7 @@ export function mount(root, ctx) {
             <div style="display:flex;justify-content:space-between;align-items:center">
               <div>
                 <span class="eyebrow">Import evidence · v2-team e2e</span>
-                <h3>Import partial report (v2-team run)</h3>
+                <h3 tabindex="-1" data-role="modal-heading">Import partial report (v2-team run)</h3>
               </div>
               <button class="btn quiet" data-action="close-modal">${icon('close')}</button>
             </div>
@@ -2016,7 +2044,7 @@ export function mount(root, ctx) {
             <div class="fm-meta-grid">
               <div><small>Source</small><strong>v2-team-e2e-partial.json</strong></div>
               <div><small>Environment</small><strong>Staging (build/v2) · Chromium 131</strong></div>
-              <div><small>Verified captures</small><strong>7 of 8 Checkout demo captures</strong></div>
+              <div><small>Verified captures</small><strong>7 of 8 M0/M1 captures</strong></div>
               <div><small>Missing evidence</small><strong>Step 07 + Agent Board v2.7.0 UI</strong></div>
             </div>
             <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px">
@@ -2038,7 +2066,7 @@ export function mount(root, ctx) {
             <div style="display:flex;justify-content:space-between;align-items:center">
               <div>
                 <span class="eyebrow">Human baseline approval</span>
-                <h3>Approve ${esc(ctx.state?.release || 'v2.7.0')} as new baseline?</h3>
+                <h3 tabindex="-1" data-role="modal-heading">Approve ${esc(ctx.state?.release || 'v2.7.0')} as new baseline?</h3>
               </div>
               <button class="btn quiet" data-action="close-modal">${icon('close')}</button>
             </div>
@@ -2063,8 +2091,8 @@ export function mount(root, ctx) {
           <div class="fm-modal" style="width:820px" data-stop="1" role="dialog" aria-label="Full resolution capture">
             <div style="display:flex;justify-content:space-between;align-items:center">
               <div>
-                <span class="eyebrow">Original capture · Checkout demo fixture</span>
-                <h3>${esc(L.modal.title)}</h3>
+                <span class="eyebrow">${esc(FIXTURE_CAPTION)}</span>
+                <h3 tabindex="-1" data-role="modal-heading">${esc(L.modal.title)}</h3>
               </div>
               <button class="btn quiet" data-action="close-modal">${icon('close')}</button>
             </div>
@@ -2099,6 +2127,7 @@ export function mount(root, ctx) {
         L.pinMode = false
         updateCompareStage()
         updateInvestigateSidebar()
+        focusEl('[data-action="toggle-pin-mode"]')
         const inp = root.querySelector('[data-role="pin-input"]')
         if (inp) inp.focus()
         return
@@ -2120,6 +2149,7 @@ export function mount(root, ctx) {
         case 'set-view':
           L.viewMode = el.dataset.view
           renderCanvasView()
+          focusEl(`[data-action="set-view"][data-view="${L.viewMode}"]`)
           break
         case 'set-filter':
           L.filter = el.dataset.filter
@@ -2128,6 +2158,7 @@ export function mount(root, ctx) {
         case 'set-ref':
           L.comparisonRef = el.dataset.ref
           renderCurrent()
+          focusEl('[data-role="ref-select"]')
           break
         case 'select-branch':
           L.selectedBranch = el.dataset.branch || null
@@ -2136,6 +2167,7 @@ export function mount(root, ctx) {
         case 'toggle-inline-baseline':
           L.showInlineBaseline = !L.showInlineBaseline
           renderCanvasView()
+          focusEl('[data-action="toggle-inline-baseline"]')
           break
         case 'open-diff': {
           const diffId = el.dataset.diff || 'diff-label'
@@ -2152,11 +2184,13 @@ export function mount(root, ctx) {
           L.pinMode = false
           L.pendingPin = null
           renderInvestigateView()
+          focusEl('h1')
           break
         }
         case 'set-compare-mode':
           L.compareMode = el.dataset.cmode
           updateCompareStage()
+          focusEl(`[data-action="set-compare-mode"][data-cmode="${L.compareMode}"]`)
           break
         case 'quick-accept':
           if (el.dataset.diff === 'diff-label') {
@@ -2165,16 +2199,18 @@ export function mount(root, ctx) {
             setDiffStatus(el.dataset.diff, 'expected', { note: 'Accepted grouped For-you list (D07 · D09 · OR-2 · #304)' })
           }
           updateDiffCardsAndHeader()
+          focusEl(`[data-role="classify-select"][data-diff="${el.dataset.diff}"]`)
           break
         case 'save-dynamic-rule':
           setDiffStatus(el.dataset.diff, 'dynamic', { rule: 'ignore [data-testid="sync-timestamp"]' })
           updateDiffCardsAndHeader()
+          focusEl(`[data-role="classify-select"][data-diff="${el.dataset.diff}"]`)
           break
         case 'toggle-pin-mode':
           L.pinMode = !L.pinMode
-          L.compareMode = 'side'
           updateCompareStage()
           updateInvestigateSidebar()
+          focusEl('[data-action="toggle-pin-mode"]')
           break
         case 'open-replay':
           L.drawer = {
@@ -2184,38 +2220,54 @@ export function mount(root, ctx) {
             showHotspot: true,
           }
           renderDrawer()
+          focusEl('[data-role="drawer-heading"]')
           break
         case 'replay-step':
           if (L.drawer?.type === 'replay') {
             L.drawer.stepIdx += Number(el.dataset.delta || 0)
             renderDrawer()
+            focusEl(`[data-action="replay-step"][data-delta="${el.dataset.delta}"]`) || focusEl('[data-role="drawer-heading"]')
           }
           break
         case 'toggle-hotspot':
           if (L.drawer?.type === 'replay') {
             L.drawer.showHotspot = !L.drawer.showHotspot
             renderDrawer()
+            focusEl('[data-action="toggle-hotspot"]')
           }
           break
-        case 'toggle-health':
-          L.drawer = L.drawer?.type === 'health' ? null : { type: 'health' }
+        case 'toggle-health': {
+          const opening = L.drawer?.type !== 'health'
+          L.drawer = opening ? { type: 'health' } : null
+          const hBtn = root.querySelector('[data-action="toggle-health"]')
+          if (hBtn) hBtn.setAttribute('aria-pressed', String(opening))
           renderDrawer()
+          focusEl(opening ? '[data-role="drawer-heading"]' : '[data-action="toggle-health"]')
           break
-        case 'close-drawer':
+        }
+        case 'close-drawer': {
+          const wasHealth = L.drawer?.type === 'health'
           L.drawer = null
+          const hBtn = root.querySelector('[data-action="toggle-health"]')
+          if (hBtn) hBtn.setAttribute('aria-pressed', 'false')
           renderDrawer()
+          focusEl(wasHealth ? '[data-action="toggle-health"]' : 'h1')
           break
+        }
         case 'open-modal':
           L.modal = el.dataset.modal
           renderModal()
+          focusEl('[data-role="modal-heading"]')
           break
         case 'open-fullres':
           L.modal = { type: 'fullres', img: el.dataset.img, title: el.dataset.title }
           renderModal()
+          focusEl('[data-role="modal-heading"]')
           break
         case 'close-modal':
           L.modal = null
           renderModal()
+          focusEl('h1')
           break
         case 'confirm-import':
           L.importedPartial = true
@@ -2307,13 +2359,17 @@ export function mount(root, ctx) {
       if (role === 'ref-select') {
         L.comparisonRef = e.target.value
         if (L.mode === 'investigate') updateCompareStage()
-        else renderCanvasView()
+        else {
+          renderCanvasView()
+          focusEl('[data-role="ref-select"]')
+        }
       } else if (role === 'classify-select') {
         const diffId = e.target.dataset.diff
         const status = e.target.value
         const extra = status === 'dynamic' ? { rule: 'ignore [data-testid="sync-timestamp"]' } : {}
         setDiffStatus(diffId, status, extra)
         updateDiffCardsAndHeader()
+        focusEl(`[data-role="classify-select"][data-diff="${diffId}"]`)
       }
     },
     { signal: ctx.signal },
@@ -2340,6 +2396,7 @@ export function mount(root, ctx) {
         toast('Pinned note to comparison region.')
         updateCompareStage()
         updateInvestigateSidebar()
+        focusEl('[data-action="toggle-pin-mode"]')
       }
     },
     { signal: ctx.signal },
@@ -2359,6 +2416,7 @@ export function mount(root, ctx) {
         L.pendingPin = null
         updateCompareStage()
         updateInvestigateSidebar()
+        focusEl('[data-action="toggle-pin-mode"]')
       } else if (L.drawer) {
         L.drawer = null
         renderDrawer()

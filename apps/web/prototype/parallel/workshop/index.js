@@ -13,7 +13,7 @@ const SECTIONS = ['Executive summary', 'Problem', 'Intended outcome', 'UX and fl
 const REL = ['supports', 'contradicts', 'depends on', 'answers']
 const SHOTS = [['ab-epic-board', 'Epic board · For you 3'], ['ab-task-board', 'Task summary · approval slots'], ['ab-comment-pin', 'Comment pinned on a component'], ['ab-change-card', 'Agent change card with diff'], ['ab-decision', 'Decision added to the summary'], ['ab-still-ok', 'Changed since approval · Still OK']]
 const PENDING = 'Capture pending · run the v2-team e2e'
-const CAPTION = 'Captured on the Checkout demo fixture'
+const CAPTION = 'Agent Board screen · demo data · captured 15 Dec (f8a6fdc)'
 const ALIAS = { prd: 'roadmap', mockup: 'board' }
 
 // Simulated clock (CASE.md §0 rule 3): the snapshot is 19 Dec 10:42; new events tick forward one minute each, 24h.
@@ -67,7 +67,7 @@ function seed(L, S, cap) {
       'Code fact: needsYou returns at most three items (max ?? 3, line 58) and EpicBoard passes needs.length as the badge count (line 138 at 37a00c8). Questions are grouped per task.',
       'Recommendation: derive the full list once and count each action.',
       'Unverified: what Product means by “one action”.'] })
-    add({ id: 'flow', type: 'prototype', title: 'Approve, change, Still OK · M1 flow', x: 420, y: 50, img: 'ab-task-board', screens: ['ab-task-board', 'ab-change-card', 'ab-still-ok', 'ab-reapproved'], screen: 0, text: ['Click through the verified approval flow. ' + 'Captured on the Checkout demo fixture.'], by: 'Ines' })
+    add({ id: 'flow', type: 'prototype', title: 'Approve, change, Still OK · M1 flow', x: 420, y: 50, img: 'ab-task-board', screens: ['ab-task-board', 'ab-change-card', 'ab-still-ok', 'ab-reapproved'], screen: 0, text: ['Click through the verified approval flow. ' + CAPTION + '.'], by: 'Ines' })
     add({ id: 'deck', type: 'deck', title: 'Walkthrough rehearsal · findings', x: 60, y: 360, slide: 0, slides: [
       ['ab-epic-board', 'For you read 3 while Engineering had 15 grouped actions'],
       ['ab-task-board', 'A badge click jumped to the first item’s task'],
@@ -148,7 +148,7 @@ export function mount(root, ctx) {
   root.innerHTML = `<div class="ws">
   <header class="ws-top">
     <div class="ws-head"><div class="eyebrow" data-r="crumb"></div><h1 data-r="h1"></h1></div>
-    <div class="ws-seg" role="tablist" aria-label="Workshop scope">
+    <div class="ws-seg ws-scope" role="tablist" aria-label="Workshop scope">
       <button role="tab" data-act="scope:version">v2.7.0 Workshop</button><button role="tab" data-act="scope:product">Product Workshop</button>
     </div>
     <div class="ws-topact" data-r="topact"></div>
@@ -356,7 +356,7 @@ export function mount(root, ctx) {
       <p class="muted">Write the idea, drop files or screenshots anywhere on the canvas, or import material. Organizing is optional and your agent does not need to be connected.</p>
       <label class="ws-field"><span>Initial idea</span><textarea rows="3" data-draft="idea" placeholder="Teammates should find every item that needs them">${esc(L.drafts.idea ?? S.idea ?? '')}</textarea></label>
       <div class="ws-row"><button class="btn primary" data-act="idea">Add idea to canvas</button><button class="btn" data-act="add:note">Blank note</button><button class="btn" data-act="add:file">Attach files</button><button class="btn" data-act="import">Import sample material</button></div>
-      <div class="ws-shots">${SHOTS.slice(0, 4).map(([n, t]) => `<button class="ws-shot" data-act="shot:${n}"><img src="${cap(n)}" alt="" loading="lazy"><span>${esc(t)}</span></button>`).join('')}</div></div>`
+      ${isEmpty() ? '' : `<div class="ws-shots">${SHOTS.slice(0, 4).map(([n, t]) => `<button class="ws-shot" data-act="shot:${n}"><img src="${cap(n)}" alt="" loading="lazy"><span>${esc(t)}</span></button>`).join('')}</div>`}</div>`
   }
 
   // ---------- selection bar ----------
@@ -393,8 +393,9 @@ export function mount(root, ctx) {
   // ---------- header, tools, tabs ----------
   function renderTop() {
     R('crumb').textContent = L.scope === 'product' ? 'Planning pipeline · Workshop · Product' : 'Planning pipeline · Workshop'
-    R('h1').textContent = L.scope === 'product' ? (S.product?.name || 'Agent Board') + ' · reusable material' : (S.epic?.increment || 'For you: find and act on every pending item')
-    root.querySelectorAll('.ws-seg button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.act === 'scope:' + L.scope)))
+    R('h1').textContent = L.scope === 'product' ? (S.product?.name || 'Agent Board') + ' · reusable material' : (isEmpty() ? (String(S.idea || '').split('\n').map(l => l.trim()).find(Boolean) || 'New idea') : S.epic?.increment || 'For you: find and act on every pending item')
+    const sc = root.querySelector('.ws-scope'); sc.hidden = isEmpty() // a new idea has no release Workshop or product material yet
+    sc.querySelectorAll('button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.act === 'scope:' + L.scope)))
     const g = L.gen
     const genLabel = g?.status === 'running' ? `Generating ${g.progress}%` : g?.status === 'interrupted' ? 'Generation interrupted' : 'Generate brief'
     R('topact').innerHTML = `<span class="ws-agent ${S.connected ? 'on' : ''}" role="status"><span class="ws-dot"></span>${S.connected ? 'Agent connected' : 'Agent offline · manual work available'}</span>
@@ -453,7 +454,7 @@ export function mount(root, ctx) {
         ${it.flag ? `<div class="ws-note amber">${esc(it.flag)}<div class="ws-row"><button class="btn sm" data-act="flag:${it.id}">Compare revisions</button></div></div>` : ''}
         ${it.proposed ? `<div class="ws-note purple">Proposed by ${esc(it.by)}. Accept to make it eligible for the Brief.<div class="ws-row"><button class="btn sm primary" data-act="facc:${it.id}">Accept</button><button class="btn sm" data-act="fdis:${it.id}">Dismiss</button></div></div>` : ''}
         ${it.proposed || it.type === 'note' || it.type === 'finding' ? `<label class="ws-field"><span>Edit text</span><textarea rows="3" data-edit="${it.id}">${esc(it.text.join('\n\n'))}</textarea></label>` : ''}
-        <div class="ws-row wrap"><span class="muted">Display</span>${MODES.map(m => `<button class="btn sm ${it.mode === m ? 'primary' : ''}" data-act="mode:${it.id}:${m}">${m[0].toUpperCase() + m.slice(1)}</button>`).join('')}<button class="btn sm" data-act="open:${it.id}">${icon('expand')}Full screen</button></div></div>
+        <div class="ws-row wrap"><span class="muted">Display</span>${MODES.map(m => `<button class="btn sm ${it.mode === m ? 'primary' : ''}" data-act="mode:${it.id}:${m}" aria-pressed="${it.mode === m}">${m[0].toUpperCase() + m.slice(1)}</button>`).join('')}<button class="btn sm" data-act="open:${it.id}">${icon('expand')}Full screen</button></div></div>
         <div class="ws-sec"><div class="eyebrow">Discussions</div>${ts.map(threadHTML).join('') || '<p class="muted">No discussions on this artifact yet.</p>'}${composerHTML(it.id, L.anchor?.id === it.id ? L.anchor.part : '')}</div>`
     }
     if (ids.length > 1) {
@@ -608,7 +609,7 @@ export function mount(root, ctx) {
     productEl.innerHTML = `<div class="ws-prod"><div class="eyebrow">Product Workshop · Agent Board</div><h2>Reusable material</h2><p class="muted">Version Workshops reference these artifacts without copying them. A revision here is flagged wherever it is used; earlier Brief citations keep their original revision.</p>
       ${(shared.length ? shared : []).map(it => `<div class="ws-pcard">${big(it.revs[it.rev].img, '')}<div><b>${esc(it.title)}</b><p class="muted">Revision ${it.rev} · ${esc(it.revs[it.rev].note)}</p><p>Used in <b>v2.7.0 Workshop</b>, <b>v2.6.0 Workshop</b></p>
         <div class="ws-row wrap">${it.revs[2] ? '<span class="ws-st green">Revision 2 published · flagged in 2 Workshops</span>' : `<button class="btn primary" data-act="simrev">Publish revision 2 (as Theo)</button>`}<button class="btn" data-act="scope:version">Open in v2.7.0 Workshop</button></div></div></div>`).join('') || '<p class="muted">No product-level material yet.</p>'}
-      <div class="ws-pcard muted"><div><b>Checkout demo fixture · captures</b><p>8 screenshots captured on 2026-12-15 at f8a6fdc, before M1 · used in 2 Workshops</p></div></div></div>`
+      <div class="ws-pcard muted"><div><b>Agent Board screens · demo data</b><p>8 screenshots · Agent Board screen · demo data · captured 15 Dec (f8a6fdc), before M1 · used in 2 Workshops</p></div></div></div>`
   }
 
   // ---------- viewer ----------
@@ -669,6 +670,8 @@ export function mount(root, ctx) {
   function tick(obj, step, done) {
     const t = setInterval(() => {
       if (obj.status !== 'running') return clearInterval(t)
+      // Any disconnect (header Agents panel, shell, this view) interrupts like "Simulate lost connection".
+      if (!S.connected) { clearInterval(t); obj.status = 'interrupted'; obj.reason = 'The connection to your agent was lost.'; obj.job?.fail?.(); delete obj.job; obj.ids?.forEach(id => R_()?.items([id])); R_()?.all(); return }
       obj.progress = Math.min(100, obj.progress + step)
       if (obj.progress >= 100) { clearInterval(t); done(); R_()?.all(); return }
       if (obj.ids) R_()?.items(obj.ids)
@@ -742,7 +745,8 @@ export function mount(root, ctx) {
       L.items.forEach(i => { if (i.flag) { i.flag = ''; } })
       log(`Generated Brief v${g.n} from ${g.sources.length} sources`)
       L.ready = g.n; L.result = g.n; L.genAgain = false
-      update({ briefVersion: (S.briefVersion || 0) + 1, briefSources: g.sources.length }) // stays in Workshop; the user opens the Brief when ready
+      const at = L.versions.at(-1).at
+      update(Object.assign({ briefVersion: (S.briefVersion || 0) + 1, briefSources: g.sources.length, briefDraftAt: at }, g.n === 1 ? { briefV1At: at } : {})) // stays in Workshop; the user opens the Brief when ready
       if (!R_()) toast('Brief v' + g.n + ' ready · open it from Workshop')
     })
   }
@@ -758,7 +762,7 @@ export function mount(root, ctx) {
     scope: v => { L.scope = v; renderScope() },
     tool: v => { L.tool = v; L.connectFrom = null; renderTools(); itemsEl.querySelectorAll('.from').forEach(e => e.classList.remove('from')); vp.classList.toggle('connecting', v === 'connect') },
     tab: v => { L.tab = v; renderPanel(); renderReady(); if (innerWidth < 860) $('.ws-side').scrollIntoView({ behavior: 'smooth', block: 'start' }) },
-    connect: () => { ctx.connect ? ctx.connect() : update({ connected: true }) },
+    connect: () => { L.afterConnect = true; ctx.connect ? ctx.connect() : update({ connected: true }) },
     zoom: v => (v === 'in' ? zoomAt(1.2) : v === 'out' ? zoomAt(1 / 1.2) : v === 'sel' ? fit(L.sel) : fit()),
     mode: (id, m) => { const it = item(id); if (!it) return; it.mode = m; renderItem(id); renderLinks(); renderGroups(); placeSelbar(); if (L.tab === 'inspect' && L.sel.includes(id)) renderPanel() },
     open: id => openViewer(id),
@@ -833,16 +837,18 @@ export function mount(root, ctx) {
     },
     ldel: id => { L.links = L.links.filter(x => x.id !== id); L.linkSel = null; renderLinks(); renderPanel(); log('Removed a connection') },
     add: kind => {
-      if (kind === 'file') return R('file').click()
+      if (kind === 'file') { hideMenu(); return R('file').click() }
       addItem({ type: 'note', title: 'Note', text: ['New note — double-click to read, select to edit.'] })
     },
     menu: () => {
       const b = root.querySelector('[data-act="menu:shots"]').getBoundingClientRect(), r = vp.getBoundingClientRect()
-      showMenu(b.left - r.left, 6, SHOTS.map(([n, t]) => `<button role="menuitem" data-act="shot:${n}"><img src="${cap(n)}" alt="">${esc(t)}</button>`).join(''))
+      const up = `<button role="menuitem" data-act="add:file">${icon('plus')}Upload a screenshot…</button>`
+      // A new idea offers only your own files; sample captures arrive via "Import sample material".
+      showMenu(b.left - r.left, 6, isEmpty() && !L.imported ? up : up + SHOTS.map(([n, t]) => `<button role="menuitem" data-act="shot:${n}"><img src="${cap(n)}" alt="">${esc(t)}</button>`).join(''))
     },
     shot: n => { hideMenu(); addItem({ type: 'image', title: SHOTS.find(s => s[0] === n)?.[1] || 'Screenshot', img: n }) },
-    idea: () => { const t = (L.drafts.idea ?? S.idea ?? '').trim(); if (!t) return toast('Write the idea first'); addItem({ type: 'note', title: 'Initial idea', text: [t] }); if (t !== S.idea) update({ idea: t }) },
-    import: () => { const keep = L.items, keepLog = L.log; seed(L, Object.assign({}, S, { scenario: 'import', idea: '', briefVersion: 0 }), cap); L.scenario = S.scenario; L.items = keep.concat(L.items); L.log = keepLog.concat(L.log); log('Imported sample material'); renderAll(); requestAnimationFrame(() => fit()) },
+    idea: () => { const t = (L.drafts.idea ?? S.idea ?? '').trim(); if (!t) return toast('Write the idea first'); const it = addItem({ type: 'note', title: 'Initial idea', text: [t] }); if (t !== S.idea) update({ idea: t }); L.returnFocus = it.id; focusCard() },
+    import: () => { const keep = L.items, keepLog = L.log; seed(L, Object.assign({}, S, { scenario: 'import', idea: '', briefVersion: 0 }), cap); L.scenario = S.scenario; L.items = keep.concat(L.items); L.log = keepLog.concat(L.log); log('Imported sample material'); L.imported = true; renderAll(); requestAnimationFrame(() => { fit(); const first = L.items[keep.length]; if (first) { L.returnFocus = first.id; focusCard() } }) },
     pick: (id, k) => { L.pick[id] = k; renderPanel() },
     gen: mode => startGen(mode),
     interrupt: () => { interruptAll('The connection to your agent was lost.'); update({ connected: false }); renderPanel(); toast('Connection lost · request preserved') },
@@ -912,8 +918,22 @@ export function mount(root, ctx) {
     if (!menu.hidden && !e.target.closest('.ws-menu') && !b?.dataset.act.startsWith('menu')) hideMenu()
     if (!b || b.disabled) return
     const [k, ...args] = b.dataset.act.split(':')
-    if (act[k]) { e.stopPropagation(); act[k](...args) }
+    if (act[k]) { e.stopPropagation(); act[k](...args); keepFocus(b.dataset.act) }
   }, { signal })
+  // A re-render must never drop focus on <body>: return it to the same control, else to the open tab or the canvas.
+  function keepFocus(key) {
+    requestAnimationFrame(() => {
+      const a = document.activeElement
+      if (signal.aborted || (a && a !== document.body && root.contains(a)) || (a && a.closest?.('dialog'))) return
+      const same = [...root.querySelectorAll('[data-act]')].find(x => x.dataset.act === key && !x.disabled && x.offsetParent)
+      ;(same || root.querySelector('.ws-tabs [aria-selected="true"]') || vp).focus({ preventScroll: true })
+    })
+  }
+  function focusAfterConnect() {
+    if (!S.connected || !L.afterConnect) return
+    L.afterConnect = false
+    requestAnimationFrame(() => { if (!signal.aborted) (root.querySelector('.ws-side [data-act="gen:suggested"]:not(:disabled)') || root.querySelector('.ws-side [data-act="gretry"]') || root.querySelector('.ws-topact [data-act="tab:brief"]'))?.focus({ preventScroll: true }) })
+  }
   root.addEventListener('input', e => {
     const d = e.target.dataset
     if (d.draft) L.drafts[d.draft] = e.target.value
@@ -1060,7 +1080,7 @@ export function mount(root, ctx) {
   // External shared-state changes (agent connection from the shell). Refresh only header and panels.
   addEventListener('uxchange', () => {
     if (!S.connected && (L.gen?.status === 'running' || mineRunning().length)) interruptAll('The connection to your agent was lost.')
-    syncVersions(); renderTop(); renderPanel(); placeSelbar(); renderReady()
+    syncVersions(); renderTop(); renderPanel(); placeSelbar(); renderReady(); focusAfterConnect()
     itemsEl.querySelectorAll('.t-note').forEach(el => item(el.dataset.id)?.u12 && renderItem(el.dataset.id))
   }, { signal })
 
@@ -1071,6 +1091,7 @@ export function mount(root, ctx) {
   if (route.vid && item(route.vid)) { if (L.viewer?.id !== route.vid) L.viewer = { id: route.vid, rev: item(route.vid).rev, cmp: false, from: route.vid } }
   else if (L.viewer) { L.returnFocus = L.viewer.from || L.viewer.id; L.viewer = null; L.viewerNav = false }
   else L.viewerNav = false
+  if (!S.connected && (L.gen?.status === 'running' || mineRunning().length)) interruptAll('The connection to your agent was lost.')
   function renderAll() { renderTop(); renderTools(); renderItems(); renderGhosts(); renderPanel(); renderScope(); applyView(); renderViewer(); renderReady() }
   renderAll()
   vp.classList.toggle('connecting', L.tool === 'connect')
@@ -1080,6 +1101,7 @@ export function mount(root, ctx) {
   requestAnimationFrame(() => {
     if (signal.aborted) return
     if (L.returnFocus) focusCard()
+    focusAfterConnect()
     if (target && L.focused !== target) { L.focused = target; L.scope = 'version'; renderScope(); setSel([target], true); fit([target]); flash(target) }
     else if (!L.fitted) { L.fitted = true; fit() }
     else applyView()

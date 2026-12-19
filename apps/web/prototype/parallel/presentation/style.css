@@ -144,10 +144,21 @@
 }
 
 .ux-presentation .btn:disabled,
-.ux-presentation button:disabled {
+.ux-presentation button:disabled,
+.ux-presentation .btn[aria-disabled="true"],
+.ux-presentation button[aria-disabled="true"] {
   opacity: 0.46;
   cursor: not-allowed;
   pointer-events: auto;
+}
+
+.ux-presentation button:focus-visible,
+.ux-presentation select:focus-visible,
+.ux-presentation input:focus-visible,
+.ux-presentation textarea:focus-visible,
+.ux-presentation [tabindex="-1"]:focus-visible {
+  outline: 2px solid var(--p-primary);
+  outline-offset: 2px;
 }
 
 .ux-presentation .pres-btn-sm {
@@ -229,6 +240,7 @@
 
 .ux-presentation .pres-segmented {
   display: inline-flex;
+  flex-wrap: wrap;
   border: 1px solid var(--p-line);
   border-radius: 8px;
   background: var(--p-wash);
@@ -419,7 +431,7 @@
 .ux-presentation .pres-outline-item:hover .pres-outline-tools,
 .ux-presentation .pres-outline-item:focus-within .pres-outline-tools,
 .ux-presentation .pres-outline-item.menu-open .pres-outline-tools {
-  max-height: 80px;
+  max-height: 120px;
   opacity: 1;
   padding-top: 6px;
   border-top-color: var(--p-line);
@@ -427,14 +439,32 @@
   pointer-events: auto;
 }
 
-@media (hover: none) {
+@media (hover: none), (pointer: coarse) {
   .ux-presentation .pres-outline-item.selected .pres-outline-tools {
-    max-height: 80px;
+    max-height: 120px;
     opacity: 1;
     padding-top: 6px;
     border-top-color: var(--p-line);
     overflow: visible;
     pointer-events: auto;
+  }
+
+  .ux-presentation .pres-mini-btn,
+  .ux-presentation .pres-seg-btn,
+  .ux-presentation .pres-btn-sm,
+  .ux-presentation .pres-btn-icon,
+  .ux-presentation .pres-step-btn,
+  .ux-presentation .pres-ev-chip,
+  .ux-presentation .pres-swatch,
+  .ux-presentation .pres-overflow-item,
+  .ux-presentation .pres-select {
+    min-height: 40px;
+    min-width: 40px;
+  }
+
+  .ux-presentation .pres-mini-btn {
+    padding: 6px 12px;
+    font-size: 13px;
   }
 }
 
@@ -628,6 +658,12 @@
   gap: 24px;
   align-items: center;
   padding: 12px 0;
+}
+
+.ux-presentation .pres-cover-grid.is-closing {
+  flex: 0 1 auto;
+  align-items: start;
+  padding: 4px 0;
 }
 
 .ux-presentation .pres-cover-title {
@@ -1426,5 +1462,14 @@
   .ux-presentation.is-present .pres-slide {
     min-height: calc(100vh - 120px);
     padding: 22px 16px 16px;
+  }
+
+  .ux-presentation .pres-mini-btn,
+  .ux-presentation .pres-seg-btn,
+  .ux-presentation .pres-btn-sm,
+  .ux-presentation .pres-btn-icon,
+  .ux-presentation .pres-step-btn {
+    min-height: 40px;
+    min-width: 40px;
   }
 }

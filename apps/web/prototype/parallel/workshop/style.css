@@ -307,3 +307,16 @@
 .ux-workshop .ws-result .ws-result-h{margin:2px 0 10px;font-weight:600;font-size:14px;color:#1f6b3b}
 .ux-workshop .ws-result>p.muted{margin:10px 0 0;font-size:12.5px}
 .ux-workshop .ws-result .ws-link{text-decoration:underline;font-weight:600}
+/* Card mode buttons: 24x22 visual pill inside a larger hit area that does not grow the card header.
+   Sized in canvas units so it is still >=32px on screen at the minimum 80% opening zoom (>=40px on touch). */
+.ux-workshop .ws-modes{gap:0;--hit:40px}
+.ux-workshop .ws-modes button{position:relative;isolation:isolate;width:var(--hit);height:var(--hit);margin:calc((24px - var(--hit)) / 2) 0;background:none!important}
+.ux-workshop .ws-modes button::before{content:'';position:absolute;inset:calc((var(--hit) - 22px) / 2) calc((var(--hit) - 24px) / 2);border-radius:5px;z-index:-1}
+.ux-workshop .ws-modes button.on::before{background:var(--wash)}
+.ux-workshop .ws-modes button:hover::before{background:#eef0ea}
+@media (pointer:coarse){
+  .ux-workshop .ws-modes{--hit:50px}
+  .ux-workshop .ws-seg button,.ux-workshop .ws-link,.ux-workshop .ws-chip,.ux-workshop .ws-shot,.ux-workshop .ws-menu button,.ux-workshop .ws-tabs button,.ux-workshop .btn{min-height:40px!important}
+  .ux-workshop .ws-seg button,.ux-workshop .ws-zoom button,.ux-workshop .btn.quiet.sm{min-width:40px}
+}
+.ux-workshop .ws-seg button:focus-visible,.ux-workshop .ws-tabs button:focus-visible,.ux-workshop .ws-link:focus-visible,.ux-workshop .ws-chip:focus-visible{outline:2px solid var(--blue);outline-offset:2px;position:relative;z-index:1}

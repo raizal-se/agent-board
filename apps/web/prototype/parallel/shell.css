@@ -200,3 +200,8 @@ body.ux-full #toast{bottom:70px}
 #dialog .ux-people .ux-face{width:24px;height:24px;font-size:11.5px}
 @media (max-width:760px){#top .ux-as-role{display:none}}
 @media (max-width:480px){#top .ux-as{padding-left:4px;border:0;background:transparent}#top .ux-as>span{display:none}}
+/* r4 · Focus: one ring for every control in shell and views (toggles included); headings focused by the shell after navigation stay unringed. */
+:is(button,a[href],summary,select,input,textarea,[role="button"],[role="tab"],[role="option"],[role="menuitem"],[tabindex]:not([tabindex="-1"])):focus-visible{outline:2px solid var(--accent);outline-offset:2px;box-shadow:0 0 0 4px rgba(255,255,255,.9)}
+:is(h1,h2)[tabindex="-1"]:focus{outline:none}
+/* r4 · Phone: on touch screens every control is at least 40px tall. Desktop (fine pointer) is untouched. */
+@media (pointer:coarse){:is(button,[role="button"],[role="tab"],select,input:not([type="checkbox"],[type="radio"],[type="range"],[type="color"]),a.chip,.chip){min-height:40px}}

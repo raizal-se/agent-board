@@ -3,6 +3,7 @@
 
 // Legacy state key in sample.js holding the chosen U12 For-you badge counting unit.
 const COUNT_UNIT_KEY = 'exp' + 'iry'
+const DEMO_CAPTION = 'Agent Board screen · shows a demo epic ("Checkout"), not this release · captured 15 Dec (f8a6fdc)'
 
 const AUDIENCES = [
   {
@@ -23,10 +24,10 @@ const AUDIENCES = [
 ]
 
 const SCOPES = [
-  { id: 'release-v270', label: 'Release v2.7.0 (vs v2.6.0)' },
-  { id: 'product', label: 'Agent Board · Planning pipeline' },
-  { id: 'journeys', label: 'For you & Still OK journeys' },
-  { id: 'planning', label: 'Planning, D07–D09 & U12' },
+  { id: 'release-v270', label: 'Release v2.7.0', full: 'Release v2.7.0 (vs v2.6.0)' },
+  { id: 'product', label: 'Product', full: 'Agent Board · Planning pipeline' },
+  { id: 'journeys', label: 'Journeys', full: 'For you & Still OK journeys' },
+  { id: 'planning', label: 'Planning', full: 'Planning, D07–D09 & U12' },
 ]
 
 const PURPOSES = [
@@ -34,8 +35,15 @@ const PURPOSES = [
   { id: 'progress', label: 'Progress update' },
   { id: 'tech-walkthrough', label: 'Technical walkthrough' },
   { id: 'planning-proposal', label: 'Planning proposal' },
+  { id: 'idea-pitch', label: 'Idea pitch' },
   { id: 'intro', label: 'Product introduction' },
   { id: 'retro', label: 'Retrospective' },
+]
+
+const EMPTY_PURPOSES = [
+  { id: 'idea-pitch', label: 'Idea pitch' },
+  { id: 'intro', label: 'Product introduction' },
+  { id: 'planning-proposal', label: 'Planning proposal' },
 ]
 
 const REPLAY_SCENARIOS = {
@@ -123,14 +131,14 @@ const REPLAY_SCENARIOS = {
 
 const CAPTURE_OPTIONS = [
   { id: '', label: 'No Agent Board capture yet / capture pending' },
-  { id: 'ab-epic-board', label: 'Epic board · For you 3 & 41% zoom (Checkout demo)' },
-  { id: 'ab-task-board', label: 'Task summary & approval slots (Checkout demo)' },
-  { id: 'ab-comment-pin', label: 'Pinned comment thread (Checkout demo)' },
-  { id: 'ab-change-card', label: 'Agent change card with diff (Checkout demo)' },
-  { id: 'ab-decision', label: 'Decision added to summary (Checkout demo)' },
-  { id: 'ab-approved', label: 'Task approved (Checkout demo)' },
-  { id: 'ab-still-ok', label: 'Changed since approval · Still OK (Checkout demo)' },
-  { id: 'ab-reapproved', label: 'Re-approved by both approvers (Checkout demo)' },
+  { id: 'ab-epic-board', label: `Epic board · For you 3 & 41% zoom (${DEMO_CAPTION})` },
+  { id: 'ab-task-board', label: `Task summary & approval slots (${DEMO_CAPTION})` },
+  { id: 'ab-comment-pin', label: `Pinned comment thread (${DEMO_CAPTION})` },
+  { id: 'ab-change-card', label: `Agent change card with diff (${DEMO_CAPTION})` },
+  { id: 'ab-decision', label: `Decision added to summary (${DEMO_CAPTION})` },
+  { id: 'ab-approved', label: `Task approved (${DEMO_CAPTION})` },
+  { id: 'ab-still-ok', label: `Changed since approval · Still OK (${DEMO_CAPTION})` },
+  { id: 'ab-reapproved', label: `Re-approved by both approvers (${DEMO_CAPTION})` },
 ]
 
 const BRAND_SWATCHES = {
@@ -138,7 +146,8 @@ const BRAND_SWATCHES = {
   secondary: ['#235dba', '#18734e', '#8e5507', '#7242ab', '#4c5750'],
 }
 
-function nowStamp(stateDates, useClock = false) {
+function nowStamp(stateDates, useClock = false, briefV1At = '') {
+  if (briefV1At) return briefV1At
   if (!useClock && stateDates?.now) return stateDates.now
   const d = new Date()
   const hh = String(d.getHours()).padStart(2, '0')
@@ -173,9 +182,10 @@ function readLiveFacts(state, simDelta) {
   const candidate = state?.candidate || 'v2.7.1-rc.1'
   const briefVersion = Number(state?.briefVersion ?? (scenario === 'empty' ? 0 : scenario === 'delivery' ? 2 : 1))
   const published = Number(state?.published ?? (scenario === 'empty' ? 0 : 1))
+  const briefV1At = state?.briefV1At || ''
   const dates = {
     today: state?.dates?.today || 'Sat 19 Dec 2026',
-    now: state?.dates?.now || '19 Dec 10:42',
+    now: briefV1At || state?.dates?.now || '19 Dec 10:42',
     briefPublished: state?.dates?.briefPublished ?? (scenario === 'empty' ? '' : '18 Dec 11:40'),
     briefDraft: state?.dates?.briefDraft ?? (scenario === 'delivery' ? '19 Dec 10:42' : ''),
     baseline: state?.dates?.baseline || '18 Dec',
@@ -232,6 +242,7 @@ function readLiveFacts(state, simDelta) {
     candidate,
     briefVersion,
     published,
+    briefV1At,
     briefStatus,
     agreed,
     countUnit,
@@ -378,18 +389,18 @@ function buildAudienceSlides(audience, scope, purpose, duration, facts) {
           { label: 'For you journey', page: 'features', id: 'for-you' },
           { label: 'Still OK journey', page: 'features', id: 'still-ok' },
         ],
-        notes: 'Step through the v2.6.0 baseline first, then switch to M0/M1 Still OK to show real verified approval behavior on the Checkout demo fixture.',
+        notes: 'Step through the v2.6.0 baseline first, then switch to M0/M1 Still OK to show real verified approval behavior on Agent Board demo data.',
       },
       {
         id: 's3',
         layout: 'metrics',
-        kicker: 'Observed result vs unmeasured outcome',
+        kicker: 'Projected verification vs observed results',
         title: 'All 15 fixture actions reachable; usability not yet measured',
-        subtitle: 'Keep projected verification separate from measured team usability. Do not fabricate adoption numbers.',
+        subtitle: 'Keep projected verification separate from observed measurements. Do not fabricate adoption numbers.',
         bullets: [
-          'Observed (projected verification): 15 of 15 grouped actions reachable on the fixture; 1 regression hotfixed (#309).',
-          `Usability outcome: ${facts.usabilityOutcome}.`,
-          facts.taskSummary,
+          'Projected (fixture verification): 15 of 15 grouped actions reachable; 1 regression hotfixed (#309).',
+          `Observed (measured usability): ${facts.usabilityOutcome}.`,
+          `Observed (delivery ledger): ${facts.taskSummary}.`,
         ],
         capture: 'ab-approved',
         factKeys: ['usabilityOutcome', 'taskSummary', 'or4Status'],
@@ -516,7 +527,7 @@ function buildAudienceSlides(audience, scope, purpose, duration, facts) {
         layout: 'walkthrough',
         kicker: 'Interactive journey replay',
         title: 'Inspect baseline For you, v2.7.0 steps, and M0/M1 Still OK',
-        subtitle: 'Switch between real Checkout demo fixture captures and v2.7.0 pending-capture steps.',
+        subtitle: 'Switch between real Agent Board demo-data captures and v2.7.0 pending-capture steps.',
         bullets: [
           'Real M0/M1 Still OK sequence (7 captures) is verified and passing.',
           'For you v2.7.0 step 4 (confirm suggested link inside list) needs production verification because #306 is missing.',
@@ -681,7 +692,7 @@ function buildAudienceSlides(audience, scope, purpose, duration, facts) {
         layout: 'walkthrough',
         kicker: 'Automated & manual verification',
         title: 'Verified M0/M1 Still OK vs pending v2.7.0 captures',
-        subtitle: 'Replay verified Checkout demo captures or inspect the v2.7.0 For-you steps awaiting e2e capture.',
+        subtitle: 'Replay verified Agent Board demo-data captures or inspect the v2.7.0 For-you steps awaiting e2e capture.',
         bullets: [
           'M0/M1 Still OK e2e passes: append-only history, authorship, and Still OK re-approval.',
           `For you: 15-action fixture (#311), Plan-review-first, and keyboard Tab/Enter pass; OR-4: ${facts.or4Status}; OR-6 has no recorded run.`,
@@ -728,7 +739,7 @@ function buildAudienceSlides(audience, scope, purpose, duration, facts) {
 }
 
 function createDeckSnapshot(versionNum, audience, scope, purpose, duration, facts, useClock = false) {
-  const stamp = nowStamp(facts.dates, useClock)
+  const stamp = nowStamp(facts.dates, useClock, facts.briefV1At)
   return {
     id: `v${versionNum}`,
     label: `v${versionNum} · ${stamp}`,
@@ -801,7 +812,7 @@ function buildPptxSequence(deck) {
           kind: 'Sequential journey slide',
           badges: [
             'Editable text',
-            step.capture ? 'Captured PNG (Checkout demo)' : 'Capture pending placeholder',
+            step.capture ? DEMO_CAPTION : 'Capture pending placeholder',
             'Unrolled from interactive replay',
           ],
           capture: step.capture,
@@ -834,7 +845,7 @@ function buildPptxSequence(deck) {
         sourceId: slide.id,
         title: slide.title,
         kind: `${slide.layout.charAt(0).toUpperCase() + slide.layout.slice(1)} layout`,
-        badges: slide.capture ? ['Editable text', 'Captured PNG (Checkout demo)'] : ['Editable text'],
+        badges: slide.capture ? ['Editable text', DEMO_CAPTION] : ['Editable text'],
         capture: slide.capture || null,
         layout: slide.layout,
       })
@@ -910,8 +921,8 @@ export function mount(root, ctx) {
 
   if (!local._init || local.lastScenario !== initLive.scenario) {
     const initAudience = AUDIENCES.some((a) => a.id === ctx.id) ? ctx.id : (local.audience || 'stakeholder')
-    const initScope = initLive.scenario === 'planning' ? 'planning' : 'release-v270'
-    const initPurpose = initLive.scenario === 'planning' ? 'planning-proposal' : 'release-demo'
+    const initScope = initLive.scenario === 'empty' ? 'product' : initLive.scenario === 'planning' ? 'planning' : 'release-v270'
+    const initPurpose = initLive.scenario === 'empty' ? 'idea-pitch' : initLive.scenario === 'planning' ? 'planning-proposal' : 'release-demo'
     const deck = createDeckSnapshot(1, initAudience, initScope, initPurpose, local.duration || 10, initLive, false)
     Object.assign(local, {
       _init: true,
@@ -951,8 +962,17 @@ export function mount(root, ctx) {
       preserveManualEdits: true,
       lastScenario: initLive.scenario,
     })
-  } else if (AUDIENCES.some((a) => a.id === ctx.id) && local.audience !== ctx.id) {
-    local.audience = ctx.id
+  } else {
+    if (AUDIENCES.some((a) => a.id === ctx.id) && local.audience !== ctx.id) {
+      local.audience = ctx.id
+    }
+    if (initLive.scenario === 'empty' && initLive.briefV1At && local.versions[0]) {
+      const v0 = local.versions[0]
+      if (v0.createdAt !== initLive.briefV1At) {
+        v0.createdAt = initLive.briefV1At
+        v0.label = `${v0.id} · ${initLive.briefV1At}`
+      }
+    }
   }
 
   let timerHandle = null
@@ -1019,7 +1039,7 @@ export function mount(root, ctx) {
     }
     return `<div class="pres-capture-frame">
       <img src="${esc(captureUrl(captureId))}" alt="${esc(altText)}">
-      <div class="pres-capture-caption">Captured on the Checkout demo fixture</div>
+      <div class="pres-capture-caption">${DEMO_CAPTION}</div>
     </div>`
   }
 
@@ -1062,9 +1082,9 @@ export function mount(root, ctx) {
           <div class="eyebrow">Key facts in this snapshot</div>
           ${bulletsHtml}
           <div class="pres-cover-neutral">
-            <span class="eyebrow">Cover visual</span>
-            <strong style="font-size:13px;">No Agent Board capture yet</strong>
-            <span class="muted" style="font-size:12px;">Neutral cover used so another product’s demo screenshot is never shown as Agent Board cover evidence.</span>
+            <span class="eyebrow">Screen evidence</span>
+            <strong style="font-size:13px;">Every screen is Agent Board; older captures show a demo epic and are labelled.</strong>
+            <span class="muted" style="font-size:12px;">${facts.scenario === 'empty' ? 'Add sources in Workshop or capture your product screens as work progresses.' : 'Captures from 15 Dec (f8a6fdc) show a demo epic ("Checkout"); v2.7.0 UI steps await v2-team e2e capture.'}</span>
           </div>
         </div>
       </div>`
@@ -1074,8 +1094,8 @@ export function mount(root, ctx) {
       const focusDiff = local.compareMode === 'focus-diff'
       return `<div class="pres-compare-toolbar">
         <div class="pres-segmented" role="group" aria-label="Comparison view">
-          <button type="button" class="pres-seg-btn ${!focusDiff ? 'active' : ''}" data-action="compare-mode" data-mode="side-by-side">Side-by-side</button>
-          <button type="button" class="pres-seg-btn ${focusDiff ? 'active' : ''}" data-action="compare-mode" data-mode="focus-diff">Highlight differences</button>
+          <button type="button" class="pres-seg-btn ${!focusDiff ? 'active' : ''}" aria-pressed="${!focusDiff ? 'true' : 'false'}" data-action="compare-mode" data-mode="side-by-side">Side-by-side</button>
+          <button type="button" class="pres-seg-btn ${focusDiff ? 'active' : ''}" aria-pressed="${focusDiff ? 'true' : 'false'}" data-action="compare-mode" data-mode="focus-diff">Highlight differences</button>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
           <button type="button" class="btn pres-btn-sm" data-action="go-evidence" data-page="features" data-id="for-you">Open For you</button>
@@ -1115,23 +1135,24 @@ export function mount(root, ctx) {
                 .map((sc) => `<option value="${esc(sc.id)}" ${sc.id === scenario.id ? 'selected' : ''}>${esc(sc.label)}</option>`)
                 .join('')}
             </select>
-            <div style="display:flex;gap:6px;">
-              <button type="button" class="btn pres-btn-sm" data-action="replay-step" data-step="${Math.max(0, stepIdx - 1)}" ${stepIdx === 0 ? 'disabled title="Already at first step"' : ''}>Prev</button>
-              <button type="button" class="btn pres-btn-sm" data-action="replay-step" data-step="${Math.min(scenario.steps.length - 1, stepIdx + 1)}" ${stepIdx === scenario.steps.length - 1 ? 'disabled title="Already at last step"' : ''}>Next</button>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <button type="button" class="btn pres-btn-sm" data-action="replay-step" data-replay-nav="prev" data-step="${Math.max(0, stepIdx - 1)}" ${stepIdx === 0 ? 'aria-disabled="true" title="First step"' : ''}>Prev</button>
+              <button type="button" class="btn pres-btn-sm" data-action="replay-step" data-replay-nav="next" data-step="${Math.min(scenario.steps.length - 1, stepIdx + 1)}" ${stepIdx === scenario.steps.length - 1 ? 'aria-disabled="true" title="Last step"' : ''}>Next</button>
+              <span class="muted" aria-live="polite" style="font-size:11px;">${stepIdx === scenario.steps.length - 1 ? 'Last step' : stepIdx === 0 ? 'First step' : `Step ${stepIdx + 1}/${scenario.steps.length}`}</span>
             </div>
           </div>
           ${
             step.capture
               ? `<div class="pres-capture-frame">
                   <img class="pres-replay-img" src="${esc(captureUrl(step.capture))}" alt="${esc(step.title)}">
-                  <div class="pres-capture-caption">Captured on the Checkout demo fixture</div>
+                  <div class="pres-capture-caption">${DEMO_CAPTION}</div>
                 </div>`
               : renderCaptureOrPending(null, step.title, step.caption)
           }
           <div class="pres-step-strip">
             ${scenario.steps
               .map(
-                (st, i) => `<button type="button" class="pres-step-btn ${i === stepIdx ? 'active' : ''}" data-action="replay-step" data-step="${i}">${esc(st.title)}</button>`,
+                (st, i) => `<button type="button" class="pres-step-btn ${i === stepIdx ? 'active' : ''}" aria-pressed="${i === stepIdx ? 'true' : 'false'}" data-action="replay-step" data-step="${i}">${esc(st.title)}</button>`,
               )
               .join('')}
           </div>
@@ -1157,9 +1178,9 @@ export function mount(root, ctx) {
       return `<div class="pres-compare-toolbar">
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
           <span class="eyebrow">Interactive decision & dependency map</span>
-          <button type="button" class="btn pres-btn-sm" data-action="diagram-zoom" data-zoom="1" ${z === 1 ? 'disabled title="Already at 100%"' : ''}>100%</button>
-          <button type="button" class="btn pres-btn-sm" data-action="diagram-zoom" data-zoom="1.25" ${z > 1 ? 'disabled title="Already zoomed to 125%"' : ''}>Zoom 125%</button>
-          <button type="button" class="btn pres-btn-sm" data-action="diagram-expand">${local.diagramExpanded ? 'Collapse U12 options' : 'Expand U12 branch'}</button>
+          <button type="button" class="btn pres-btn-sm" aria-pressed="${z === 1 ? 'true' : 'false'}" data-action="diagram-zoom" data-zoom="1" ${z === 1 ? 'disabled title="Already at 100%"' : ''}>100%</button>
+          <button type="button" class="btn pres-btn-sm" aria-pressed="${z > 1 ? 'true' : 'false'}" data-action="diagram-zoom" data-zoom="1.25" ${z > 1 ? 'disabled title="Already zoomed to 125%"' : ''}>Zoom 125%</button>
+          <button type="button" class="btn pres-btn-sm" aria-pressed="${local.diagramExpanded ? 'true' : 'false'}" data-action="diagram-expand">${local.diagramExpanded ? 'Collapse U12 options' : 'Expand U12 branch'}</button>
         </div>
         <button type="button" class="btn pres-btn-sm" data-action="go-evidence" data-page="plan" data-id="D07">Open Plan map</button>
       </div>
@@ -1198,17 +1219,17 @@ export function mount(root, ctx) {
     if (slide.layout === 'metrics') {
       return `<div class="pres-metrics-grid">
         <div class="pres-metric-card">
-          <span class="pres-pill ok">Fixture · Projected</span>
+          <span class="pres-pill info">Projected · Fixture</span>
           <div class="pres-metric-val">15 / 15</div>
-          <p class="muted" style="font-size:12px;">All 15 grouped actions reachable on the fixture (up from 3 of 15 in ${esc(facts.baseline)}).</p>
+          <p class="muted" style="font-size:12px;">Projected verification on the 15-action fixture (up from 3 of 15 in ${esc(facts.baseline)}).</p>
         </div>
         <div class="pres-metric-card">
-          <span class="pres-pill warn">Usability · Measured</span>
+          <span class="pres-pill warn">Observed · Measured</span>
           <div class="pres-metric-val unknown">Unknown</div>
           <p class="muted" style="font-size:12px;">Real team usability is not yet measured. OR-6 second-role suite has no recorded run.</p>
         </div>
         <div class="pres-metric-card">
-          <span class="pres-pill ${facts.agreed ? 'ok' : 'danger'}">Delivery ledger</span>
+          <span class="pres-pill ${facts.agreed ? 'ok' : 'danger'}">Observed · Delivery ledger</span>
           <div class="pres-metric-val">${facts.agreed ? '0 blocked' : '1 blocked'}</div>
           <p class="muted" style="font-size:12px;">${esc(facts.taskSummary)}.</p>
         </div>
@@ -1261,7 +1282,7 @@ export function mount(root, ctx) {
     }
 
     // Closing or custom slide
-    return `<div class="pres-cover-grid">
+    return `<div class="pres-cover-grid is-closing">
       <div>
         ${bulletsHtml}
       </div>
@@ -1326,7 +1347,7 @@ export function mount(root, ctx) {
           <div class="pres-drawer-head">
             <div>
               <div class="eyebrow">Deliberate refresh</div>
-              <h2 style="font-size:18px;font-weight:700;">Review newer board evidence</h2>
+              <h2 tabindex="-1" style="font-size:18px;font-weight:700;">Review newer board evidence</h2>
             </div>
             <button type="button" class="btn pres-btn-icon" data-action="close-drawer" aria-label="Close">${icon('close') || '×'}</button>
           </div>
@@ -1398,7 +1419,7 @@ export function mount(root, ctx) {
           <div class="pres-drawer-head">
             <div>
               <div class="eyebrow">Project-level branding</div>
-              <h2 style="font-size:18px;font-weight:700;">Agent Board theme</h2>
+              <h2 tabindex="-1" style="font-size:18px;font-weight:700;">Agent Board theme</h2>
             </div>
             <button type="button" class="btn pres-btn-icon" data-action="close-drawer" aria-label="Close">${icon('close') || '×'}</button>
           </div>
@@ -1410,7 +1431,7 @@ export function mount(root, ctx) {
               <div class="pres-segmented">
                 ${['monogram', 'beacon', 'grid']
                   .map(
-                    (l) => `<button type="button" class="pres-seg-btn ${local.brand.logo === l ? 'active' : ''}" data-action="brand-set" data-key="logo" data-val="${l}">${l.charAt(0).toUpperCase() + l.slice(1)}</button>`,
+                    (l) => `<button type="button" class="pres-seg-btn ${local.brand.logo === l ? 'active' : ''}" aria-pressed="${local.brand.logo === l ? 'true' : 'false'}" data-action="brand-set" data-key="logo" data-val="${l}">${l.charAt(0).toUpperCase() + l.slice(1)}</button>`,
                   )
                   .join('')}
               </div>
@@ -1421,7 +1442,7 @@ export function mount(root, ctx) {
               <div class="pres-swatch-row">
                 ${BRAND_SWATCHES.primary
                   .map(
-                    (hex) => `<button type="button" class="pres-swatch ${local.brand.primary === hex ? 'active' : ''}" style="background:${hex}" data-action="brand-set" data-key="primary" data-val="${hex}" aria-label="Primary ${hex}"></button>`,
+                    (hex) => `<button type="button" class="pres-swatch ${local.brand.primary === hex ? 'active' : ''}" aria-pressed="${local.brand.primary === hex ? 'true' : 'false'}" style="background:${hex}" data-action="brand-set" data-key="primary" data-val="${hex}" aria-label="Primary ${hex}"></button>`,
                   )
                   .join('')}
               </div>
@@ -1432,7 +1453,7 @@ export function mount(root, ctx) {
               <div class="pres-swatch-row">
                 ${BRAND_SWATCHES.secondary
                   .map(
-                    (hex) => `<button type="button" class="pres-swatch ${local.brand.secondary === hex ? 'active' : ''}" style="background:${hex}" data-action="brand-set" data-key="secondary" data-val="${hex}" aria-label="Secondary ${hex}"></button>`,
+                    (hex) => `<button type="button" class="pres-swatch ${local.brand.secondary === hex ? 'active' : ''}" aria-pressed="${local.brand.secondary === hex ? 'true' : 'false'}" style="background:${hex}" data-action="brand-set" data-key="secondary" data-val="${hex}" aria-label="Secondary ${hex}"></button>`,
                   )
                   .join('')}
               </div>
@@ -1441,17 +1462,17 @@ export function mount(root, ctx) {
             <div class="pres-field">
               <span class="pres-field-label">Slide theme</span>
               <div class="pres-segmented">
-                <button type="button" class="pres-seg-btn ${local.brand.theme === 'light' ? 'active' : ''}" data-action="brand-set" data-key="theme" data-val="light">Light</button>
-                <button type="button" class="pres-seg-btn ${local.brand.theme === 'dark' ? 'active' : ''}" data-action="brand-set" data-key="theme" data-val="dark">Dark</button>
+                <button type="button" class="pres-seg-btn ${local.brand.theme === 'light' ? 'active' : ''}" aria-pressed="${local.brand.theme === 'light' ? 'true' : 'false'}" data-action="brand-set" data-key="theme" data-val="light">Light</button>
+                <button type="button" class="pres-seg-btn ${local.brand.theme === 'dark' ? 'active' : ''}" aria-pressed="${local.brand.theme === 'dark' ? 'true' : 'false'}" data-action="brand-set" data-key="theme" data-val="dark">Dark</button>
               </div>
             </div>
 
             <div class="pres-field">
               <span class="pres-field-label">Typography pairing</span>
               <div class="pres-segmented">
-                <button type="button" class="pres-seg-btn ${local.brand.font === 'editorial' ? 'active' : ''}" data-action="brand-set" data-key="font" data-val="editorial">Inter Editorial</button>
-                <button type="button" class="pres-seg-btn ${local.brand.font === 'executive' ? 'active' : ''}" data-action="brand-set" data-key="font" data-val="executive">Georgia Executive</button>
-                <button type="button" class="pres-seg-btn ${local.brand.font === 'technical' ? 'active' : ''}" data-action="brand-set" data-key="font" data-val="technical">Inter Technical</button>
+                <button type="button" class="pres-seg-btn ${local.brand.font === 'editorial' ? 'active' : ''}" aria-pressed="${local.brand.font === 'editorial' ? 'true' : 'false'}" data-action="brand-set" data-key="font" data-val="editorial">Inter Editorial</button>
+                <button type="button" class="pres-seg-btn ${local.brand.font === 'executive' ? 'active' : ''}" aria-pressed="${local.brand.font === 'executive' ? 'true' : 'false'}" data-action="brand-set" data-key="font" data-val="executive">Georgia Executive</button>
+                <button type="button" class="pres-seg-btn ${local.brand.font === 'technical' ? 'active' : ''}" aria-pressed="${local.brand.font === 'technical' ? 'true' : 'false'}" data-action="brand-set" data-key="font" data-val="technical">Inter Technical</button>
               </div>
             </div>
 
@@ -1476,7 +1497,7 @@ export function mount(root, ctx) {
           <div class="pres-drawer-head">
             <div>
               <div class="eyebrow">PowerPoint export (.pptx only)</div>
-              <h2 style="font-size:18px;font-weight:700;">Labeled export sequence preview</h2>
+              <h2 tabindex="-1" style="font-size:18px;font-weight:700;">Labeled export sequence preview</h2>
             </div>
             <button type="button" class="btn pres-btn-icon" data-action="close-drawer" aria-label="Close">${icon('close') || '×'}</button>
           </div>
@@ -1576,34 +1597,36 @@ export function mount(root, ctx) {
           <span class="pres-field-label">Audience</span>
           <div class="pres-segmented" role="group" aria-label="Audience">
             ${AUDIENCES.map(
-              (a) => `<button type="button" class="pres-seg-btn ${local.audience === a.id ? 'active' : ''}" data-action="set-audience" data-val="${a.id}">${esc(a.label)}</button>`,
+              (a) => `<button type="button" class="pres-seg-btn ${local.audience === a.id ? 'active' : ''}" aria-pressed="${local.audience === a.id ? 'true' : 'false'}" data-action="set-audience" data-val="${a.id}">${esc(a.label)}</button>`,
             ).join('')}
           </div>
         </div>
 
         <div class="pres-field">
           <span class="pres-field-label">Scope</span>
-          <select class="pres-select" aria-label="Scope" data-action="set-scope">
-            ${(isEmpty ? [{ id: 'product', label: 'Agent Board · Planning pipeline' }] : SCOPES)
-              .map((s) => `<option value="${s.id}" ${local.scope === s.id ? 'selected' : ''}>${esc(s.label)}</option>`)
+          <div class="pres-segmented" role="group" aria-label="Scope">
+            ${(isEmpty ? [{ id: 'product', label: 'Product', full: 'Agent Board · Planning pipeline' }] : SCOPES)
+              .map(
+                (s) => `<button type="button" class="pres-seg-btn ${local.scope === s.id ? 'active' : ''}" aria-pressed="${local.scope === s.id ? 'true' : 'false'}" data-action="set-scope" data-val="${s.id}" title="${esc(s.full || s.label)}">${esc(s.label)}</button>`,
+              )
               .join('')}
-          </select>
+          </div>
         </div>
 
         <div class="pres-field">
           <span class="pres-field-label">Purpose</span>
           <select class="pres-select" aria-label="Purpose" data-action="set-purpose">
-            ${PURPOSES.map((p) => `<option value="${p.id}" ${local.purpose === p.id ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}
+            ${(isEmpty ? EMPTY_PURPOSES : PURPOSES).map((p) => `<option value="${p.id}" ${local.purpose === p.id ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}
           </select>
         </div>
 
         <div class="pres-field">
           <span class="pres-field-label">Duration</span>
           <div class="pres-duration-row">
-            <div class="pres-segmented">
+            <div class="pres-segmented" role="group" aria-label="Duration">
               ${[5, 10, 15]
                 .map(
-                  (m) => `<button type="button" class="pres-seg-btn ${local.duration === m ? 'active' : ''}" data-action="set-duration" data-val="${m}">${m}m</button>`,
+                  (m) => `<button type="button" class="pres-seg-btn ${local.duration === m ? 'active' : ''}" aria-pressed="${local.duration === m ? 'true' : 'false'}" data-action="set-duration" data-val="${m}">${m}m</button>`,
                 )
                 .join('')}
             </div>
@@ -1654,7 +1677,7 @@ export function mount(root, ctx) {
                   <div class="pres-outline-tools">
                     <button type="button" class="pres-mini-btn" data-action="move-slide" data-dir="-1" data-slide-id="${esc(s.id)}" ${idx === 0 ? 'disabled title="Already first slide"' : ''}>Up</button>
                     <button type="button" class="pres-mini-btn" data-action="move-slide" data-dir="1" data-slide-id="${esc(s.id)}" ${idx === deck.slides.length - 1 ? 'disabled title="Already last slide"' : ''}>Down</button>
-                    <button type="button" class="pres-mini-btn ${s.hidden ? 'active' : ''}" data-action="toggle-hide" data-slide-id="${esc(s.id)}">${s.hidden ? 'Show' : 'Hide'}</button>
+                    <button type="button" class="pres-mini-btn ${s.hidden ? 'active' : ''}" aria-pressed="${s.hidden ? 'true' : 'false'}" data-action="toggle-hide" data-slide-id="${esc(s.id)}">${s.hidden ? 'Show' : 'Hide'}</button>
                     <div class="pres-overflow-wrap">
                       <button type="button" class="pres-mini-btn" data-action="toggle-slide-menu" data-slide-id="${esc(s.id)}" aria-haspopup="menu" aria-expanded="${menuOpen ? 'true' : 'false'}" aria-label="More slide actions">More</button>
                       ${
@@ -1757,11 +1780,11 @@ export function mount(root, ctx) {
           <button type="button" class="btn" data-action="nav-slide" data-dir="-1" ${idx === 0 ? 'disabled title="First slide"' : ''}>${icon('left')} Prev</button>
           <span style="font-size:13px;font-weight:600;">${idx + 1} / ${visible.length}</span>
           <button type="button" class="btn" data-action="nav-slide" data-dir="1" ${idx >= visible.length - 1 ? 'disabled title="Last slide"' : ''}>Next ${icon('right')}</button>
-          <button type="button" class="btn" data-action="toggle-overview">${local.overviewOpen ? 'Back to slide' : 'Overview (G)'}</button>
+          <button type="button" class="btn" aria-pressed="${local.overviewOpen ? 'true' : 'false'}" data-action="toggle-overview">${local.overviewOpen ? 'Back to slide' : 'Overview (G)'}</button>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="btn ${local.pointerOn ? 'primary' : ''}" data-action="toggle-pointer">Pointer</button>
-          <button type="button" class="btn ${local.annotateOn ? 'primary' : ''}" data-action="toggle-annotate">Annotate</button>
+          <button type="button" class="btn ${local.pointerOn ? 'primary' : ''}" aria-pressed="${local.pointerOn ? 'true' : 'false'}" data-action="toggle-pointer">Pointer</button>
+          <button type="button" class="btn ${local.annotateOn ? 'primary' : ''}" aria-pressed="${local.annotateOn ? 'true' : 'false'}" data-action="toggle-annotate">Annotate</button>
           ${
             (local.annotations[slide.id] || []).length
               ? `<button type="button" class="btn" data-action="clear-ink">Clear ink</button>`
@@ -1813,8 +1836,8 @@ export function mount(root, ctx) {
               <button type="button" class="btn" data-action="nav-slide" data-dir="1" ${idx >= visible.length - 1 ? 'disabled title="Last slide"' : ''}>Next</button>
             </div>
             <div style="display:flex;align-items:center;gap:8px;">
-              <button type="button" class="btn ${local.pointerOn ? 'primary' : ''}" data-action="toggle-pointer">Pointer</button>
-              <button type="button" class="btn ${local.annotateOn ? 'primary' : ''}" data-action="toggle-annotate">Annotate</button>
+              <button type="button" class="btn ${local.pointerOn ? 'primary' : ''}" aria-pressed="${local.pointerOn ? 'true' : 'false'}" data-action="toggle-pointer">Pointer</button>
+              <button type="button" class="btn ${local.annotateOn ? 'primary' : ''}" aria-pressed="${local.annotateOn ? 'true' : 'false'}" data-action="toggle-annotate">Annotate</button>
               ${(local.annotations[slide.id] || []).length ? `<button type="button" class="btn" data-action="clear-ink">Clear ink</button>` : ''}
             </div>
           </div>
@@ -1882,7 +1905,7 @@ export function mount(root, ctx) {
                         </div>`,
                       )
                       .join('')
-                  : `<div style="font-size:12px;color:#a3aba2;">Ask about U12, #306, v2.7.1-rc.1, or usability measurements. Answers stay private.</div>`
+                  : `<div style="font-size:12px;color:#a3aba2;">${liveFacts.scenario === 'empty' ? 'Ask about this Epic privately. Answers stay private.' : 'Ask about U12, #306, v2.7.1-rc.1, or usability measurements. Answers stay private.'}</div>`
               }
             </div>
             <form data-action="qa-submit" style="display:flex;gap:6px;">
@@ -1896,7 +1919,19 @@ export function mount(root, ctx) {
     </div>`
   }
 
-  function render() {
+  function focusTarget(selector, fallbackSelector = '') {
+    const pick = (sel) => {
+      if (!sel) return null
+      const el = root.querySelector(sel)
+      return el && !el.disabled ? el : null
+    }
+    const target = pick(selector) || pick(fallbackSelector)
+    if (target && typeof target.focus === 'function') {
+      target.focus()
+    }
+  }
+
+  function render(focusSelector = '', fallbackSelector = '') {
     applyBrandAttrs()
     const liveFacts = readLiveFacts(ctx.state, local.simSourceDelta)
     const deck = getDeck()
@@ -1914,9 +1949,12 @@ export function mount(root, ctx) {
       root.innerHTML = renderStudio(deck, slide, drift, liveFacts)
     }
     syncTimer()
+    if (focusSelector || fallbackSelector) {
+      focusTarget(focusSelector, fallbackSelector)
+    }
   }
 
-  function rebuildDeckForConfig(announce) {
+  function rebuildDeckForConfig(announce, focusSelector = '') {
     const liveFacts = readLiveFacts(ctx.state, local.simSourceDelta)
     const nextDeck = createDeckSnapshot(
       local.versions.length + 1,
@@ -1932,18 +1970,22 @@ export function mount(root, ctx) {
     local.selectedSlideId = nextDeck.slides[0].id
     local.openMenuSlideId = null
     if (announce) toast(announce)
-    render()
+    render(focusSelector)
   }
 
-  function stepSlide(dir) {
+  function stepSlide(dir, restoreNavFocus = false) {
     const deck = getDeck()
     const visible = getVisibleSlides(deck)
     const cur = visible.findIndex((s) => s.id === local.selectedSlideId)
     const nextIdx = Math.max(0, Math.min(visible.length - 1, (cur < 0 ? 0 : cur) + dir))
+    const primarySel = restoreNavFocus ? `[data-action="nav-slide"][data-dir="${dir}"]` : ''
+    const fallbackSel = restoreNavFocus ? `[data-action="nav-slide"][data-dir="${-dir}"]` : ''
     if (visible[nextIdx] && visible[nextIdx].id !== local.selectedSlideId) {
       local.selectedSlideId = visible[nextIdx].id
       local.overviewOpen = false
-      render()
+      render(primarySel, fallbackSel)
+    } else if (restoreNavFocus) {
+      focusTarget(primarySel, fallbackSel)
     }
   }
 
@@ -2097,25 +2139,42 @@ export function mount(root, ctx) {
 
       if (action === 'close-drawer-backdrop') {
         if (e.target === el) {
+          const prev = local.drawer
           local.drawer = null
-          render()
+          render(prev ? `[data-action="open-drawer"][data-drawer="${prev}"]` : '')
         }
         return
       }
       if (action === 'close-drawer') {
+        const prev = local.drawer
         local.drawer = null
-        render()
+        render(prev ? `[data-action="open-drawer"][data-drawer="${prev}"]` : '')
         return
       }
       if (action === 'open-drawer') {
         local.drawer = el.dataset.drawer
-        render()
+        render('.pres-drawer h2[tabindex="-1"]')
         return
       }
       if (action === 'set-audience') {
-        if (local.audience !== el.dataset.val) {
-          local.audience = el.dataset.val
-          rebuildDeckForConfig(`Switched story to ${AUDIENCES.find((a) => a.id === local.audience)?.label} audience`)
+        const val = el.dataset.val
+        const sel = `[data-action="set-audience"][data-val="${val}"]`
+        if (local.audience !== val) {
+          local.audience = val
+          rebuildDeckForConfig(`Switched story to ${AUDIENCES.find((a) => a.id === local.audience)?.label} audience`, sel)
+        } else {
+          focusTarget(sel)
+        }
+        return
+      }
+      if (action === 'set-scope') {
+        const val = el.dataset.val
+        const sel = `[data-action="set-scope"][data-val="${val}"]`
+        if (local.scope !== val) {
+          local.scope = val
+          rebuildDeckForConfig(`Updated scope: ${SCOPES.find((s) => s.id === local.scope)?.label}`, sel)
+        } else {
+          focusTarget(sel)
         }
         return
       }
@@ -2125,7 +2184,7 @@ export function mount(root, ctx) {
         const deck = getDeck()
         deck.duration = mins
         deck.slides = allocateMinutes(deck.slides, mins)
-        render()
+        render(`[data-action="set-duration"][data-val="${mins}"]`)
         return
       }
       if (action === 'propose-outline') {
@@ -2143,7 +2202,11 @@ export function mount(root, ctx) {
         e.stopPropagation()
         const sid = el.dataset.slideId
         local.openMenuSlideId = local.openMenuSlideId === sid ? null : sid
-        render()
+        render(
+          local.openMenuSlideId
+            ? `.pres-outline-item[data-slide-id="${sid}"] .pres-overflow-item`
+            : `[data-action="toggle-slide-menu"][data-slide-id="${sid}"]`,
+        )
         return
       }
       if (action === 'select-slide') {
@@ -2154,12 +2217,17 @@ export function mount(root, ctx) {
       }
       if (action === 'move-slide') {
         const deck = getDeck()
-        const idx = deck.slides.findIndex((s) => s.id === el.dataset.slideId)
-        const targetIdx = idx + Number(el.dataset.dir)
+        const sid = el.dataset.slideId
+        const dir = Number(el.dataset.dir)
+        const idx = deck.slides.findIndex((s) => s.id === sid)
+        const targetIdx = idx + dir
         if (idx >= 0 && targetIdx >= 0 && targetIdx < deck.slides.length) {
           const [item] = deck.slides.splice(idx, 1)
           deck.slides.splice(targetIdx, 0, item)
-          render()
+          render(
+            `[data-action="move-slide"][data-slide-id="${sid}"][data-dir="${dir}"]`,
+            `[data-action="move-slide"][data-slide-id="${sid}"][data-dir="${-dir}"]`,
+          )
         }
         return
       }
@@ -2287,22 +2355,30 @@ export function mount(root, ctx) {
       }
       if (action === 'compare-mode') {
         local.compareMode = el.dataset.mode
-        render()
+        render(`[data-action="compare-mode"][data-mode="${local.compareMode}"]`)
         return
       }
       if (action === 'replay-step') {
+        if (el.getAttribute('aria-disabled') === 'true') return
         local.replayStep = Number(el.dataset.step) || 0
-        render()
+        const nav = el.dataset.replayNav
+        if (nav === 'next') {
+          render('[data-replay-nav="next"]')
+        } else if (nav === 'prev') {
+          render('[data-replay-nav="prev"]')
+        } else {
+          render(`.pres-step-btn[data-step="${local.replayStep}"]`)
+        }
         return
       }
       if (action === 'diagram-zoom') {
         local.diagramZoom = Number(el.dataset.zoom) || 1
-        render()
+        render(`[data-action="diagram-zoom"][data-zoom="${local.diagramZoom === 1 ? '1.25' : '1'}"]`)
         return
       }
       if (action === 'diagram-expand') {
         local.diagramExpanded = !local.diagramExpanded
-        render()
+        render('[data-action="diagram-expand"]')
         return
       }
       if (action === 'preview-evidence') {
@@ -2318,14 +2394,14 @@ export function mount(root, ctx) {
         local.mode = 'present'
         local.overviewOpen = false
         local.drawer = null
-        render()
+        render('[data-action="nav-slide"][data-dir="1"]', '[data-action="exit-present"]')
         return
       }
       if (action === 'enter-presenter') {
         local.mode = 'presenter'
         local.overviewOpen = false
         local.drawer = null
-        render()
+        render('[data-action="nav-slide"][data-dir="1"]', '[data-action="exit-present"]')
         return
       }
       if (action === 'exit-present') {
@@ -2333,34 +2409,34 @@ export function mount(root, ctx) {
         local.overviewOpen = false
         local.pointerOn = false
         local.annotateOn = false
-        render()
+        render('[data-action="enter-present"]')
         return
       }
       if (action === 'nav-slide') {
-        stepSlide(Number(el.dataset.dir) || 0)
+        stepSlide(Number(el.dataset.dir) || 0, true)
         return
       }
       if (action === 'jump-slide') {
         local.selectedSlideId = el.dataset.slideId
         local.overviewOpen = false
-        render()
+        render('[data-action="nav-slide"][data-dir="1"]', '[data-action="nav-slide"][data-dir="-1"]')
         return
       }
       if (action === 'toggle-overview') {
         local.overviewOpen = !local.overviewOpen
-        render()
+        render('[data-action="toggle-overview"]')
         return
       }
       if (action === 'toggle-pointer') {
         local.pointerOn = !local.pointerOn
         if (local.pointerOn) local.annotateOn = false
-        render()
+        render('[data-action="toggle-pointer"]')
         return
       }
       if (action === 'toggle-annotate') {
         local.annotateOn = !local.annotateOn
         if (local.annotateOn) local.pointerOn = false
-        render()
+        render('[data-action="toggle-annotate"]')
         return
       }
       if (action === 'clear-ink') {
@@ -2433,7 +2509,7 @@ export function mount(root, ctx) {
       }
       if (action === 'brand-set') {
         local.brand[el.dataset.key] = el.dataset.val
-        render()
+        render(`[data-action="brand-set"][data-key="${el.dataset.key}"][data-val="${el.dataset.val}"]`)
         return
       }
       if (action === 'confirm-pptx') {
@@ -2518,19 +2594,21 @@ export function mount(root, ctx) {
 
       if (e.key === 'Escape') {
         if (local.openMenuSlideId) {
+          const sid = local.openMenuSlideId
           local.openMenuSlideId = null
-          render()
+          render(`[data-action="toggle-slide-menu"][data-slide-id="${sid}"]`)
         } else if (local.drawer) {
+          const prev = local.drawer
           local.drawer = null
-          render()
+          render(`[data-action="open-drawer"][data-drawer="${prev}"]`)
         } else if (local.overviewOpen) {
           local.overviewOpen = false
-          render()
+          render('[data-action="toggle-overview"]')
         } else if (local.mode !== 'studio') {
           local.mode = 'studio'
           local.pointerOn = false
           local.annotateOn = false
-          render()
+          render('[data-action="enter-present"]')
         }
         return
       }

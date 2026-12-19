@@ -13,6 +13,18 @@
   cursor: not-allowed;
 }
 
+.ux-story button:focus-visible,
+.ux-story summary:focus-visible,
+.ux-story [tabindex]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ux-story h1[tabindex="-1"]:focus,
+.ux-story h2[tabindex="-1"]:focus {
+  outline: none;
+}
+
 .ux-story .btn.primary:disabled {
   background: var(--wash);
   color: var(--muted);
@@ -942,10 +954,9 @@
 
   .ux-story .story-mobile-chapters {
     display: flex;
+    flex-wrap: wrap;
     gap: 6px;
-    overflow-x: auto;
     padding-bottom: 4px;
-    -webkit-overflow-scrolling: touch;
   }
 
   .ux-story .story-mobile-chapters .story-chapter-btn {
@@ -981,5 +992,18 @@
 
   .ux-story .story-hero h1 {
     font-size: 26px;
+  }
+}
+
+@media (pointer: coarse) {
+  .ux-story .btn,
+  .ux-story .story-btn-sm,
+  .ux-story .story-scope-tab,
+  .ux-story .story-collapse-btn,
+  .ux-story .story-chapter-btn,
+  .ux-story .story-rail-link,
+  .ux-story .story-proto-disclosure summary {
+    min-height: 40px;
+    min-width: 40px;
   }
 }

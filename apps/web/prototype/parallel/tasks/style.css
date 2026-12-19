@@ -6,6 +6,19 @@
   color: var(--ink);
 }
 
+.ux-tasks button:focus-visible,
+.ux-tasks select:focus-visible,
+.ux-tasks input:focus-visible,
+.ux-tasks textarea:focus-visible,
+.ux-tasks [tabindex]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.ux-tasks .tm-mobile-filter-toggle {
+  display: none;
+}
+
 .ux-tasks .tm-shell {
   display: flex;
   flex-direction: column;
@@ -903,6 +916,22 @@
   box-shadow: 0 2px 6px rgba(32, 34, 31, 0.22);
 }
 
+.ux-tasks .tm-pin.is-selected {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px rgba(24, 88, 69, 0.3);
+}
+
+.ux-tasks .tm-pin-card.is-selected {
+  border-color: var(--accent);
+  background: var(--paper);
+  box-shadow: 0 0 0 2px rgba(24, 88, 69, 0.14);
+}
+
+.ux-tasks .tm-pin-select {
+  padding: 2px 6px;
+  min-height: 28px;
+}
+
 .ux-tasks .tm-pin-form {
   padding: 12px;
   border: 1px solid var(--accent);
@@ -984,6 +1013,19 @@
     padding: 12px 14px;
   }
 
+  .ux-tasks .tm-mobile-filter-toggle {
+    display: inline-flex;
+  }
+
+  .ux-tasks .tm-shell:not(.tm-filters-open) .tm-filter-bar,
+  .ux-tasks .tm-shell:not(.tm-filters-open) .tm-fields {
+    display: none;
+  }
+
+  .ux-tasks .tm-shell.tm-filters-open .tm-fields {
+    display: flex;
+  }
+
   .ux-tasks h1 {
     font-size: 24px;
   }
@@ -1053,5 +1095,23 @@
 
   .ux-tasks .tm-pin {
     display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .ux-tasks .btn,
+  .ux-tasks .tm-pill,
+  .ux-tasks .tm-open-inline,
+  .ux-tasks .tm-pin-select,
+  .ux-tasks .tm-select-wrap select {
+    min-height: 40px;
+  }
+
+  .ux-tasks .tm-pick-btn,
+  .ux-tasks .tm-pin {
+    min-width: 40px;
+    min-height: 40px;
+    width: 40px;
+    height: 40px;
   }
 }

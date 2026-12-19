@@ -84,7 +84,7 @@ export function mount(root, ctx) {
   const delivery = s.scenario === 'delivery'
   const pic = (key, caption = '') => key === PENDING
     ? `<div class="pending" role="img" aria-label="Capture pending">Capture pending · run the v2-team e2e</div>`
-    : `<img src="${ctx.capture(key)}" alt="${e(caption || 'Agent Board screen')}" loading="lazy"><small class="cap">Captured on the Checkout demo fixture</small>`
+    : `<img src="${ctx.capture(key)}" alt="${e(caption || 'Agent Board screen')}" loading="lazy"><small class="cap">Agent Board screen · demo data · captured 15 Dec (f8a6fdc)</small>`
   const timers = new Set()
   const later = (fn, ms) => { const rec = {fn}; rec.id = setTimeout(() => { timers.delete(rec); fn() }, ms); timers.add(rec) }
   signal.addEventListener('abort', () => { for (const rec of timers) { clearTimeout(rec.id); rec.fn() } timers.clear() }, {once:true})
@@ -196,11 +196,12 @@ export function mount(root, ctx) {
       <p>${n.why}</p>${d.length ? `<p class="muted">${d.map(c => NODES[c].title + ' · ' + status(c)).join('<br>')}</p>` : ''}
       <div class="row">${btn('open', 'Details', '', `data-k="${k}"`)}${btn('full', 'Full width ' + icon('expand'), 'quiet', `data-k="${k}"`)}</div></div>` : ''
     return `<div class="top"><span class="eyebrow">${kindOf(k)}</span><span class="chip" data-tone="${TONE[st] || 'blue'}">${st}${st === 'Partial' ? ' · ' + agreedCount(k) + '/' + d.length : ''}</span></div>
-      <button type="button" class="title" data-action="expand" data-k="${k}" aria-expanded="${!!l.expanded[k]}">${n.title}</button>
+      <button type="button" class="title" data-action="open" data-k="${k}" title="Open details">${n.title}</button>
       <p class="text">${text}</p><p class="meta">${meta}</p>${flag}${more}
-      <div class="foot">${foot}${btn('open', 'Details ' + icon('right'), 'quiet', `data-k="${k}" aria-label="Details for ${e(n.title)}"`)}</div>`
+      <div class="foot">${foot}<span class="foot-actions">${btn('expand', l.expanded[k] ? 'Less' : 'More', 'quiet', `data-k="${k}" aria-expanded="${!!l.expanded[k]}" aria-label="${l.expanded[k] ? 'Show less' : 'Show more'} on ${e(n.title)}"`)}${btn('open', 'Details ' + icon('right'), 'quiet', `data-k="${k}" aria-label="Details for ${e(n.title)}"`)}</span></div>`
   }
-  function paint() {
+  function paint() { keepFocus(world, paintCards) }
+  function paintCards() {
     for (const k of KEYS) {
       const el = card(k)
       el.dataset.status = status(k)
@@ -329,17 +330,42 @@ export function mount(root, ctx) {
   }, {signal})
 
   // ---------- side panel ----------
+  // Brief section route (brief/index.js): <draft|vN>/<section>; 'count' also selects U12 in §8
+  function briefRoute(k) { return NODES[k].brief === 'count' ? 'count' : (hasDraft() ? 'draft' : 'v' + s.published) + '/criteria' }
+  const body = () => panel.querySelector('.body')
   function show(k, full = false) {
     l.panel = k
     l.full = full
     if (NODES[k]) l.focus = k
     mark(); lines(); drawPanel()
-    panel.scrollTop = 0
+    body().scrollTop = 0
     panel.querySelector('h2')?.focus({preventScroll:true})
+    syncHash()
   }
-  function close() { l.panel = ''; l.full = false; drawPanel(); stage.focus({preventScroll:true}) }
+  function close() { l.panel = ''; l.full = false; drawPanel(); stage.focus({preventScroll:true}); syncHash() }
+  // Keep the address on the selected item without adding history entries (Back still leaves the Plan map)
+  function syncHash() {
+    const k = NODES[l.panel] ? l.panel : ''
+    const h = '#plan' + (k ? '/' + k : '')
+    if (signal.aborted || location.hash === h) return
+    history.replaceState(history.state, '', h)
+    l.route = k
+  }
+  // Re-rendering replaces controls; put focus back on the same control, or on the panel heading
+  const focusKey = el => ['action', 'k', 'n', 'src', 'option', 'draft', 'field', 'pick', 'edit'].map(a => el.dataset?.[a] != null ? `[data-${a}="${String(el.dataset[a]).replace(/["\\]/g, '\\$&')}"]` : '').join('')
+  function keepFocus(scope, fn) {
+    const a = document.activeElement
+    const had = a && a !== document.body && scope.contains(a)
+    const key = had ? focusKey(a) : ''
+    fn()
+    if (!had || signal.aborted || scope.contains(document.activeElement)) return
+    const back = key && scope.querySelector(key)
+    if (back) back.focus({preventScroll:true})
+    else (scope.querySelector('h2') || stage).focus({preventScroll:true})
+  }
   function drawPanel() {
-    const k = l.panel, keep = panel.scrollTop
+    const k = l.panel, keep = body()?.scrollTop || 0
+    const act = document.activeElement, wasIn = !!act && panel.contains(act), wasKey = wasIn ? focusKey(act) : ''
     panel.hidden = !k
     planner.classList.toggle('has-panel', !!k)
     planner.classList.toggle('wide', !!k && !!l.full)
@@ -348,7 +374,11 @@ export function mount(root, ctx) {
     panel.innerHTML = `<div class="bar"><span class="eyebrow">${label}</span><div>
       ${btn('wide', icon('expand'), 'quiet', `aria-label="${l.full ? 'Exit full width' : 'Full width'}" title="${l.full ? 'Exit full width' : 'Full width'}"`)}${btn('close', icon('close'), 'quiet', 'aria-label="Close details"')}</div></div>
       <div class="body">${NODES[k] ? details(k) : k === 'issues' ? issuesPanel() : proposalPanel()}</div>`
-    panel.scrollTop = keep
+    if (body()) body().scrollTop = keep
+    if (!l.focusNext && wasIn && !panel.contains(document.activeElement)) {
+      const back = wasKey && panel.querySelector(wasKey)
+      ;(back || panel.querySelector('h2'))?.focus({preventScroll:true})
+    }
     if (l.focusNext) {
       const b = panel.querySelector(`[data-action="${l.focusNext}"]`)
       l.focusNext = ''
@@ -364,7 +394,7 @@ export function mount(root, ctx) {
     const body = k === 'count' ? countReview() : n.dec ? decisionPanel(k) : `<p class="status-line"><span class="chip" data-tone="${TONE[status(k)] || 'blue'}">${status(k)}</span> Product and Engineering</p>`
     const linked = n.tasks || n.shapes || n.blocks
     return `<h2 tabindex="-1">${n.title}</h2><p class="lead">${n.text}</p>
-      <div class="links">${btn('brief', icon('brief') + (hasDraft() ? ' Brief v' + s.briefVersion + ' draft' : ' Brief v' + s.published) + ' · ' + (n.brief === 'count' ? 'Open questions' : 'Requirements'), 'quiet', `data-k="${k}"`)}${linked && linked.length === 1 ? taskLinks(linked[0]) : ''}</div>
+      <div class="links">${btn('brief', icon('brief') + (hasDraft() ? ' Brief v' + s.briefVersion + ' draft' : ' Brief v' + s.published) + ' · ' + (n.brief === 'count' ? '§8 Open questions' : '§6 Success criteria'), 'quiet', `data-k="${k}"`)}${linked && linked.length === 1 ? taskLinks(linked[0]) : ''}</div>
       ${body}
       ${n.tasks ? `<h3>Tasks</h3>${taskRows(n.tasks)}` : ''}
       ${k === 'C2' ? suggestedLink() : ''}
@@ -377,7 +407,7 @@ export function mount(root, ctx) {
       <h3>Discussion</h3>${k === 'count' ? '<p><b>Theo · Engineering</b> · Does a task with three questions add one or three to your badge?</p>' : '<p><b>Theo · Engineering</b> · Derive everything from needs-you.ts; do not add a second query.</p>'}
       ${(l.notes[k] || []).map(t => `<p><b>You</b> · ${e(t)}</p>`).join('')}
       <textarea data-draft="note:${k}" aria-label="Discussion comment" placeholder="Add a comment">${e(l.drafts['note:' + k] || '')}</textarea>
-      <div class="row">${btn('comment', 'Post comment', '', `data-k="${k}"`)}</div>${k === 'count' ? countFooter() : ''}`
+      <div class="row">${btn('comment', 'Post comment', '', `data-k="${k}"`)}</div>`
   }
   function suggestedLink() {
     if (l.link === 'confirmed') return `<div class="notice green"><b>Dependency confirmed · OR-5 before OR-6</b><p>A second-role check includes the invite flow.</p>${btn('link-undo', 'Undo', 'quiet')}</div>`
@@ -402,8 +432,8 @@ export function mount(root, ctx) {
   }
   function optionCards(editable) {
     return `<div class="options">${OPTIONS.map((o, i) => `<label class="option ${l.choice === o.title ? 'chosen' : ''}">
-      ${editable ? `<input type="radio" name="count-option" data-option="${i}" ${l.choice === o.title ? 'checked' : ''}>` : ''}
-      ${pic(o.pic)}<b>${o.title}</b><span>${o.body}</span>
+      ${editable ? `<input type="radio" name="count-option" data-option="${i}" aria-labelledby="pl-opt${i}-t" aria-describedby="pl-opt${i}-d pl-opt${i}-p" ${l.choice === o.title ? 'checked' : ''}>` : ''}
+      <span${editable ? ` id="pl-opt${i}-p"` : ''}>${pic(o.pic)}</span><b${editable ? ` id="pl-opt${i}-t"` : ''}>${o.title}</b><span${editable ? ` id="pl-opt${i}-d"` : ''}>${o.body}</span>
       <span class="muted">${o.trade}</span><span class="tags"><span>${o.effort}</span>${o.rec ? '<span class="rec">Recommended by agent</span>' : ''}${unit() === o.title ? `<span>${s.agreed ? 'Agreed' : 'Proposed'}</span>` : ''}</span></label>`).join('')}</div>`
   }
   function impacts() {
@@ -454,8 +484,8 @@ export function mount(root, ctx) {
       <details><summary>Rejected alternatives (${OPTIONS.filter(o => o.title !== unit()).length})</summary>${OPTIONS.filter(o => o.title !== unit()).map(o => `<div class="rejected"><b>${o.title}</b><p class="muted">${o.trade}</p></div>`).join('')}</details>`
     else head = `<div class="notice red"><b>OR-4 blocked · ${unit() ? 'Awaiting Theo’s confirmation' : 'Needs a counting unit'}</b>
       <p>Only OR-4 needs this answer. OR-1, OR-2, OR-3 and OR-5 proceed. OR-6 waits on OR-3 and OR-4.</p></div>`
-    const form = editable && !l.pending ? `<h3>${s.agreed ? 'Proposed revision' : 'Compare counting units'}</h3>${optionCards(true)}
-      <div class="grid2"><label>Classify uncertainty<select data-field="kind">${KINDS.map(t => `<option ${l.kind === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    const opts = editable && !l.pending ? `<h3>${s.agreed ? 'Proposed revision' : 'Compare counting units'}</h3>${optionCards(true)}` : ''
+    const form = editable && !l.pending ? `<div class="grid2"><label>Classify uncertainty<select data-field="kind">${KINDS.map(t => `<option ${l.kind === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <label>Affects<input value="OR-4 only" readonly></label></div>
       <label>${s.agreed ? 'New evidence' : 'Reason'}<textarea data-draft="why" placeholder="${s.agreed ? 'What changed since the agreement?' : 'Why this unit?'}">${e(l.drafts.why || '')}</textarea></label>
       ` : ''
@@ -466,7 +496,7 @@ export function mount(root, ctx) {
       <table><thead><tr><th>Work</th><th>Impact</th><th>Then</th></tr></thead><tbody>${impacts().map(([w, i, t]) => `<tr><td>${w}</td><td><span class="chip" data-tone="${/Unaffected/.test(i) ? 'green' : /conflict/.test(i) ? 'red' : 'amber'}">${i}</span></td><td>${t}</td></tr>`).join('')}</tbody></table>
       </div>` : ''
     return `<p class="status-line"><span class="chip" data-tone="${TONE[status('count')]}">${status('count')}</span> <b>${e(s.agreed ? 'Decision' : issue.kind)}</b> <span class="muted">${s.agreed ? agreedText() : unit() ? (l.requested ? 'Decided by You (Product) → waiting on Theo (Engineering)' : 'Decided by You (Product) → needs Theo (Engineering)') : 'Needs: You (Product) → Theo (Engineering)'}</span></p>
-      ${head}${review}${change}${form}
+      ${head}${review}${change}${opts}${countFooter()}${form}
       <details ${l.analysis || l.investigating ? 'open' : ''} data-toggle="agent"><summary>Investigate impact with agent</summary>
       <p class="muted">Your agent receives U12, D07, this discussion, OR-4 and OR-6.</p>
       <textarea data-draft="instructions" aria-label="Agent instructions">${e(l.drafts.instructions ?? 'Trace dependencies and recommend a counting unit.')}</textarea>
@@ -548,7 +578,7 @@ export function mount(root, ctx) {
     'zoom-in': () => zoom(1.2), 'zoom-out': () => zoom(1 / 1.2), 'zoom-reset': () => zoom(1 / l.view.z), fit,
     layout: () => { l.undoLayout = {...l.positions}; l.positions = {}; paint(); fit(); ctx.toast('Auto layout applied · Undo restores your arrangement') },
     'undo-layout': () => { l.positions = l.undoLayout || {}; l.undoLayout = null; paint() },
-    brief: k => ctx.go('brief', NODES[k].brief === 'count' ? 'count' : hasDraft() ? 'draft' : 'v' + s.published),
+    brief: k => ctx.go('brief', briefRoute(k)),
     source: (_, t) => ctx.preview('workshop', t.dataset.src),
     'preview-task': (_, t) => ctx.preview('tasks', oid(t.dataset.n)),
     'go-task': (_, t) => ctx.go('tasks', oid(t.dataset.n)),
@@ -679,4 +709,9 @@ export function mount(root, ctx) {
   drawPanel()
   if (l.view) transform(); else fit()
   if (routeChanged && NODES[l.panel]) requestAnimationFrame(() => !signal.aborted && center(l.panel))
+  // The route names an item: its panel heading gets focus. Run after the shell's own focus frame.
+  if (NODES[routeKey] && l.panel === routeKey) {
+    const head = () => { if (signal.aborted) return; const a = document.activeElement; if (a && a !== document.body && a !== root && root.contains(a) && panel.contains(a)) return; panel.querySelector('h2')?.focus({preventScroll:true}) }
+    requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(head, 0)))
+  }
 }

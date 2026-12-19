@@ -51,7 +51,7 @@ Date context: today is **Sat 19 Dec 2026** (18 Dec is a Friday, 17 Dec a Thursda
 | Lena | QA and release | Owns OR-6, the release readiness check and the rc |
 | Theo’s agent | Coding agent (writes, never decides) | Wrote the Workshop finding, proposed tasks and the suggested link |
 
-The screenshots show a demo fixture called **Checkout demo**, with personas **Dewi, Arif and Sari**. They are demo data inside the captured UI, not members of this team. When a view shows a capture, caption it as "captured on the Checkout demo fixture".
+The screenshots show a demo fixture called **Checkout demo**, with personas **Dewi, Arif and Sari**. They are demo data inside the captured UI, not members of this team. Every capture is an Agent Board screen. When a view shows one, caption it exactly "Agent Board screen · demo data · captured 15 Dec (f8a6fdc)". Do not call it "Checkout demo" in the UI: testers read that as another product.
 
 ## 3. The Epic and the chosen increment
 

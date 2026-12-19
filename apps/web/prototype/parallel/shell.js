@@ -11,9 +11,38 @@ const capture=key=>'../captures/'+key+'.png'
 const route=(p,k='')=>'#'+p+(k?'/'+encodeURIComponent(k):'')
 const btn=(cmd,symbol,title,text='')=>`<button type="button" data-shell="${cmd}" title="${esc(title)}" aria-label="${esc(title)}">${icon(symbol)}${text}</button>`
 const FOCUS_HINT='Press Esc to exit focus mode'
+// Focus rule: never leave focus on <body>. Return it to the control that triggered the change,
+// or its re-rendered twin (same data-shell/data-name), else the view's first heading.
+let trigger=null
+const lost=()=>{const a=document.activeElement;return !a||a===document.body||!a.isConnected}
+// Re-rendered twin of a removed control: same data-shell, id, aria-label, or tag + text.
+function twin(el){
+ if(!el)return null
+ if(el.isConnected)return el
+ const ok=n=>!n.disabled&&n.getClientRects().length&&!dialog.contains(n)
+ const cmd=el.dataset?.shell
+ if(cmd)return [...document.querySelectorAll(`[data-shell="${CSS.escape(cmd)}"]`)].find(n=>(n.dataset.name||'')===(el.dataset.name||'')&&ok(n))||null
+ if(el.id){const n=document.getElementById(el.id);if(n&&ok(n))return n}
+ const name=el.getAttribute?.('aria-label'),text=el.textContent.trim()
+ return [...view.querySelectorAll(el.tagName)].find(n=>ok(n)&&(name?n.getAttribute('aria-label')===name:text&&n.textContent.trim()===text))||null
+}
+// Safety net: when the focused control is removed by a re-render (shell chrome or a view), move focus on.
+let lastFocus=null
+document.addEventListener('focusin',e=>{if(!dialog.contains(e.target))lastFocus=e.target})
+setInterval(()=>{if(lastFocus&&!lastFocus.isConnected&&lost()&&!dialog.open){const t=twin(lastFocus);lastFocus=null;if(t)t.focus({preventScroll:true});else focusView()}},200)
+function focusView(){
+ const root=view.firstElementChild;if(!root)return
+ const h=root.querySelector('h1')||root.querySelector('h2')||root
+ if(!h.hasAttribute('tabindex'))h.tabIndex=-1
+ h.focus({preventScroll:true})
+}
+function restoreFocus(el=trigger){
+ requestAnimationFrame(()=>{if(!lost()||dialog.open)return;const t=twin(el);if(t&&!dialog.contains(t))t.focus({preventScroll:true});else focusView()})
+}
 function toast(message){
  $('toast').textContent=message
  clearTimeout(timer);timer=setTimeout(()=>$('toast').textContent='',3200)
+ restoreFocus()
 }
 function fullscreen(on){
  const was=document.body.classList.contains('ux-full')
@@ -39,6 +68,9 @@ function go(p,k=''){
 const parent=p=>p==='brief'?'workshop':p==='story'?'':'story'
 function back(){if(trace().length)history.back();else if(parent(page))go(parent(page))}
 function update(patch){
+ // Losing the agent interrupts every running job (same path as Workshop's "Simulate lost connection"):
+ // views hear connected:false on uxchange and keep the request for Retry; the shell stops counting the job.
+ if(patch.connected===false&&state.connected)jobs.forEach(j=>{if(j.status==='Working')j.status='Interrupted · request kept'})
  Object.assign(state,patch)
  if('briefVersion' in patch)jobs.forEach(j=>{if(j.brief&&j.made==null&&state.briefVersion>j.start)j.made=state.briefVersion})
  chrome()
@@ -114,6 +146,10 @@ function forYou(who=viewer()){
 }
 function groups(){return forYou().groups}
 function actions(){return Object.values(groups()).flat()}
+function connectAgent(){
+ if(!state.connected)update({connected:true})
+ toast('Agent connected')
+}
 function job(title){
  if(!state.connected){openAgents();return null}
  const j={title,page,id,status:'Working',brief:/\bbrief\b/i.test(title),start:state.briefVersion,made:null}
@@ -136,7 +172,7 @@ function chrome(){
   <div class="ux-rail-items">${navItem('story')}${navItem('workshop')}<div class="ux-child">${navItem('brief')}</div>
   ${['plan','tasks','features','evolution'].map(navItem).join('')}<hr>${navItem('presentation')}</div>
   <div class="ux-bottom">${btn('search','search','Search and commands','<span>Search</span><kbd>⌘ K</kbd>')}
-  ${btn('scenario','more','Change sample scenario',`<span>Prototype · ${state.scenario}</span>`)}</div>`
+  ${btn('scenario','more','Change sample scenario (now: '+state.scenario+')',`<span>Prototype build r4</span>`)}</div>`
  topbar.innerHTML=`${btn('mobile','menu','Navigation')}${backButton()}
  <button class="ux-title" data-shell="path" title="Navigation history">Planning pipeline ${icon('down')}</button>
  <span class="ux-crumb">${icon('right')}${label(page)}</span>
@@ -157,7 +193,7 @@ function panel(mode,title,body,wide=false){
  dialog.dataset.mode=mode
  dialog.className=wide?'ux-wide':''
  dialog.innerHTML=`<div class="ux-hd"><h2>${esc(title)}</h2>${btn('close','close','Close')}</div><div class="ux-panel-body">${body}</div>`
- if(!dialog.open)dialog.showModal()
+ if(!dialog.open){trigger=document.activeElement!==document.body?document.activeElement:trigger;dialog.showModal()}
 }
 function row(p,key,title,sub){
  return `<a class="ux-row" href="${route(p,key)}">${icon(p)}<div><strong>${esc(title)}</strong><small>${esc(sub)}</small></div>${icon('right')}</a>`
@@ -228,7 +264,7 @@ function search(){
  filter();input.focus()
 }
 function scenarios(){
- panel('scenario','Explore the prototype',`<p>Choose a sample starting point. Switching resets simulated edits in this tab.</p><p class="ux-reason">Prototype build r3</p>${[['empty','Empty board','Start the Planning pipeline Epic from an idea or your own sources.'],['planning','Planning','Brief v1 is published. Decide what the For-you badge counts.'],['delivery','Delivery','Compare v2.6.0 with v2.7.0, deployed to production 19 Dec 09:10.']].map(([s,t,d])=>`<button class="ux-row" data-shell="reset" data-mode="${s}">${icon(state.scenario===s?'check':'arrow')}<div><strong>${t}</strong><small>${d}</small></div></button>`).join('')}`)
+ panel('scenario','Explore the prototype',`<p>Choose a sample starting point. Switching resets simulated edits in this tab.</p><p class="ux-reason">Prototype build r4 · scenario: ${esc(state.scenario)}</p>${[['empty','Empty board','Start the Planning pipeline Epic from an idea or your own sources.'],['planning','Planning','Brief v1 is published. Decide what the For-you badge counts.'],['delivery','Delivery','Compare v2.6.0 with v2.7.0, deployed to production 19 Dec 09:10.']].map(([s,t,d])=>`<button class="ux-row" data-shell="reset" data-mode="${s}">${icon(state.scenario===s?'check':'arrow')}<div><strong>${t}</strong><small>${d}</small></div></button>`).join('')}`)
 }
 function command(cmd,el){
  switch(cmd){
@@ -242,7 +278,9 @@ function command(cmd,el){
  case 'path':panel('path','Planning pipeline',trace().map(t=>row(t.page,t.id,label(t.page),t.id||'Overview')).join('')+row('story','','Product Story','Agent Board')+row('story','v2.7.0','Version Story','v2.7.0'));break
  case 'search':search();break
  case 'agents':openAgents();break
- case 'connect':close();state.connected=!state.connected;render();toast(state.connected?'Agent connected':'Agent offline · manual work available');break
+ case 'connect':{const on=!state.connected;update({connected:on});openAgents()
+  dialog.querySelector('[data-shell="connect"]')?.focus()
+  toast(on?'Agent connected':jobs.some(j=>j.status.startsWith('Interrupted'))?'Agent offline · running work interrupted, requests kept for Retry':'Agent offline · manual work available');break}
  case 'scenario':scenarios();break
  case 'reset':close();state=sample(el.dataset.mode);jobs=[];local={};scroll.clear();history.replaceState({trace:[],key:crypto.randomUUID()},'','#story');render();break
  case 'inbox':selectedTab='Needs action';inbox();break
@@ -254,6 +292,9 @@ function command(cmd,el){
   toast(name==='You'?'Viewing as You again':'Viewing as '+name+' · '+roleOf(name)+'. For you and Mine now show '+name+'’s work.');break}
  }
 }
+dialog.addEventListener('close',()=>restoreFocus())
+document.addEventListener('pointerdown',e=>{const t=e.target.closest?.('button,a,[role=button],[role=tab],[tabindex]');if(t&&!dialog.contains(t))trigger=t},true)
+document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target!==document.body&&!dialog.contains(e.target))trigger=e.target},true)
 document.addEventListener('click',e=>{
  if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close();return}
  const el=e.target.closest('[data-shell]');if(el){command(el.dataset.shell,el);return}
@@ -286,7 +327,7 @@ async function render(){
  document.title=label(page)+' · Agent Board · Prototype'
  const root=document.createElement('div')
  root.className='ux-'+page;view.replaceChildren(root)
- const ctx={page,id,state,local:local[page]??={},signal,go,back,preview,update,connect:openAgents,job,toast,fullscreen,esc,capture,icon,canvas:(v,w,o)=>canvas(v,w,o,signal)}
+ const ctx={page,id,state,local:local[page]??={},signal,go,back,preview,update,connect:connectAgent,job,toast,fullscreen,esc,capture,icon,canvas:(v,w,o)=>canvas(v,w,o,signal)}
  try{
   if(!$('style-'+page)){
     const link=document.createElement('link');link.rel='stylesheet';link.id='style-'+page;link.href='./'+page+'/style.css'
@@ -298,6 +339,7 @@ async function render(){
   const cleanup=module.mount(root,ctx)
   if(typeof cleanup==='function')signal.addEventListener('abort',cleanup,{once:true})
   if(scroll.has(key))root.scrollTop=scroll.get(key)
+  requestAnimationFrame(()=>{if(!signal.aborted&&lost()&&!dialog.open)focusView()})
   if(root.querySelector('main'))console.warn(`[shell] ${page} renders a nested <main>; #view is the only main landmark. Use <article> or <div>.`)
  }catch(error){
   console.error(error)

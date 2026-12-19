@@ -67,7 +67,7 @@ const SPECS = {
     optional: false,
     ref: 'Extends T1.3',
     capture: 'ab-epic-board',
-    captureNote: 'Captured on the Checkout demo fixture (v2.6.0 baseline showing "For you 3" cap).',
+    captureNote: 'Agent Board screen · demo data · captured 15 Dec (f8a6fdc)',
     planId: 'D07',
     planLabel: 'Decision D07',
     featureId: 'for-you',
@@ -94,7 +94,7 @@ const SPECS = {
     optional: false,
     ref: 'Extends T1.3',
     capture: 'ab-epic-board',
-    captureNote: 'Captured on the Checkout demo fixture (v2.6.0 baseline before grouped dialog).',
+    captureNote: 'Agent Board screen · demo data · captured 15 Dec (f8a6fdc)',
     pendingV27: true,
     planId: 'D07',
     planLabel: 'Decision D07',
@@ -122,9 +122,9 @@ const SPECS = {
     optional: false,
     ref: 'Extends T1.3 · T2.1',
     capture: 'ab-task-board',
-    captureNote: 'Captured on the Checkout demo fixture (task summary with approval slots).',
-    planId: 'D07',
-    planLabel: 'Decision D07',
+    captureNote: 'Agent Board screen · demo data · captured 15 Dec (f8a6fdc)',
+    planId: 'D08',
+    planLabel: 'Decision D08',
     featureId: 'for-you',
     evolutionId: 'v2.7.0',
     summary: 'Open each For-you row at its target object (Brief Approvals, task card) and confirm/reject suggested links inline.',
@@ -177,9 +177,9 @@ const SPECS = {
     optional: true,
     ref: 'Extends T1.3',
     capture: 'ab-still-ok',
-    captureNote: 'Captured on the Checkout demo fixture (approval & Still OK review flow).',
-    planId: 'D07',
-    planLabel: 'Decision D07',
+    captureNote: 'Agent Board screen · demo data · captured 15 Dec (f8a6fdc)',
+    planId: 'D08',
+    planLabel: 'Decision D08',
     featureId: 'still-ok',
     evolutionId: 'v2.7.0',
     summary: 'Allow inviting a missing approver directly from the For-you list when a dual-approval slot is unfilled.',
@@ -421,6 +421,9 @@ export function mount(root, ctx) {
     ],
     drafts: {},
     pinMode: false,
+    mobileFilters: false,
+    wbTransform: {},
+    selectedPin: {},
     transform: ''
   }
 
@@ -434,13 +437,18 @@ export function mount(root, ctx) {
   const viewer = () => s.viewer || 'You'
   const owner = (n) => l.taken[n] || task(n).owner
   const isMine = (n) => owner(n) === viewer()
-  const takeControl = (n) => {
+  const takeControl = (n, inWorkspace = false) => {
     if (isMine(n)) {
       if (l.taken[n] === viewer()) return btn('take:' + n, 'Assigned to you ✓', '', 'title="Click to return to original owner"')
       return `<span class="tm-assigned-badge">Assigned to you</span>`
     }
+    const st = status(n)
+    if (inWorkspace || !depsMet(n) || st.startsWith('Blocked') || st.startsWith('Waiting')) {
+      return btn('ask-owner:' + n, 'Ask ' + e(owner(n)), 'quiet')
+    }
     return btn('take:' + n, 'Take task')
   }
+  const activeFilterCount = () => (l.filter !== 'All' ? 1 : 0) + Object.values(l.fields).filter(Boolean).length
   const u12Unit = () => s.expiry || s.question?.recommended || 'Each action once'
   const u12AgreedText = () => `Agreed: ${u12Unit()} (You + Theo)`
   const specRef = (n) => (n === 4 && s.agreed ? `Uses U12: ${u12Unit()}` : SPECS[n].ref)
@@ -662,6 +670,8 @@ export function mount(root, ctx) {
 
   let canvas = null
   let wbCanvas = null
+  let wbObserver = null
+  let wbWorldEl = null
   let observer = null
   let board = null
   let drag = null
@@ -671,6 +681,9 @@ export function mount(root, ctx) {
     if (canvas) { canvas.destroy(); canvas = null }
   }
   const cleanupWbCanvas = () => {
+    if (current && wbWorldEl && wbWorldEl.style.transform) l.wbTransform[current] = wbWorldEl.style.transform
+    if (wbObserver) { wbObserver.disconnect(); wbObserver = null }
+    wbWorldEl = null
     if (wbCanvas) { wbCanvas.destroy(); wbCanvas = null }
   }
   signal.addEventListener('abort', () => {
@@ -679,17 +692,20 @@ export function mount(root, ctx) {
     cleanupWbCanvas()
   }, { once: true })
 
-  // Empty scenario guard
-  if (s.scenario === 'empty' && !s.published) {
+  // Empty scenario guard: never show Delivery/Planning case items in empty scenario
+  if (s.scenario === 'empty') {
+    const hasPub = s.published > 0
     root.innerHTML = `
       <div class="tm-empty">
-        <p class="eyebrow">Agent Board · Planning pipeline</p>
-        <h1>Tasks not proposed yet</h1>
-        <p class="muted">Start the Planning pipeline Epic from an idea or your own sources. Publish a brief and confirm the first Plan map branches to propose parallel tasks.</p>
+        <p class="eyebrow">Agent Board · New board</p>
+        <h1>${hasPub ? 'No tasks proposed yet' : 'Tasks not proposed yet'}</h1>
+        <p class="muted">${hasPub
+          ? `Brief v${s.published} is published. Confirm your first Plan map branches to propose parallel tasks for your idea.`
+          : 'Start from an idea or your own sources. Publish a brief and confirm the first Plan map branches to propose parallel tasks.'}</p>
         <div class="tm-row">
-          ${btn('go:workshop:', 'Collect sources in Workshop', 'primary')}
+          ${btn('go:workshop:', 'Collect sources in Workshop', hasPub ? '' : 'primary')}
           ${s.briefVersion ? btn('go:brief:v' + s.briefVersion, 'Review Brief v' + s.briefVersion) : ''}
-          ${btn('go:plan:', 'Inspect Plan map', 'quiet')}
+          ${btn('go:plan:', 'Open Plan map', hasPub ? 'primary' : 'quiet')}
         </div>
       </div>`
     wireEvents()
@@ -710,8 +726,9 @@ export function mount(root, ctx) {
 
   function renderMapShell() {
     const actionableCount = actionableTasks().length
+    const fCount = activeFilterCount()
     root.innerHTML = `
-      <div class="tm-shell">
+      <div class="tm-shell ${l.mobileFilters ? 'tm-filters-open' : ''}">
         <header class="tm-head">
           <div class="tm-head-top">
             <div class="tm-head-title">
@@ -722,7 +739,8 @@ export function mount(root, ctx) {
               ${!delivered ? btn('d07-agree', d07Ready() ? icon('check') + ' D07 derivation ready' : 'Confirm D07 derivation (OR-1)', d07Ready() || !s.connected ? '' : 'primary', d07Ready() ? 'disabled title="D07 derivation already confirmed"' : '') : ''}
               ${btn('panel:ready', `Parallel work${actionableCount ? ` (${actionableCount})` : ''}`, delivered && s.connected ? 'primary' : '')}
               ${btn('panel:phase:0', 'Phase outcomes')}
-              ${btn('view', l.delivery ? 'Map view' : 'Delivery view')}
+              ${btn('view', l.delivery ? 'Map view' : 'Delivery view', '', `aria-pressed="${!!l.delivery}"`)}
+              ${btn('mobile-filters', `Filters${fCount ? ` (${fCount})` : ''}`, 'tm-mobile-filter-toggle', `aria-pressed="${!!l.mobileFilters}"`)}
             </div>
           </div>
           ${offlineBanner()}
@@ -732,7 +750,7 @@ export function mount(root, ctx) {
             </div>
             <div class="tm-row">
               ${l.suggestedLink === 'suggested' ? `<span class="tm-agent-pill">1 suggested link: OR-5 → OR-6</span>${btn('confirm-link', 'Confirm link', 'quiet')}${btn('reject-link', 'Reject', 'quiet')}` : ''}
-              ${btn('more', l.more ? 'Hide filters' : 'Filters +', 'quiet')}
+              ${btn('more', l.more ? 'Hide filters' : 'Filters +', 'quiet', `aria-pressed="${!!l.more}"`)}
             </div>
           </div>
           <div class="tm-fields tm-row" ${l.more ? '' : 'hidden'}>
@@ -1002,13 +1020,27 @@ export function mount(root, ctx) {
       const isPicked = l.selected.includes(n)
       const dimByFilter = !emptyFilter && !isMatch
       const dimBySelection = l.selected.length > 0 && !related.has(n)
-      el.classList.toggle('tm-fade', !isPicked && (dimByFilter || dimBySelection))
+      const hiddenByFilter = !isPicked && dimByFilter
+      el.classList.toggle('tm-fade', hiddenByFilter || (!isPicked && dimBySelection))
       el.classList.toggle('tm-picked', isPicked)
+      if (hiddenByFilter) {
+        el.setAttribute('aria-hidden', 'true')
+        el.tabIndex = -1
+      } else {
+        el.removeAttribute('aria-hidden')
+        el.tabIndex = 0
+      }
       const toggle = el.querySelector('[data-act^="toggle:"]')
       if (toggle) {
         toggle.setAttribute('aria-pressed', String(isPicked))
         toggle.innerHTML = icon(isPicked ? 'check' : 'plus')
       }
+    }
+    const mobileToggle = $('[data-act="mobile-filters"]')
+    if (mobileToggle) {
+      const fCount = activeFilterCount()
+      mobileToggle.textContent = `Filters${fCount ? ` (${fCount})` : ''}`
+      mobileToggle.setAttribute('aria-pressed', String(!!l.mobileFilters))
     }
     const bar = $('.tm-selection')
     if (bar) {
@@ -1290,6 +1322,8 @@ export function mount(root, ctx) {
           ${confirmed ? '<p class="muted">Phase outcome confirmed. Unrelated tasks across other phases retain their readiness.</p>' : ''}
         </div>`
     }
+    const heading = panel.querySelector('h2')
+    if (heading) { heading.tabIndex = -1; heading.focus() }
   }
 
   function closePanel() {
@@ -1325,8 +1359,8 @@ export function mount(root, ctx) {
           <div class="tm-row tm-between">
             <h1>${e(task(n).title)}</h1>
             <div class="tm-row">
-              ${takeControl(n)}
-              ${btn('follow:' + n, l.following[n] ? 'Following ✓' : 'Follow', 'quiet')}
+              ${takeControl(n, true)}
+              ${btn('follow:' + n, l.following[n] ? 'Following ✓' : 'Follow', 'quiet', `aria-pressed="${!!l.following[n]}"`)}
             </div>
           </div>
         </header>
@@ -1441,6 +1475,7 @@ export function mount(root, ctx) {
         </section>`
     } else if (tab === 'Whiteboard') {
       const pins = l.pins[n] || []
+      const selPin = l.selectedPin[n] || ''
       main.innerHTML = `
         <section class="tm-card-section">
           <div class="tm-row tm-between">
@@ -1449,7 +1484,7 @@ export function mount(root, ctx) {
               <h2>Task whiteboard</h2>
             </div>
             <div class="tm-row">
-              ${btn('pin-mode', l.pinMode ? 'Click canvas to place pin…' : icon('plus') + ' Pin question', l.pinMode ? 'primary' : '')}
+              ${btn('pin-mode', l.pinMode ? 'Click canvas to place pin…' : icon('plus') + ' Pin question', l.pinMode ? 'primary' : '', `aria-pressed="${!!l.pinMode}"`)}
             </div>
           </div>
           <div class="tm-wb-viewport dots ${l.pinMode ? 'is-pinning' : ''}" data-wb="${n}">
@@ -1464,7 +1499,7 @@ export function mount(root, ctx) {
                 ${renderCaptureBox(spec.capture, spec.captureNote)}
               </div>
               ${pins.map((pin, idx) => `
-                <button type="button" class="tm-pin" data-node data-act="focus-pin:${pin.id}" style="left:${pin.x}%;top:${pin.y}%" title="${e(pin.text)}">
+                <button type="button" class="tm-pin ${selPin === pin.id ? 'is-selected' : ''}" data-node data-act="focus-pin:${pin.id}" aria-pressed="${selPin === pin.id}" aria-label="Pin ${idx + 1}: ${e(pin.text)}" style="left:${pin.x}%;top:${pin.y}%" title="${e(pin.text)}">
                   <span>${idx + 1}</span>
                 </button>`).join('')}
             </div>
@@ -1482,9 +1517,9 @@ export function mount(root, ctx) {
           <div class="tm-stack">
             <strong class="eyebrow">Pinned questions (${pins.length})</strong>
             ${pins.map((pin, idx) => `
-              <div class="tm-pin-card">
+              <div class="tm-pin-card ${selPin === pin.id ? 'is-selected' : ''}" data-pin-card="${pin.id}">
                 <div class="tm-row tm-between">
-                  <strong>#${idx + 1} · ${e(pin.author)}</strong>
+                  <button type="button" class="btn quiet tm-pin-select" data-act="focus-pin:${pin.id}" aria-pressed="${selPin === pin.id}"><strong>#${idx + 1} · ${e(pin.author)}</strong></button>
                   ${!pin.reply ? btn('ask-pin:' + n + ':' + pin.id, 'Retry agent answer', 'quiet', !s.connected ? `disabled title="${offlineTitle}"` : '') : '<span class="tm-agent-pill">Agent replied</span>'}
                 </div>
                 <p>${e(pin.text)}</p>
@@ -1495,7 +1530,18 @@ export function mount(root, ctx) {
       const wbVp = $('.tm-wb-viewport')
       const wbWorld = $('.tm-wb-world')
       if (wbVp && wbWorld && wbVp.clientWidth > 540) {
+        wbWorldEl = wbWorld
         wbCanvas = ctx.canvas(wbVp, wbWorld, { width: 640, height: 320, fit: true })
+        if (l.wbTransform[n]) {
+          wbWorld.style.transform = l.wbTransform[n]
+          const m = l.wbTransform[n].match(/scale\(([^)]+)\)/)
+          const pctBtn = wbVp.querySelector('.ux-zoom button:nth-child(2)')
+          if (m && pctBtn) pctBtn.textContent = Math.round(Number(m[1]) * 100) + '%'
+        }
+        wbObserver = new MutationObserver(() => {
+          if (wbWorld.style.transform) l.wbTransform[n] = wbWorld.style.transform
+        })
+        wbObserver.observe(wbWorld, { attributes: true, attributeFilter: ['style'] })
       }
     } else if (tab === 'Execution') {
       const run = l.runs[n]
@@ -1785,11 +1831,19 @@ export function mount(root, ctx) {
         const f = $('.tm-fields')
         if (f) f.hidden = !l.more
         actEl.textContent = l.more ? 'Hide filters' : 'Filters +'
+        actEl.setAttribute('aria-pressed', String(!!l.more))
+      } else if (act === 'mobile-filters') {
+        l.mobileFilters = !l.mobileFilters
+        const sh = $('.tm-shell')
+        if (sh) sh.classList.toggle('tm-filters-open', l.mobileFilters)
+        actEl.setAttribute('aria-pressed', String(!!l.mobileFilters))
       } else if (act === 'reset') {
         l.filter = 'All'
         l.fields = {}
         $$('[data-field]').forEach((sel) => { sel.value = '' })
         applyFiltersAndSelection()
+        const allBtn = $('[data-act="filter:All"]')
+        if (allBtn) allBtn.focus()
       } else if (act === 'view') {
         l.delivery = !l.delivery
         const vp = $('.tm-viewport')
@@ -1797,6 +1851,7 @@ export function mount(root, ctx) {
         if (vp) vp.hidden = l.delivery
         if (dv) dv.hidden = !l.delivery
         actEl.textContent = l.delivery ? 'Map view' : 'Delivery view'
+        actEl.setAttribute('aria-pressed', String(!!l.delivery))
         applyFiltersAndSelection()
       } else if (act === 'd07-agree') {
         if (!d07Ready()) {
@@ -1811,15 +1866,18 @@ export function mount(root, ctx) {
         addHistory(6, 'You', 'Confirmed suggested link OR-5 → OR-6 (include invite flow in second-role check).')
         ctx.toast('Confirmed link OR-5 → OR-6')
         renderMapShell()
+        $('[data-act="more"]')?.focus()
       } else if (act === 'reject-link') {
         l.suggestedLink = 'rejected'
         addHistory(6, 'You', 'Rejected suggested link OR-5 → OR-6.')
         ctx.toast('Rejected suggested link OR-5 → OR-6')
         renderMapShell()
+        $('[data-act="more"]')?.focus()
       } else if (act.startsWith('panel:')) {
         openPanel(act.slice(6))
       } else if (act === 'close-panel') {
         closePanel()
+        $('[data-act="panel:ready"]')?.focus()
       } else if (act === 'select-ready') {
         l.selected = actionableTasks()
         applyFiltersAndSelection()
@@ -1852,10 +1910,25 @@ export function mount(root, ctx) {
         }
         if (current) renderTaskWorkspace(current)
         else { refreshMap(); if (l.panel) openPanel(l.panel) }
+      } else if (act.startsWith('ask-owner:')) {
+        const n = Number(act.split(':')[1])
+        const own = owner(n)
+        const box = $(`[data-draft="note-${n}"]`)
+        if (box) {
+          if (!box.value.startsWith('@' + own)) {
+            box.value = `@${own} ` + box.value
+            l.drafts['note-' + n] = box.value
+          }
+          box.focus()
+        } else {
+          ctx.go('tasks', 'OR-' + n)
+        }
+        ctx.toast(`Mention @${own} in Discussion on OR-${n}`)
       } else if (act.startsWith('follow:')) {
         const n = Number(act.split(':')[1])
         l.following[n] = !l.following[n]
         actEl.textContent = l.following[n] ? 'Following ✓' : 'Follow'
+        actEl.setAttribute('aria-pressed', String(!!l.following[n]))
         ctx.toast(l.following[n] ? `Following OR-${n}` : `Unfollowed OR-${n}`)
       } else if (act.startsWith('defer:')) {
         const n = Number(act.split(':')[1])
@@ -1910,13 +1983,31 @@ export function mount(root, ctx) {
         addHistory(n, 'You', `Cancelled agent assignment on OR-${n}.`)
         renderTaskTab(n, 'Execution')
       } else if (act.startsWith('tab:')) {
-        renderTaskTab(current, act.slice(4))
+        const nextTab = act.slice(4)
+        renderTaskTab(current, nextTab)
+        $(`[data-act="tab:${nextTab}"]`)?.focus()
       } else if (act === 'pin-mode') {
         l.pinMode = !l.pinMode
         renderTaskTab(current, 'Whiteboard')
+        if (l.pinMode) $(`[data-draft="pin-${current}"]`)?.focus()
+        else $('[data-act="pin-mode"]')?.focus()
+      } else if (act.startsWith('focus-pin:')) {
+        const pinId = act.slice(10)
+        l.selectedPin[current] = l.selectedPin[current] === pinId ? '' : pinId
+        const sel = l.selectedPin[current]
+        $$('.tm-pin, .tm-pin-select').forEach((el) => {
+          const on = el.dataset.act === 'focus-pin:' + sel
+          el.classList.toggle('is-selected', on)
+          el.setAttribute('aria-pressed', String(on))
+        })
+        $$('[data-pin-card]').forEach((el) => {
+          el.classList.toggle('is-selected', el.dataset.pinCard === sel)
+        })
+        if (sel) $(`[data-pin-card="${sel}"]`)?.scrollIntoView({ block: 'nearest' })
       } else if (act.startsWith('add-pin:')) {
         const n = Number(act.split(':')[1])
         createPin(n, 48 + ((l.pins[n]?.length || 0) * 9) % 36, 52)
+        $('[data-act="pin-mode"]')?.focus()
       } else if (act.startsWith('ask-pin:')) {
         const [, nStr, pinId] = act.split(':')
         const n = Number(nStr)

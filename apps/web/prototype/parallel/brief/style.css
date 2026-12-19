@@ -356,3 +356,20 @@
 .ux-brief .bf-sd.add ins{text-decoration:none;background:none;color:#1f5a2e}
 .ux-brief .bf-sd.chg{background:var(--paper);border-left:3px solid #b08a2e}
 .ux-brief .bf-sd-k{display:block;font-size:11px;font-weight:650;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+/* r4: section anchor highlight, focus rings, phone widths and touch targets */
+.ux-brief .bf-sec.flash{animation:bf-flash 1.6s ease-out 2}
+.ux-brief .bf-cmp-btn:focus-visible,.ux-brief .bf-tabs button:focus-visible,.ux-brief .bf-nav li button:focus-visible,.ux-brief .bf-node:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ux-brief .bf-grid>*{min-width:0}
+@media (max-width:760px){
+  .ux-brief .bf-grid,.ux-brief .bf.nav-min .bf-grid{grid-template-columns:minmax(0,1fr)}
+  .ux-brief .bf-nav{overflow:hidden}
+  .ux-brief .bf-nav ol{padding:3px 2px}
+  .ux-brief .bf-head>*{min-width:0}
+  .ux-brief .bf-bar{min-width:0}
+  .ux-brief .bf-cmp-head,.ux-brief .bf-cmp-flow{min-width:0;flex-wrap:wrap}
+}
+@media (pointer:coarse){
+  .ux-brief .bf-nav li button{min-height:40px;min-width:40px;justify-content:center}
+  .ux-brief .bf-tabs button,.ux-brief .bf-icon,.ux-brief .bf-float button,.ux-brief .bf-link,.ux-brief .bf-src,.ux-brief .bf-toggle{min-height:40px}
+  .ux-brief .bf-icon{min-width:40px}
+}

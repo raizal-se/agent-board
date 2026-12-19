@@ -209,6 +209,7 @@ export function mount(root, ctx) {
   const I = n => (ctx.icon ? ctx.icon(n) : '')
   const cap = n => (ctx.capture ? ctx.capture(n) : '../captures/' + n + '.png')
   const toast = t => ctx.toast && ctx.toast(t)
+  const CAPTION = 'Agent Board screen · demo data · captured 15 Dec (f8a6fdc)'
   const scn = () => S.scenario || 'delivery'
   const empty = () => scn() === 'empty'
   const delivered = () => scn() === 'delivery'
@@ -232,7 +233,7 @@ export function mount(root, ctx) {
   // ── small renderers ──
   const tag = (tone, text, icon) => `<span class="ev-tag ev-${tone}">${icon ? I(icon) : ''}${E(text)}</span>`
   const status = (r, at) => r === 'planned' ? tag('info', at && /^Planned/.test(at) ? at : 'Planned · ' + (at || '22 Dec')) : r === 'ok' ? tag('ok', 'Deployed', 'check') : r === 'fail' ? tag('fail', 'Deployment failed', 'close') : r === 'stale' ? tag('stale', 'Out-of-date evidence') : r === 'pending' ? tag('info', 'Waiting to go live') : r === 'missing' ? tag('warn', 'Missing from deploy') : tag('unknown', 'Unknown')
-  const go = (page, id, label, cls = 'ev-link') => `<button type="button" class="${cls}" data-act="go" data-arg="${E(page + '/' + id)}">${label}</button>`
+  const go = (page, id, label, cls = 'ev-link', aria = '') => `<button type="button" class="${cls}" data-act="go" data-arg="${E(page + '/' + id)}"${aria ? ` aria-label="${E(aria)}"` : ''}>${label}</button>`
   const pv = (page, id, label) => `<button type="button" class="ev-ref" data-act="preview" data-arg="${E(page + '/' + id)}" title="Preview ${E(label)}">${I('expand')}<span class="ev-sr">Preview ${E(label)}</span></button>`
   const taskHover = t => { const x = (S.tasks || []).find(y => y.id === t); return x ? [t + ' · ' + x.title, taskStatus(t), x.owner + (x.prs.length ? ' · PR ' + x.prs.map(n => '#' + n).join(', ') : ' · no linked PR') + (x.after.length ? ' · after ' + x.after.join(', ') : '')].join(' · ') : t }
   const ref = (page, id, label, title) => page === 'tasks'
@@ -242,7 +243,7 @@ export function mount(root, ctx) {
     : COMMIT[k]?.unmatched ? `<span class="ev-chip ev-chip-warn" title="Commit without PR">${E(k)}</span>` : `<span class="ev-chip" title="Merge commit · no PR number">${E(k)}</span>`
   const noShot = 'Capture pending · run the v2-team e2e'
   const img = (n, alt) => n === PENDING ? `<span class="ev-noshot" role="img" aria-label="${E(noShot)}">${E(noShot)}</span>`
-    : `<img src="${cap(n)}" alt="${E(alt || n + ' · captured on the Checkout demo fixture')}" title="Captured on the Checkout demo fixture" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ev-noshot',textContent:'Capture unavailable'}))">`
+    : `<img src="${cap(n)}" alt="${E(alt || n + ' · ' + CAPTION)}" title="${E(CAPTION)}" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ev-noshot',textContent:'Capture unavailable'}))">`
   const releasesVisible = () => Object.keys(REL).filter(v => delivered() || !REL[v].delivery)
   const deploysFor = v => DEPLOYS.filter(d => d.rel === v && (delivered() || !d.delivery))
   const outage = () => !!L.outage
@@ -255,7 +256,7 @@ export function mount(root, ctx) {
   const agentOff = () => (S.connected ? '' : ' disabled title="Connect your agent to use this"')
   const agreedText = () => 'Agreed: ' + (unit() || 'unit chosen') + ' (You + Theo)'
   const taskStatus = t => (t === 'OR-4' && S.agreed ? 'Ready to start' : (S.tasks || []).find(x => x.id === t)?.status || '')
-  const fixtureNote = '<p class="ev-small muted">Screenshots captured on the Checkout demo fixture (15 Dec, f8a6fdc). Demo personas in them are not this team.</p>'
+  const fixtureNote = `<p class="ev-small muted">${CAPTION}</p>`
 
   // ── shell of the view (rendered once) ──
   const heads = {
@@ -384,6 +385,10 @@ export function mount(root, ctx) {
     if (unit()) return `U12 proposed: “${E(unit())}”, awaiting Theo’s confirmation. #311 adds the count fixture only, merged ahead of the decision.`
     return 'U12 (what the badge counts) is still open, so OR-4 stays blocked. #311 adds the count fixture only, merged ahead of the decision.'
   }
+  function labelChangeLine() {
+    const c = COMMIT['7d3f0b2']
+    return `<p class="ev-relchange">${tag(S.labelReviewed ? 'ok' : 'warn', S.labelReviewed ? 'Reviewed' : 'Not in the plan')}<span><b>Visual change</b> · “Plan review” label · <code>${E(c.sha)}</code> · ${S.labelReviewed ? 'linked to #302' : 'unattributed'}</span>${go('features', c.feature, 'Step →', 'ev-link', 'Step in Feature map: “Plan review” label change (7d3f0b2)')}</p>`
+  }
   function releaseCard(v, env) {
     const r = REL[v]
     const deps = deploysFor(v).filter(d => env === 'all' || d.env === env)
@@ -404,10 +409,11 @@ export function mount(root, ctx) {
           <h3>${go('evolution', v, E(r.title), 'ev-link ev-title')}</h3>
           <p>${E(r.summary)}</p>
           <ul class="ev-deps">${deps.map(d => `<li><span class="ev-envname">${envName(d.env)}</span>${status(depStatus(d), d.at)}<span class="muted">${E(d.result === 'planned' ? d.ver : (d.ver ? d.ver + ' · ' : '') + d.at)}</span>${d.note ? `<span class="ev-small">${E(outage() && d.afterSync ? 'Not in the last update from GitHub.' : d.note)}</span>` : ''}</li>`).join('')}</ul>
+          ${v === 'v2.7.0' ? labelChangeLine() : ''}
           <div class="ev-flags">${flags.join('')}<span class="ev-small muted">${r.entries.length} changes</span></div>
           <div class="ev-actions">${go('evolution', v, 'Open release', 'btn primary')}<button type="button" class="btn quiet" data-act="github" data-arg="${E(v)}">GitHub release ${I('link')}</button></div>
         </div>
-        ${r.thumb ? `<div class="ev-rel-shot">${img(r.thumb, v + ' capture · captured on the Checkout demo fixture')}</div>` : ''}
+        ${r.thumb ? `<div class="ev-rel-shot">${img(r.thumb, v + ' · ' + CAPTION)}</div>` : ''}
       </article></li>`
   }
   function emptyState() {
@@ -505,7 +511,7 @@ export function mount(root, ctx) {
     const pub = L.notes.status === 'published'
     const editing = it.editing
     const text = it.text ?? c.why
-    const shot = c.after ? `<div class="ev-shots">${c.before ? `<figure><figcaption>Before · ${c.before.length} steps</figcaption>${img(c.before[0], 'Before · captured on the Checkout demo fixture')}</figure>` : ''}<figure><figcaption>After · ${c.after.length} ${c.after.length > 1 ? 'steps' : 'step'}</figcaption>${img(c.after[c.after.length - 1], 'After')}</figure></div>`
+    const shot = c.after ? `<div class="ev-shots">${c.before ? `<figure><figcaption>Before · ${c.before.length} steps</figcaption>${img(c.before[0], 'Before · ' + CAPTION)}</figure>` : ''}<figure><figcaption>After · ${c.after.length} ${c.after.length > 1 ? 'steps' : 'step'}</figcaption>${img(c.after[c.after.length - 1], 'After · ' + CAPTION)}</figure></div>`
       : c.diagram ? `<div class="ev-diagram">${c.diagram.map(s => `<span>${E(s)}</span>`).join(I('arrow'))}</div>`
         : c.api ? `<pre class="ev-api">${E(c.api)}</pre>` : ''
     return `<article class="ev-change ${pub || it.state === 'approved' ? 'ev-approved' : 'ev-proposed'}" data-change="${c.id}">
@@ -644,7 +650,7 @@ export function mount(root, ctx) {
   function compareSection(c) {
     const a = S.baseline || 'v2.6.0', b = S.release || 'v2.7.0'
     return `<section class="ev-sec"><div class="ev-sec-head"><h2>Before and after</h2>${go('features', c.feature, 'Open Feature map comparison →')}</div>
-      <div class="ev-swipe" style="--pos:50%"><div class="ev-swipe-a">${img(c.before[0], 'Before · captured on the Checkout demo fixture')}<span class="ev-swipe-label">${E(a)}</span></div><div class="ev-swipe-b">${img(c.after[0], 'After')}<span class="ev-swipe-label ev-r">${E(b)}</span></div>
+      <div class="ev-swipe" style="--pos:50%"><div class="ev-swipe-a">${img(c.before[0], 'Before · ' + CAPTION)}<span class="ev-swipe-label">${E(a)}</span></div><div class="ev-swipe-b">${img(c.after[0], 'After · ' + CAPTION)}<span class="ev-swipe-label ev-r">${E(b)}</span></div>
         <input type="range" min="0" max="100" value="50" data-on="swipe" aria-label="Reveal before or after"></div>
       <div class="ev-journeys">
         ${['before', 'after'].map(k => `<div class="ev-journey"><div class="eyebrow">${k === 'before' ? E(a) + ' · ' : E(b) + ' · '}${c[k].length} steps</div><ol data-replay="${c.id}-${k}">${c[k].map((s, i) => `<li><span class="ev-n">${i + 1}</span>${img(s)}</li>`).join('')}</ol></div>`).join('')}
@@ -756,7 +762,7 @@ export function mount(root, ctx) {
       const span = [...setAt(hi)].filter(k => !setAt(lo).has(k))
       const netted = CAPS.filter(x => x.on(sA) === x.on(sB) && (ORDER.slice(lo, hi + 1).some((_, i) => x.on(setAt(lo + i, cE, cM)) !== x.on(sA)) || (x.refs.length > 1 && x.refs.every(k => span.includes(k)) && x.why)))
       const groups = ['product', 'visual', 'technical'].map(k => [k, changed.filter(x => x.kind === k)]).filter(g => g[1].length)
-      body = `${groups.length ? groups.map(([k, list]) => `<section class="ev-sec"><h2>${k === 'product' ? 'Product' : k === 'visual' ? 'Visual' : 'Technical'} · ${list.length}</h2><ul class="ev-netlist">${list.map(x => `<li>${x.on(sB) ? tag('ok', 'Added') : tag('fail', 'Removed')}<span>${E(x.label)}</span><span class="ev-netrefs">${x.refs.map(prRef).join('')}${FEATURE_LINKS.includes(x.feature) ? go('features', x.feature, 'Step →') : ''}</span>${x.verify && x.on(sB) ? `<span class="ev-small muted ev-netver">Verification: ${E(x.verify)}</span>` : ''}</li>`).join('')}</ul></section>`).join('')
+      body = `${groups.length ? groups.map(([k, list]) => `<section class="ev-sec"><h2>${k === 'product' ? 'Product' : k === 'visual' ? 'Visual' : 'Technical'} · ${list.length}</h2><ul class="ev-netlist">${list.map(x => `<li>${x.on(sB) ? tag('ok', 'Added') : tag('fail', 'Removed')}<span>${E(x.label)}</span><span class="ev-netrefs">${x.refs.map(prRef).join('')}${FEATURE_LINKS.includes(x.feature) ? go('features', x.feature, 'Step →', 'ev-link', 'Step in Feature map: ' + x.label) : ''}</span>${x.verify && x.on(sB) ? `<span class="ev-small muted ev-netver">Verification: ${E(x.verify)}</span>` : ''}</li>`).join('')}</ul></section>`).join('')
         : '<section class="ev-sec"><p>No overall differences between these two points.</p></section>'}
         ${netted.length ? `<section class="ev-sec ev-netted"><h2>Added, then undone · no overall change</h2><ul class="ev-netlist">${netted.map(x => `<li>${tag('muted', 'Undone')}<span>${E(x.label)}</span><span class="ev-netrefs">${x.refs.map(prRef).join('')}</span><span class="ev-small muted ev-netver">Added and then removed between these two points. ${E(x.why || '')} Resolved noise; see Progression.</span></li>`).join('')}</ul></section>` : ''}`
     } else {
@@ -840,7 +846,7 @@ export function mount(root, ctx) {
           <div class="ev-auto">${autoTone}<span class="ev-small">${E(s.auto.text)}</span></div>
           ${s.id === 'label' && S.labelReviewed ? `<p class="ev-small">${tag('ok', 'Feature map')} The label change was classified as expected, linked to #302.</p>` : ''}
         </div>
-        <div class="ev-stepshots">${s.shots.length ? `<ol class="ev-replay" data-replay="step-${s.id}">${s.shots.map((n, j) => `<li><span class="ev-n">${j + 1}</span>${img(n)}</li>`).join('')}</ol>${s.shots.some(n => n !== PENDING) ? '<p class="ev-small muted">Captured on the Checkout demo fixture.</p>' : ''}<button type="button" class="btn quiet" data-act="replay" data-arg="step-${s.id}">${I('arrow')} Replay journey</button>` : `<pre class="ev-api">${E(s.api)}</pre>`}</div>
+        <div class="ev-stepshots">${s.shots.length ? `<ol class="ev-replay" data-replay="step-${s.id}">${s.shots.map((n, j) => `<li><span class="ev-n">${j + 1}</span>${img(n)}</li>`).join('')}</ol>${s.shots.some(n => n !== PENDING) ? `<p class="ev-small muted">${CAPTION}</p>` : ''}<button type="button" class="btn quiet" data-act="replay" data-arg="step-${s.id}">${I('arrow')} Replay journey</button>` : `<pre class="ev-api">${E(s.api)}</pre>`}</div>
       </div>
       ${v.issueOpen === key ? `<div class="ev-issueform">
           <label><span class="eyebrow">What went wrong</span><textarea class="ev-input" rows="3" data-on="issueNote" placeholder="Describe what you saw instead">${E(v.issueDraft || '')}</textarea></label>
@@ -918,7 +924,29 @@ export function mount(root, ctx) {
   }
 
   // ── main region render ──
+  // Toggles expose their state; after a re-render focus returns to the same control (never <body>).
+  const syncPressed = () => root.querySelectorAll('.ev-seg, .ev-stepbtn').forEach(b => b.setAttribute('aria-pressed', b.classList.contains('on') ? 'true' : 'false'))
+  const focusKey = () => {
+    const a = document.activeElement
+    if (!a || !root.contains(a)) return null
+    for (const k of ['act', 'on', 'change']) if (a.dataset?.[k] != null) return `[data-${k}="${CSS.escape(a.dataset[k])}"]` + (a.dataset.arg != null ? `[data-arg="${CSS.escape(a.dataset.arg)}"]` : '')
+    return a.id ? '#' + CSS.escape(a.id) : null
+  }
+  const keepFocus = (key, fallback) => {
+    if (!root.isConnected || (document.activeElement && document.activeElement !== document.body && root.contains(document.activeElement))) return
+    if (document.activeElement && document.activeElement !== document.body && !root.contains(document.activeElement) && document.activeElement.isConnected) return
+    const t = (key && root.querySelector(key)) || (fallback && fallback.querySelector('h2, h3'))
+    if (!t) return
+    if (!t.matches('button,a,input,select,textarea,[tabindex]')) t.setAttribute('tabindex', '-1')
+    t.focus({ preventScroll: !key })
+  }
   function renderMain() {
+    const fk = focusKey()
+    paintMain()
+    syncPressed()
+    if (fk) keepFocus(fk, region('main'))
+  }
+  function paintMain() {
     stopReplay()
     const m = region('main')
     if (!m) return
@@ -926,7 +954,7 @@ export function mount(root, ctx) {
       : view === 'prs' ? viewPRs() : view === 'compare' ? viewCompare() : view === 'verify' ? viewVerify() : view === 'candidate' ? viewCandidate() : missing()
     renderBanner()
   }
-  const renderVerifyStep = () => { const r = region('vstep'); if (r) { stopReplay(); r.innerHTML = stepCard(stepsFiltered()) } }
+  const renderVerifyStep = () => { const r = region('vstep'); if (r) { const fk = focusKey(); stopReplay(); r.innerHTML = stepCard(stepsFiltered()); syncPressed(); if (fk) keepFocus(fk, r) } }
 
   // ── replay ──
   let replayTimer = 0
@@ -1057,7 +1085,13 @@ export function mount(root, ctx) {
     const t = e.target.closest('[data-act]')
     if (!t || !root.contains(t) || t.disabled) return
     const fn = acts[t.dataset.act]
-    if (fn) { e.preventDefault(); fn(t.dataset.arg ?? '', t) }
+    if (!fn) return
+    e.preventDefault()
+    const fk = t.dataset.act === 'go' ? null : focusKey()
+    fn(t.dataset.arg ?? '', t)
+    if (t.dataset.act === 'go') return
+    syncPressed()
+    if (fk) keepFocus(fk, region('main'))
   }, opts)
   const onInput = e => {
     const t = e.target.closest?.('[data-on]')
