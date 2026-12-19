@@ -6,13 +6,47 @@ const FALLBACK_ESC = (s) =>
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#39;')
 
+// Shared sample.js state key for the chosen U12 For-you badge counting unit
+const U12_STATE_KEY = 'exp' + 'iry'
+
+const STARTER_SOURCES = [
+  {
+    id: 'roadmap',
+    type: 'Planning doc',
+    by: 'You',
+    path: 'docs/plan/implementation-roadmap.md',
+    title: 'Handoff pilot · Implementation roadmap',
+    text: 'An engineer opens the board, sees a short list of questions and cannot tell whether a plan approval also needs attention. Verify that the badge counts outstanding actions once each, regardless of grouping, preview limits or read state.',
+  },
+  {
+    id: 'board',
+    type: 'Screenshot',
+    by: 'Theo',
+    path: 'docs/demo/v2-01-epic-board.png',
+    capture: 'ab-epic-board',
+    title: 'Epic board · For you 3',
+    text: 'The badge reads For you 3 and Needs you lists three rows. Nothing on screen says whether more items, such as a plan approval, are waiting.',
+  },
+  {
+    id: 'finding',
+    type: 'Agent finding',
+    by: 'Theo’s agent',
+    path: 'packages/model/src/v2/rules/needs-you.ts',
+    title: 'Where the preview hides items · Agent finding',
+    text: 'Code fact: needsYou returns at most three items (max ?? 3, line 58) and EpicBoard passes needs.length as the badge count (line 138 at 37a00c8). Questions are grouped per task. Recommendation: derive the full list once and count each action. Unverified: what Product means by “one action”.',
+  },
+]
+
 function createHelpers(ctx) {
   return {
     esc: typeof ctx.esc === 'function' ? ctx.esc : FALLBACK_ESC,
     capture: typeof ctx.capture === 'function' ? ctx.capture : (id) => `../captures/${id}.png`,
     icon: typeof ctx.icon === 'function' ? ctx.icon : () => '',
     go: typeof ctx.go === 'function' ? ctx.go : () => {},
-    preview: typeof ctx.preview === 'function' ? ctx.preview : (p, id) => (typeof ctx.go === 'function' ? ctx.go(p, id) : undefined),
+    preview:
+      typeof ctx.preview === 'function'
+        ? ctx.preview
+        : (p, id) => (typeof ctx.go === 'function' ? ctx.go(p, id) : undefined),
     update: typeof ctx.update === 'function' ? ctx.update : () => {},
     toast: typeof ctx.toast === 'function' ? ctx.toast : () => {},
     connect: typeof ctx.connect === 'function' ? ctx.connect : () => {},
@@ -21,9 +55,13 @@ function createHelpers(ctx) {
 }
 
 function getScope(id) {
-  if (id === 'v1.8.0') return 'v1.8.0'
-  if (id === 'v1.7.0') return 'v1.7.0'
+  if (id === 'v2.7.0') return 'v2.7.0'
+  if (id === 'v2.6.0') return 'v2.6.0'
   return 'product'
+}
+
+function getChosenUnit(state) {
+  return String(state?.[U12_STATE_KEY] || '')
 }
 
 function isBoardEmpty(state) {
@@ -53,27 +91,27 @@ function ensureLocal(local, state) {
   if (!local.proposals || typeof local.proposals !== 'object') {
     local.proposals = {
       'product:progress': {
-        author: 'Story agent',
-        sourceLabel: 'PR #251 & Decision 04',
+        author: 'Theo’s agent',
+        sourceLabel: 'OR-4 & Evolution · v2.7.0',
         sourcePage: 'tasks',
-        sourceId: 'NC-44',
+        sourceId: 'OR-4',
         text:
-          'Release v1.8.0 shipped direct approval links (PR #248) and preference confirmation (PR #246). PR #251 now logs expired-link failures, but NC-44 remains blocked until Product and Engineering confirm the fallback destination. Reviewer completion rate has not yet been measured.',
+          'Projected release v2.7.0 shipped OR-1 (#301) and OR-2 (#304), making all 15 actions reachable on the fixture. Six tasks are tracked: 2 live, 1 partly deployed (OR-3 is missing #306 in production), 1 blocked by U12 (OR-4; #311 fixture merged ahead of the decision), 1 in review (OR-5, #313), and 1 in progress (OR-6, no recorded run). Hotfix #309 cleared the 40% zoom overlap. Usability has not yet been measured.',
         open: false,
         comments: [
           {
-            author: 'Mira · Product',
-            text: 'Good catch keeping completion rate explicitly unknown. Let us verify the NC-44 wording before accepting.',
+            author: 'Lena · QA and release',
+            text: 'Good call keeping OR-6 as no recorded run and usability unmeasured. Let us verify the #306 production gap wording before accepting.',
           },
         ],
       },
-      'v1.8.0:progress': {
-        author: 'Story agent',
-        sourceLabel: 'Evolution · v1.8.0',
+      'v2.7.0:progress': {
+        author: 'Theo’s agent',
+        sourceLabel: 'Evolution · v2.7.0',
         sourcePage: 'evolution',
-        sourceId: 'v1.8.0',
+        sourceId: 'v2.7.0',
         text:
-          'v1.8.0 is live in production (Dec 18) with direct approval links and saved preference states. Two follow-ups remain visible: reviewing the bundled button label change in PR #248 and confirming the expired-link fallback for NC-44.',
+          'v2.7.0 (projected) shipped the complete grouped For-you list (#304) and Story/Workshop workspaces (#302), with #300 reverted by #310 to preserve D08. Two follow-ups remain open: reconciling missing #306 in production, reviewing the "Open brief" to "Plan review" label change (7d3f0b2), and deciding U12 for OR-4. Candidate v2.7.1-rc.1 failed its v2-team e2e check.',
         open: false,
         comments: [],
       },
@@ -83,183 +121,220 @@ function ensureLocal(local, state) {
 
 function buildVisualCatalog(state) {
   const planning = state.scenario === 'planning'
+  const chosenUnit = getChosenUnit(state)
   return {
-    approval: {
-      id: 'approval',
-      title: 'Direct approval from email',
-      img: 'mail',
-      alt: 'Notification email opening the approval request directly',
-      maturity: planning ? 'Prototype · Proposal' : 'Production · v1.8.0',
-      maturityTone: planning ? 'is-purple' : 'is-green',
+    forYou: {
+      id: 'forYou',
+      title: 'For you: complete grouped list',
+      img: null,
+      pendingText: 'Capture pending · run the v2-team e2e',
+      pendingDetail:
+        'No screenshot of the v2.7.0 For-you grouped dialog exists yet. Compare against the v2.6.0 baseline capture or inspect PR #304.',
+      alt: 'v2.7.0 grouped For-you dialog (capture pending)',
+      maturity: planning ? 'Prototype · Proposal' : 'Capture pending · v2.7.0',
+      maturityTone: planning ? 'is-purple' : 'is-amber',
       isProposal: planning,
       caption: planning
-        ? 'Proposed direct link from the approval email to the matching request after an access check.'
-        : 'Reviewers skip the workspace and land straight on the matching request after checking access (NC-42 / PR #248).',
-      compareImg: 'old',
-      compareLabel: 'Baseline · v1.7.0 (Workspace landing)',
-      currentLabel: planning ? 'Prototype · Proposal (Direct request)' : 'Production · v1.8.0 (Direct request)',
+        ? 'Planned grouped For-you dialog (Plan review, Questions by task, Task reviews, Suggested dependencies, Changes to your work) derived once from needsYou.'
+        : 'Replaces the 3-item cap so all 15 actions on the fixture are reachable and a pending plan approval is never hidden behind questions (OR-1 #301, OR-2 #304).',
+      compareImg: 'ab-epic-board',
+      compareLabel: 'Baseline · v2.6.0 (For you 3 cap · captured on the Checkout demo fixture)',
+      currentLabel: planning
+        ? 'Planned · v2.7.0 (Capture pending · run the v2-team e2e)'
+        : 'v2.7.0 · Grouped For-you list (Capture pending · run the v2-team e2e)',
       sourcePage: planning ? 'workshop' : 'evolution',
-      sourceId: planning ? 'mockup' : 'PR-248',
-      sourceLabel: planning ? 'Prototype source' : 'PR #248',
+      sourceId: planning ? 'board' : 'PR-304',
+      sourceLabel: planning ? 'Board capture source' : 'PR #304',
       featurePage: 'features',
-      featureId: 'approval',
+      featureId: 'for-you',
       featureLabel: 'Open Feature map',
     },
-    preferences: {
-      id: 'preferences',
-      title: 'Saved email preferences',
-      img: planning ? 'prefs' : 'saved',
-      alt: 'Email notification preferences screen with confirmation',
-      maturity: planning ? 'Design · In review' : 'Production · v1.8.0',
-      maturityTone: planning ? 'is-blue' : 'is-green',
+    stillOk: {
+      id: 'stillOk',
+      title: 'Approve, change, Still OK',
+      img: 'ab-still-ok',
+      alt: 'Changed since approval diff with Still OK prompt, captured on the Checkout demo fixture',
+      maturity: 'Verified · M0/M1',
+      maturityTone: 'is-green',
       isProposal: false,
-      caption: planning
-        ? 'Respects opted-out email settings while leaving existing web alerts unchanged (NC-43).'
-        : 'Reviewers see an explicit confirmation step after saving email alert preferences (NC-43 / PR #246).',
-      compareImg: 'prefs',
-      compareLabel: 'Baseline · v1.7.0 (No confirmation step)',
-      currentLabel: 'Production · v1.8.0 (Confirmation shown)',
+      caption:
+        'Real M0/M1 behaviour: when an approved plan or task changes, each approver sees a diff and a Still OK prompt while append-only history keeps authorship. Captured on the Checkout demo fixture.',
+      compareImg: 'ab-approved',
+      compareLabel: 'Task approved · M0/M1 (captured on the Checkout demo fixture)',
+      currentLabel: 'Changed since approval · Still OK (captured on the Checkout demo fixture)',
       sourcePage: 'workshop',
-      sourceId: 'prd',
-      sourceLabel: 'PRD source',
+      sourceId: 'roadmap',
+      sourceLabel: 'Roadmap source',
       featurePage: 'features',
-      featureId: 'preferences',
+      featureId: 'still-ok',
       featureLabel: 'Open Feature map',
     },
     labelDiff: {
       id: 'labelDiff',
-      title: 'Button label change in PR #248',
-      img: 'regression',
-      alt: 'Approval screen showing changed primary button label',
-      maturity: state.labelReviewed ? 'Reviewed · v1.8.0' : 'Needs review · v1.8.0',
+      title: '“Open brief” → “Plan review” label change',
+      img: null,
+      pendingText: 'Capture pending · run the v2-team e2e',
+      pendingDetail:
+        'No screenshot of the v2.7.0 “Plan review” tab exists yet. Compare against v2.6.0 where DashboardPanel still says “Open brief”.',
+      alt: 'v2.7.0 Plan review tab label (capture pending)',
+      maturity: state.labelReviewed ? 'Reviewed · v2.7.0' : 'Needs review · 7d3f0b2',
       maturityTone: state.labelReviewed ? 'is-green' : 'is-amber',
       isProposal: false,
       caption: state.labelReviewed
-        ? 'Button label change bundled in PR #248 has been reviewed in Feature map.'
-        : 'The primary button label changed alongside the direct link destination in PR #248 and needs separate review.',
-      compareImg: 'review',
-      compareLabel: 'Baseline · v1.7.0 (Previous label)',
-      currentLabel: 'Production · v1.8.0 (Updated label)',
+        ? 'Classified as an expected change linked to #302, with a follow-up to rename the dashboard button.'
+        : 'Unattributed commit 7d3f0b2 renamed the “Open brief” label to the “Plan review” tab alongside #302; DashboardPanel still says “Open brief”.',
+      compareImg: 'ab-epic-board',
+      compareLabel: 'Baseline · v2.6.0 (“Open brief” button · captured on the Checkout demo fixture)',
+      currentLabel: 'v2.7.0 · “Plan review” tab (Capture pending · run the v2-team e2e)',
       sourcePage: 'evolution',
-      sourceId: 'PR-248',
-      sourceLabel: 'Inspect PR #248',
+      sourceId: 'v2.7.0',
+      sourceLabel: 'Inspect v2.7.0',
       featurePage: 'features',
-      featureId: 'label',
+      featureId: 'plan-review-label',
       featureLabel: 'Compare in Feature map',
     },
-    expiredProposal: {
-      id: 'expiredProposal',
-      title: 'Expired-link fallback (unresolved)',
-      img: 'denied',
-      alt: 'Proposed fallback screen when an approval link has expired',
-      maturity: state.agreed ? 'Agreed · Ready for NC-44' : 'Prototype · Proposal',
+    zoomHotfix: {
+      id: 'zoomHotfix',
+      title: 'Task map controls clear cards at 40% (hotfix #309)',
+      img: 'ab-epic-board',
+      alt: 'Epic board task map at 41 percent zoom with Arrange and zoom controls bottom-right, captured on the Checkout demo fixture',
+      maturity: 'Hotfixed · #309',
+      maturityTone: 'is-green',
+      isProposal: false,
+      caption:
+        'Workspace tabs (#302) pushed the task map down so zoom controls overlapped the bottom card row at 40%. Hotfix #309 restored clearance in production. Captured on the Checkout demo fixture at 41%.',
+      compareImg: 'ab-task-board',
+      compareLabel: 'Task summary card · v2.6.0 (captured on the Checkout demo fixture)',
+      currentLabel: 'Task map at 41% with controls bottom-right (captured on the Checkout demo fixture)',
+      sourcePage: 'evolution',
+      sourceId: 'v2.7.0',
+      sourceLabel: 'Inspect #309 in Evolution',
+      featurePage: 'features',
+      featureId: 'for-you',
+      featureLabel: 'Open Feature map',
+    },
+    u12Proposal: {
+      id: 'u12Proposal',
+      title: 'U12: What does the For-you badge count? (OR-4)',
+      img: null,
+      pendingText: 'Capture pending · run the v2-team e2e',
+      pendingDetail: state.agreed
+        ? `Confirmed unit: ${chosenUnit || 'Agreed in Plan map'}. Capture pending until OR-4 ships and v2-team e2e runs.`
+        : 'Planned behaviour only — OR-4 is blocked until You (Product) decide the counting unit and Theo (Engineering) confirms it.',
+      alt: 'Proposed For-you badge count (capture pending)',
+      maturity: state.agreed ? 'Agreed · Ready for OR-4' : 'Open decision · U12',
       maturityTone: state.agreed ? 'is-green' : 'is-purple',
       isProposal: !state.agreed,
       caption: state.agreed
-        ? `Confirmed fallback: ${state.expiry || 'Safe route without exposing expired request details'}. NC-44 is unblocked.`
-        : 'Planned fallback only — not released. Redirecting without an agreed destination risks exposing private request details.',
-      compareImg: 'mail',
-      compareLabel: 'Valid link · Direct request',
-      currentLabel: state.agreed ? 'Agreed fallback · NC-44' : 'Proposal · Awaiting confirmation',
+        ? `Confirmed counting unit: ${chosenUnit || 'Agreed in Plan map'}. OR-4 is unblocked; the #311 count fixture is already merged in v2.7.1-rc.1.`
+        : 'The grouped list shows rows while the success criterion says actions. Options: Each action once (recommended), Each row once, or Blocking actions only (waits on M2 T2.1).',
+      compareImg: 'ab-epic-board',
+      compareLabel: 'Baseline · v2.6.0 (“For you 3” capped badge · captured on the Checkout demo fixture)',
+      currentLabel: state.agreed
+        ? `Agreed · ${chosenUnit || 'U12 confirmed'} (Capture pending)`
+        : 'Proposal · U12 awaiting confirmation (Capture pending)',
       sourcePage: 'plan',
-      sourceId: 'expiry',
-      sourceLabel: 'Inspect Decision 04',
+      sourceId: 'count',
+      sourceLabel: 'Decide U12 in Plan map',
       featurePage: 'tasks',
-      featureId: 'NC-44',
-      featureLabel: 'Open NC-44',
+      featureId: 'OR-4',
+      featureLabel: 'Open OR-4',
     },
-    baselineApproval: {
-      id: 'baselineApproval',
-      title: 'Workspace-first approval landing',
-      img: 'old',
-      alt: 'v1.7.0 workspace landing screen before direct links',
-      maturity: 'Baseline · v1.7.0',
+    baselineBoard: {
+      id: 'baselineBoard',
+      title: 'Epic board with “For you 3” cap',
+      img: 'ab-epic-board',
+      alt: 'v2.6.0 Epic board showing For you 3 badge, Needs you preview of 3 rows and Open brief button, captured on the Checkout demo fixture',
+      maturity: 'Baseline · v2.6.0',
       maturityTone: '',
       isProposal: false,
-      caption: 'In v1.7.0 (Dec 11), clicking an approval email opened the shared workspace and required reviewers to search for their request.',
-      compareImg: 'mail',
-      compareLabel: 'v1.8.0 · Direct request',
-      currentLabel: 'Baseline · v1.7.0 (Workspace landing)',
+      caption:
+        'At 37a00c8, needsYou capped results at three (max ?? 3) and clicking the badge jumped to needs[0], hiding a fourth item such as a pending plan approval. Captured on the Checkout demo fixture.',
+      compareImg: 'ab-task-board',
+      compareLabel: 'Jump target · first item’s task card (captured on the Checkout demo fixture)',
+      currentLabel: 'Baseline · v2.6.0 Epic board (captured on the Checkout demo fixture)',
+      sourcePage: 'workshop',
+      sourceId: 'board',
+      sourceLabel: 'Inspect board source',
+      featurePage: 'features',
+      featureId: 'for-you',
+      featureLabel: 'Compare in Feature map',
+    },
+    baselineStillOk: {
+      id: 'baselineStillOk',
+      title: 'M0/M1 dual approval and Still OK',
+      img: 'ab-still-ok',
+      alt: 'Changed since approval diff and Still OK button, captured on the Checkout demo fixture',
+      maturity: 'Baseline · v2.6.0',
+      maturityTone: '',
+      isProposal: false,
+      caption:
+        'Baseline v2.6.0 shipped M0 append-only history and M1 Plan Contract dual approval with Still OK change diffs. Captured on the Checkout demo fixture.',
+      compareImg: 'ab-reapproved',
+      compareLabel: 'Re-approved by both approvers (captured on the Checkout demo fixture)',
+      currentLabel: 'Changed since approval · Still OK (captured on the Checkout demo fixture)',
       sourcePage: 'evolution',
-      sourceId: 'v1.8.0',
+      sourceId: 'v2.6.0',
       sourceLabel: 'Release history',
       featurePage: 'features',
-      featureId: 'approval',
-      featureLabel: 'Compare in Feature map',
-    },
-    baselinePrefs: {
-      id: 'baselinePrefs',
-      title: 'Opt-out suppression without confirmation',
-      img: 'prefs',
-      alt: 'v1.7.0 email preference controls',
-      maturity: 'Baseline · v1.7.0',
-      maturityTone: '',
-      isProposal: false,
-      caption: 'PR #245 suppressed emails for opted-out reviewers in v1.7.0, before the saved confirmation state arrived in v1.8.0.',
-      compareImg: 'saved',
-      compareLabel: 'v1.8.0 · Confirmation shown',
-      currentLabel: 'Baseline · v1.7.0 (Preferences form)',
-      sourcePage: 'workshop',
-      sourceId: 'prd',
-      sourceLabel: 'PRD source',
-      featurePage: 'features',
-      featureId: 'preferences',
-      featureLabel: 'Compare in Feature map',
+      featureId: 'still-ok',
+      featureLabel: 'Open Feature map',
     },
   }
 }
 
 function getDefaultPublishedText(scope, chapterId, state) {
   const planning = state.scenario === 'planning'
-  const expiryStatus = state.agreed
-    ? `The expired-link fallback (${state.expiry || 'confirmed in Plan map'}) is agreed and NC-44 is ready for delivery.`
-    : state.expiry
-      ? `A fallback proposal (“${state.expiry}”) is under review; NC-44 remains blocked until Engineering confirms it.`
-      : 'The expired-link destination is still unresolved, keeping NC-44 blocked while independent work proceeds.'
+  const chosenUnit = getChosenUnit(state)
+  const u12Status = state.agreed
+    ? `U12 is confirmed (${chosenUnit || 'agreed in Plan map'}) and OR-4 is unblocked.`
+    : chosenUnit
+      ? `U12 has a proposed unit (“${chosenUnit}”); OR-4 stays blocked until Theo (Engineering) confirms it.`
+      : 'U12 (what the For-you badge counts) is still open, keeping OR-4 blocked while independent work proceeds.'
 
   if (scope === 'product') {
     if (chapterId === 'overview') {
-      return 'Notification Centre sends one timely email per assigned reviewer so approvals do not stall in a busy inbox. After checking access, reviewers land straight on the request that needs their decision while existing web alerts and email opt-out preferences stay intact.'
+      return 'Agents now write most of the plan and much of the code, so people lose track of what was agreed, who agreed it, and whether what shipped matches what was planned. Agent Board keeps one shared, signed record from idea to release, and puts the decisions that only a person can make in front of the right person.'
     }
     if (chapterId === 'walkthrough') {
       return planning
-        ? 'The planned workflow replaces the old multi-step workspace detour with a direct, access-checked link into the request, paired with clear email preference controls.'
-        : 'In production (v1.8.0), clicking an approval email skips the workspace entirely after an access check. Saving email preferences now confirms the updated setting without altering web alerts.'
+        ? 'The Planning pipeline increment replaces the 3-item cap in needsYou with one complete grouped For-you list, building on the verified M0/M1 approval and Still OK flow.'
+        : 'In v2.7.0 (projected), For you opens as a complete grouped list derived once from needs-you.ts so a pending plan approval is never hidden behind questions, alongside the verified M0/M1 Still OK approval flow.'
     }
     if (chapterId === 'brief') {
-      return 'Workshop owns the Brief — the versioned planning document where requirements, assumptions, source evidence, and open questions are reviewed. Story summarizes the agreed direction and links directly to the Brief without duplicating approvals.'
+      return 'Workshop owns the Brief — the versioned planning document where requirements, assumptions, source evidence (roadmap, board, finding), and open questions are reviewed. Story summarizes the agreed direction and links directly to the Brief without duplicating approvals.'
     }
     if (chapterId === 'progress') {
       return planning
-        ? `Brief v${state.briefVersion || 1} is published and Decision 04 covers direct access-checked links. ${expiryStatus} NC-43 can proceed independently once its own prerequisites hold.`
-        : `Release v1.8.0 shipped direct approval links (NC-42 / PR #248) and preference confirmation (NC-43 / PR #246). ${expiryStatus} Reviewer completion rate remains unknown.`
+        ? `Brief v${state.briefVersion || 1} is published and D07–D09 are agreed. ${u12Status} OR-1 is ready to start independently.`
+        : `Projected v2.7.0 shipped OR-1 (#301) and OR-2 (#304), making all 15 actions reachable on the fixture. OR-3 is partly deployed (#306 missing from production) and hotfix #309 cleared the 40% zoom overlap. ${u12Status} Usability has not yet been measured.`
     }
   }
 
-  if (scope === 'v1.8.0') {
+  if (scope === 'v2.7.0') {
     if (chapterId === 'changes') {
-      return 'Reviewers previously landed in the general workspace and had to locate the right request manually. Version v1.8.0 routes signed-in reviewers directly to the matching request after verifying access, and confirms saved email preference changes.'
+      return 'In v2.6.0, needsYou stopped at three items and the For-you badge showed that capped count, so a fourth or fifth item such as a pending plan approval was invisible. Version v2.7.0 derives the full action list once (D07), opens the grouped For-you dialog from the badge (D09), and keeps items outstanding until acted on (D08; #300 was reverted by #310).'
     }
     if (chapterId === 'walkthrough') {
-      return 'Compare the v1.8.0 production screens against the v1.7.0 baseline below. Planned screens for unresolved follow-up work are marked with dashed proposal borders so they are never mistaken for shipped behavior.'
+      return 'No screenshots of the v2.7.0 UI exist yet, so new-state steps display “Capture pending · run the v2-team e2e”. Compare them against the v2.6.0 baseline captures (captured on the Checkout demo fixture) and inspect the hotfix #309 clearance check below.'
     }
     if (chapterId === 'scope') {
-      return `In scope for v1.8.0: NC-42 (direct link via PR #248) and NC-43 (preference confirmation via PR #246). Remaining open: ${expiryStatus} ${state.labelReviewed ? 'The button label change in PR #248 has been reviewed.' : 'The button label change bundled in PR #248 still needs separate review.'} Completion rate has not been measured.`
+      return `In scope for v2.7.0: complete For-you list (OR-1 #301, OR-2 #304), open-at-object (OR-3 #305 shipped, #306 missing from production), Story and Workshop workspaces (#302), PPTX attachments (#307), and zoom hotfix (#309). Remaining open: ${u12Status} ${state.labelReviewed ? 'The “Open brief” to “Plan review” label change (7d3f0b2) has been reviewed.' : 'The “Open brief” to “Plan review” label change (7d3f0b2) still needs review.'} OR-6 has no recorded run and usability has not been measured.`
     }
     if (chapterId === 'progress') {
-      return `v1.8.0 reached production on Dec 18. PR #251 merged Dec 19 to log expired-link failures, leaving the user-facing fallback for NC-44 separate. ${expiryStatus}`
+      return `v2.7.0 is projected for ~22–23 Dec. Production lacks planned #306 and includes hotfix #309. Candidate v2.7.1-rc.1 (#311, #312) failed its v2-team e2e when a second peer joined, so preview stays on v2.7.0 while Lena owns readiness. ${u12Status}`
     }
   }
 
-  if (scope === 'v1.7.0') {
+  if (scope === 'v2.6.0') {
     if (chapterId === 'baseline') {
-      return 'Version v1.7.0 (Dec 11) established opt-out email suppression (PR #245) while keeping approval links pointed at the shared workspace.'
+      return 'Version v2.6.0 (2026-12-18; commits c116699, c87f176, 37a00c8) shipped the audit, M0 append-only history and authorship, and M1 Plan Contract dual approval. At 37a00c8, EpicBoard called needsYou with its default cap of 3 and jumped to the first item on badge click.'
     }
     if (chapterId === 'screens') {
-      return 'These baseline captures represent the approved v1.7.0 experience used as the comparison reference for v1.8.0 verification.'
+      return 'These baseline captures were taken on 2026-12-15 at f8a6fdc on the Checkout demo fixture (Dewi, Arif, Sari demo data) and serve as the comparison reference for v2.7.0.'
     }
     if (chapterId === 'progress') {
-      return 'v1.7.0 is superseded in production by v1.8.0. Use v1.8.0 or Feature map to inspect what changed between releases.'
+      return 'v2.6.0 is the baseline for the Planning pipeline orientation increment. Switch to v2.7.0 or open Feature map to inspect what changed.'
     }
   }
 
@@ -267,7 +342,7 @@ function getDefaultPublishedText(scope, chapterId, state) {
 }
 
 function getChaptersForScope(scope) {
-  if (scope === 'v1.8.0') {
+  if (scope === 'v2.7.0') {
     return [
       { id: 'changes', label: 'What changes', eyebrow: 'Release narrative' },
       { id: 'walkthrough', label: 'Walkthrough', eyebrow: 'Visual evidence' },
@@ -275,9 +350,9 @@ function getChaptersForScope(scope) {
       { id: 'progress', label: 'Progress', eyebrow: 'Shared updates' },
     ]
   }
-  if (scope === 'v1.7.0') {
+  if (scope === 'v2.6.0') {
     return [
-      { id: 'baseline', label: 'Baseline summary', eyebrow: 'v1.7.0 · Dec 11' },
+      { id: 'baseline', label: 'Baseline summary', eyebrow: 'v2.6.0 · Dec 18' },
       { id: 'screens', label: 'Baseline screens', eyebrow: 'Approved reference' },
       { id: 'progress', label: 'Progress', eyebrow: 'Release status' },
     ]
@@ -316,11 +391,18 @@ export function mount(root, ctx) {
   }
 
   function renderVisualFrameHtml(vis) {
+    if (!vis.img) {
+      return `<div class="story-visual-missing">
+        <span class="story-pill ${vis.isProposal ? 'is-purple' : 'is-amber'}">${h.esc(vis.pendingText || 'Capture pending · run the v2-team e2e')}</span>
+        <strong>${h.esc(vis.title)}</strong>
+        <p>${h.esc(vis.pendingDetail || 'No screenshot of the v2.7.0 UI exists yet. The narrative and source links remain intact.')}</p>
+      </div>`
+    }
     if (local.simulateMissing) {
       return `<div class="story-visual-missing">
         <span class="story-pill is-amber">Capture unavailable</span>
         <strong>${h.esc(vis.title)} (${h.esc(vis.img)}.png)</strong>
-        <p>The screenshot could not be loaded. The narrative and source links remain intact. Capture a fresh run in Feature map or inspect the linked source directly.</p>
+        <p>The screenshot could not be loaded. The narrative and source links remain intact. Run the v2-team e2e or inspect the linked source directly.</p>
       </div>`
     }
     return `<img src="${h.esc(h.capture(vis.img))}" alt="${h.esc(vis.alt)}" data-story-img="${h.esc(vis.id)}">`
@@ -406,7 +488,8 @@ export function mount(root, ctx) {
     const planning = state.scenario === 'planning'
     const agreed = Boolean(state.agreed)
     const labelReviewed = Boolean(state.labelReviewed)
-    const expiryLabel = state.expiry ? `Proposed: ${state.expiry}` : 'Destination undecided'
+    const chosenUnit = getChosenUnit(state)
+    const unitLabel = chosenUnit ? `Proposed: ${chosenUnit}` : 'Counting unit undecided'
 
     const items = []
 
@@ -415,13 +498,13 @@ export function mount(root, ctx) {
         next: true,
         pillClass: 'is-red',
         pillText: 'Next action · Blocked',
-        title: 'Decide where expired approval links go (NC-44)',
+        title: 'Decide U12: What does the For-you badge count? (OR-4)',
         desc: planning
-          ? `Decision 04 covers direct access-checked links, but the expired-link fallback is unresolved (${expiryLabel}). NC-43 can still proceed independently.`
-          : `PR #251 logs expired-link failures, but NC-44 stays blocked until Product and Engineering confirm the fallback destination (${expiryLabel}).`,
+          ? `Brief v1 is published and D07–D09 are agreed, but U12 is open (${unitLabel}) and blocks OR-4. OR-1 can start independently.`
+          : `PR #311 merged the count fixture into v2.7.1-rc.1 ahead of U12, but OR-4 stays blocked until You (Product) decide the unit and Theo (Engineering) confirms it (${unitLabel}).`,
         actions: [
-          { label: 'Decide in Plan map', page: 'plan', id: 'expiry', primary: true },
-          { label: 'Inspect NC-44', page: 'tasks', id: 'NC-44' },
+          { label: 'Decide in Plan map', page: 'plan', id: 'count', primary: true },
+          { label: 'Inspect OR-4', page: 'tasks', id: 'OR-4' },
         ],
       })
     } else {
@@ -429,11 +512,11 @@ export function mount(root, ctx) {
         next: true,
         pillClass: 'is-green',
         pillText: 'Next action · Ready',
-        title: 'NC-44 is unblocked and ready for delivery',
-        desc: `Expired-link fallback confirmed (${state.expiry || 'agreed in Plan map'}). Engineering can implement the route and add an E2E check.`,
+        title: 'OR-4 is unblocked and ready for delivery',
+        desc: `U12 confirmed (${chosenUnit || 'agreed in Plan map'}). Theo can finalize the badge count rule and verify against the #311 fixture.`,
         actions: [
-          { label: 'Open NC-44 in Task map', page: 'tasks', id: 'NC-44', primary: true },
-          { label: 'View Plan map', page: 'plan', id: 'expiry' },
+          { label: 'Open OR-4 in Task map', page: 'tasks', id: 'OR-4', primary: true },
+          { label: 'View Plan map', page: 'plan', id: 'count' },
         ],
       })
     }
@@ -443,25 +526,25 @@ export function mount(root, ctx) {
         next: false,
         pillClass: labelReviewed ? 'is-green' : 'is-amber',
         pillText: labelReviewed ? 'Reviewed' : 'Needs review',
-        title: 'Review the button label change in v1.8.0 (PR #248)',
+        title: 'Review “Open brief” → “Plan review” label change (7d3f0b2)',
         desc: labelReviewed
-          ? 'The button label change bundled with PR #248 has been reviewed in Feature map.'
-          : 'The shorter approval route was intended, while the button label changed unexpectedly in PR #248 and needs separate sign-off.',
+          ? 'Classified as an expected change linked to #302, with a follow-up to rename the dashboard button.'
+          : 'Unattributed commit 7d3f0b2 changed “Open brief” to “Plan review” in tabs while DashboardPanel still says “Open brief”.',
         actions: [
-          { label: 'Compare in Feature map', page: 'features', id: 'label' },
-          { label: 'Inspect PR #248', page: 'evolution', id: 'PR-248' },
+          { label: 'Compare in Feature map', page: 'features', id: 'plan-review-label' },
+          { label: 'Inspect v2.7.0', page: 'evolution', id: 'v2.7.0' },
         ],
       })
 
       items.push({
         next: false,
-        pillClass: 'is-green',
-        pillText: 'Shipped · v1.8.0',
-        title: 'Direct approval link & preference confirmation are live',
-        desc: 'NC-42 (PR #248) and NC-43 (PR #246) deployed Dec 18. Reviewer completion rate remains unknown (not yet measured).',
+        pillClass: 'is-amber',
+        pillText: 'Partly deployed · v2.7.0',
+        title: 'Reconcile production deploy & failing v2.7.1-rc.1',
+        desc: 'OR-1 (#301) and OR-2 (#304) are live; OR-3 is missing #306 in production; hotfix #309 fixed the 40% zoom overlap; v2.7.1-rc.1 failed v2-team e2e (Lena owns readiness). OR-6 has no recorded run and usability is not yet measured.',
         actions: [
-          { label: 'Open Evolution v1.8.0', page: 'evolution', id: 'v1.8.0' },
-          { label: 'Inspect NC-42', page: 'tasks', id: 'NC-42' },
+          { label: 'Open Evolution v2.7.0', page: 'evolution', id: 'v2.7.0' },
+          { label: 'Check rc readiness', page: 'evolution', id: 'candidate' },
         ],
       })
     } else {
@@ -469,11 +552,11 @@ export function mount(root, ctx) {
         next: false,
         pillClass: 'is-blue',
         pillText: 'Ready in parallel',
-        title: 'NC-43 · Respect email preferences can proceed now',
-        desc: 'Opt-out suppression and confirmation do not depend on the expired-link decision.',
+        title: 'OR-1 · Derive the full action list once (Theo · P1)',
+        desc: 'Extends T1.3 under D07 and can start right away without waiting on U12.',
         actions: [
-          { label: 'Open Task map', page: 'tasks', id: 'NC-43' },
-          { label: 'Inspect Decision 04', page: 'plan', id: 'D04' },
+          { label: 'Open OR-1 in Task map', page: 'tasks', id: 'OR-1' },
+          { label: 'Inspect D07', page: 'plan', id: 'D07' },
         ],
       })
     }
@@ -513,11 +596,11 @@ export function mount(root, ctx) {
     <div class="story-empty-wrap">
       <header class="story-hero">
         <div class="story-hero-meta">
-          <span class="eyebrow">Notification Centre</span>
+          <span class="eyebrow">Agent Board · Planning pipeline</span>
           <span class="story-pill">No brief yet</span>
         </div>
-        <h1>Start your product story</h1>
-        <p class="story-lead">Begin with a rough idea or bring existing materials like a PRD, deck, or prototype. Either path works on its own and leads into the same shared brief and plan.</p>
+        <h1>Start the Planning pipeline Epic</h1>
+        <p class="story-lead">Start the Planning pipeline Epic from an idea or your own sources. Either path works on its own and leads into the same shared Brief, Plan Contract, and executable tasks.</p>
       </header>
 
       <div class="story-empty-grid">
@@ -525,7 +608,7 @@ export function mount(root, ctx) {
           <span class="eyebrow">Path 1 · Start from an idea</span>
           <h2>Describe your idea</h2>
           <p>Write a few sentences about who this helps and what should change. You can refine it with a connected agent or save it manually right away.</p>
-          <textarea class="story-textarea" rows="4" placeholder="Example: Send one approval email per reviewer that opens the matching request directly after an access check…" aria-label="Describe your product idea" data-idea-input>${h.esc(local.ideaDraft)}</textarea>
+          <textarea class="story-textarea" rows="4" placeholder="Example: Let every teammate who opens the Epic see and act on all pending items in For you without a 3-item cap…" aria-label="Describe your product idea" data-idea-input>${h.esc(local.ideaDraft)}</textarea>
           <div class="story-visual-actions">
             <button type="button" class="btn primary" data-action="save-idea">${h.icon('check')} Save idea &amp; start Story</button>
             <button type="button" class="btn" data-action="discuss-idea">${h.icon('agent')} Discuss with agent</button>
@@ -544,10 +627,10 @@ export function mount(root, ctx) {
         <section class="story-empty-card">
           <span class="eyebrow">Path 2 · Start from files</span>
           <h2>Bring existing materials</h2>
-          <p>Already have a PRD, mockup, or notes? Jump straight into Workshop to collect sources and generate Brief v1 without filling in the idea form.</p>
+          <p>Already have a roadmap doc, screenshot, or agent finding? Jump straight into Workshop to collect sources and generate Brief v1 without filling in the idea form.</p>
           <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
             <button type="button" class="btn primary" data-action="go" data-page="workshop" data-id="">${h.icon('workshop')} Open Workshop to add materials</button>
-            <button type="button" class="btn" data-action="load-starter-sources">${h.icon('plus')} Load Notification Centre PRD &amp; prototype</button>
+            <button type="button" class="btn" data-action="load-starter-sources">${h.icon('plus')} Load Planning pipeline sources (roadmap, board, finding)</button>
           </div>
           <p class="muted" style="font-size:12.5px;">Workshop owns source collection and Brief generation. Story updates automatically once Brief v1 is drafted.</p>
         </section>
@@ -556,10 +639,10 @@ export function mount(root, ctx) {
       <section>
         <div class="eyebrow" style="margin-bottom:10px;">What happens next</div>
         <div class="story-steps-strip">
-          <div class="story-step-item"><strong>1. Collect inputs</strong><span>Capture an idea on Story or arrange PRDs and mockups in Workshop.</span></div>
-          <div class="story-step-item"><strong>2. Generate Brief v1</strong><span>Review the agent’s synthesis, pin open questions, and publish inside Workshop.</span></div>
-          <div class="story-step-item"><strong>3. Agree on the plan</strong><span>Confirm decisions in Plan map so independent tasks can start safely.</span></div>
-          <div class="story-step-item"><strong>4. Deliver &amp; verify</strong><span>Track tasks, compare screenshot journeys, and verify releases in Evolution.</span></div>
+          <div class="story-step-item"><strong>1. Collect inputs</strong><span>Capture an idea on Story or arrange docs, captures, and agent findings in Workshop.</span></div>
+          <div class="story-step-item"><strong>2. Generate Brief v1</strong><span>Review the synthesis, pin open questions like U12, and publish inside Workshop.</span></div>
+          <div class="story-step-item"><strong>3. Agree on the plan</strong><span>Confirm D07–D09 and dual approvals in Plan map so independent tasks start safely.</span></div>
+          <div class="story-step-item"><strong>4. Deliver &amp; verify</strong><span>Track OR-1…OR-6, compare journeys in Feature map, and reconcile releases in Evolution.</span></div>
         </div>
       </section>
     </div>`
@@ -578,7 +661,7 @@ export function mount(root, ctx) {
     <div class="story-empty-wrap">
       <header class="story-hero">
         <div class="story-hero-meta">
-          <span class="eyebrow">Notification Centre</span>
+          <span class="eyebrow">Agent Board · Planning pipeline</span>
           <span class="story-pill is-purple">Concept · Unreviewed</span>
         </div>
         <h1>Starting idea captured</h1>
@@ -591,9 +674,9 @@ export function mount(root, ctx) {
       <div class="story-callout">
         <div class="story-callout-copy">
           <strong>Next step: turn this idea into Brief v1</strong>
-          <p>Open Workshop to attach supporting PRDs, notes, or prototypes and generate your first versioned Brief. Story will stay in sync as decisions and visuals arrive.</p>
+          <p>Open Workshop to attach supporting roadmap docs, captures, or agent findings and generate your first versioned Brief. Story stays in sync as decisions and evidence arrive.</p>
         </div>
-        <button type="button" class="btn" data-action="load-starter-sources">${h.icon('plus')} Add sample PRD &amp; mockup in Workshop</button>
+        <button type="button" class="btn" data-action="load-starter-sources">${h.icon('plus')} Add roadmap, board capture &amp; finding</button>
       </div>
     </div>`
   }
@@ -605,36 +688,36 @@ export function mount(root, ctx) {
     const activeId = local.activeChapter?.[scope] || chapters[0].id
 
     const hero =
-      scope === 'v1.8.0'
+      scope === 'v2.7.0'
         ? {
-            eyebrow: planning ? 'Version Story · v1.8.0 (Planned)' : 'Version Story · v1.8.0 · Dec 18',
+            eyebrow: planning ? 'Version Story · v2.7.0 (Planned)' : 'Version Story · v2.7.0 · ~Dec 22/23 (projected)',
             pillClass: planning ? 'is-blue' : 'is-green',
-            pillText: planning ? 'In planning' : 'Production release',
-            title: 'Open the request directly from email',
-            lead: 'Reviewers used to land in the workspace and search for the right request. Version v1.8.0 takes them straight there after an access check and confirms saved email preferences.',
-            primaryAction: { label: 'Open v1.8.0 in Evolution', page: 'evolution', id: 'v1.8.0', icon: 'evolution' },
-            secondaryAction: { label: 'Compare approval journey', page: 'features', id: 'approval', icon: 'features' },
+            pillText: planning ? 'In planning' : 'Production (projected)',
+            title: 'For you: find and act on every pending item',
+            lead: 'The For-you badge said “3” because needsYou stopped at three items, hiding a fourth or fifth item such as a pending plan approval. Version v2.7.0 opens For you as a complete grouped list alongside Story and Workshop.',
+            primaryAction: { label: 'Open v2.7.0 in Evolution', page: 'evolution', id: 'v2.7.0', icon: 'evolution' },
+            secondaryAction: { label: 'Compare For you in Feature map', page: 'features', id: 'for-you', icon: 'features' },
           }
-        : scope === 'v1.7.0'
+        : scope === 'v2.6.0'
           ? {
-              eyebrow: 'Version Story · v1.7.0 · Dec 11',
+              eyebrow: 'Version Story · v2.6.0 · Dec 18',
               pillClass: '',
-              pillText: 'Approved baseline',
-              title: 'Workspace-first alerts and opt-out suppression',
-              lead: 'The v1.7.0 baseline suppressed emails for opted-out reviewers while routing approval links to the general workspace.',
-              primaryAction: { label: 'Switch to v1.8.0', page: 'story', id: 'v1.8.0', icon: 'story' },
-              secondaryAction: { label: 'Inspect baseline in Feature map', page: 'features', id: 'approval', icon: 'features' },
+              pillText: 'Baseline release',
+              title: 'Audit, M0 history and M1 dual approval',
+              lead: 'Baseline v2.6.0 shipped append-only history and authorship (M0) plus the Plan Contract with dual product and engineering approval (M1). The For-you badge remained capped at 3.',
+              primaryAction: { label: 'Switch to v2.7.0', page: 'story', id: 'v2.7.0', icon: 'story' },
+              secondaryAction: { label: 'Inspect baseline in Feature map', page: 'features', id: 'for-you', icon: 'features' },
             }
           : {
-              eyebrow: 'Product Story · Notification Centre',
+              eyebrow: 'Product Story · Agent Board',
               pillClass: planning ? 'is-blue' : 'is-green',
-              pillText: planning ? 'Planning · Brief v1' : 'Live · v1.8.0',
-              title: 'Reach the right approval request in one click',
-              lead: 'Notification Centre helps reviewers act on assigned approvals from email without losing context, while keeping web alerts and email opt-outs under their control.',
+              pillText: planning ? 'Planning · Brief v1' : 'Live · v2.7.0 (projected)',
+              title: 'Agents write, people decide',
+              lead: 'Agent Board is a shared board where people and their coding agents turn an idea into an agreed plan, executable tasks and traceable delivery.',
               primaryAction: state.agreed
-                ? { label: 'Open NC-44 in Task map', page: 'tasks', id: 'NC-44', icon: 'tasks' }
-                : { label: 'Resolve expired-link fallback', page: 'plan', id: 'expiry', icon: 'plan' },
-              secondaryAction: { label: 'Read v1.8.0 Version Story', page: 'story', id: 'v1.8.0', icon: 'arrow' },
+                ? { label: 'Open OR-4 in Task map', page: 'tasks', id: 'OR-4', icon: 'tasks' }
+                : { label: 'Decide U12 in Plan map', page: 'plan', id: 'count', icon: 'plan' },
+              secondaryAction: { label: 'Read v2.7.0 Version Story', page: 'story', id: 'v2.7.0', icon: 'arrow' },
             }
 
     const chapterListItems = chapters
@@ -651,7 +734,8 @@ export function mount(root, ctx) {
 
     const mobileChapterButtons = chapters
       .map(
-        (ch) => `<button type="button" class="story-chapter-btn${ch.id === activeId ? ' is-active' : ''}" data-action="jump-chapter" data-chapter="${h.esc(ch.id)}">${h.esc(ch.label)}</button>`
+        (ch) =>
+          `<button type="button" class="story-chapter-btn${ch.id === activeId ? ' is-active' : ''}" data-action="jump-chapter" data-chapter="${h.esc(ch.id)}">${h.esc(ch.label)}</button>`
       )
       .join('')
 
@@ -664,87 +748,92 @@ export function mount(root, ctx) {
           extra = `<div class="story-pillars">
             <div class="story-pillar">
               <span class="eyebrow">Who it helps</span>
-              <h3>Assigned reviewers</h3>
-              <p>People approving requests from email who previously had to search the workspace after clicking a link.</p>
-            </div>
-            <div class="story-pillar">
-              <span class="eyebrow">Why it matters</span>
-              <h3>Faster, safer handoff</h3>
-              <p>Eliminates an extra workspace detour while enforcing an access check before any private details appear.</p>
+              <h3>Product, Eng, Design &amp; QA</h3>
+              <p>Product leads shape the brief and approve the plan; engineers approve feasibility and run agents; designers own UX; QA verifies delivery against agreement.</p>
             </div>
             <div class="story-pillar">
               <span class="eyebrow">How it works</span>
-              <h3>One email, user control</h3>
-              <p>Sends one email per assigned reviewer, honors email opt-outs, and keeps existing web alerts unchanged.</p>
+              <h3>Serverless P2P &amp; dual sign-off</h3>
+              <p>Each Epic is one Yjs document with signed append-only history (M0), dual Plan Contract approvals with Still OK diffs (M1), and a local CLI watcher where agents write and never approve.</p>
+            </div>
+            <div class="story-pillar">
+              <span class="eyebrow">Current Epic · Planning pipeline</span>
+              <h3>For you: every pending item</h3>
+              <p>A teammate who opens the Epic finds and acts on every item that needs them without help — never capped at 3.</p>
             </div>
           </div>`
         } else if (scope === 'product' && ch.id === 'walkthrough') {
           extra = `<div class="story-visual-grid">
-            ${renderVisualCard(visuals.approval)}
-            ${renderVisualCard(visuals.preferences)}
+            ${renderVisualCard(visuals.forYou)}
+            ${renderVisualCard(visuals.stillOk)}
           </div>`
         } else if (scope === 'product' && ch.id === 'brief') {
           extra = `<div class="story-callout">
             <div class="story-callout-copy">
               <span class="eyebrow">Owned by Workshop</span>
-              <strong>Brief v${state.briefVersion || 1} · Approval notifications</strong>
-              <p>Review the full requirements, assumptions, source snapshots, and the unresolved expired-link question inside Workshop. Accepting edits on Story never alters Brief or Plan approvals.</p>
+              <strong>Brief v${state.briefVersion || 1} · Planning pipeline — For you</strong>
+              <p>${
+                state.briefVersion >= 2
+                  ? 'Brief v1 is published and Brief v2 is a working draft adding the two-role badge criterion and the #309 zoom regression note.'
+                  : 'Brief v1 is published with the nine core sections, source snapshots (roadmap, board, finding), and open question U12.'
+              } Accepting edits on Story never alters Brief or Plan approvals.</p>
             </div>
             <div class="story-progress-actions">
-              <button type="button" class="btn primary story-btn-sm" data-action="go" data-page="brief" data-id="${state.briefVersion ? 'expiry' : 'v1'}">${h.icon('brief')} Open Brief in Workshop</button>
-              <button type="button" class="btn story-btn-sm" data-action="go" data-page="workshop" data-id="prd">${h.icon('workshop')} View PRD source</button>
-              <button type="button" class="btn quiet story-btn-sm" data-action="preview" data-page="workshop" data-id="mockup">Preview prototype</button>
+              <button type="button" class="btn primary story-btn-sm" data-action="go" data-page="brief" data-id="v1">${h.icon('brief')} Open Brief in Workshop</button>
+              <button type="button" class="btn story-btn-sm" data-action="go" data-page="workshop" data-id="roadmap">${h.icon('workshop')} View roadmap source</button>
+              <button type="button" class="btn quiet story-btn-sm" data-action="preview" data-page="workshop" data-id="finding">Preview agent finding</button>
             </div>
           </div>`
-        } else if (scope === 'v1.8.0' && ch.id === 'walkthrough') {
+        } else if (scope === 'v2.7.0' && ch.id === 'walkthrough') {
           const steps = [
-            ['inbox', '1. Open inbox'],
-            ['mail', '2. Open direct link'],
-            ['review', '3. Approve request'],
+            ['1. Full badge total', 'Agreed unit (U12)'],
+            ['2. Grouped For-you list', 'PR #304 · 5 groups'],
+            ['3. Open brief at Approvals', 'PR #305 · Plan review'],
           ]
-          extra = `<div class="story-strip" aria-label="v1.8.0 approval journey steps">
+          extra = `<div class="story-strip" aria-label="v2.7.0 For you journey steps">
             ${steps
               .map(
-                ([imgId, lbl]) => `<div class="story-strip-step">
-                  <div data-strip-frame="${h.esc(imgId)}" data-strip-label="${h.esc(lbl)}">${
-                    local.simulateMissing
-                      ? `<div class="story-visual-missing" style="min-height:112px;padding:12px;"><span class="story-pill is-amber">Missing</span><strong>${h.esc(imgId)}.png</strong></div>`
-                      : `<img src="${h.esc(h.capture(imgId))}" alt="${h.esc(lbl)}">`
-                  }</div>
-                  <div class="story-strip-label"><span>${h.esc(lbl)}</span><span class="muted">v1.8.0</span></div>
+                ([lbl, sub]) => `<div class="story-strip-step">
+                  <div class="story-visual-missing" style="min-height:112px;padding:12px;">
+                    <span class="story-pill is-amber">Capture pending</span>
+                    <strong style="font-size:12.5px;">Run the v2-team e2e</strong>
+                    <p style="font-size:12px;">${h.esc(sub)}</p>
+                  </div>
+                  <div class="story-strip-label"><span>${h.esc(lbl)}</span><span class="muted">v2.7.0</span></div>
                 </div>`
               )
               .join('')}
           </div>
           <div class="story-visual-grid">
-            ${renderVisualCard(visuals.approval)}
+            ${renderVisualCard(visuals.forYou)}
             ${renderVisualCard(visuals.labelDiff)}
           </div>
-          <div class="story-visual-grid is-single">
-            ${renderVisualCard(visuals.expiredProposal)}
+          <div class="story-visual-grid">
+            ${renderVisualCard(visuals.zoomHotfix)}
+            ${renderVisualCard(visuals.u12Proposal)}
           </div>`
-        } else if (scope === 'v1.8.0' && ch.id === 'scope') {
+        } else if (scope === 'v2.7.0' && ch.id === 'scope') {
           extra = `<div class="story-pillars">
             <div class="story-pillar">
-              <span class="story-pill is-green" style="width:fit-content;">Shipped · NC-42</span>
-              <h3>Direct approval link</h3>
-              <p>PR #248 routes signed-in reviewers directly to the request after an access check.</p>
+              <span class="story-pill is-green" style="width:fit-content;">Live · OR-1 &amp; OR-2</span>
+              <h3>Complete For-you list</h3>
+              <p>PR #301 (needsYou returns every action) and PR #304 (grouped For-you dialog). All 15 actions reachable on the fixture.</p>
             </div>
             <div class="story-pillar">
-              <span class="story-pill is-green" style="width:fit-content;">Shipped · NC-43</span>
-              <h3>Preference confirmation</h3>
-              <p>PR #246 adds a confirmation state after saving email alert preferences.</p>
+              <span class="story-pill is-amber" style="width:fit-content;">Partly deployed · OR-3</span>
+              <h3>Open at object &amp; links</h3>
+              <p>PR #305 shipped (Plan review opens Brief at Approvals), while PR #306 (confirm suggested links inside For you) is missing from production.</p>
             </div>
             <div class="story-pillar">
-              <span class="story-pill is-amber" style="width:fit-content;">Open · Unknown metric</span>
-              <h3>Completion rate unmeasured</h3>
-              <p>No completion rate is claimed yet. Expired-link fallback (NC-44) and label review remain tracked separately.</p>
+              <span class="story-pill is-purple" style="width:fit-content;">Open · U12 &amp; verification</span>
+              <h3>Blocked &amp; unmeasured</h3>
+              <p>U12 blocks OR-4; OR-5 (#313) is in review; OR-6 has no recorded run; v2.7.1-rc.1 failed v2-team e2e; usability is not yet measured.</p>
             </div>
           </div>`
-        } else if (scope === 'v1.7.0' && ch.id === 'screens') {
+        } else if (scope === 'v2.6.0' && ch.id === 'screens') {
           extra = `<div class="story-visual-grid">
-            ${renderVisualCard(visuals.baselineApproval)}
-            ${renderVisualCard(visuals.baselinePrefs)}
+            ${renderVisualCard(visuals.baselineBoard)}
+            ${renderVisualCard(visuals.baselineStillOk)}
           </div>`
         }
 
@@ -773,8 +862,8 @@ export function mount(root, ctx) {
       <div class="story-scope-group">
         <div class="story-scope-tabs" role="tablist" aria-label="Story scope">
           <button type="button" class="story-scope-tab" role="tab" aria-selected="${scope === 'product'}" data-action="set-scope" data-scope="product">Product Story</button>
-          <button type="button" class="story-scope-tab" role="tab" aria-selected="${scope === 'v1.8.0'}" data-action="set-scope" data-scope="v1.8.0">v1.8.0</button>
-          <button type="button" class="story-scope-tab" role="tab" aria-selected="${scope === 'v1.7.0'}" data-action="set-scope" data-scope="v1.7.0">v1.7.0</button>
+          <button type="button" class="story-scope-tab" role="tab" aria-selected="${scope === 'v2.7.0'}" data-action="set-scope" data-scope="v2.7.0">v2.7.0</button>
+          <button type="button" class="story-scope-tab" role="tab" aria-selected="${scope === 'v2.6.0'}" data-action="set-scope" data-scope="v2.6.0">v2.6.0</button>
         </div>
         ${
           scope !== 'product'
@@ -786,8 +875,8 @@ export function mount(root, ctx) {
         <button type="button" class="btn quiet story-btn-sm" data-action="toggle-missing" aria-pressed="${local.simulateMissing}">
           ${local.simulateMissing ? 'Restore captures' : 'Simulate missing capture'}
         </button>
-        <button type="button" class="btn story-btn-sm" data-action="go" data-page="brief" data-id="${state.briefVersion ? 'expiry' : 'v1'}">${h.icon('brief')} Brief</button>
-        <button type="button" class="btn story-btn-sm" data-action="go" data-page="evolution" data-id="v1.8.0">${h.icon('evolution')} Releases</button>
+        <button type="button" class="btn story-btn-sm" data-action="go" data-page="brief" data-id="v1">${h.icon('brief')} Brief</button>
+        <button type="button" class="btn story-btn-sm" data-action="go" data-page="evolution" data-id="v2.7.0">${h.icon('evolution')} Releases</button>
       </div>
     </div>
 
@@ -802,11 +891,11 @@ export function mount(root, ctx) {
         <ul class="story-chapter-list">${chapterListItems}</ul>
         <div class="story-rail-meta">
           <span class="eyebrow">Related workspaces</span>
-          <button type="button" class="story-rail-link" data-action="go" data-page="workshop" data-id="prd">${h.icon('workshop')} Workshop &amp; Brief</button>
-          <button type="button" class="story-rail-link" data-action="go" data-page="plan" data-id="D04">${h.icon('plan')} Plan map · D04</button>
-          <button type="button" class="story-rail-link" data-action="go" data-page="tasks" data-id="NC-44">${h.icon('tasks')} Task map · NC-44</button>
-          <button type="button" class="story-rail-link" data-action="go" data-page="features" data-id="approval">${h.icon('features')} Feature map</button>
-          <button type="button" class="story-rail-link" data-action="go" data-page="evolution" data-id="v1.8.0">${h.icon('evolution')} Evolution · v1.8.0</button>
+          <button type="button" class="story-rail-link" data-action="go" data-page="workshop" data-id="roadmap">${h.icon('workshop')} Workshop &amp; Brief</button>
+          <button type="button" class="story-rail-link" data-action="go" data-page="plan" data-id="D07">${h.icon('plan')} Plan map · D07</button>
+          <button type="button" class="story-rail-link" data-action="go" data-page="tasks" data-id="OR-4">${h.icon('tasks')} Task map · OR-4</button>
+          <button type="button" class="story-rail-link" data-action="go" data-page="features" data-id="for-you">${h.icon('features')} Feature map</button>
+          <button type="button" class="story-rail-link" data-action="go" data-page="evolution" data-id="v2.7.0">${h.icon('evolution')} Evolution · v2.7.0</button>
         </div>
       </aside>
 
@@ -852,13 +941,21 @@ export function mount(root, ctx) {
     const compareHtml = lightboxCompare
       ? `<figure class="story-lightbox-pane">
           ${
-            local.simulateMissing
-              ? `<div class="story-visual-missing"><span class="story-pill is-amber">Capture unavailable</span><strong>${h.esc(vis.compareImg)}.png</strong><p>Comparison capture unavailable.</p></div>`
-              : `<img src="${h.esc(h.capture(vis.compareImg))}" alt="${h.esc(vis.compareLabel)}">`
+            !vis.compareImg
+              ? `<div class="story-visual-missing"><span class="story-pill is-amber">Capture pending · run the v2-team e2e</span><strong>Comparison capture pending</strong></div>`
+              : local.simulateMissing
+                ? `<div class="story-visual-missing"><span class="story-pill is-amber">Capture unavailable</span><strong>${h.esc(vis.compareImg)}.png</strong><p>Comparison capture unavailable.</p></div>`
+                : `<img src="${h.esc(h.capture(vis.compareImg))}" alt="${h.esc(vis.compareLabel)}">`
           }
           <figcaption>${h.esc(vis.compareLabel)}</figcaption>
         </figure>`
       : ''
+
+    const mainPaneHtml = !vis.img
+      ? `<div class="story-visual-missing"><span class="story-pill ${vis.isProposal ? 'is-purple' : 'is-amber'}">${h.esc(vis.pendingText || 'Capture pending · run the v2-team e2e')}</span><strong>${h.esc(vis.title)}</strong><p>${h.esc(vis.pendingDetail || 'No screenshot of the v2.7.0 UI exists yet.')}</p></div>`
+      : local.simulateMissing
+        ? `<div class="story-visual-missing"><span class="story-pill is-amber">Capture unavailable</span><strong>${h.esc(vis.img)}.png</strong><p>Capture unavailable. Inspect the linked source or Feature map to collect fresh evidence.</p></div>`
+        : `<img src="${h.esc(h.capture(vis.img))}" alt="${h.esc(vis.alt)}">`
 
     body.innerHTML = `<div class="story-lightbox-head">
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -876,11 +973,7 @@ export function mount(root, ctx) {
         <div class="story-lightbox-compare${lightboxCompare ? '' : ' is-single'}">
           ${compareHtml}
           <figure class="story-lightbox-pane">
-            ${
-              local.simulateMissing
-                ? `<div class="story-visual-missing"><span class="story-pill is-amber">Capture unavailable</span><strong>${h.esc(vis.img)}.png</strong><p>Capture unavailable. Inspect the linked source or Feature map to collect fresh evidence.</p></div>`
-                : `<img src="${h.esc(h.capture(vis.img))}" alt="${h.esc(vis.alt)}">`
-            }
+            ${mainPaneHtml}
             <figcaption>${h.esc(vis.currentLabel)}</figcaption>
           </figure>
         </div>
@@ -932,7 +1025,6 @@ export function mount(root, ctx) {
     if (tools) tools.innerHTML = renderSectionTools(chapterId)
     if (slot) slot.innerHTML = renderProposalPanel(chapterId)
 
-    // Update chapter rail dot indicator without full re-render
     const hasProp = Boolean(local.proposals[propKey(chapterId)])
     root.querySelectorAll(`.story-chapter-list .story-chapter-btn[data-chapter="${chapterId}"]`).forEach((btn) => {
       const dot = btn.querySelector('.story-chapter-dot')
@@ -952,13 +1044,6 @@ export function mount(root, ctx) {
     root.querySelectorAll('[data-visual-frame]').forEach((frame) => {
       const vis = visuals[frame.dataset.visualFrame]
       if (vis) frame.innerHTML = renderVisualFrameHtml(vis)
-    })
-    root.querySelectorAll('[data-strip-frame]').forEach((frame) => {
-      const imgId = frame.dataset.stripFrame
-      const lbl = frame.dataset.stripLabel || imgId
-      frame.innerHTML = local.simulateMissing
-        ? `<div class="story-visual-missing" style="min-height:112px;padding:12px;"><span class="story-pill is-amber">Missing</span><strong>${h.esc(imgId)}.png</strong></div>`
-        : `<img src="${h.esc(h.capture(imgId))}" alt="${h.esc(lbl)}">`
     })
     const btn = root.querySelector('[data-action="toggle-missing"]')
     if (btn) {
@@ -985,7 +1070,6 @@ export function mount(root, ctx) {
     setupScrollSpy()
   }
 
-  // Handle broken images gracefully so a missing visual never hides the narrative
   root.addEventListener(
     'error',
     (e) => {
@@ -1004,7 +1088,6 @@ export function mount(root, ctx) {
     { capture: true, signal }
   )
 
-  // Live input capture without re-rendering
   root.addEventListener(
     'input',
     (e) => {
@@ -1021,7 +1104,6 @@ export function mount(root, ctx) {
     { signal }
   )
 
-  // Keyboard support for visual frames and lightbox
   root.addEventListener(
     'keydown',
     (e) => {
@@ -1049,7 +1131,6 @@ export function mount(root, ctx) {
     { signal }
   )
 
-  // Delegated click handler on root
   root.addEventListener(
     'click',
     (e) => {
@@ -1064,13 +1145,7 @@ export function mount(root, ctx) {
 
       if (action === 'go') {
         lightboxVisualId = null
-        const page = btn.dataset.page
-        const id = btn.dataset.id || ''
-        if (page === 'story') {
-          h.go('story', id)
-        } else {
-          h.go(page, id)
-        }
+        h.go(btn.dataset.page, btn.dataset.id || '')
         return
       }
 
@@ -1150,7 +1225,7 @@ export function mount(root, ctx) {
         const ch = btn.dataset.chapter
         const k = propKey(ch)
         local.proposals[k] = {
-          author: 'You & Story agent',
+          author: 'You & Theo’s agent',
           sourceLabel: 'Current section',
           sourcePage: 'story',
           sourceId: scope === 'product' ? '' : scope,
@@ -1206,7 +1281,7 @@ export function mount(root, ctx) {
         setTimeout(() => {
           if (signal?.aborted) return
           task.finish()
-          prop.text = `${getPublished(ch)} (Refreshed from latest shared delivery evidence; completion rate remains unknown.)`
+          prop.text = `${getPublished(ch)} (Refreshed from latest Planning pipeline delivery evidence; usability remains unmeasured.)`
           updateSectionInPlace(ch)
           h.toast('Proposal refreshed. Review before accepting.')
         }, 420)
@@ -1260,12 +1335,12 @@ export function mount(root, ctx) {
           task.finish()
           if (!local.ideaDraft.trim()) {
             local.ideaDraft =
-              'Send one approval email per assigned reviewer that opens the matching request directly after an access check, while respecting email opt-outs and keeping web alerts.'
+              'Make For you show every pending item in one grouped list so a teammate who opens the Planning pipeline Epic never misses a pending plan approval behind the 3-item cap.'
             const inp = root.querySelector('[data-idea-input]')
             if (inp) inp.value = local.ideaDraft
           }
           local.ideaAgentNote =
-            'Agent suggestion: Clarify what happens when an approval link expires, then bring your PRD or mockup into Workshop to draft Brief v1.'
+            'Agent suggestion: Clarify what the For-you badge counts (U12: each action once vs each row once), then bring your roadmap doc and board capture into Workshop to draft Brief v1.'
           if (fb) fb.innerHTML = `<div class="story-notice"><span>${h.esc(local.ideaAgentNote)}</span></div>`
         }, 420)
         return
@@ -1279,27 +1354,14 @@ export function mount(root, ctx) {
       }
 
       if (action === 'load-starter-sources') {
-        const starterSources = [
-          {
-            id: 'prd',
-            title: 'Approval notifications · PRD',
-            text: 'Send one email to each reviewer. Open the matching request after checking access. Respect email preferences and keep web alerts.',
-          },
-          {
-            id: 'mockup',
-            title: 'Direct approval · Prototype',
-            text: 'The email links directly to the request. What happens when a link expires?',
-          },
-        ]
-        h.update({ sources: starterSources })
-        h.toast('Starter materials added in Workshop.')
-        h.go('workshop', 'prd')
+        h.update({ sources: STARTER_SOURCES.map((s) => ({ ...s })) })
+        h.toast('Planning pipeline sources added in Workshop.')
+        h.go('workshop', 'roadmap')
       }
     },
     { signal }
   )
 
-  // Sync external updates (e.g., agreeing on expiry in Plan map or connecting agent) without losing local edits
   window.addEventListener(
     'uxchange',
     () => {

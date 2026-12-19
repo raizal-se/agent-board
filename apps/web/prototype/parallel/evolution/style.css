@@ -270,12 +270,12 @@
 .ux-evolution .ev-svcdetail{border-top:1px solid var(--line);padding:8px 0}
 .ux-evolution .ev-svcdetail:first-of-type{border-top:0}
 .ux-evolution summary{cursor:pointer;padding:4px 0;font-size:13.5px}
-.ux-evolution .ev-ssllist{list-style:none;padding:0;margin:6px 0 0}
-.ux-evolution .ev-ssllist li{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:7px 8px;border-radius:7px}
-.ux-evolution .ev-ssllist li:nth-child(odd){background:var(--wash)}
-.ux-evolution .ev-ssltitle{flex:1;min-width:200px}
+.ux-evolution .ev-rclist{list-style:none;padding:0;margin:6px 0 0}
+.ux-evolution .ev-rclist li{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:7px 8px;border-radius:7px}
+.ux-evolution .ev-rclist li:nth-child(odd){background:var(--wash)}
+.ux-evolution .ev-rctitle{flex:1;min-width:200px}
 .ux-evolution .ev-goal{box-shadow:inset 3px 0 0 var(--accent)}
-.ux-evolution .ev-sslsvc{display:flex;gap:4px;flex-wrap:wrap}
+.ux-evolution .ev-rcarea{display:flex;gap:4px;flex-wrap:wrap}
 .ux-evolution .ev-svctag{font:500 11px ui-monospace,Menlo,monospace;border:1px solid var(--line);border-radius:5px;padding:2px 6px;background:white;color:var(--muted)}
 .ux-evolution .ev-svctag.on{border-color:var(--ink);color:var(--ink)}
 .ux-evolution .ev-sig{flex-basis:100%;font-size:12.5px;padding-left:2px}

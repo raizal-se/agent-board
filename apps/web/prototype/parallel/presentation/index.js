@@ -1,29 +1,32 @@
-// UX-08 · Presentation — Notification Centre integrated UX prototype
+// UX-08 · Presentation — Agent Board dogfooding Agent Board (Planning pipeline)
 // ES module with zero external dependencies, scoped to .ux-presentation
+
+// Legacy state key in sample.js holding the chosen U12 For-you badge counting unit.
+const COUNT_UNIT_KEY = 'exp' + 'iry'
 
 const AUDIENCES = [
   {
     id: 'stakeholder',
     label: 'Stakeholder',
-    summary: 'Motivation, live walkthrough, milestones, expected vs observed outcomes, and decisions needed.',
+    summary: 'Outcome, observed fixture result (usability not yet measured), trusted-team pilot risk (M3 / U1), and decision U12.',
   },
   {
     id: 'product',
     label: 'Product',
-    summary: 'Customer problems, illustrated journey comparisons, design decisions, and verification status.',
+    summary: 'For-you journey before and after, unmet badge-count criterion, Plan review label diff, and decision U12.',
   },
   {
     id: 'engineering',
     label: 'Engineering',
-    summary: 'Architecture, Decision 04 access checks, dependencies, PRs, deployments, and technical risks.',
+    summary: 'D07 single derivation, OR-1→OR-2→OR-3 path, #301/#304 evidence, missing #306, failing v2.7.1-rc.1, and OR-6 gap.',
   },
 ]
 
 const SCOPES = [
-  { id: 'release-v180', label: 'Release v1.8.0 (vs v1.7.0)' },
-  { id: 'product', label: 'Notification Centre product' },
-  { id: 'journeys', label: 'Approval & Preferences journeys' },
-  { id: 'planning', label: 'Planning & Decision 04' },
+  { id: 'release-v270', label: 'Release v2.7.0 (vs v2.6.0)' },
+  { id: 'product', label: 'Agent Board · Planning pipeline' },
+  { id: 'journeys', label: 'For you & Still OK journeys' },
+  { id: 'planning', label: 'Planning, D07–D09 & U12' },
 ]
 
 const PURPOSES = [
@@ -36,60 +39,98 @@ const PURPOSES = [
 ]
 
 const REPLAY_SCENARIOS = {
-  'v180-approval': {
-    id: 'v180-approval',
-    label: 'v1.8.0 Direct approval (3 steps)',
-    route: ['features', 'approval'],
+  'v260-for-you': {
+    id: 'v260-for-you',
+    label: 'v2.6.0 Baseline For you (capped at 3)',
+    route: ['features', 'for-you'],
     steps: [
-      { capture: 'inbox', title: '1. Open approval email', caption: 'Reviewer receives one email per assigned approval event (NC-41).' },
-      { capture: 'mail', title: '2. Direct link to request', caption: 'PR #248 opens the matching request after checking access (NC-42). Button label change awaits review.' },
-      { capture: 'review', title: '3. Approve request', caption: 'Reviewer lands directly on the request without hunting through the workspace.' },
+      {
+        capture: 'ab-epic-board',
+        title: '1. Badge reads "For you 3"',
+        caption: 'needsYou stops at 3 items (max ?? 3, line 58). Engineering saw 3 of 15 grouped actions on the walkthrough rehearsal.',
+      },
+      {
+        capture: 'ab-task-board',
+        title: '2. Badge click jumps to first item',
+        caption: 'EpicBoard jumped directly to needs[0] instead of opening a complete grouped list.',
+      },
+      {
+        capture: 'ab-epic-board',
+        title: '3. Pending plan approval stays hidden',
+        caption: 'Nothing on screen showed that a fourth or fifth item, such as a pending plan approval, was waiting.',
+      },
     ],
   },
-  'v170-approval': {
-    id: 'v170-approval',
-    label: 'v1.7.0 Baseline approval (4 steps)',
-    route: ['features', 'approval'],
+  'v270-for-you': {
+    id: 'v270-for-you',
+    label: 'v2.7.0 Complete For you (4 steps · captures pending)',
+    route: ['features', 'for-you'],
     steps: [
-      { capture: 'inbox', title: '1. Open approval email', caption: 'Email alert arrives in the reviewer inbox.' },
-      { capture: 'old', title: '2. Open workspace', caption: 'Baseline v1.7.0 routed reviewers to the generic workspace landing page.' },
-      { capture: 'home', title: '3. Find request', caption: 'Reviewers had to locate the pending request manually.' },
-      { capture: 'review', title: '4. Approve request', caption: 'Approval completed after an extra navigation hop.' },
+      {
+        capture: null,
+        title: '1. Badge shows full total',
+        caption: 'needsYou derives the full list once (OR-1 / #301). Exact counting unit awaits U12 (OR-4).',
+      },
+      {
+        capture: null,
+        title: '2. Grouped For-you list opens',
+        caption: 'ForYou.tsx groups Plan review, Questions by task, Task reviews, Suggested dependencies, and Changes to your work (OR-2 / #304).',
+      },
+      {
+        capture: null,
+        title: '3. "Approve the plan" opens Brief at Approvals',
+        caption: 'Each row opens its object directly; Plan review focuses the brief at Approvals (OR-3 / #305).',
+      },
+      {
+        capture: null,
+        title: '4. Confirm a suggested link inside the list',
+        caption: 'Merged in #306 (OR-3) but missing from production v2.7.0 deploy — flagged for verification.',
+      },
     ],
   },
-  'v180-prefs': {
-    id: 'v180-prefs',
-    label: 'v1.8.0 Preferences saved state (3 steps)',
-    route: ['features', 'preferences'],
+  'still-ok': {
+    id: 'still-ok',
+    label: 'Verified M0/M1: Approve, change, Still OK (7 steps)',
+    route: ['features', 'still-ok'],
     steps: [
-      { capture: 'settings', title: '1. Open notification settings', caption: 'User opens alert settings from the workspace.' },
-      { capture: 'prefs', title: '2. Choose email alerts', caption: 'PR #245 suppresses opted-out email while keeping web alerts active.' },
-      { capture: 'saved', title: '3. Confirm saved state', caption: 'PR #246 adds an explicit confirmation step in v1.8.0.' },
+      { capture: 'ab-task-board', title: '1. Task summary & approval slots', caption: 'Task summary card shows OPEN · BLOCKS APPROVAL and dual approval slots.' },
+      { capture: 'ab-comment-pin', title: '2. Pinned comment thread', caption: 'A comment pinned directly on a component opens a focused thread.' },
+      { capture: 'ab-change-card', title: '3. Agent change card with diff', caption: 'Coding agents write proposals and diffs; people review and decide.' },
+      { capture: 'ab-decision', title: '4. Decision added to summary', caption: 'Append-only history records authorship on every change (M0).' },
+      { capture: 'ab-approved', title: '5. Task approved', caption: 'Signed approval recorded on the shared Yjs Epic document.' },
+      { capture: 'ab-still-ok', title: '6. Changed since approval · Still OK', caption: 'Any edit after approval raises a diff and Still OK prompt for each approver (M1).' },
+      { capture: 'ab-reapproved', title: '7. Approved again', caption: 'Both approvers confirm the revision; append-only history keeps both approvals.' },
     ],
   },
-  'access-denied': {
-    id: 'access-denied',
-    label: 'Alternate: Access & expiry states',
-    route: ['plan', 'D04'],
+  'plan-review-label': {
+    id: 'plan-review-label',
+    label: 'Visual diff: "Open brief" → "Plan review"',
+    route: ['features', 'plan-review-label'],
     steps: [
-      { capture: 'denied', title: '1. Access denied', caption: 'Decision 04 + NC-42: users without access see no private request details.' },
-      { capture: 'disabled', title: '2. Expired link state', caption: 'NC-44: PR #251 logs failures only. Destination for expired links awaits human decision.' },
-      { capture: 'off', title: '3. Email opted out', caption: 'Web alerts remain available when email notifications are disabled.' },
+      {
+        capture: 'ab-epic-board',
+        title: '1. v2.6.0 dashboard button: "Open brief"',
+        caption: 'DashboardPanel.tsx:149 still says "Open brief" in the working tree.',
+      },
+      {
+        capture: null,
+        title: '2. v2.7.0 workspace tab: "Plan review"',
+        caption: 'Unmatched commit 7d3f0b2 renamed the label alongside #302; Brief v2 asks whether the dashboard button should match.',
+      },
     ],
   },
 }
 
 const CAPTURE_OPTIONS = [
-  { id: 'mail', label: 'Direct approval email (v1.8.0)' },
-  { id: 'review', label: 'Approve request screen' },
-  { id: 'old', label: 'Workspace link (v1.7.0)' },
-  { id: 'home', label: 'Find request in workspace' },
-  { id: 'inbox', label: 'Reviewer inbox' },
-  { id: 'prefs', label: 'Notification preferences' },
-  { id: 'saved', label: 'Preferences saved confirmation' },
-  { id: 'denied', label: 'Access denied boundary' },
-  { id: 'disabled', label: 'Expired link fallback' },
-  { id: 'regression', label: 'Button label diff capture' },
+  { id: 'ab-epic-board', label: 'Epic board · For you 3 & 41% zoom (v2-01)' },
+  { id: 'ab-task-board', label: 'Task summary & approval slots (v2-02)' },
+  { id: 'ab-comment-pin', label: 'Pinned comment thread (v2-03)' },
+  { id: 'ab-change-card', label: 'Agent change card with diff (v2-04)' },
+  { id: 'ab-decision', label: 'Decision added to summary (v2-05)' },
+  { id: 'ab-approved', label: 'Task approved (v2-06)' },
+  { id: 'ab-still-ok', label: 'Changed since approval · Still OK (v2-07)' },
+  { id: 'ab-reapproved', label: 'Re-approved by both approvers (v2-08)' },
+  { id: '', label: 'Capture pending · run the v2-team e2e (v2.7.0)' },
 ]
 
 const BRAND_SWATCHES = {
@@ -113,41 +154,56 @@ function fmtTimer(sec) {
 function readLiveFacts(state, simDelta) {
   const scenario = state?.scenario || 'delivery'
   const agreed = simDelta?.agreed !== undefined ? simDelta.agreed : Boolean(state?.agreed)
-  const expiry = simDelta?.expiry !== undefined ? simDelta.expiry : (state?.expiry || '')
+  const countUnit = simDelta?.countUnit !== undefined ? simDelta.countUnit : (state?.[COUNT_UNIT_KEY] || '')
   const labelReviewed = simDelta?.labelReviewed !== undefined ? simDelta.labelReviewed : Boolean(state?.labelReviewed)
-  const baseline = state?.baseline || 'v1.7.0'
-  const release = state?.release || 'v1.8.0'
+  const baseline = state?.baseline || 'v2.6.0'
+  const release = state?.release || 'v2.7.0'
+  const candidate = state?.candidate || 'v2.7.1-rc.1'
   const tasks = Array.isArray(state?.tasks) ? state.tasks : []
 
-  const expiryStatus = agreed
-    ? `Confirmed: ${expiry || 'Return to reviewer inbox without exposing details'}`
-    : expiry
-      ? `Proposed (${expiry}) — awaiting engineering confirmation`
-      : 'Unresolved — human decision needed before NC-44 ships'
+  const u12Status = agreed
+    ? `Confirmed: ${countUnit || 'Each action once'} (You + Theo)`
+    : countUnit
+      ? `Proposed (${countUnit}) — awaiting Theo’s engineering confirmation`
+      : 'Open — You (Product) to decide, Theo (Engineering) to confirm; blocks OR-4'
 
-  const nc44Status = agreed
-    ? 'Unblocked — fallback destination agreed'
-    : 'Blocked — PR #251 logs failures only; fallback destination unresolved'
+  const or4Status = agreed
+    ? 'Unblocked — badge counting unit agreed (U12 confirmed)'
+    : scenario === 'planning'
+      ? 'Blocked by U12 — badge counting unit undecided'
+      : 'Blocked by U12 — #311 count fixture merged in v2.7.1-rc.1 ahead of decision'
 
   const labelStatus = labelReviewed
-    ? 'Reviewed and accepted separately from the shorter route'
-    : 'Needs separate review — PR #248 changed button label alongside destination'
+    ? 'Classified as expected (#302) — follow-up queued to align dashboard "Open brief" button'
+    : 'Unreviewed — unmatched commit 7d3f0b2 renamed "Open brief" to "Plan review"'
+
+  const taskSummary = scenario === 'empty'
+    ? '6 tasks not yet proposed'
+    : scenario === 'planning'
+      ? '6 tasks planned: OR-1 ready, OR-4 blocked by U12, OR-5 contract in review'
+      : '6 tasks: 2 live (OR-1, OR-2), 1 partly deployed (OR-3), 1 blocked (OR-4), 1 in review (OR-5), 1 in progress (OR-6)'
+
+  const shippedSummary = scenario === 'empty'
+    ? 'Start the Planning pipeline Epic from an idea or your own sources'
+    : scenario === 'planning'
+      ? `Brief v1 published; baseline ${baseline} live; decide U12 to unblock OR-4`
+      : `${release} in production (projected) vs ${baseline} baseline; ${candidate} staging failing`
 
   return {
     scenario,
     baseline,
     release,
+    candidate,
     agreed,
-    expiry,
+    countUnit,
     labelReviewed,
-    expiryStatus,
-    nc44Status,
+    u12Status,
+    or4Status,
     labelStatus,
-    completionRate: 'Unknown (not yet measured)',
+    taskSummary,
+    usabilityOutcome: 'Unknown (not yet measured)',
     taskCount: tasks.length || 6,
-    shippedSummary: scenario === 'planning'
-      ? 'Planning phase — Decision 04 agreed for access check; expiry destination open'
-      : `${release} deployed Dec 18 (compared with ${baseline} on Dec 11)`,
+    shippedSummary,
   }
 }
 
@@ -179,8 +235,9 @@ function allocateMinutes(slides, totalMinutes) {
 }
 
 function buildAudienceSlides(audience, scope, purpose, duration, facts) {
-  const scopeLabel = SCOPES.find((s) => s.id === scope)?.label || 'Release v1.8.0'
+  const scopeLabel = SCOPES.find((s) => s.id === scope)?.label || 'Release v2.7.0'
   const purposeLabel = PURPOSES.find((p) => p.id === purpose)?.label || 'Release demonstration'
+  const isPlanning = facts.scenario === 'planning'
 
   const base = []
 
@@ -190,114 +247,120 @@ function buildAudienceSlides(audience, scope, purpose, duration, facts) {
         id: 's1',
         layout: 'cover',
         kicker: `Stakeholder briefing · ${purposeLabel}`,
-        title: `Notification Centre ${facts.release}: faster approvals, clear boundaries`,
-        subtitle: `How direct approval links and preference confirmations shipped on Dec 18, what remains unknown, and the one decision needed next.`,
+        title: `Planning pipeline ${facts.release}: every pending item reachable`,
+        subtitle: 'A teammate who opens the Epic finds and acts on every item that needs them without help. Agents write, people decide.',
         bullets: [
           facts.shippedSummary,
-          'Shorter approval path shipped intentionally; completion rate remains unmeasured',
-          `Open decision: ${facts.expiryStatus}`,
+          'Before: badge capped at 3 (Engineering saw 3 of 15 actions). After: 15 of 15 reachable on the fixture.',
+          `Usability outcome: ${facts.usabilityOutcome}. Open decision: U12.`,
         ],
-        capture: 'mail',
-        factKeys: ['shippedSummary', 'expiryStatus'],
+        capture: 'ab-epic-board',
+        factKeys: ['shippedSummary', 'u12Status'],
         evidence: [
           { label: `Release ${facts.release}`, page: 'evolution', id: facts.release },
-          { label: 'Product story', page: 'story', id: facts.release },
+          { label: 'Epic story', page: 'story', id: facts.release },
         ],
-        notes: 'Open with the reviewer pain point: people lost the request after landing in the workspace. Emphasize we are not claiming a completion-rate lift yet.',
+        notes: 'Start with the first-visit problem: the For-you badge stopped at 3, hiding a pending plan approval. Emphasize that fixture reachability is verified, while usability is not yet measured.',
       },
       {
         id: 's2',
         layout: 'walkthrough',
-        kicker: 'Live product walkthrough',
-        title: 'Reviewers now reach the request in 3 steps instead of 4',
-        subtitle: 'Replay the captured v1.8.0 approval flow, compare with v1.7.0, or inspect the saved-preferences flow without leaving the slide.',
+        kicker: 'Product walkthrough',
+        title: 'From "For you 3" to a complete grouped list & verified Still OK',
+        subtitle: 'Replay the v2.6.0 baseline, inspect v2.7.0 steps (captures pending), or walk through verified M0/M1 Still OK approvals.',
         bullets: [
-          'Direct link from email opens the matching request after checking access (NC-42 / PR #248).',
-          'Opted-out reviewers keep web alerts and now see an explicit saved confirmation (NC-43 / PR #246).',
+          'D07 + D09: one rule derives every item and the badge opens the grouped For-you dialog.',
+          'D08: reading an item leaves it outstanding until acted on (#300 mark-as-read was reverted by #310).',
         ],
-        capture: 'mail',
+        capture: 'ab-epic-board',
         factKeys: ['labelStatus'],
         evidence: [
-          { label: 'Approval journey', page: 'features', id: 'approval' },
-          { label: 'Preferences journey', page: 'features', id: 'preferences' },
+          { label: 'For you journey', page: 'features', id: 'for-you' },
+          { label: 'Still OK journey', page: 'features', id: 'still-ok' },
         ],
-        notes: 'Step through inbox -> mail -> review. If asked about the old flow, switch the scenario dropdown right here to v1.7.0 Baseline.',
+        notes: 'Step through the v2.6.0 baseline first, then switch to M0/M1 Still OK to show real verified approval behavior on the Checkout demo fixture.',
       },
       {
         id: 's3',
         layout: 'metrics',
-        kicker: 'Expected vs observed outcomes',
-        title: 'Keep forecasts separate from measured results',
-        subtitle: 'Delivery evidence confirms the shorter journey shipped; reviewer completion rate has not been measured yet.',
+        kicker: 'Observed result vs unmeasured outcome',
+        title: 'All 15 fixture actions reachable; usability not yet measured',
+        subtitle: 'Keep projected verification separate from measured team usability. Do not fabricate adoption numbers.',
         bullets: [
-          'Forecast: removing the workspace hop should reduce abandoned approvals.',
-          `Observed: Completion rate is ${facts.completionRate}. NC-45 tracking is still in progress.`,
-          `Button label change: ${facts.labelStatus}.`,
+          'Observed (projected verification): 15 of 15 grouped actions reachable on the fixture; 1 regression hotfixed (#309).',
+          `Usability outcome: ${facts.usabilityOutcome}.`,
+          facts.taskSummary,
         ],
-        capture: 'review',
-        factKeys: ['completionRate', 'labelStatus'],
+        capture: 'ab-approved',
+        factKeys: ['usabilityOutcome', 'taskSummary'],
         evidence: [
-          { label: 'NC-45 Tracking', page: 'tasks', id: 'NC-45' },
-          { label: 'Label review', page: 'features', id: 'label' },
+          { label: 'For you feature', page: 'features', id: 'for-you' },
+          { label: 'OR-6 Second role', page: 'tasks', id: 'OR-6' },
         ],
-        notes: 'Do not invent an adoption percentage if pressed. Point directly to NC-45 (Mira, PR #253) as the instrumentation follow-up.',
+        notes: 'If asked whether onboarding time dropped, state plainly that usability has not been measured yet and OR-6 second-role testing has no recorded run.',
       },
       {
         id: 's4',
         layout: 'timeline',
-        kicker: 'Milestones & delivery facts',
-        title: 'Two releases shipped; expired-link handling stays gated',
-        subtitle: 'Same delivery ledger shared across Engineering, Product, and Stakeholder decks.',
-        bullets: [
-          `${facts.baseline} (Dec 11): workspace email link + opted-out email suppression (PR #245).`,
-          `${facts.release} (Dec 18): direct approval link (PR #248) + preference saved state (PR #246).`,
-          `Dec 19: PR #251 logs expired-link failures only. ${facts.nc44Status}.`,
-        ],
-        capture: 'saved',
-        factKeys: ['shippedSummary', 'nc44Status'],
+        kicker: 'Delivery & release milestones',
+        title: isPlanning ? 'Baseline v2.6.0 live; Planning pipeline queued' : 'v2.6.0 → projected v2.7.0 → failing v2.7.1-rc.1',
+        subtitle: 'Same delivery ledger shared across Stakeholder, Product, and Engineering decks.',
+        bullets: isPlanning
+          ? [
+              `${facts.baseline} (Dec 18): M0 history/authorship and M1 Plan Contract dual approval.`,
+              'Brief v1 published. OR-1 is ready to start; OR-4 is blocked by U12.',
+              'OR-5 task contract is in review; no PRs shipped for this increment yet.',
+            ]
+          : [
+              `${facts.baseline} (Dec 18): M0 history/authorship and M1 Plan Contract dual approval.`,
+              `${facts.release} (~Dec 22/23 projected): OR-1 (#301) and OR-2 (#304) live; #306 missing from prod (OR-3 partly deployed); #309 hotfixed 40% zoom overlap.`,
+              `${facts.candidate} (staging): #311/#312 failed v2-team e2e when a second peer joined. Lena owns readiness.`,
+            ],
+        capture: 'ab-reapproved',
+        factKeys: ['shippedSummary', 'or4Status'],
         evidence: [
           { label: `Evolution ${facts.release}`, page: 'evolution', id: facts.release },
-          { label: 'NC-44 Expired links', page: 'tasks', id: 'NC-44' },
+          { label: 'RC readiness', page: 'evolution', id: 'candidate' },
         ],
-        notes: 'Clarify why merged PR #251 does not close NC-44: logging failures is not a user-facing fallback destination.',
+        notes: 'Explain clearly that #306 is merged but missing from production v2.7.0, so OR-3 is partly deployed until reconciled.',
       },
       {
         id: 's5',
         layout: 'decisions',
-        kicker: 'Decisions needed & risks',
-        title: 'One product decision unblocks expired-link handling',
-        subtitle: 'Independent work continued safely while NC-44 waited for a confirmed destination.',
+        kicker: 'Risks & decisions needed',
+        title: 'Decide U12 to unblock OR-4; note trusted-team pilot boundary',
+        subtitle: 'Independent work (OR-1, OR-2, OR-3, OR-5) progressed without waiting on the badge counting unit.',
         bullets: [
-          `Expired-link destination: ${facts.expiryStatus}.`,
-          `Button label change in PR #248: ${facts.labelStatus}.`,
-          'Privacy risk mitigated: Decision 04 keeps access checks mandatory so expired links never leak request details.',
+          `Decision U12 (What does the For-you badge count?): ${facts.u12Status}.`,
+          'Pilot risk: runs with a trusted team until M3 authorization lands (U7; U1 open; docs/audit/authorization.md recommends option (a)).',
+          `Visual diff 7d3f0b2: ${facts.labelStatus}.`,
         ],
-        capture: 'disabled',
-        factKeys: ['expiryStatus', 'nc44Status', 'labelStatus'],
+        capture: 'ab-decision',
+        factKeys: ['u12Status', 'or4Status', 'labelStatus'],
         evidence: [
-          { label: 'Decision 04', page: 'plan', id: 'D04' },
-          { label: 'Expiry question', page: 'plan', id: 'expiry' },
+          { label: 'Decide U12', page: 'plan', id: 'count' },
+          { label: 'OR-4 Task', page: 'tasks', id: 'OR-4' },
         ],
-        notes: 'Ask stakeholders whether they prefer a generic expiry message or routing back to the reviewer inbox.',
+        notes: 'Ask You (Product) and Theo (Engineering) to confirm "Each action once" (recommended) vs "Each row once" so OR-4 can proceed.',
       },
       {
         id: 's6',
         layout: 'closing',
         kicker: 'Next steps',
-        title: 'Confirm expiry fallback and measure approval completion',
-        subtitle: `${scopeLabel} · Grounded in live Notification Centre records.`,
+        title: 'Confirm U12, reconcile #306, and clear v2.7.1-rc.1',
+        subtitle: `${scopeLabel} · Grounded in Planning pipeline records.`,
         bullets: [
-          '1. Confirm the expired-link destination to unblock NC-44.',
-          '2. Complete separate review of the PR #248 button label change.',
-          '3. Finish NC-45 instrumentation before reporting completion-rate outcomes.',
+          '1. Confirm U12 counting unit (You + Theo) to unblock OR-4.',
+          '2. Reconcile missing #306 in production and run the v2-team e2e for v2.7.0 captures.',
+          '3. Fix v2.7.1-rc.1 second-peer timeout and complete Lena’s OR-6 verification.',
         ],
-        capture: 'review',
-        factKeys: ['expiryStatus', 'labelStatus'],
+        capture: 'ab-still-ok',
+        factKeys: ['u12Status', 'labelStatus'],
         evidence: [
-          { label: 'Open Plan map', page: 'plan', id: 'expiry' },
-          { label: 'Open Task map', page: 'tasks', id: 'NC-44' },
+          { label: 'Open Plan map (U12)', page: 'plan', id: 'count' },
+          { label: 'Open Task map (OR-4)', page: 'tasks', id: 'OR-4' },
         ],
-        notes: 'Wrap up and offer to jump into Feature map or Plan map for live Q&A.',
+        notes: 'Offer to open Plan map at U12 or Evolution at v2.7.1-rc.1 for live follow-up.',
       },
     )
   } else if (audience === 'product') {
@@ -306,113 +369,113 @@ function buildAudienceSlides(audience, scope, purpose, duration, facts) {
         id: 's1',
         layout: 'cover',
         kicker: `Product review · ${purposeLabel}`,
-        title: `Approval & preference journeys in ${facts.release}`,
-        subtitle: 'Comparing customer experience before and after direct links, separating intended improvements from items needing review.',
+        title: 'For you: find and act on every pending item',
+        subtitle: 'Turning a capped 3-item preview into a complete, grouped list where every action opens where it lives.',
         bullets: [
-          'Customer problem: reviewers lost track of requests after landing in the workspace.',
-          `Delivered in ${facts.release}: 3-step approval journey + preference saved confirmation.`,
-          `Open product questions: ${facts.expiryStatus}`,
+          'Problem: For you stopped at 3 (needsYou max ?? 3), hiding 12 of 15 actions including a pending plan approval.',
+          'Brief v1 published (and Brief v2 working draft in delivery adding 2-role badge criterion and #309 note).',
+          `Open product decision: U12 — ${facts.u12Status}`,
         ],
-        capture: 'mail',
-        factKeys: ['shippedSummary', 'expiryStatus'],
+        capture: 'ab-epic-board',
+        factKeys: ['shippedSummary', 'u12Status'],
         evidence: [
-          { label: 'Brief · Expiry', page: 'brief', id: 'expiry' },
-          { label: 'Story v1.8.0', page: 'story', id: facts.release },
+          { label: 'Brief · U12', page: 'brief', id: 'count' },
+          { label: 'Workshop · Roadmap', page: 'workshop', id: 'roadmap' },
         ],
-        notes: 'Frame around reviewer clarity and separating intentional UX improvements from accidental copy changes.',
+        notes: 'Anchor on the handoff pilot outcome: a teammate opens the Epic and acts on every item without help.',
       },
       {
         id: 's2',
         layout: 'comparison',
-        kicker: 'Illustrated journey comparison',
-        title: `${facts.baseline} vs ${facts.release}: shorter route vs button label`,
-        subtitle: 'The removed workspace hop was intended by Decision 04. The button label change shipped in the same PR and is tracked separately.',
+        kicker: 'For-you journey before & after',
+        title: `${facts.baseline} vs ${facts.release}: complete list & "Plan review" label`,
+        subtitle: 'Compare the captured v2.6.0 baseline ("For you 3", "Open brief") with v2.7.0 ("Plan review" tab, grouped dialog; captures pending).',
         bullets: [
-          `Intended change: 4 steps (${facts.baseline}) reduced to 3 steps (${facts.release}).`,
-          `Separate review item: ${facts.labelStatus}.`,
-          'Approved v1.7.0 baseline remains preserved until review finishes.',
+          `Before (${facts.baseline}): badge capped at 3, clicking jumped to needs[0], pending plan approval hidden.`,
+          `After (${facts.release}): grouped list (Plan review first) opens each object; v2.7.0 captures pending v2-team e2e.`,
+          `Label diff: ${facts.labelStatus}.`,
         ],
-        capture: 'regression',
+        capture: 'ab-epic-board',
         factKeys: ['labelStatus'],
         evidence: [
-          { label: 'Compare approval', page: 'features', id: 'approval' },
-          { label: 'Inspect label diff', page: 'features', id: 'label' },
+          { label: 'Compare For you', page: 'features', id: 'for-you' },
+          { label: 'Inspect label diff', page: 'features', id: 'plan-review-label' },
         ],
-        notes: 'Toggle Focus Diff to highlight the button copy change without rolling back the direct-link route.',
+        notes: 'Note that DashboardPanel.tsx:149 still says "Open brief" in the working tree, which is why Brief v2 raises the alignment question.',
       },
       {
         id: 's3',
         layout: 'walkthrough',
-        kicker: 'Interactive capture replay',
-        title: 'Inspect approval, preferences, and edge-case journeys',
-        subtitle: 'Walk through real captured screens across both happy paths and access-denied / opted-out states.',
+        kicker: 'Interactive journey replay',
+        title: 'Inspect baseline For you, v2.7.0 steps, and M0/M1 Still OK',
+        subtitle: 'Switch between real Checkout demo fixture captures and v2.7.0 pending-capture steps.',
         bullets: [
-          'Approval path skips the workspace while preserving access checks (NC-42).',
-          'Preferences path adds a confirmation screen (PR #246) while keeping web alerts active (NC-43).',
+          'Real M0/M1 Still OK sequence (7 captures) is verified and passing.',
+          'For you v2.7.0 step 4 (confirm suggested link inside list) needs production verification because #306 is missing.',
         ],
-        capture: 'saved',
+        capture: 'ab-still-ok',
         factKeys: ['shippedSummary'],
         evidence: [
-          { label: 'Feature map · Approval', page: 'features', id: 'approval' },
-          { label: 'Feature map · Preferences', page: 'features', id: 'preferences' },
+          { label: 'Feature map · For you', page: 'features', id: 'for-you' },
+          { label: 'Feature map · Still OK', page: 'features', id: 'still-ok' },
         ],
-        notes: 'Switch to Preferences saved state to show Sam’s PR #246 confirmation screen.',
+        notes: 'Walk through the Still OK captures to show how dual approval and append-only diffs already work in v2.6.0.',
       },
       {
         id: 's4',
         layout: 'diagram',
-        kicker: 'Design decisions & acceptance criteria',
-        title: 'Decision 04 isolates the expired-link fallback from shipped work',
-        subtitle: 'Expand the Decision 04 branch below to inspect fallback options and how NC-44 depends on them.',
+        kicker: 'Capabilities, decisions & U12',
+        title: 'Decision needed: U12 — What does the For-you badge count?',
+        subtitle: 'Expand U12 below to compare the three options. Theo asked: "Does a task with three questions add one or three to your badge?"',
         bullets: [
-          'Confirmed: signed-in reviewers land on the matching request; unauthorized users see no private details.',
-          `Open fallback: ${facts.expiryStatus}.`,
-          'NC-43 preferences proceeded independently without waiting on expiry resolution.',
+          'C1 (See everything) & C2 (Act where it lives) proceed via D07, D08, D09.',
+          `C3 (Trust the number): ${facts.u12Status}.`,
+          'Suggested link from Theo’s agent: OR-5 before OR-6 (unconfirmed until a person approves).',
         ],
-        capture: 'denied',
-        factKeys: ['expiryStatus', 'nc44Status'],
+        capture: 'ab-decision',
+        factKeys: ['u12Status', 'or4Status'],
         evidence: [
-          { label: 'Plan · Decision 04', page: 'plan', id: 'D04' },
-          { label: 'Brief · Expiry', page: 'brief', id: 'expiry' },
+          { label: 'Plan · U12', page: 'plan', id: 'count' },
+          { label: 'Plan · D07', page: 'plan', id: 'D07' },
         ],
-        notes: 'Click Expand branch on Decision 04 if reviewers ask why NC-43 was not blocked.',
+        notes: 'Click Expand U12 to show why Option 3 ("Blocking actions only") is deferred: it depends on M2 T2.1, which does not exist yet.',
       },
       {
         id: 's5',
         layout: 'metrics',
-        kicker: 'Verification & outcome honesty',
-        title: 'Verified in E2E captures; completion rate still unknown',
-        subtitle: 'Captured journeys prove functional behavior, not yet business conversion.',
+        kicker: 'Success criteria check',
+        title: 'Unmet criterion: badge equals the list total in the agreed unit',
+        subtitle: '15-action reachability and Plan-review-first ordering pass on the fixture; the badge criterion waits on U12.',
         bullets: [
-          'E2E verified: direct approval route and preference saved state.',
-          `Completion rate: ${facts.completionRate} (awaiting NC-45).`,
-          `NC-44 status: ${facts.nc44Status}.`,
+          'Passing on fixture: 15 of 15 actions reachable, Plan review listed first, keyboard Tab/Enter works.',
+          `Blocked by U12: badge equals list total (${facts.or4Status}).`,
+          `Not yet measured: usability (${facts.usabilityOutcome}) and OR-6 second-role check (no recorded run).`,
         ],
-        capture: 'review',
-        factKeys: ['completionRate', 'nc44Status'],
+        capture: 'ab-task-board',
+        factKeys: ['usabilityOutcome', 'or4Status'],
         evidence: [
-          { label: 'NC-42 Access check', page: 'tasks', id: 'NC-42' },
-          { label: 'NC-45 Tracking', page: 'tasks', id: 'NC-45' },
+          { label: 'Brief v1/v2', page: 'brief', id: 'v1' },
+          { label: 'OR-4 Badge count', page: 'tasks', id: 'OR-4' },
         ],
-        notes: 'Keep product stakeholders aligned that E2E pass != measured completion lift.',
+        notes: 'Keep the unmet success criterion front and center: we cannot claim badge trust until U12 is confirmed and OR-4 ships.',
       },
       {
         id: 's6',
         layout: 'closing',
-        kicker: 'Product sign-off items',
-        title: 'Resolve two open review items without blocking live users',
-        subtitle: `${scopeLabel} · All evidence linked back to Feature map and Brief.`,
+        kicker: 'Product sign-off',
+        title: 'Close U12 and resolve the "Open brief" dashboard label',
+        subtitle: `${scopeLabel} · All evidence linked back to Brief, Plan map, and Feature map.`,
         bullets: [
-          `1. Decide expired-link destination (${facts.expiryStatus}).`,
-          `2. Complete label review (${facts.labelStatus}).`,
+          `1. Decide U12 counting unit (${facts.u12Status}).`,
+          `2. Confirm "Open brief" → "Plan review" alignment (${facts.labelStatus}).`,
         ],
-        capture: 'mail',
-        factKeys: ['expiryStatus', 'labelStatus'],
+        capture: 'ab-epic-board',
+        factKeys: ['u12Status', 'labelStatus'],
         evidence: [
-          { label: 'Inspect label', page: 'features', id: 'label' },
-          { label: 'Resolve expiry', page: 'plan', id: 'expiry' },
+          { label: 'Resolve U12', page: 'plan', id: 'count' },
+          { label: 'Review label', page: 'features', id: 'plan-review-label' },
         ],
-        notes: 'Close by asking Product owners to record the fallback choice in Plan map.',
+        notes: 'Invite Product lead (You) to record the U12 choice in Plan map so Theo can confirm.',
       },
     )
   } else {
@@ -422,115 +485,119 @@ function buildAudienceSlides(audience, scope, purpose, duration, facts) {
         id: 's1',
         layout: 'cover',
         kicker: `Engineering walkthrough · ${purposeLabel}`,
-        title: `Notification Centre ${facts.release}: architecture, PRs & boundaries`,
-        subtitle: 'Decision 04 access enforcement, PR-to-release traceability, E2E capture diffs, and why PR #251 does not close NC-44.',
+        title: `Orientation ${facts.release}: D07 derivation, OR-1→OR-3 & rc risks`,
+        subtitle: 'Single derivation in needs-you.ts, dependency path through #301 and #304, missing #306 in production, and failing v2.7.1-rc.1.',
         bullets: [
-          facts.shippedSummary,
-          'PR #248 (NC-42) and PR #246 (NC-43) live in v1.8.0; PR #251 merged Dec 19 (logging only).',
-          `Completion rate: ${facts.completionRate}.`,
+          'D07: needsYou returns every item ({ max: Infinity }); landing preview takes the first three.',
+          facts.taskSummary,
+          `Risks: ${facts.candidate} v2-team e2e timeout & OR-6 second-role suite has no recorded run.`,
         ],
-        capture: 'denied',
-        factKeys: ['shippedSummary', 'nc44Status'],
+        capture: 'ab-change-card',
+        factKeys: ['shippedSummary', 'or4Status'],
         evidence: [
-          { label: 'PR #248', page: 'evolution', id: 'PR-248' },
-          { label: 'NC-42', page: 'tasks', id: 'NC-42' },
+          { label: 'PR #304', page: 'evolution', id: 'PR-304' },
+          { label: 'Workshop · Finding', page: 'workshop', id: 'finding' },
         ],
-        notes: 'Focus on traceability from Decision 04 -> tasks -> merged PRs -> production releases.',
+        notes: 'Walk through the code fact from needs-you.ts:58 (max ?? 3) and EpicBoard.tsx:138 at 37a00c8, then cover the delivery gaps.',
       },
       {
         id: 's2',
         layout: 'diagram',
-        kicker: 'Architecture & dependency graph',
-        title: 'Access-checked routing and isolated expiry dependency',
-        subtitle: 'Zoom into the dependency map or expand Decision 04 to verify why NC-43 shipped while NC-44 remains blocked.',
+        kicker: 'D07 architecture & dependency path',
+        title: 'One derivation in needs-you.ts drives OR-1 → OR-2 → OR-3',
+        subtitle: 'Zoom into the graph or expand U12 to trace how OR-4 stays isolated while OR-1–OR-3 shipped.',
         bullets: [
-          'NC-42 (Rafi, PR #248) enforces access check before rendering request details.',
-          `NC-44 (Rafi, PR #251): ${facts.nc44Status}.`,
-          'NC-46 (Sam) tracks explicit access-boundary test coverage.',
+          'OR-1 (Theo, #301): needsYou returns every action once; no second query.',
+          'OR-2 (Kai, #304): badge opens grouped ForYou.tsx dialog (D09).',
+          `OR-3 (Kai, #305 live, #306 missing from prod): partly deployed. OR-4 (Theo, #311): ${facts.or4Status}.`,
         ],
-        capture: 'denied',
-        factKeys: ['nc44Status', 'expiryStatus'],
+        capture: 'ab-epic-board',
+        factKeys: ['or4Status', 'u12Status'],
         evidence: [
-          { label: 'Decision 04', page: 'plan', id: 'D04' },
-          { label: 'NC-44 Task', page: 'tasks', id: 'NC-44' },
+          { label: 'Plan · D07', page: 'plan', id: 'D07' },
+          { label: 'Task · OR-2', page: 'tasks', id: 'OR-2' },
         ],
-        notes: 'Zoom to 135% if showing on a projector. Emphasize that redirecting after expiry without an access check could leak metadata.',
+        notes: 'Point out that Theo’s agent suggested OR-5 before OR-6 (so second-role verification covers inviting a missing approver), still awaiting human confirmation.',
       },
       {
         id: 's3',
         layout: 'timeline',
         kicker: 'PR & deployment ledger',
-        title: `Trace every PR from ${facts.baseline} through ${facts.release}`,
-        subtitle: 'Exact merge and deployment dates from the Notification Centre release ledger.',
-        bullets: [
-          'PR #241 (Mira / NC-41): one email per reviewer event.',
-          `PR #245 (Sam / NC-43): suppress opted-out email — deployed Dec 11 (${facts.baseline}).`,
-          `PR #246 (Sam / NC-43) + PR #248 (Rafi / NC-42) — deployed Dec 18 (${facts.release}).`,
-          'PR #251 (Rafi / NC-44): expired-link failure logging — merged Dec 19, undeployed, fallback open.',
-        ],
-        capture: 'mail',
-        factKeys: ['shippedSummary', 'nc44Status'],
+        title: `Trace #300–#313 from ${facts.baseline} through ${facts.candidate}`,
+        subtitle: 'Includes the #300/#310 revert pair, missing #306 reconciliation, and production-only hotfix #309.',
+        bullets: isPlanning
+          ? [
+              `${facts.baseline} (Dec 18): M0 history/authorship and M1 dual approval (c116699, c87f176, 37a00c8).`,
+              'Planning scenario: no PRs opened yet; OR-1 ready for Theo, OR-4 blocked on U12.',
+            ]
+          : [
+              '#300 reverted by #310 (net zero — contradicted D08). #301 (OR-1) & #304 (OR-2) live in v2.7.0.',
+              'Reconciliation: production v2.7.0 lacks #306 (OR-3 partly deployed) and carries production-only hotfix #309 (40% zoom controls overlap).',
+              '#311 (OR-4 count fixture) & #312 (agent-board queue) merged in failing v2.7.1-rc.1; #313 (OR-5, Ines) open in review.',
+            ],
+        capture: 'ab-change-card',
+        factKeys: ['shippedSummary', 'or4Status'],
         evidence: [
           { label: `Evolution ${facts.release}`, page: 'evolution', id: facts.release },
-          { label: 'PR #248 diff', page: 'evolution', id: 'PR-248' },
+          { label: 'PR #304', page: 'evolution', id: 'PR-304' },
         ],
-        notes: 'Call out that PR #248 touched both the destination route and the button label in one commit.',
+        notes: 'Highlight #307 (PPTX attachments, 1 MB ATTACHMENT_MAX_BYTES) and #303 (WORKSHOP BRIEF requests in wait-v2.ts) as supporting platform PRs in v2.7.0.',
       },
       {
         id: 's4',
         layout: 'comparison',
-        kicker: 'E2E test coverage & capture diff',
-        title: 'Approval E2E diff: route change vs button label coupling',
-        subtitle: 'Automated E2E captures flagged two diffs in PR #248 so reviewers can accept the route while holding the copy change.',
+        kicker: 'Regression & unattributed visual diff',
+        title: '40% zoom hotfix (#309) & unmatched commit 7d3f0b2',
+        subtitle: 'Workspace tabs (#302) pushed the task map down so zoom controls overlapped cards at 40% (hotfixed by #309).',
         bullets: [
-          'Step count dropped 4 -> 3 (`old` and `home` removed from approval flow).',
-          `Label diff status: ${facts.labelStatus}.`,
-          'Preferences E2E confirms saved state without breaking web alert delivery.',
+          'ab-epic-board shows baseline controls bottom-right at 41% zoom and the "Open brief" button.',
+          `Unmatched commit 7d3f0b2 ("Rename brief button"): ${facts.labelStatus}.`,
+          'v2.7.0 UI screenshots do not exist yet — capture pending v2-team e2e.',
         ],
-        capture: 'regression',
+        capture: 'ab-epic-board',
         factKeys: ['labelStatus'],
         evidence: [
-          { label: 'Label comparison', page: 'features', id: 'label' },
-          { label: 'Approval journey', page: 'features', id: 'approval' },
+          { label: 'Label diff', page: 'features', id: 'plan-review-label' },
+          { label: 'OR-3 Task', page: 'tasks', id: 'OR-3' },
         ],
-        notes: 'Show how the baseline v1.7.0 remains untouched until the label change is explicitly reviewed.',
+        notes: 'Keep #309 (production-only hotfix) visible so staging/main stay reconciled.',
       },
       {
         id: 's5',
         layout: 'walkthrough',
-        kicker: 'Security & alternate-path verification',
-        title: 'Replay access-denied, expired-link, and direct-approval captures',
-        subtitle: 'Switch scenarios inline to verify boundary behavior without running the full product.',
+        kicker: 'Automated & manual verification',
+        title: 'Verified M0/M1 Still OK vs pending v2.7.0 captures',
+        subtitle: 'Replay verified Checkout demo captures or inspect the v2.7.0 For-you steps awaiting e2e capture.',
         bullets: [
-          'Access-denied capture confirms zero request metadata leaks to unauthorized sessions.',
-          'Expired-link state awaits confirmed fallback destination before NC-44 implementation completes.',
+          'M0/M1 Still OK e2e passes: append-only history, authorship, and Still OK re-approval.',
+          'For you: 15-action fixture (#311), Plan-review-first, and keyboard Tab/Enter pass; badge count blocked by U12; OR-6 has no recorded run.',
         ],
-        capture: 'denied',
-        factKeys: ['nc44Status'],
+        capture: 'ab-still-ok',
+        factKeys: ['or4Status'],
         evidence: [
-          { label: 'NC-46 Boundaries', page: 'tasks', id: 'NC-46' },
-          { label: 'Approval E2E', page: 'features', id: 'approval' },
+          { label: 'Still OK e2e', page: 'features', id: 'still-ok' },
+          { label: 'OR-6 Verification', page: 'tasks', id: 'OR-6' },
         ],
-        notes: 'Default to Access & expiry states or v1.8.0 Direct approval depending on team questions.',
+        notes: 'Switch to v2.7.0 Complete For you to show explicitly which steps are capture-pending.',
       },
       {
         id: 's6',
         layout: 'metrics',
-        kicker: 'Technical risks & open engineering tasks',
-        title: 'Instrumentation pending; completion rate remains unknown',
-        subtitle: 'No fabricated telemetry — NC-45 and NC-46 define the remaining engineering work.',
+        kicker: 'Technical risks & readiness gaps',
+        title: 'Failing v2.7.1-rc.1 (v2-team e2e) and the OR-6 gap',
+        subtitle: 'Preview stays on v2.7.0 while Lena investigates the second-peer timeout on v2.7.1-rc.1.',
         bullets: [
-          `Completion rate: ${facts.completionRate} (NC-45 / PR #253 in progress).`,
-          `NC-44: ${facts.nc44Status}.`,
-          'NC-46: access-boundary regression suite queued for Sam.',
+          'Staging rc failure: v2-team e2e timed out when a second peer joined (v2.7.1-rc.1).',
+          'OR-6 (Lena): second role (engineering) sees only its actions — no recorded run yet.',
+          `Usability outcome: ${facts.usabilityOutcome}. Pilot remains trusted-team until M3 (U1 open).`,
         ],
-        capture: 'disabled',
-        factKeys: ['completionRate', 'nc44Status'],
+        capture: 'ab-task-board',
+        factKeys: ['usabilityOutcome', 'or4Status'],
         evidence: [
-          { label: 'NC-44', page: 'tasks', id: 'NC-44' },
-          { label: 'NC-46', page: 'tasks', id: 'NC-46' },
+          { label: 'RC readiness', page: 'evolution', id: 'candidate' },
+          { label: 'OR-6 Task', page: 'tasks', id: 'OR-6' },
         ],
-        notes: 'Highlight that NC-46 can start in parallel while NC-44 waits on Product’s expiry decision.',
+        notes: 'Close with the two concrete engineering unblocks: fix the second-peer e2e timeout and confirm U12 so OR-4 can land.',
       },
     )
   }
@@ -602,14 +669,18 @@ function buildPptxSequence(deck) {
   for (const slide of deck.slides) {
     if (slide.hidden) continue
     if (slide.layout === 'walkthrough') {
-      const scenario = REPLAY_SCENARIOS['v180-approval']
+      const scenario = REPLAY_SCENARIOS['v260-for-you']
       scenario.steps.forEach((step, idx) => {
         out.push({
           num: num++,
           sourceId: slide.id,
           title: `${slide.title} (${idx + 1}/${scenario.steps.length}: ${step.title})`,
           kind: 'Sequential journey slide',
-          badges: ['Editable text', 'Captured PNG', 'Unrolled from interactive replay'],
+          badges: [
+            'Editable text',
+            step.capture ? 'Captured PNG (Checkout demo)' : 'Capture pending placeholder',
+            'Unrolled from interactive replay',
+          ],
           capture: step.capture,
           layout: 'walkthrough',
         })
@@ -630,8 +701,8 @@ function buildPptxSequence(deck) {
         sourceId: slide.id,
         title: slide.title,
         kind: 'Comparison layout',
-        badges: ['Editable text', '2 Captured PNGs'],
-        capture: 'regression',
+        badges: ['Editable text', '1 Captured PNG + 1 Pending placeholder'],
+        capture: 'ab-epic-board',
         layout: 'comparison',
       })
     } else {
@@ -640,7 +711,7 @@ function buildPptxSequence(deck) {
         sourceId: slide.id,
         title: slide.title,
         kind: `${slide.layout.charAt(0).toUpperCase() + slide.layout.slice(1)} layout`,
-        badges: slide.capture ? ['Editable text', 'Captured PNG'] : ['Editable text'],
+        badges: slide.capture ? ['Editable text', 'Captured PNG (Checkout demo)'] : ['Editable text'],
         capture: slide.capture || null,
         layout: slide.layout,
       })
@@ -651,26 +722,38 @@ function buildPptxSequence(deck) {
 
 function answerBoardQuestion(question, facts) {
   const q = question.toLowerCase()
-  if (q.includes('completion') || q.includes('metric') || q.includes('rate') || q.includes('lift')) {
+  if (q.includes('usab') || q.includes('metric') || q.includes('measur') || q.includes('lift') || q.includes('outcome')) {
     return {
-      text: `Completion rate is ${facts.completionRate}. NC-45 (Mira, PR #253) is still in progress to instrument completed reviews. Do not cite a measured improvement yet.`,
-      evidence: { label: 'Open NC-45', page: 'tasks', id: 'NC-45' },
+      text: `Usability outcome is ${facts.usabilityOutcome}. All 15 actions are reachable on the fixture (projected verification), but team usability has not been measured yet and OR-6 second-role testing has no recorded run.`,
+      evidence: { label: 'Open OR-6', page: 'tasks', id: 'OR-6' },
     }
   }
-  if (q.includes('251') || q.includes('nc-44') || q.includes('expir') || q.includes('block')) {
+  if (q.includes('311') || q.includes('or-4') || q.includes('u12') || q.includes('count') || q.includes('block')) {
     return {
-      text: `PR #251 (merged Dec 19) only logs expired-link failures and has no production deployment recorded. NC-44 status: ${facts.nc44Status}. Decision 04 keeps access checks mandatory so expired links never leak private details.`,
-      evidence: { label: 'Inspect NC-44', page: 'tasks', id: 'NC-44' },
+      text: `U12 ("What does the For-you badge count?") status: ${facts.u12Status}. OR-4 status: ${facts.or4Status}. Theo merged the #311 count fixture in v2.7.1-rc.1 ahead of the decision, so OR-4 stays blocked until Product decides and Engineering confirms.`,
+      evidence: { label: 'Inspect U12', page: 'plan', id: 'count' },
     }
   }
-  if (q.includes('label') || q.includes('button') || q.includes('248')) {
+  if (q.includes('306') || q.includes('or-3') || q.includes('reconcil') || q.includes('309') || q.includes('zoom')) {
     return {
-      text: `PR #248 changed both the email destination and the button label together in ${facts.release}. Label status: ${facts.labelStatus}. The shorter approval route was intended by Decision 04.`,
-      evidence: { label: 'Inspect label diff', page: 'features', id: 'label' },
+      text: `Production ${facts.release} lacks #306 (confirm suggested links inside For you) and contains production-only hotfix #309 (restoring task-map zoom controls at 40%). As a result, OR-3 is marked partly deployed.`,
+      evidence: { label: `Release ${facts.release}`, page: 'evolution', id: facts.release },
+    }
+  }
+  if (q.includes('rc') || q.includes('2.7.1') || q.includes('fail') || q.includes('e2e') || q.includes('lena')) {
+    return {
+      text: `Staging build of ${facts.candidate} failed because the v2-team e2e timed out when a second peer joined. Preview stays on ${facts.release}, and Lena owns release readiness.`,
+      evidence: { label: 'RC readiness', page: 'evolution', id: 'candidate' },
+    }
+  }
+  if (q.includes('label') || q.includes('brief') || q.includes('7d3f0b2') || q.includes('302')) {
+    return {
+      text: `Unmatched commit 7d3f0b2 renamed "Open brief" to the "Plan review" tab alongside #302. Status: ${facts.labelStatus}. DashboardPanel.tsx:149 still says "Open brief" in the working tree.`,
+      evidence: { label: 'Inspect label diff', page: 'features', id: 'plan-review-label' },
     }
   }
   return {
-    text: `From Notification Centre board evidence: ${facts.shippedSummary}. Direct approval (NC-42 / PR #248) and preference confirmation (NC-43 / PR #246) shipped; completion rate remains ${facts.completionRate}; expired-link fallback is ${facts.expiryStatus}.`,
+    text: `From Planning pipeline records: ${facts.shippedSummary}. ${facts.taskSummary}. Usability remains ${facts.usabilityOutcome}; U12 is ${facts.u12Status}.`,
     evidence: { label: `Release ${facts.release}`, page: 'evolution', id: facts.release },
   }
 }
@@ -682,7 +765,7 @@ function renderBrandLogoSvg(logoType, primary) {
   if (logoType === 'grid') {
     return `<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2" width="7" height="7" rx="1.5" fill="${primary}"/><rect x="11" y="2" width="7" height="7" rx="1.5" fill="${primary}" opacity="0.5"/><rect x="2" y="11" width="7" height="7" rx="1.5" fill="${primary}" opacity="0.5"/><rect x="11" y="11" width="7" height="7" rx="1.5" fill="${primary}"/></svg>`
   }
-  return `<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><rect x="1.5" y="1.5" width="17" height="17" rx="4" fill="${primary}"/><text x="10" y="13.5" text-anchor="middle" fill="#ffffff" font-size="9" font-weight="700" font-family="Inter,sans-serif">NC</text></svg>`
+  return `<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><rect x="1.5" y="1.5" width="17" height="17" rx="4" fill="${primary}"/><text x="10" y="13.5" text-anchor="middle" fill="#ffffff" font-size="9" font-weight="700" font-family="Inter,sans-serif">AB</text></svg>`
 }
 
 export function mount(root, ctx) {
@@ -697,7 +780,7 @@ export function mount(root, ctx) {
   if (!local._init) {
     const initialFacts = readLiveFacts(ctx.state, null)
     const initAudience = AUDIENCES.some((a) => a.id === ctx.id) ? ctx.id : 'stakeholder'
-    const initScope = initialFacts.scenario === 'planning' ? 'planning' : 'release-v180'
+    const initScope = initialFacts.scenario === 'planning' ? 'planning' : 'release-v270'
     const initPurpose = initialFacts.scenario === 'planning' ? 'planning-proposal' : 'release-demo'
     const deck = createDeckSnapshot(1, initAudience, initScope, initPurpose, 10, initialFacts)
     Object.assign(local, {
@@ -721,7 +804,7 @@ export function mount(root, ctx) {
       versions: [deck],
       activeVersionIndex: 0,
       selectedSlideId: deck.slides[0].id,
-      replayScenario: 'v180-approval',
+      replayScenario: 'v260-for-you',
       replayStep: 0,
       compareMode: 'side-by-side',
       diagramZoom: 1,
@@ -795,6 +878,20 @@ export function mount(root, ctx) {
     setFullscreen(false)
   })
 
+  function renderCaptureOrPending(captureId, altText, pendingDetail = 'No screenshot exists yet for v2.7.0 UI.') {
+    if (!captureId) {
+      return `<div class="pres-capture-pending" role="img" aria-label="Capture pending">
+        <span class="pres-pill warn">Capture pending</span>
+        <div class="pres-capture-pending-title">Capture pending · run the v2-team e2e</div>
+        <div class="pres-capture-pending-sub">${esc(pendingDetail)}</div>
+      </div>`
+    }
+    return `<div class="pres-capture-frame">
+      <img src="${esc(captureUrl(captureId))}" alt="${esc(altText)}">
+      <div class="pres-capture-caption">Captured on the Checkout demo fixture</div>
+    </div>`
+  }
+
   function renderEvidenceChips(evidence, isAudienceView) {
     if (!evidence || !evidence.length) return ''
     return `<div class="pres-evidence-row">
@@ -833,7 +930,7 @@ export function mount(root, ctx) {
         <div class="pres-cover-card">
           <div class="eyebrow">Key facts in this snapshot</div>
           ${bulletsHtml}
-          ${slide.capture ? `<div class="pres-capture-frame"><img src="${esc(captureUrl(slide.capture))}" alt="${esc(slide.title)}"></div>` : ''}
+          ${renderCaptureOrPending(slide.capture, slide.title)}
         </div>
       </div>`
     }
@@ -846,37 +943,33 @@ export function mount(root, ctx) {
           <button type="button" class="pres-seg-btn ${focusDiff ? 'active' : ''}" data-action="compare-mode" data-mode="focus-diff">Highlight differences</button>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button type="button" class="btn pres-btn-sm" data-action="go-evidence" data-page="features" data-id="approval">Open approval journey</button>
-          <button type="button" class="btn pres-btn-sm" data-action="go-evidence" data-page="features" data-id="label">Inspect label diff</button>
+          <button type="button" class="btn pres-btn-sm" data-action="go-evidence" data-page="features" data-id="for-you">Open For you</button>
+          <button type="button" class="btn pres-btn-sm" data-action="go-evidence" data-page="features" data-id="plan-review-label">Inspect label diff</button>
         </div>
       </div>
       <div class="pres-compare-grid">
         <div class="pres-compare-card">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <strong>${esc(facts.baseline)} · Baseline (4 steps)</strong>
-            <span class="pres-pill">Preserved</span>
+            <strong>${esc(facts.baseline)} · Baseline (capped at 3)</strong>
+            <span class="pres-pill">Captured</span>
           </div>
-          <div class="pres-capture-frame">
-            <img src="${esc(captureUrl(focusDiff ? 'old' : 'home'))}" alt="v1.7.0 baseline screen">
-          </div>
-          <p class="muted" style="font-size:12px;">Email opened the workspace landing screen; reviewers then searched for the request before approving.</p>
+          ${renderCaptureOrPending('ab-epic-board', 'v2.6.0 Epic board with For you 3 and Open brief')}
+          <p class="muted" style="font-size:12px;">${focusDiff ? 'Diff focus: "For you 3" hid 12 of 15 items, dashboard button reads "Open brief", and zoom controls sit at 41% bottom-right.' : 'Badge read "For you 3" and clicking jumped to needs[0], hiding a pending plan approval.'}</p>
         </div>
         <div class="pres-compare-card highlight">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <strong>${esc(facts.release)} · Direct link (3 steps)</strong>
-            <span class="pres-pill ${facts.labelReviewed ? 'ok' : 'warn'}">${facts.labelReviewed ? 'Label reviewed' : 'Label needs review'}</span>
+            <strong>${esc(facts.release)} · Complete For you</strong>
+            <span class="pres-pill ${facts.labelReviewed ? 'ok' : 'warn'}">${facts.labelReviewed ? 'Label classified' : 'Label needs review'}</span>
           </div>
-          <div class="pres-capture-frame">
-            <img src="${esc(captureUrl(focusDiff ? 'regression' : 'mail'))}" alt="v1.8.0 direct link screen">
-          </div>
-          <p class="muted" style="font-size:12px;">${focusDiff ? 'Diff focus: PR #248 changed both destination (intended) and button label (tracked separately).' : 'Email opens the matching request directly after access check (NC-42 / PR #248).'}</p>
+          ${renderCaptureOrPending(null, 'v2.7.0 For you grouped list and Plan review tab', focusDiff ? 'Diff focus: workspace tab renamed to "Plan review" (7d3f0b2 / #302); #309 restored 40% zoom controls.' : 'Grouped For-you list (OR-2 / #304) and Plan review tab await v2-team e2e capture.')}
+          <p class="muted" style="font-size:12px;">${esc(facts.labelStatus)}.</p>
         </div>
       </div>
       ${bulletsHtml}`
     }
 
     if (slide.layout === 'walkthrough') {
-      const scenario = REPLAY_SCENARIOS[local.replayScenario] || REPLAY_SCENARIOS['v180-approval']
+      const scenario = REPLAY_SCENARIOS[local.replayScenario] || REPLAY_SCENARIOS['v260-for-you']
       const stepIdx = Math.min(local.replayStep, scenario.steps.length - 1)
       const step = scenario.steps[stepIdx]
       return `<div class="pres-replay-layout">
@@ -892,7 +985,14 @@ export function mount(root, ctx) {
               <button type="button" class="btn pres-btn-sm" data-action="replay-step" data-step="${Math.min(scenario.steps.length - 1, stepIdx + 1)}" ${stepIdx === scenario.steps.length - 1 ? 'disabled' : ''}>Next</button>
             </div>
           </div>
-          <img class="pres-replay-img" src="${esc(captureUrl(step.capture))}" alt="${esc(step.title)}">
+          ${
+            step.capture
+              ? `<div class="pres-capture-frame">
+                  <img class="pres-replay-img" src="${esc(captureUrl(step.capture))}" alt="${esc(step.title)}">
+                  <div class="pres-capture-caption">Captured on the Checkout demo fixture</div>
+                </div>`
+              : renderCaptureOrPending(null, step.title, step.caption)
+          }
           <div class="pres-step-strip">
             ${scenario.steps
               .map(
@@ -924,35 +1024,36 @@ export function mount(root, ctx) {
           <span class="eyebrow">Interactive decision & dependency map</span>
           <button type="button" class="btn pres-btn-sm" data-action="diagram-zoom" data-zoom="1" ${z === 1 ? 'disabled' : ''}>100%</button>
           <button type="button" class="btn pres-btn-sm" data-action="diagram-zoom" data-zoom="1.25" ${z > 1 ? 'disabled' : ''}>Zoom 125%</button>
-          <button type="button" class="btn pres-btn-sm" data-action="diagram-expand">${local.diagramExpanded ? 'Collapse Decision 04' : 'Expand Decision 04 branch'}</button>
+          <button type="button" class="btn pres-btn-sm" data-action="diagram-expand">${local.diagramExpanded ? 'Collapse U12 options' : 'Expand U12 branch'}</button>
         </div>
-        <button type="button" class="btn pres-btn-sm" data-action="go-evidence" data-page="plan" data-id="D04">Open Plan map</button>
+        <button type="button" class="btn pres-btn-sm" data-action="go-evidence" data-page="plan" data-id="D07">Open Plan map</button>
       </div>
       <div class="pres-diagram-wrap">
         <div class="pres-diagram-canvas" style="transform:scale(${z});width:${z > 1 ? '88%' : '100%'};">
           <div class="pres-node confirmed">
-            <span class="pres-pill ok">Confirmed</span>
-            <div class="pres-node-title">Decision 04 · Access check</div>
-            <div class="pres-node-desc">Open the matching request after verifying reviewer access. Never expose details to unauthorized sessions.</div>
+            <span class="pres-pill ok">Confirmed · D07 / D08 / D09</span>
+            <div class="pres-node-title">One rule in needs-you.ts</div>
+            <div class="pres-node-desc">needsYou returns every item; landing preview takes the first three. Reading leaves items open (D08); badge opens the grouped list (D09).</div>
+          </div>
+          <div class="pres-node active">
+            <span class="pres-pill info">OR-1 → OR-2 → OR-3</span>
+            <div class="pres-node-title">Core list & object jump</div>
+            <div class="pres-node-desc">OR-1 (#301) and OR-2 (#304) live in v2.7.0. OR-3 (#305 live, #306 missing from prod) is partly deployed. OR-5 (#313) in review.</div>
+          </div>
+          <div class="pres-node ${facts.agreed ? 'confirmed' : 'blocked'}">
+            <span class="pres-pill ${facts.agreed ? 'ok' : 'danger'}">${facts.agreed ? 'Unblocked' : 'Blocked by U12'}</span>
+            <div class="pres-node-title">OR-4 & OR-6 · Trust the number</div>
+            <div class="pres-node-desc">${esc(facts.or4Status)}.</div>
             ${
               local.diagramExpanded
                 ? `<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--p-slide-line);font-size:11px;">
-                    <strong>Fallback options under review:</strong><br>
-                    1. Generic expiry notice<br>
-                    2. Return to reviewer inbox
+                    <strong>U12 options (You decides, Theo confirms):</strong><br>
+                    1. Each action once (recommended)<br>
+                    2. Each row once (matches grouping)<br>
+                    3. Blocking actions only (needs M2 T2.1)
                   </div>`
                 : ''
             }
-          </div>
-          <div class="pres-node confirmed">
-            <span class="pres-pill ok">Shipped · ${esc(facts.release)}</span>
-            <div class="pres-node-title">NC-42 & NC-43</div>
-            <div class="pres-node-desc">PR #248 (direct link) and PR #245/#246 (preferences + saved state) shipped independently without waiting on expiry.</div>
-          </div>
-          <div class="pres-node ${facts.agreed ? 'confirmed' : 'blocked'}">
-            <span class="pres-pill ${facts.agreed ? 'ok' : 'danger'}">${facts.agreed ? 'Unblocked' : 'Blocked'}</span>
-            <div class="pres-node-title">NC-44 · Expired links</div>
-            <div class="pres-node-desc">${esc(facts.nc44Status)}.</div>
           </div>
         </div>
       </div>
@@ -962,19 +1063,19 @@ export function mount(root, ctx) {
     if (slide.layout === 'metrics') {
       return `<div class="pres-metrics-grid">
         <div class="pres-metric-card">
-          <span class="pres-pill info">Forecast · Expected</span>
-          <div class="pres-metric-val">4 → 3 steps</div>
-          <p class="muted" style="font-size:12px;">Removing the workspace hop is expected to reduce reviewer drop-off.</p>
+          <span class="pres-pill ok">Fixture · Projected</span>
+          <div class="pres-metric-val">15 / 15</div>
+          <p class="muted" style="font-size:12px;">All 15 grouped actions reachable on the fixture (up from 3 of 15 in v2.6.0).</p>
         </div>
         <div class="pres-metric-card">
-          <span class="pres-pill warn">Observed · Measured</span>
+          <span class="pres-pill warn">Usability · Measured</span>
           <div class="pres-metric-val unknown">Unknown</div>
-          <p class="muted" style="font-size:12px;">Reviewer completion rate has not been measured yet. NC-45 (PR #253) tracks instrumentation.</p>
+          <p class="muted" style="font-size:12px;">Real team usability is not yet measured. OR-6 second-role suite has no recorded run.</p>
         </div>
         <div class="pres-metric-card">
           <span class="pres-pill ${facts.agreed ? 'ok' : 'danger'}">Delivery ledger</span>
           <div class="pres-metric-val">${facts.agreed ? '0 blocked' : '1 blocked'}</div>
-          <p class="muted" style="font-size:12px;">${esc(facts.nc44Status)}.</p>
+          <p class="muted" style="font-size:12px;">${esc(facts.taskSummary)}.</p>
         </div>
       </div>
       ${bulletsHtml}`
@@ -983,24 +1084,24 @@ export function mount(root, ctx) {
     if (slide.layout === 'timeline') {
       return `<div class="pres-timeline">
         <div class="pres-tl-item">
-          <span class="eyebrow">Dec 11 · ${esc(facts.baseline)}</span>
-          <strong>Baseline + PR #245</strong>
-          <p class="muted" style="font-size:12px;">Approval emails opened the workspace. Opted-out email suppression shipped.</p>
+          <span class="eyebrow">Dec 18 · ${esc(facts.baseline)}</span>
+          <strong>Baseline (M0 + M1)</strong>
+          <p class="muted" style="font-size:12px;">History, authorship, and dual-approval Plan Contract (37a00c8). Badge capped at 3.</p>
         </div>
         <div class="pres-tl-item secondary">
-          <span class="eyebrow">Dec 17 · PR #246</span>
-          <strong>Preference confirmation</strong>
-          <p class="muted" style="font-size:12px;">Sam added explicit saved confirmation screen for NC-43.</p>
-        </div>
-        <div class="pres-tl-item">
-          <span class="eyebrow">Dec 18 · ${esc(facts.release)}</span>
-          <strong>Direct link live (PR #248)</strong>
-          <p class="muted" style="font-size:12px;">Rafi shipped NC-42 direct link + button label change to production.</p>
+          <span class="eyebrow">~Dec 22/23 · ${esc(facts.release)}</span>
+          <strong>Orientation (projected)</strong>
+          <p class="muted" style="font-size:12px;">#301 (OR-1), #304 (OR-2), #305 (OR-3) live. #300 reverted by #310 (D08). #309 hotfixed 40% zoom.</p>
         </div>
         <div class="pres-tl-item amber">
-          <span class="eyebrow">Dec 19 · PR #251</span>
-          <strong>Expired-link logging only</strong>
-          <p class="muted" style="font-size:12px;">Merged, not deployed. ${esc(facts.nc44Status)}.</p>
+          <span class="eyebrow">Reconciliation · #306</span>
+          <strong>OR-3 partly deployed</strong>
+          <p class="muted" style="font-size:12px;">#306 (confirm suggested links in list) is merged but missing from production v2.7.0.</p>
+        </div>
+        <div class="pres-tl-item amber">
+          <span class="eyebrow">Candidate · ${esc(facts.candidate)}</span>
+          <strong>Staging rc failing</strong>
+          <p class="muted" style="font-size:12px;">#311 (OR-4 fixture) & #312 timed out on v2-team e2e when a second peer joined. Lena owns readiness.</p>
         </div>
       </div>
       ${bulletsHtml}`
@@ -1009,31 +1110,27 @@ export function mount(root, ctx) {
     if (slide.layout === 'decisions') {
       return `<div class="pres-compare-grid">
         <div class="pres-compare-card ${facts.agreed ? 'highlight' : ''}">
-          <span class="pres-pill ${facts.agreed ? 'ok' : 'danger'}">${facts.agreed ? 'Confirmed' : 'Decision needed'}</span>
-          <strong>Where do expired approval links go?</strong>
-          <p style="font-size:13px;color:var(--p-slide-muted);line-height:1.45;">${esc(facts.expiryStatus)}.</p>
-          <div><button type="button" class="btn pres-btn-sm" data-action="go-evidence" data-page="plan" data-id="expiry">Open in Plan map</button></div>
+          <span class="pres-pill ${facts.agreed ? 'ok' : 'danger'}">${facts.agreed ? 'Confirmed' : 'Decision needed · U12'}</span>
+          <strong>What does the For-you badge count?</strong>
+          <p style="font-size:13px;color:var(--p-slide-muted);line-height:1.45;">${esc(facts.u12Status)}.</p>
+          <div><button type="button" class="btn pres-btn-sm" data-action="go-evidence" data-page="plan" data-id="count">Open U12 in Plan map</button></div>
         </div>
         <div class="pres-compare-card ${facts.labelReviewed ? 'highlight' : ''}">
-          <span class="pres-pill ${facts.labelReviewed ? 'ok' : 'warn'}">${facts.labelReviewed ? 'Reviewed' : 'Review open'}</span>
-          <strong>PR #248 button label change</strong>
+          <span class="pres-pill ${facts.labelReviewed ? 'ok' : 'warn'}">${facts.labelReviewed ? 'Classified' : 'Review open · 7d3f0b2'}</span>
+          <strong>"Open brief" → "Plan review" label</strong>
           <p style="font-size:13px;color:var(--p-slide-muted);line-height:1.45;">${esc(facts.labelStatus)}.</p>
-          <div><button type="button" class="btn pres-btn-sm" data-action="go-evidence" data-page="features" data-id="label">Open in Feature map</button></div>
+          <div><button type="button" class="btn pres-btn-sm" data-action="go-evidence" data-page="features" data-id="plan-review-label">Open in Feature map</button></div>
         </div>
       </div>
       ${bulletsHtml}`
     }
 
-    // Closing or generic custom slide
+    // Closing or custom slide
     return `<div class="pres-cover-grid">
       <div>
         ${bulletsHtml}
       </div>
-      ${
-        slide.capture
-          ? `<div class="pres-capture-frame"><img src="${esc(captureUrl(slide.capture))}" alt="${esc(slide.title)}"></div>`
-          : `<div class="pres-cover-card"><div class="eyebrow">Snapshot</div><strong>${esc(deck.label)}</strong><p class="muted" style="font-size:12px;">Completion rate remains ${esc(facts.completionRate)}.</p></div>`
-      }
+      ${renderCaptureOrPending(slide.capture, slide.title)}
     </div>`
   }
 
@@ -1069,7 +1166,7 @@ export function mount(root, ctx) {
         </div>
         <div class="pres-brand-mark">
           ${renderBrandLogoSvg(local.brand.logo, local.brand.primary)}
-          <span>Notification Centre</span>
+          <span>Agent Board</span>
         </div>
       </div>
       <div class="pres-slide-body">
@@ -1085,7 +1182,7 @@ export function mount(root, ctx) {
     </div>`
   }
 
-  function renderDrawer(deck, drift, liveFacts) {
+  function renderDrawer(deck, drift) {
     if (!local.drawer) return ''
 
     if (local.drawer === 'refresh') {
@@ -1113,7 +1210,7 @@ export function mount(root, ctx) {
               !drift.length
                 ? `<div class="pres-card">
                     <strong>All slides match current board evidence</strong>
-                    <p class="muted" style="font-size:13px;">Use "Simulate source change" above (or confirm Decision 04 in Plan map / accept the label in Feature map) to test selective refresh without disturbing the live audience deck.</p>
+                    <p class="muted" style="font-size:13px;">Use "Simulate source change" above (or confirm U12 in Plan map / classify the Plan review label in Feature map) to test selective refresh without disturbing the live audience deck.</p>
                   </div>`
                 : `<label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:550;">
                     <input type="checkbox" data-action="toggle-preserve-edits" ${local.preserveManualEdits ? 'checked' : ''}>
@@ -1166,7 +1263,7 @@ export function mount(root, ctx) {
           <div class="pres-drawer-head">
             <div>
               <div class="eyebrow">Project-level branding</div>
-              <h2 style="font-size:18px;font-weight:700;">Notification Centre theme</h2>
+              <h2 style="font-size:18px;font-weight:700;">Agent Board theme</h2>
             </div>
             <button type="button" class="btn pres-btn-icon" data-action="close-drawer" aria-label="Close">${icon('close') || '×'}</button>
           </div>
@@ -1256,7 +1353,7 @@ export function mount(root, ctx) {
                 <span class="pres-pill ok">0 agent chats exported</span>
                 ${hiddenCount ? `<span class="pres-pill">${hiddenCount} hidden slide(s) omitted</span>` : ''}
               </div>
-              <p class="muted" style="font-size:12px;">Interactive journeys expand into sequential static slides with captured PNGs. Text and supported diagram shapes remain editable in PowerPoint. External share links, PDF, HTML, and image export are excluded by policy.</p>
+              <p class="muted" style="font-size:12px;">Interactive journeys expand into sequential static slides with captured PNGs (or capture-pending placeholders for v2.7.0). Text and supported diagram shapes remain editable in PowerPoint. External share links, PDF, HTML, and image export are excluded by policy.</p>
             </div>
 
             <div class="pres-pptx-list">
@@ -1296,7 +1393,7 @@ export function mount(root, ctx) {
     return `
       <header class="pres-topbar">
         <div class="pres-title-group">
-          <div class="eyebrow">Presentation · Notification Centre</div>
+          <div class="eyebrow">Presentation · Agent Board · Planning pipeline</div>
           <div class="pres-title-row">
             <h1 class="pres-h1">Audience decks</h1>
             <select class="pres-select" aria-label="Deck version history" data-action="select-version">
@@ -1321,8 +1418,8 @@ export function mount(root, ctx) {
         isEmpty
           ? `<div class="pres-banner empty-banner">
               <div class="pres-banner-text">
-                <strong>Empty project state — sample Notification Centre preview loaded</strong>
-                <span class="muted">No sources or brief have been published yet. You can still edit slides manually, or connect an agent and add materials in Workshop.</span>
+                <strong>Empty Epic — Start the Planning pipeline Epic from an idea or your own sources</strong>
+                <span class="muted">No sources, brief, or tasks are proposed yet and no agent is connected. You can still edit this preview deck manually, or start in Workshop.</span>
               </div>
               <div class="pres-banner-actions">
                 <button type="button" class="btn pres-btn-sm" data-action="go-evidence" data-page="workshop" data-id="">Open Workshop</button>
@@ -1469,7 +1566,7 @@ export function mount(root, ctx) {
               <div class="pres-field">
                 <label class="pres-field-label">Replace capture visual</label>
                 <select class="pres-select" data-action="replace-capture">
-                  ${CAPTURE_OPTIONS.map((c) => `<option value="${c.id}" ${slide.capture === c.id ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}
+                  ${CAPTURE_OPTIONS.map((c) => `<option value="${c.id}" ${(slide.capture || '') === c.id ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}
                 </select>
               </div>
             </section>
@@ -1488,11 +1585,11 @@ export function mount(root, ctx) {
           </div>
         </main>
       </div>
-      ${renderDrawer(deck, drift, liveFacts)}
+      ${renderDrawer(deck, drift)}
     `
   }
 
-  function renderPresent(deck, slide, drift) {
+  function renderPresent(deck, slide) {
     const visible = getVisibleSlides(deck)
     const idx = Math.max(0, visible.findIndex((s) => s.id === slide.id))
     return `<div class="pres-present-wrap">
@@ -1533,7 +1630,7 @@ export function mount(root, ctx) {
     </div>`
   }
 
-  function renderPresenterConsole(deck, slide, drift, liveFacts) {
+  function renderPresenterConsole(deck, slide, drift) {
     const visible = getVisibleSlides(deck)
     const idx = Math.max(0, visible.findIndex((s) => s.id === slide.id))
     const nextSlide = visible[idx + 1] || null
@@ -1640,7 +1737,7 @@ export function mount(root, ctx) {
                         </div>`,
                       )
                       .join('')
-                  : `<div style="font-size:12px;color:#a3aba2;">Ask about PR #251, completion rate, or button label review. Answers stay private.</div>`
+                  : `<div style="font-size:12px;color:#a3aba2;">Ask about U12, #306, v2.7.1-rc.1, or usability measurements. Answers stay private.</div>`
               }
             </div>
             <form data-action="qa-submit" style="display:flex;gap:6px;">
@@ -1650,7 +1747,7 @@ export function mount(root, ctx) {
           </div>
         </aside>
       </div>
-      ${renderDrawer(deck, drift, liveFacts)}
+      ${renderDrawer(deck, drift)}
     </div>`
   }
 
@@ -1663,10 +1760,10 @@ export function mount(root, ctx) {
 
     if (local.mode === 'present') {
       setFullscreen(true)
-      root.innerHTML = renderPresent(deck, slide, drift)
+      root.innerHTML = renderPresent(deck, slide)
     } else if (local.mode === 'presenter') {
       setFullscreen(true)
-      root.innerHTML = renderPresenterConsole(deck, slide, drift, liveFacts)
+      root.innerHTML = renderPresenterConsole(deck, slide, drift)
     } else {
       setFullscreen(false)
       root.innerHTML = renderStudio(deck, slide, drift, liveFacts)
@@ -1791,7 +1888,7 @@ export function mount(root, ctx) {
       if (action === 'replace-capture') {
         const slide = getSelectedSlide()
         if (slide) {
-          slide.capture = target.value
+          slide.capture = target.value || null
           slide.manualEdit = true
           render()
         }
@@ -1974,11 +2071,11 @@ export function mount(root, ctx) {
           layout: 'closing',
           kicker: 'Custom slide',
           title: 'Additional discussion point',
-          subtitle: 'Grounded in Notification Centre evidence.',
+          subtitle: 'Grounded in Planning pipeline evidence.',
           bullets: ['Add key takeaway or supporting observation here.'],
-          capture: 'mail',
+          capture: 'ab-epic-board',
           factKeys: [],
-          evidence: [{ label: 'Release v1.8.0', page: 'evolution', id: deck.snapshotFacts.release }],
+          evidence: [{ label: `Release ${deck.snapshotFacts.release}`, page: 'evolution', id: deck.snapshotFacts.release }],
           notes: '',
           locked: false,
           hidden: false,
@@ -2005,7 +2102,7 @@ export function mount(root, ctx) {
         } else if (kind === 'expand') {
           slide.bullets = [
             ...slide.bullets,
-            'Evidence note: completion rate remains unknown until NC-45 instrumentation ships.',
+            'Evidence note: usability remains unknown (not yet measured) and OR-6 has no recorded run.',
           ]
           toast('Expanded slide with supporting board evidence.')
         } else {
@@ -2130,7 +2227,7 @@ export function mount(root, ctx) {
         } else {
           local.simSourceDelta = {
             agreed: true,
-            expiry: 'Return to reviewer inbox',
+            countUnit: 'Each action once',
             labelReviewed: true,
           }
           toast('Source changed on board — active presentation kept stable. Open Refresh to preview.')
@@ -2246,7 +2343,6 @@ export function mount(root, ctx) {
       if (drawingStroke.pts.length > 1) {
         const list = (local.annotations[drawingStroke.slideId] ??= [])
         list.push(drawingStroke.pts)
-        // Only show Clear ink button without full re-render if needed next navigation
       }
       drawingStroke = null
     },

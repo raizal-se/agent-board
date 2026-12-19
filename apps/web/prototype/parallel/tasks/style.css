@@ -152,9 +152,9 @@
 /* Phase Containers */
 .ux-tasks .tm-phase {
   position: absolute;
-  top: 16px;
-  width: 340px;
-  height: 584px;
+  top: 48px;
+  width: 320px;
+  height: 752px;
   background: rgba(255, 255, 255, 0.72);
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -200,7 +200,7 @@
 /* Task Cards */
 .ux-tasks .tm-card {
   position: absolute;
-  width: 308px;
+  width: 292px;
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -816,6 +816,29 @@
   height: auto;
   border-radius: 6px;
   border: 1px solid var(--line);
+}
+
+.ux-tasks .tm-figure {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ux-tasks .tm-figure figcaption {
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.ux-tasks .tm-capture-pending {
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  padding: 14px 12px;
+  background: var(--wash);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
 }
 
 .ux-tasks .tm-pin {

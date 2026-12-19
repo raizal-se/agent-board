@@ -1,50 +1,96 @@
-// UX-04 · Plan map. Self-contained view module for the parallel prototype shell.
+// UX-04 · Plan map for the Planning pipeline Epic (Agent Board dogfooding itself, see ../CASE.md).
 // State that should survive navigation lives in ctx.local; shared values change only through ctx.update.
+// Shared state: UNIT_KEY holds the chosen U12 counting unit, `agreed` means Engineering confirmed it.
 
 const W = 280
+const PENDING = 'pending'
 const NODES = {
-  plan: {x:40,y:250,kind:'Plan',title:'Notification Centre',text:'Help reviewers act on approval emails safely.',
-    why:'Shared direction agreed by Product and Engineering on 18 December. Branches reach agreement independently.',counts:[0,2,1],pic:'mail',brief:'v1'},
-  goal: {x:380,y:40,kind:'Product direction',title:'Fewer steps to review',text:'Measure completed reviews. Exclude changes to web alerts.',parent:'plan',task:45,
-    why:'Completion rate is unknown. Verify anonymous review events before reporting any result.',counts:[0,1,0],pic:'review',brief:'v1'},
-  flow: {x:380,y:250,kind:'Capability',title:'Approval emails',text:'Send one email per event to each eligible reviewer.',parent:'plan',task:41,
-    why:'Email delivery supports both the direct link and the preference check. Both branches depend on it.',counts:[1,2,1],pic:'mail',brief:'v1'},
-  access: {x:380,y:460,kind:'Shared consideration',title:'Access boundaries',text:'Check permissions before showing any request details.',parent:'plan',task:46,
-    why:'Revoked access must never reveal request details. Test this separately from expiry.',counts:[0,1,1],pic:'denied',brief:'v1'},
-  direct: {x:720,y:150,kind:'Decision 04',title:'Open the right request',text:'Check access, then open the matching request.',parent:'flow',task:42,
-    why:'Opening the request directly removes three steps. The access check runs first, so a forwarded email reveals nothing.',counts:[1,2,2],pic:'review',brief:'expiry'},
-  prefs: {x:720,y:360,kind:'Decision 05',title:'Email preferences',text:'Skip email for opted-out reviewers. Keep web alerts.',parent:'flow',task:43,
-    why:'NC-43 depends on email delivery (NC-41). It proceeds independently of the expiry question.',counts:[1,1,1],pic:'prefs',brief:'v1'},
-  expiry: {x:1060,y:150,kind:'Risk & uncertainty',title:'Expired links',text:'Where should an expired link take the reviewer?',parent:'direct',task:44,
-    why:'Only the fallback for expired links needs this answer. NC-42 and NC-43 continue.',counts:[1,2,1],pic:'inbox',brief:'expiry'}
+  plan: {x:40,y:470,kind:'Epic',title:'Planning pipeline',text:'For you: find and act on every pending item.',
+    why:'Shared direction is agreed by Product and Engineering. Each capability reaches agreement on its own, so work can start while U12 stays open.',
+    counts:[3,3,1],pic:'ab-epic-board',brief:'v1',src:['roadmap','board','finding']},
+  direction: {x:380,y:20,kind:'Product direction',title:'Find and act without help',parent:'plan',
+    text:'A teammate who opens the Epic finds and acts on every item that needs them without help.',
+    why:'Success: on the 15-action fixture every action is reachable from For you, and a plan approval is never hidden behind questions. Out of scope: notifications outside the board, read and unread state, role-based permissions (M3 / U1) and blocking-only filtering (M2 T2.1).',
+    counts:[0,1,1],pic:'ab-epic-board',brief:'v1',src:['roadmap']},
+  C1: {x:380,y:250,kind:'Capability · C1',title:'See everything that needs you',parent:'plan',tasks:[1,2],
+    text:'For you lists every action: Plan review, Questions by task, Task reviews, Suggested dependencies and Changes to your work.',
+    why:'needsYou stops at three items, so a fourth or fifth item, such as a pending plan approval, was invisible. In the walkthrough rehearsal Engineering saw 3 of 15 grouped actions.',
+    counts:[2,2,1],pic:PENDING,brief:'v1',src:['finding','board']},
+  C2: {x:380,y:500,kind:'Capability · C2',title:'Act on an item where it lives',parent:'plan',tasks:[3,5],
+    text:'Each row opens its object. “Approve the plan” opens the brief at Approvals.',
+    why:'A badge click used to jump to the first item. Suggested links can be confirmed or rejected inside the list, and a missing approver can be invited from it.',
+    counts:[1,1,1],pic:'ab-task-board',brief:'v1',src:['roadmap']},
+  C3: {x:380,y:750,kind:'Capability · C3',title:'Trust the number',parent:'plan',tasks:[4,6],
+    text:'The badge equals the list total in the unit we agree on.',
+    why:'The badge showed the capped length, so it could never exceed 3. OR-4 needs the U12 answer. OR-6 checks that a second role sees only its actions.',
+    counts:[1,2,1],pic:'ab-epic-board',brief:'count',src:['finding','board']},
+  shared: {x:380,y:1000,kind:'Shared consideration',title:'Applies to every task',parent:'plan',
+    text:'Older boards load unchanged. Approval permissions are unchanged. Keyboard and phone both work.',
+    why:'Derive everything from needs-you.ts; do not add a second query. The pilot runs with a trusted team until M3 (U7; U1 is open; docs/audit/authorization.md recommends option (a)).',
+    counts:[0,1,1],pic:'ab-approved',brief:'v1',src:['roadmap']},
+  D07: {x:720,y:150,kind:'Decision D07',title:'One rule derives the list and the preview',parent:'C1',shapes:[1],
+    text:'needsYou returns every item, and the landing preview shows its first three.',
+    why:'One derivation in needs-you.ts serves both the list and the preview, so they cannot disagree.',
+    counts:[1,1,1],pic:'ab-epic-board',brief:'v1',src:['finding'],
+    dec:{chosen:'needsYou returns every item, and the landing preview shows its first three.',by:'Theo · Engineering, You · Product',
+      rejected:[['A separate inbox query','The rules drift apart.'],['Raise the cap to 10','It still hides items.']]}},
+  D09: {x:720,y:370,kind:'Decision D09',title:'The badge opens the full list',parent:'C1',shapes:[2],
+    text:'The badge click opens the grouped For-you dialog.',
+    why:'A badge that jumps to one item hides everything else that needs you.',
+    counts:[1,1,1],pic:PENDING,brief:'v1',src:['board'],
+    dec:{chosen:'The badge click opens the grouped For-you dialog.',by:'Ines · Design, Kai · Engineering',
+      rejected:[['Jump to the first item','The v2.6.0 behaviour. It hides every other item.']]}},
+  D08: {x:720,y:580,kind:'Decision D08',title:'Reading an item leaves it outstanding',parent:'C2',shapes:[3],
+    text:'An item stays in For you until it is acted on.',
+    why:'Opening an item is not acting on it. Read and unread state is out of scope for this increment.',
+    counts:[1,1,1],pic:PENDING,brief:'v1',src:['roadmap'],
+    dec:{chosen:'An item stays in For you until it is acted on.',by:'You · Product',
+      rejected:[['Clear an item when it is opened (“mark as read”)','An opened item would vanish before anyone acted on it.']]}},
+  count: {x:720,y:800,kind:'Open question · U12',title:'What does the For-you badge count?',parent:'C3',blocks:[4],
+    text:'The grouped list shows rows, while the success criterion says actions.',
+    why:'If the unit is not decided, the badge and the list disagree. Only OR-4 needs the answer. OR-1, OR-2, OR-3 and OR-5 continue.',
+    counts:[1,2,1],pic:'ab-epic-board',brief:'count',src:['finding','board']}
 }
 const KEYS = Object.keys(NODES)
-const WORLD = {width:1400,height:680}
-const TASK_NODE = {41:'flow',42:'direct',43:'prefs',44:'expiry',45:'goal',46:'access'}
-const PREREQ = {42:41,43:41,44:42,45:42,46:42}
+const WORLD = {width:1040,height:1220}
+const ALIAS = {D04:'D07', U12:'count'}
+const UNIT_KEY = 'expiry' // shared state key name is fixed by sample.js and the shell (CASE.md §12)
+const TASK_NODE = {1:'C1',2:'C1',3:'C2',5:'C2',4:'C3',6:'C3'}
 const OPTIONS = [
-  {title:'Show a generic expiry message',body:'No request details appear. Reviewers ask the requester for a new link.',
-    trade:'Simplest and safest. Adds a step for the reviewer.',effort:'About 1 day',pic:'denied',rec:true},
-  {title:'Return to the reviewer’s inbox',body:'Reviewers continue quickly. Check the session and filter the inbox by current access.',
-    trade:'Faster recovery. Needs a session check and an access-filtered inbox.',effort:'About 3 days',pic:'inbox'}
+  {title:'Each action once',body:'A task with three open questions adds 3.',
+    trade:'Matches the success criterion. The badge can exceed the number of rows.',effort:'Feasible now',pic:PENDING,rec:true},
+  {title:'Each row once',body:'This matches the current grouping, so a task with three questions adds 1.',
+    trade:'Simple, but the badge undercounts actions and disagrees with the success criterion.',effort:'Feasible now',pic:PENDING},
+  {title:'Blocking actions only',body:'Counts only actions that block other work.',
+    trade:'Depends on M2 T2.1 (blocking status), which does not exist yet.',effort:'Needs M2 T2.1',pic:PENDING}
 ]
-const D04_REJECTED = [['Open the approval inbox and let the reviewer search','Adds three steps. The goal is fewer steps to review.'],
-  ['Open the request without an access check','A forwarded email could reveal request details.']]
 const KINDS = ['Question','Assumption','Contradiction','Risk','Blocker']
-const PHASES = [['Foundation','Each eligible reviewer receives one email.'],['Parallel branches','Reviewers reach the right request and their settings are respected.'],['Follow-up','Recovery, measurement and access checks hold under edge cases.']]
+const PHASE_INDEX = {P1:0, P2:1, P3:2}
+const FALLBACK_PHASES = [{id:'P1',title:'One complete list',result:'Every action that needs the viewer is reachable from For you.'},
+  {id:'P2',title:'Act where it lives',result:'Each item opens its object, and a missing approver can be invited.'},
+  {id:'P3',title:'A number you can trust',result:'The badge shows the agreed unit for each role.'}]
+const SOURCE_LABEL = {roadmap:'Roadmap', board:'Board capture', finding:'Agent finding'}
 const TONE = {Agreed:'green',Partial:'blue',Open:'red','In review':'amber','Change proposed':'amber','Reopen requested':'amber'}
 
 export function mount(root, ctx) {
   const {local:l, state:s, esc:e, icon, signal} = ctx
   const $ = q => root.querySelector(q)
   const btn = (action, label, cls = '', attrs = '') => `<button type="button" class="btn ${cls}" data-action="${action}" ${attrs}>${label}</button>`
-  const task = n => s.tasks.find(t => t.id === 'NC-' + n) || {id:'NC-' + n, title:'Task', owner:'', prs:[]}
+  const oid = n => 'OR-' + n
+  const unit = () => s[UNIT_KEY] || ''
+  const task = n => s.tasks.find(t => t.id === oid(n)) || {id:oid(n), title:'Task', owner:'', prs:[], after:[], phase:'P1', status:''}
+  const after = n => (task(n).after || []).map(id => +String(id).replace('OR-', '')).concat(n === 6 && l.link === 'confirmed' ? [5] : [])
+  const phases = s.phases || FALLBACK_PHASES
+  const delivery = s.scenario === 'delivery'
+  const pic = (key, caption = '') => key === PENDING
+    ? `<div class="pending" role="img" aria-label="Capture pending">Capture pending · run the v2-team e2e</div>`
+    : `<img src="${ctx.capture(key)}" alt="${e(caption || 'Agent Board screen')}" loading="lazy"><small class="cap">Captured on the Checkout demo fixture</small>`
   const timers = new Set()
   const later = (fn, ms) => { const rec = {fn}; rec.id = setTimeout(() => { timers.delete(rec); fn() }, ms); timers.add(rec) }
   signal.addEventListener('abort', () => { for (const rec of timers) { clearTimeout(rec.id); rec.fn() } timers.clear() }, {once:true})
 
   if (!s.published) {
-    root.innerHTML = `<section class="start"><div class="eyebrow">Notification Centre</div><h1>Plan map</h1>
+    root.innerHTML = `<section class="start"><div class="eyebrow">Agent Board · Planning pipeline</div><h1>Plan map</h1>
       <p>Publish a Brief to bring requirements, decisions and open questions into the map.</p>
       ${btn('start', s.briefVersion ? 'Review Brief v' + s.briefVersion : 'Start in Workshop', 'primary')}</section>`
     $('button').addEventListener('click', () => s.briefVersion ? ctx.go('brief', 'v1') : ctx.go('workshop'), {signal})
@@ -52,7 +98,7 @@ export function mount(root, ctx) {
   }
 
   l.positions ??= {}
-  l.selected ??= ['direct', 'prefs']
+  l.selected ??= ['C1', 'C2']
   l.expanded ??= {}
   l.notes ??= {}
   l.drafts ??= {}
@@ -61,19 +107,24 @@ export function mount(root, ctx) {
   l.rejected ??= []
   l.committed ??= []
   l.kind ??= 'Question'
-  l.choice ??= s.expiry || OPTIONS[0].title
-  l.history ??= [{who:'Ana · Product', when:'18 Dec', text:'Decision 04 agreed: check access, then open the matching request.', why:'Brief v1 · Expected behavior'},
-    {who:'Dev · Engineering', when:'18 Dec', text:'Decision 04 agreed by Engineering.', why:'Access check reuses the existing request guard.'}]
+  l.link ??= ''
+  l.choice ??= unit() || OPTIONS[0].title
+  l.history ??= [
+    {who:'Theo · Engineering', when:'18 Dec', text:'D07 agreed: one rule derives the list and the preview.', why:'Rejected: a separate inbox query; raising the cap to 10.'},
+    {who:'Ines · Design', when:'18 Dec', text:'D09 agreed: the badge opens the full list.', why:'Kai · Engineering confirmed.'},
+    {who:'You · Product', when:'18 Dec', text:'D08 agreed: reading an item leaves it outstanding.', why:'Read and unread state is out of scope.'}]
+  const routeKey = ALIAS[ctx.id] || ctx.id
   const routeChanged = l.route !== ctx.id
   if (routeChanged) {
     l.route = ctx.id
-    l.panel = ctx.id === 'expiry' ? 'expiry' : ctx.id === 'D04' ? 'direct' : l.panel || ''
+    l.panel = NODES[routeKey] ? routeKey : l.panel || ''
     l.full = false
     if (NODES[l.panel]) l.focus = l.panel
   }
 
   root.innerHTML = `<div class="planner">
-    <header class="hd"><div><div class="eyebrow">Notification Centre · Brief v${s.published} · ${e(s.scenario)}</div><h1>Plan map</h1></div>
+    <header class="hd"><div><div class="eyebrow">Agent Board · Planning pipeline · Brief v${s.published}${s.briefVersion > s.published ? ' published · v' + s.briefVersion + ' draft' : ''}</div><h1>Plan map</h1>
+      <p class="muted sub">${e(s.epic?.increment || 'For you: find and act on every pending item')}</p></div>
       <div class="hd-actions">${btn('issues', '', '', 'aria-pressed="false"')}${btn('proposal', '', 'primary')}</div></header>
     <div class="stage dots" tabindex="0" aria-label="Plan canvas. Drag cards to arrange, drag empty space to pan, wheel or pinch to zoom, F to fit.">
       <div class="world"><svg class="edges" width="${WORLD.width}" height="${WORLD.height}" aria-hidden="true"></svg></div>
@@ -94,46 +145,52 @@ export function mount(root, ctx) {
   const kids = k => KEYS.filter(c => NODES[c].parent === k)
   const desc = k => kids(k).flatMap(c => [c, ...desc(c)])
   const own = k => {
-    if (k === 'expiry') {
+    if (k === 'count') {
       if (l.pending && s.agreed) return 'Change proposed'
-      return s.agreed ? 'Agreed' : s.expiry ? 'In review' : 'Open'
+      return s.agreed ? 'Agreed' : unit() ? 'In review' : 'Open'
     }
     return l.reopen[k]?.sent ? 'Reopen requested' : 'Agreed'
   }
   const agreedCount = k => desc(k).filter(c => own(c) === 'Agreed').length
   const status = k => desc(k).length && agreedCount(k) < desc(k).length && own(k) === 'Agreed' ? 'Partial' : own(k)
-  const selectable = k => !!NODES[k].task && own(k) !== 'Open' && own(k) !== 'In review'
+  const selectable = k => !!NODES[k].tasks && own(k) !== 'Open' && own(k) !== 'In review'
+  const held = n => n === 4 && !s.agreed
   const issues = () => [
-    {node:'expiry', kind:l.kind, text:'Where should an expired link take the reviewer?', blocks:s.agreed ? [] : [44], open:!s.agreed},
-    {node:'goal', kind:'Assumption', text:'Completion rate is unknown until anonymous review events are verified.', blocks:[], open:true},
-    {node:'access', kind:'Risk', text:'Revoked access must never reveal request details.', blocks:[], open:true}
+    {node:'count', kind:l.kind, text:'What does the For-you badge count? Each action, each row, or blocking actions only.', blocks:s.agreed ? [] : [4], open:!s.agreed},
+    {node:'shared', kind:'Assumption', text:'The pilot runs with a trusted team until M3 (U7; U1 is still open).', blocks:[], open:true},
+    {node:'direction', kind:'Assumption', text:'Whether teammates act without help is not yet measured. Reachability is checked on a fixture only.', blocks:[], open:true},
+    ...(delivery ? [{node:'C3', kind:'Risk', text:'The OR-6 second-role suite has no recorded run.', blocks:[], open:true}] : [])
   ]
   const openIssues = () => issues().filter(i => i.open)
   const now = () => new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})
   const record = (who, text, why = '') => l.history.unshift({who, when:'Today ' + now(), text, why})
+  const taskList = ns => ns.map(oid).join(', ')
 
   // ---------- cards ----------
   function cardHTML(k) {
     const n = NODES[k], st = status(k), d = desc(k)
     const nodeIssues = openIssues().filter(i => i.node === k)
-    const [dec, src, dia] = n.counts
-    const text = k === 'expiry' && s.expiry ? (s.agreed ? 'Agreed · ' : 'Proposed · ') + e(s.expiry) : n.text
-    const meta = [dec && dec + ' decision', nodeIssues.length && nodeIssues.length + ' open', src + ' source' + (src === 1 ? '' : 's'), dia && dia + ' diagram'].filter(Boolean).join(' · ')
-    const flag = k === 'expiry' && l.pending && s.agreed ? '<p class="flag amber">Proposed change · NC-44 continues while impact is reviewed</p>'
-      : nodeIssues.map(i => `<p class="flag ${i.blocks.length ? 'red' : 'amber'}"><b>${e(i.kind)}</b> · ${i.blocks.length ? 'Blocks NC-' + i.blocks.join(', NC-') : 'Non-blocking'}</p>`).join('')
-      + (k === 'direct' && !s.agreed ? '<p class="flag amber"><b>Child question open</b> · NC-42 proceeds</p>' : '')
-    const foot = n.task
-      ? selectable(k)
-        ? `<label class="pick"><input type="checkbox" data-pick="${k}"> Select NC-${n.task}</label>`
-        : `<span class="blocked">${icon('close')} NC-${n.task} blocked</span>`
-      : `<span class="muted">${agreedCount(k)} of ${d.length} branches agreed</span>`
-    const more = l.expanded[k] ? `<div class="more"><img src="${ctx.capture(n.pic)}" alt="Sample ${n.pic} screen" loading="lazy">
+    const [dec, src, cap] = n.counts
+    const text = k === 'count' && unit() ? (s.agreed ? 'Agreed · ' : 'Proposed · ') + e(unit()) : n.text
+    const meta = [dec && dec + ' decision' + (dec === 1 ? '' : 's'), nodeIssues.length && nodeIssues.length + ' open', src + ' source' + (src === 1 ? '' : 's'), cap && cap + ' capture'].filter(Boolean).join(' · ')
+    const flag = (k === 'count' && l.pending && s.agreed ? '<p class="flag amber">Proposed change · OR-4 continues while impact is reviewed</p>'
+      : nodeIssues.map(i => `<p class="flag ${i.blocks.length ? 'red' : 'amber'}"><b>${e(i.kind)}</b> · ${i.blocks.length ? 'Blocks ' + taskList(i.blocks) : 'Non-blocking'}</p>`).join(''))
+      + (k === 'C3' && !s.agreed ? '<p class="flag amber"><b>U12 open</b> · OR-4 blocked, OR-6 can be planned</p>' : '')
+      + (k === 'C2' && !l.link ? '<p class="flag amber"><b>Suggested link</b> · OR-5 before OR-6, unconfirmed</p>' : '')
+    let foot
+    if (n.tasks) foot = selectable(k)
+      ? `<label class="pick"><input type="checkbox" data-pick="${k}"> Select ${taskList(n.tasks)}</label>`
+      : `<span class="blocked">${icon('close')} ${taskList(n.tasks)} on hold</span>`
+    else if (n.blocks) foot = s.agreed ? `<span class="ok">${icon('check')} ${taskList(n.blocks)} unblocked</span>` : `<span class="blocked">${icon('close')} ${taskList(n.blocks)} blocked</span>`
+    else if (n.shapes) foot = `<span class="muted">Shapes ${taskList(n.shapes)}</span>`
+    else foot = d.length ? `<span class="muted">${agreedCount(k)} of ${d.length} branches agreed</span>` : '<span class="muted">Applies to every task</span>'
+    const more = l.expanded[k] ? `<div class="more">${pic(n.pic, n.title)}
       <p>${n.why}</p>${d.length ? `<p class="muted">${d.map(c => NODES[c].title + ' · ' + status(c)).join('<br>')}</p>` : ''}
       <div class="row">${btn('open', 'Details', '', `data-k="${k}"`)}${btn('full', 'Full width ' + icon('expand'), 'quiet', `data-k="${k}"`)}</div></div>` : ''
     return `<div class="top"><span class="eyebrow">${n.kind}</span><span class="chip" data-tone="${TONE[st] || 'blue'}">${st}${st === 'Partial' ? ' · ' + agreedCount(k) + '/' + d.length : ''}</span></div>
       <button type="button" class="title" data-action="expand" data-k="${k}" aria-expanded="${!!l.expanded[k]}">${n.title}</button>
       <p class="text">${text}</p><p class="meta">${meta}</p>${flag}${more}
-      <div class="foot">${foot}${btn('open', 'Details ' + icon('right'), 'quiet', `data-k="${k}" aria-label="Details for ${n.title}"`)}</div>`
+      <div class="foot">${foot}${btn('open', 'Details ' + icon('right'), 'quiet', `data-k="${k}" aria-label="Details for ${e(n.title)}"`)}</div>`
   }
   function paint() {
     for (const k of KEYS) {
@@ -150,7 +207,7 @@ export function mount(root, ctx) {
     for (const k of KEYS) {
       const el = card(k)
       el.classList.toggle('focused', l.focus === k)
-      el.classList.toggle('dim', !!l.filter && !issueNodes.includes(k) && !(k === 'direct' && !s.agreed))
+      el.classList.toggle('dim', !!l.filter && !issueNodes.includes(k) && !(k === 'C3' && !s.agreed))
       const input = el.querySelector('[data-pick]')
       if (input) input.checked = l.selected.includes(k)
     }
@@ -168,7 +225,7 @@ export function mount(root, ctx) {
       const p = NODES[k].parent, [x, y] = pos(p), [u, v] = pos(k)
       const a = y + (card(p).offsetHeight || 150) / 2, b = v + (card(k).offsetHeight || 150) / 2
       const sx = x + W, mid = (sx + u) / 2
-      const risky = k === 'expiry' && (!s.agreed || l.pending)
+      const risky = k === 'count' && (!s.agreed || l.pending)
       const on = focusPath.includes(k)
       return `<path d="M${sx} ${a} C${mid} ${a} ${mid} ${b} ${u} ${b}" class="${risky ? 'risky' : ''} ${on ? 'on' : ''}"/>`
     }).join('')
@@ -285,24 +342,35 @@ export function mount(root, ctx) {
       <div class="body">${NODES[k] ? details(k) : k === 'issues' ? issuesPanel() : proposalPanel()}</div>`
     panel.scrollTop = keep
   }
-  const taskLinks = n => `${btn('preview-task', 'NC-' + n + ' ' + icon('expand'), 'quiet', `data-n="${n}" title="Preview ${e(task(n).title)}"`)}${btn('go-task', 'Open in Task map ' + icon('arrow'), 'quiet', `data-n="${n}"`)}`
+  const taskLinks = n => `${btn('preview-task', oid(n) + ' ' + icon('expand'), 'quiet', `data-n="${n}" title="Preview ${e(task(n).title)}"`)}${btn('go-task', 'Open ' + oid(n) + ' in Task map ' + icon('arrow'), 'quiet', `data-n="${n}"`)}`
+  const taskRows = ns => `<ul class="branches">${ns.map(n => `<li><span><b>${oid(n)}</b> · ${e(task(n).title)} <span class="muted">· ${e(task(n).owner)}</span></span>
+    ${held(n) ? '<span class="chip" data-tone="red">Blocked by U12</span>' : task(n).status ? `<span class="chip" data-tone="blue">${e(task(n).status)}</span>` : ''}</li>`).join('')}</ul>
+    <div class="links">${ns.map(n => btn('go-task', 'Open ' + oid(n) + ' ' + icon('arrow'), 'quiet', `data-n="${n}"`)).join('')}</div>`
   function details(k) {
     const n = NODES[k], d = desc(k)
-    const body = k === 'expiry' ? expiryReview() : k === 'direct' ? decisionD04() : `<p class="status-line"><span class="chip" data-tone="${TONE[status(k)] || 'blue'}">${status(k)}</span> Product and Engineering</p>`
+    const body = k === 'count' ? countReview() : n.dec ? decisionPanel(k) : `<p class="status-line"><span class="chip" data-tone="${TONE[status(k)] || 'blue'}">${status(k)}</span> Product and Engineering</p>`
+    const linked = n.tasks || n.shapes || n.blocks
     return `<h2 tabindex="-1">${n.title}</h2><p class="lead">${n.text}</p>
-      <div class="links">${btn('brief', icon('brief') + ' Brief v' + s.published + ' · ' + (n.brief === 'expiry' ? 'Open questions' : 'Requirements'), 'quiet', `data-k="${k}"`)}${n.task ? taskLinks(n.task) : ''}</div>
+      <div class="links">${btn('brief', icon('brief') + ' Brief v' + s.published + ' · ' + (n.brief === 'count' ? 'Open questions' : 'Requirements'), 'quiet', `data-k="${k}"`)}${linked && linked.length === 1 ? taskLinks(linked[0]) : ''}</div>
       ${body}
+      ${n.tasks ? `<h3>Tasks</h3>${taskRows(n.tasks)}` : ''}
+      ${k === 'C2' ? suggestedLink() : ''}
       ${d.length ? `<h3>Branches</h3><ul class="branches">${d.map(c => `<li><button type="button" class="linkish" data-action="open" data-k="${c}">${NODES[c].title}</button><span class="chip" data-tone="${TONE[status(c)] || 'blue'}">${status(c)}</span></li>`).join('')}</ul>
         <p class="muted">Agreement on one branch does not wait for the others. Tasks still need their own readiness checks.</p>` : ''}
       <h3>Rationale</h3><p>${n.why}</p>
-      ${n.task && PREREQ[n.task] ? `<p class="muted">Depends on NC-${PREREQ[n.task]} · ${e(task(PREREQ[n.task]).title)}. A dependency, not a blocker.</p>` : ''}
-      <h3>Evidence</h3><figure><img src="${ctx.capture(n.pic)}" alt="Sample ${n.pic} screen"><figcaption>Sample capture · ${k === 'expiry' ? 'Inbox destination only. Expiry behavior is unverified.' : n.title}</figcaption></figure>
-      <div class="links">${btn('source', 'Preview PRD ' + icon('expand'), 'quiet', 'data-src="prd"')}${btn('source', 'Preview mockup ' + icon('expand'), 'quiet', 'data-src="mockup"')}</div>
-      ${k !== 'expiry' && k !== 'plan' ? reopenBlock(k) : ''}
-      <h3>Discussion</h3><p><b>Dev · Engineering</b> · Check access before revealing any request details.</p>
+      <h3>Evidence</h3><figure>${pic(n.pic, n.title)}</figure>
+      <div class="links">${n.src.map(id => btn('source', 'Preview ' + SOURCE_LABEL[id].toLowerCase() + ' ' + icon('expand'), 'quiet', `data-src="${id}"`)).join('')}</div>
+      ${!['count', 'plan'].includes(k) ? reopenBlock(k) : ''}
+      <h3>Discussion</h3>${k === 'count' ? '<p><b>Theo · Engineering</b> · Does a task with three questions add one or three to your badge?</p>' : '<p><b>Theo · Engineering</b> · Derive everything from needs-you.ts; do not add a second query.</p>'}
       ${(l.notes[k] || []).map(t => `<p><b>You</b> · ${e(t)}</p>`).join('')}
       <textarea data-draft="note:${k}" aria-label="Discussion comment" placeholder="Add a comment">${e(l.drafts['note:' + k] || '')}</textarea>
       <div class="row">${btn('comment', 'Post comment', '', `data-k="${k}"`)}</div>`
+  }
+  function suggestedLink() {
+    if (l.link === 'confirmed') return `<div class="notice green"><b>Dependency confirmed · OR-5 before OR-6</b><p>A second-role check includes the invite flow.</p>${btn('link-undo', 'Undo', 'quiet')}</div>`
+    if (l.link === 'rejected') return `<div class="notice"><b>Suggested link rejected · OR-5 before OR-6</b><p class="muted">OR-6 keeps its existing dependencies.</p>${btn('link-undo', 'Undo', 'quiet')}</div>`
+    return `<div class="notice amber"><b>Suggested dependency · unconfirmed</b><p>OR-5 before OR-6. Theo’s agent: a second-role check should include the invite flow.</p>
+      <div class="row">${btn('link-confirm', 'Confirm link', 'primary')}${btn('link-reject', 'Reject', 'quiet')}</div></div>`
   }
   function reopenBlock(k) {
     const r = l.reopen[k] || {}
@@ -312,102 +380,111 @@ export function mount(root, ctx) {
       <textarea data-draft="reopen:${k}" aria-label="New evidence" placeholder="What changed?">${e(l.drafts['reopen:' + k] || '')}</textarea>
       ${btn('reopen', 'Request reopen', '', `data-k="${k}"`)}</details>`
   }
-  function decisionD04() {
-    return `<div class="notice green"><b>Selected direction</b><p>Check access, then open the matching request.</p></div>
-      <details><summary>Rejected alternatives (${D04_REJECTED.length})</summary>${D04_REJECTED.map(([t, w]) => `<div class="rejected"><b>${t}</b><p class="muted">${w}</p></div>`).join('')}</details>
-      <div class="notice ${s.agreed ? 'green' : 'amber'}"><b>${s.agreed ? 'Child decision agreed' : 'Child question open · NC-44 blocked'}</b>
-      <p>${s.agreed ? 'Expired links · ' + e(s.expiry) : 'Where should expired links go? NC-42 and NC-43 proceed.'}</p>${btn('open', s.agreed ? 'Review expiry decision' : 'Compare fallbacks', 'primary', 'data-k="expiry"')}</div>`
+  function decisionPanel(k) {
+    const {dec} = NODES[k]
+    const rejected = k === 'D08' && delivery ? [[dec.rejected[0][0], 'Tried in #300 and reverted by #310.']] : dec.rejected
+    return `<div class="notice green"><b>Selected direction · ${dec.by}</b><p>${dec.chosen}</p></div>
+      <details><summary>Rejected alternatives (${rejected.length})</summary>${rejected.map(([t, w]) => `<div class="rejected"><b>${t}</b><p class="muted">${w}</p></div>`).join('')}</details>
+      ${k === 'D07' ? '<p class="muted">Code fact (agent finding): needs-you.ts:58 sets max ?? 3 and line 136 slices to it.</p>' : ''}`
   }
   function optionCards(editable) {
     return `<div class="options">${OPTIONS.map((o, i) => `<label class="option ${l.choice === o.title ? 'chosen' : ''}">
-      ${editable ? `<input type="radio" name="expiry-option" data-option="${i}" ${l.choice === o.title ? 'checked' : ''}>` : ''}
-      <img src="${ctx.capture(o.pic)}" alt="Sample ${o.pic} screen"><b>${o.title}</b><span>${o.body}</span>
-      <span class="muted">${o.trade}</span><span class="tags"><span>${o.effort}</span>${o.rec ? '<span>Agent recommends</span>' : ''}${s.expiry === o.title ? `<span>${s.agreed ? 'Agreed' : 'Proposed'}</span>` : ''}</span></label>`).join('')}</div>`
+      ${editable ? `<input type="radio" name="count-option" data-option="${i}" ${l.choice === o.title ? 'checked' : ''}>` : ''}
+      ${pic(o.pic)}<b>${o.title}</b><span>${o.body}</span>
+      <span class="muted">${o.trade}</span><span class="tags"><span>${o.effort}</span>${o.rec ? '<span>Recommended</span>' : ''}${unit() === o.title ? `<span>${s.agreed ? 'Agreed' : 'Proposed'}</span>` : ''}</span></label>`).join('')}</div>`
   }
   function impacts() {
-    return [['NC-43 · Respect email preferences', 'Unaffected', 'Continue normally.'],
-      ['NC-42 · Open a request from email', 'Potentially affected', 'Warning shown. Work continues during investigation.'],
-      ['NC-44 · Handle expired links', 'Confirmed conflict?', 'Block only after a human confirms the conflict.'],
-      ...(s.scenario === 'delivery' ? [['PR #251 · Log failures only', 'Already merged', 'Investigate whether corrective work is needed.'],
-        ['PR #248 · Check access and open directly', 'Already deployed', 'Flag for remediation and verification.']] : [])]
+    return [['OR-1 · Derive the full action list once', 'Unaffected', 'Continue normally. The list is the same in every unit.'],
+      ['OR-2 · Open For you as a complete list', 'Unaffected', 'Continue normally.'],
+      ['OR-6 · Second role sees only its actions', 'Potentially affected', 'Warning shown. Work continues during investigation.'],
+      ['OR-4 · Badge counts the agreed unit', 'Confirmed conflict?', 'Block only after a person confirms the conflict.'],
+      ...(delivery ? [['#311 · OR-4 count fixture', 'Already merged', 'In v2.7.1-rc.1. Investigate whether corrective work is needed.'],
+        ['#304 · For you opens the complete grouped list', 'Already deployed', 'In production v2.7.0. Flag for verification that badge and list totals agree.']] : [])]
   }
-  function expiryReview() {
+  function countReview() {
     const issue = issues()[0]
     const editable = !s.agreed || l.revising
     let head
-    if (s.agreed) head = `<div class="notice green"><b>Agreed · NC-44 can proceed</b><p>${e(s.expiry)}</p>${l.revising || l.pending ? '' : btn('revise', 'Propose revision')}</div>
-      <details><summary>Rejected alternatives (${OPTIONS.length - 1})</summary>${OPTIONS.filter(o => o.title !== s.expiry).map(o => `<div class="rejected"><b>${o.title}</b><p class="muted">${o.trade}</p></div>`).join('')}</details>`
-    else head = `<div class="notice red"><b>NC-44 blocked · ${s.expiry ? 'Awaiting Engineering agreement' : 'Needs a destination'}</b>
-      <p>Only the fallback needs this answer. NC-42 and NC-43 proceed.</p></div>`
-    const form = editable && !l.pending ? `<h3>${s.agreed ? 'Proposed revision' : 'Compare fallbacks'}</h3>${optionCards(true)}
+    if (s.agreed) head = `<div class="notice green"><b>Agreed · OR-4 can proceed</b><p>${e(unit())}</p>${l.revising || l.pending ? '' : btn('revise', 'Propose revision')}</div>
+      <details><summary>Rejected alternatives (${OPTIONS.length - 1})</summary>${OPTIONS.filter(o => o.title !== unit()).map(o => `<div class="rejected"><b>${o.title}</b><p class="muted">${o.trade}</p></div>`).join('')}</details>`
+    else head = `<div class="notice red"><b>OR-4 blocked · ${unit() ? 'Awaiting Theo’s confirmation' : 'Needs a counting unit'}</b>
+      <p>Only OR-4 needs this answer. OR-1, OR-2, OR-3 and OR-5 proceed. OR-6 waits on OR-4 as a dependency.</p></div>`
+    const form = editable && !l.pending ? `<h3>${s.agreed ? 'Proposed revision' : 'Compare counting units'}</h3>${optionCards(true)}
       <div class="grid2"><label>Classify uncertainty<select data-field="kind">${KINDS.map(t => `<option ${l.kind === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-      <label>Affects<input value="NC-44 only" readonly></label></div>
-      <label>${s.agreed ? 'New evidence' : 'Reason'}<textarea data-draft="why" placeholder="${s.agreed ? 'What changed since the agreement?' : 'Why this destination?'}">${e(l.drafts.why || '')}</textarea></label>
-      <div class="row">${s.agreed ? btn('submit-revision', 'Submit proposed change', 'primary') + btn('cancel-revision', 'Keep agreement', 'quiet') : btn('propose', s.expiry ? 'Update proposal as Product' : 'Propose as Product', 'primary')}</div>` : !editable ? optionCards(false) : ''
-    const review = !s.agreed && s.expiry ? `<div class="impact"><h3>Engineering review</h3><b>${e(s.expiry)}</b><p>${e(l.reason || 'Keep request details private.')}</p>
-      <div class="row">${btn('agree', 'Confirm as Engineering', 'primary')}${btn('reject', 'Reject proposal', 'quiet')}</div></div>` : ''
+      <label>Affects<input value="OR-4 only" readonly></label></div>
+      <label>${s.agreed ? 'New evidence' : 'Reason'}<textarea data-draft="why" placeholder="${s.agreed ? 'What changed since the agreement?' : 'Why this unit?'}">${e(l.drafts.why || '')}</textarea></label>
+      <div class="row">${s.agreed ? btn('submit-revision', 'Submit proposed change', 'primary') + btn('cancel-revision', 'Keep agreement', 'quiet') : btn('propose', unit() ? 'Update proposal as Product' : 'Decide as Product', 'primary')}</div>` : !editable ? optionCards(false) : ''
+    const review = !s.agreed && unit() ? `<div class="impact"><h3>Engineering confirmation · Theo</h3><b>${e(unit())}</b><p>${e(l.reason || 'The badge must match the list total.')}</p>
+      <div class="row">${btn('agree', 'Confirm as Theo (Engineering)', 'primary')}${btn('reject', 'Reject proposal', 'quiet')}</div></div>` : ''
     const change = l.pending && s.agreed ? `<div class="impact"><h3>Proposed change · not yet agreed</h3><b>${e(l.pending.option)}</b><p>${e(l.pending.reason || 'No reason given.')}</p>
-      <p class="muted">The current agreement stays in force until a human confirms impact.</p>
+      <p class="muted">The current agreement stays in force until a person confirms impact.</p>
       <table><thead><tr><th>Work</th><th>Impact</th><th>Then</th></tr></thead><tbody>${impacts().map(([w, i, t]) => `<tr><td>${w}</td><td><span class="chip" data-tone="${/Unaffected/.test(i) ? 'green' : /conflict/.test(i) ? 'red' : 'amber'}">${i}</span></td><td>${t}</td></tr>`).join('')}</tbody></table>
-      <div class="row">${btn('block', 'Confirm conflict · block NC-44', 'primary')}${btn('reject-change', 'Reject change', 'quiet')}</div></div>` : ''
-    return `<p class="status-line"><span class="chip" data-tone="${TONE[status('expiry')]}">${status('expiry')}</span> <b>${e(issue.kind)}</b> · Raised from Brief v${s.published}</p>
+      <div class="row">${btn('block', 'Confirm conflict · block OR-4', 'primary')}${btn('reject-change', 'Reject change', 'quiet')}</div></div>` : ''
+    return `<p class="status-line"><span class="chip" data-tone="${TONE[status('count')]}">${status('count')}</span> <b>${e(issue.kind)}</b> · Decided by You (Product), confirmed by Theo (Engineering)</p>
       ${head}${review}${change}${form}
       <details ${l.analysis || l.investigating ? 'open' : ''} data-toggle="agent"><summary>Investigate impact with agent</summary>
-      <p class="muted">Your agent receives Decision 04, this discussion, NC-42 and NC-44.</p>
-      <textarea data-draft="instructions" aria-label="Agent instructions">${e(l.drafts.instructions ?? 'Trace dependencies and recommend a safe fallback.')}</textarea>
+      <p class="muted">Your agent receives U12, D07, this discussion, OR-4 and OR-6.</p>
+      <textarea data-draft="instructions" aria-label="Agent instructions">${e(l.drafts.instructions ?? 'Trace dependencies and recommend a counting unit.')}</textarea>
       <div class="row">${btn('investigate', l.investigating ? 'Investigating…' : s.connected ? 'Investigate' : 'Connect agent', '', l.investigating ? 'disabled' : '')}</div>
-      ${l.analysis ? `<div class="agent"><b>Agent recommendation · simulated</b><p>${l.analysis}</p></div>` : ''}</details>
-      ${s.scenario === 'delivery' ? '<p class="muted">PR #251 merged logging only. It does not settle the fallback. Verify the deployed access check from PR #248 before rollout.</p>' : ''}
+      ${l.analysis ? `<div class="agent"><b>Agent recommendation · proposal only</b><p>${l.analysis}</p></div>` : ''}</details>
+      ${delivery ? '<p class="muted">#311, the OR-4 count fixture, merged ahead of this decision and sits in v2.7.1-rc.1. It does not settle U12, so OR-4 stays blocked.</p>' : ''}
       <details open><summary>Decision history (${l.history.length})</summary>${l.history.map(h => `<p><b>${e(h.who)}</b> · <span class="muted">${e(h.when)}</span><br>${e(h.text)}${h.why ? `<br><span class="muted">${e(h.why)}</span>` : ''}</p>`).join('')}</details>`
   }
   function issuesPanel() {
     return `<h2 tabindex="-1">Open issues</h2><p class="lead">Each issue shows where it sits and which work it holds up. An unresolved question blocks only the work that needs its answer.</p>
       ${issues().map(i => `<div class="issue ${i.open ? '' : 'closed'}"><div class="top"><span class="chip" data-tone="${!i.open ? 'green' : i.blocks.length ? 'red' : 'amber'}">${i.open ? e(i.kind) : 'Resolved'}</span>
         <button type="button" class="linkish" data-action="open" data-k="${i.node}">${NODES[i.node].title}</button></div><p>${e(i.text)}</p>
-        <p class="muted">${i.blocks.length ? 'Blocks NC-' + i.blocks.join(', ') + '. NC-42 and NC-43 continue.' : i.open ? 'Non-blocking. Linked work continues.' : 'NC-44 can proceed.'}</p>
-        <div class="row">${btn('trace', 'Show on map', 'quiet', `data-k="${i.node}"`)}${taskLinks(NODES[i.node].task)}</div></div>`).join('')}`
+        <p class="muted">${i.blocks.length ? 'Blocks ' + taskList(i.blocks) + '. OR-1, OR-2, OR-3 and OR-5 continue.' : i.open ? 'Non-blocking. Linked work continues.' : 'OR-4 can proceed.'}</p>
+        <div class="row">${btn('trace', 'Show on map', 'quiet', `data-k="${i.node}"`)}${i.node === 'count' ? taskLinks(4) : i.node === 'C3' ? taskLinks(6) : ''}</div></div>`).join('')}`
   }
 
   // ---------- execution proposal ----------
   function plan(branches) {
-    const need = new Map()
-    const add = (n, origin) => { if (!need.has(n)) need.set(n, new Set()); need.get(n).add(origin); if (PREREQ[n]) add(PREREQ[n], origin) }
-    const chosen = branches.map(k => NODES[k].task)
-    chosen.forEach(n => add(n, TASK_NODE[n]))
-    const depth = n => PREREQ[n] && need.has(PREREQ[n]) ? depth(PREREQ[n]) + 1 : 0
-    return [...need].map(([n, origins]) => ({n, origins:[...origins], shared:origins.size > 1, phase:Math.min(2, depth(n))})).sort((a, b) => a.phase - b.phase || a.n - b.n)
+    const need = new Map(), heldBack = new Set()
+    const add = (n, origin) => {
+      if (held(n)) { heldBack.add(n); return }
+      if (!need.has(n)) need.set(n, new Set())
+      need.get(n).add(origin)
+      after(n).forEach(p => add(p, origin))
+    }
+    branches.forEach(k => (NODES[k].tasks || []).forEach(n => add(n, k)))
+    const rows = [...need].map(([n, origins]) => ({n, origins:[...origins], shared:origins.size > 1, phase:PHASE_INDEX[task(n).phase] ?? 0}))
+      .sort((a, b) => a.phase - b.phase || a.n - b.n)
+    rows.heldBack = [...heldBack]
+    return rows
   }
-  const existing = n => l.committed.includes(n) ? 'Already committed' : s.scenario === 'delivery' && task(n).prs.length ? 'Existing · PR #' + task(n).prs.join(', #') : ''
+  const existing = n => l.committed.includes(n) ? 'Already committed' : delivery && task(n).status ? 'Existing · ' + task(n).status + (task(n).prs.length ? ' · #' + task(n).prs.join(', #') : '') : ''
   function proposalPanel() {
     const sel = l.selected
     const chips = sel.map(k => `<span class="chip" data-tone="green">${NODES[k].title}</span>`).join(' ') || '<span class="muted">No branches selected.</span>'
-    const held = !s.agreed ? `<div class="notice red"><b>NC-44 held back</b><p>It waits for the expiry decision. Selected branches can proceed without it.</p>${btn('open', 'Resolve expiry', 'quiet', 'data-k="expiry"')}</div>` : ''
-    if (!l.proposal) return `<h2 tabindex="-1">Execution proposal</h2><p class="lead">Your agent checks existing work and dependencies across the selected branches, finds shared prerequisites once and proposes phases.</p>
-      <p>${chips}</p>${held}<p class="muted">Select agreed branches on the map with their checkboxes.</p>
+    const heldNote = !s.agreed ? `<div class="notice red"><b>OR-4 held back</b><p>It waits for U12. Selected branches proceed without it; OR-6 can be planned but waits on OR-4.</p>${btn('open', 'Decide U12', 'quiet', 'data-k="count"')}</div>` : ''
+    if (!l.proposal) return `<h2 tabindex="-1">Execution proposal</h2><p class="lead">Your agent checks existing work and dependencies across the selected branches, finds shared prerequisites once and proposes phases. Agents propose; people commit.</p>
+      <p>${chips}</p>${heldNote}<p class="muted">Select agreed capabilities on the map with their checkboxes.</p>
       <div class="row">${btn('generate', l.generating ? 'Proposing…' : s.connected ? 'Generate proposal' : 'Connect agent to propose', 'primary', !sel.length || l.generating ? 'disabled' : '')}</div>
       <p class="muted">Generating a proposal never commits work.</p>`
     const rows = plan(l.proposal.branches)
-    const stale = sel.join() !== l.proposal.branches.join()
+    const stale = sel.join() !== l.proposal.branches.join() || (l.proposal.link || '') !== l.link || !!l.proposal.agreed !== !!s.agreed
     const prev = l.proposal.previous || []
     const fresh = rows.filter(r => !l.rejected.includes(r.n) && !existing(r.n))
-    const target = (l.committedNow || []).includes(42) ? 42 : (l.committedNow || [])[0] || (rows.some(r => r.n === 42) ? 42 : rows[0]?.n || 42)
-    return `<h2 tabindex="-1">Execution proposal</h2><p class="muted">Proposed ${e(l.proposal.at)} from ${l.proposal.branches.map(k => NODES[k].title).join(', ')}. Not committed.</p>
-      ${stale ? `<div class="notice amber"><b>Selection changed</b><p>Update the proposal. Existing tasks and your edits are kept.</p>${btn('generate', l.generating ? 'Updating…' : 'Update proposal', '', !sel.length || l.generating ? 'disabled' : '')}</div>` : ''}${held}
-      ${[0, 1, 2].map(ph => {
-        const list = rows.filter(r => r.phase === ph)
+    const target = (l.committedNow || []).includes(2) ? 2 : (l.committedNow || [])[0] || (rows.some(r => r.n === 2) ? 2 : rows[0]?.n || 2)
+    return `<h2 tabindex="-1">Execution proposal</h2><p class="muted">Proposed ${e(l.proposal.at)} by your agent from ${l.proposal.branches.map(k => NODES[k].title).join(', ')}. Not committed.</p>
+      ${stale ? `<div class="notice amber"><b>Plan changed</b><p>Update the proposal. Existing tasks and your edits are kept.</p>${btn('generate', l.generating ? 'Updating…' : 'Update proposal', '', !sel.length || l.generating ? 'disabled' : '')}</div>` : ''}${heldNote}
+      ${phases.map((ph, i) => {
+        const list = rows.filter(r => r.phase === i)
         if (!list.length) return ''
         const parallel = list.filter(r => !l.rejected.includes(r.n)).length > 1
-        return `<section class="phase"><div class="top"><span class="eyebrow">Phase ${ph + 1} · ${PHASES[ph][0]}</span>${parallel ? '<span class="chip" data-tone="blue">Run in parallel</span>' : ''}</div>
-          <p class="muted">Outcome · ${PHASES[ph][1]}</p>${list.map(r => {
+        return `<section class="phase"><div class="top"><span class="eyebrow">${ph.id} · ${e(ph.title)}</span>${parallel ? '<span class="chip" data-tone="blue">Run in parallel</span>' : ''}</div>
+          <p class="muted">Outcome · ${e(ph.result)}</p>${list.map(r => {
             const out = l.rejected.includes(r.n), ex = existing(r.n)
-            return `<div class="ptask ${out ? 'out' : ''}"><div class="top"><b>NC-${r.n}</b><span class="tags">${r.shared ? `<span class="shared">Shared prerequisite · ${r.origins.length} branches</span>` : ''}${ex ? `<span>${e(ex)} · reused</span>` : ''}${prev.length && !prev.includes(r.n) ? '<span class="new">New</span>' : ''}${l.edits[r.n] ? '<span>Edited</span>' : ''}</span></div>
-              <input data-edit="${r.n}" aria-label="Title for NC-${r.n}" value="${e(l.edits[r.n] ?? task(r.n).title)}" ${out ? 'disabled' : ''}>
-              <p class="muted">${PREREQ[r.n] && rows.some(x => x.n === PREREQ[r.n]) ? 'Depends on NC-' + PREREQ[r.n] + ' · dependency, not a blocker. ' : ''}Source · <button type="button" class="linkish" data-action="trace" data-k="${TASK_NODE[r.n]}">${NODES[TASK_NODE[r.n]].title}</button>${r.shared ? ' · needed by ' + r.origins.map(o => NODES[o].title).join(', ') : ''}</p>
+            const deps = after(r.n).map(p => held(p) ? `After ${oid(p)} · held back by U12. ` : rows.some(x => x.n === p) ? `After ${oid(p)} · dependency, not a blocker. ` : '').join('')
+            return `<div class="ptask ${out ? 'out' : ''}"><div class="top"><b>${oid(r.n)} <span class="muted">· ${e(task(r.n).owner)}</span></b><span class="tags">${r.shared ? `<span class="shared">Shared prerequisite · ${r.origins.length} branches</span>` : ''}${ex ? `<span>${e(ex)} · reused</span>` : ''}${prev.length && !prev.includes(r.n) ? '<span class="new">New</span>' : ''}${l.edits[r.n] ? '<span>Edited</span>' : ''}</span></div>
+              <input data-edit="${r.n}" aria-label="Title for ${oid(r.n)}" value="${e(l.edits[r.n] ?? task(r.n).title)}" ${out ? 'disabled' : ''}>
+              <p class="muted">${deps}Source · <button type="button" class="linkish" data-action="trace" data-k="${TASK_NODE[r.n]}">${NODES[TASK_NODE[r.n]].title}</button>${r.shared ? ' · needed by ' + r.origins.map(o => NODES[o].title).join(', ') : ''}${task(r.n).ref ? ' · ' + e(task(r.n).ref) : ''}</p>
               <div class="row">${btn(out ? 'restore' : 'reject-task', out ? 'Restore' : 'Remove', 'quiet', `data-n="${r.n}"`)}</div></div>`
           }).join('')}</section>`
       }).join('')}
-      ${l.committedNow ? `<div class="notice green"><b>Committed ${l.committedNow.length} task${l.committedNow.length === 1 ? '' : 's'}</b><p>Each task links back to its plan node.</p>${btn('go-task', 'Open NC-' + target + ' in Task map ' + icon('arrow'), 'primary', `data-n="${target}"`)}</div>`
-        : !fresh.length && !stale ? `<div class="notice green"><b>Nothing new to commit</b><p>Every proposed task already exists. The proposal reuses them.</p>${btn('go-task', 'Open NC-' + target + ' in Task map ' + icon('arrow'), '', `data-n="${target}"`)}</div>` : ''}
+      ${l.committedNow ? `<div class="notice green"><b>Committed ${l.committedNow.length} task${l.committedNow.length === 1 ? '' : 's'}</b><p>Each task links back to its plan node.</p>${btn('go-task', 'Open ' + oid(target) + ' in Task map ' + icon('arrow'), 'primary', `data-n="${target}"`)}</div>`
+        : !fresh.length && !stale ? `<div class="notice green"><b>Nothing new to commit</b><p>Every proposed task already exists. The proposal reuses them.</p>${btn('go-task', 'Open ' + oid(target) + ' in Task map ' + icon('arrow'), '', `data-n="${target}"`)}</div>` : ''}
       <div class="row sticky">${btn('commit', 'Commit ' + fresh.length + ' new task' + (fresh.length === 1 ? '' : 's'), 'primary', stale || !fresh.length ? 'disabled' : '')}${btn('discard', 'Discard proposal', 'quiet')}</div>
       <p class="muted">Edit or remove tasks before committing. Generating never commits work automatically.</p>`
   }
@@ -426,10 +503,10 @@ export function mount(root, ctx) {
     'zoom-in': () => zoom(1.2), 'zoom-out': () => zoom(1 / 1.2), 'zoom-reset': () => zoom(1 / l.view.z), fit,
     layout: () => { l.undoLayout = {...l.positions}; l.positions = {}; paint(); fit(); ctx.toast('Auto layout applied · Undo restores your arrangement') },
     'undo-layout': () => { l.positions = l.undoLayout || {}; l.undoLayout = null; paint() },
-    brief: k => ctx.go('brief', NODES[k].brief === 'expiry' ? 'expiry' : 'v1'),
+    brief: k => ctx.go('brief', NODES[k].brief === 'count' ? 'count' : 'v1'),
     source: (_, t) => ctx.preview('workshop', t.dataset.src),
-    'preview-task': (_, t) => ctx.preview('tasks', 'NC-' + t.dataset.n),
-    'go-task': (_, t) => ctx.go('tasks', 'NC-' + t.dataset.n),
+    'preview-task': (_, t) => ctx.preview('tasks', oid(t.dataset.n)),
+    'go-task': (_, t) => ctx.go('tasks', oid(t.dataset.n)),
     comment: k => {
       const text = (l.drafts['note:' + k] || '').trim()
       if (!text) return ctx.toast('Write a comment first')
@@ -443,23 +520,26 @@ export function mount(root, ctx) {
       ctx.toast('Reopen requested · Other branches keep their agreement')
     },
     withdraw: k => { delete l.reopen[k]; record('You · Product', `Withdrew the reopen request for ${NODES[k].title}.`); refresh() },
+    'link-confirm': () => { l.link = 'confirmed'; record('You · Product', 'Confirmed suggested link: OR-5 before OR-6.', 'Suggested by Theo’s agent.'); refresh(); ctx.toast('Dependency confirmed · OR-6 now follows OR-5') },
+    'link-reject': () => { l.link = 'rejected'; record('You · Product', 'Rejected suggested link: OR-5 before OR-6.'); refresh() },
+    'link-undo': () => { l.link = ''; refresh() },
     propose: () => {
-      l.reason = (l.drafts.why || '').trim() || 'Keep request details private.'
-      record('You · Product', 'Proposed: ' + l.choice, l.kind + ' · ' + l.reason)
-      ctx.update({expiry:l.choice, agreed:false})
-      ctx.toast('Proposal sent to Engineering · NC-44 still blocked')
+      l.reason = (l.drafts.why || '').trim() || 'The badge must match the list total.'
+      record('You · Product', 'Decided U12: ' + l.choice, l.kind + ' · ' + l.reason)
+      ctx.update({[UNIT_KEY]:l.choice, agreed:false})
+      ctx.toast('Sent to Theo for confirmation · OR-4 still blocked')
     },
     agree: () => {
-      record('Dev · Engineering', 'Agreed: ' + s.expiry, 'Rejected: ' + OPTIONS.filter(o => o.title !== s.expiry).map(o => o.title).join(', '))
+      record('Theo · Engineering', 'Confirmed U12: ' + unit(), 'Rejected: ' + OPTIONS.filter(o => o.title !== unit()).map(o => o.title).join(', '))
       l.drafts.why = ''
       ctx.update({agreed:true})
-      ctx.toast('Expiry agreed · NC-44 can proceed')
+      ctx.toast('U12 agreed · OR-4 can proceed')
     },
-    reject: () => { record('Dev · Engineering', 'Rejected proposal: ' + s.expiry, 'Needs a different destination.'); ctx.update({expiry:''}) },
-    revise: () => { l.revising = true; l.choice = OPTIONS.find(o => o.title !== s.expiry)?.title || l.choice; drawPanel() },
-    'cancel-revision': () => { l.revising = false; l.choice = s.expiry; drawPanel() },
+    reject: () => { record('Theo · Engineering', 'Rejected proposal: ' + unit(), 'Needs a different unit.'); ctx.update({[UNIT_KEY]:''}) },
+    revise: () => { l.revising = true; l.choice = OPTIONS.find(o => o.title !== unit())?.title || l.choice; drawPanel() },
+    'cancel-revision': () => { l.revising = false; l.choice = unit(); drawPanel() },
     'submit-revision': () => {
-      if (l.choice === s.expiry) return ctx.toast('Choose a different destination to propose a change')
+      if (l.choice === unit()) return ctx.toast('Choose a different unit to propose a change')
       l.pending = {option:l.choice, reason:(l.drafts.why || '').trim()}
       l.revising = false; l.drafts.why = ''
       record('You · Product', 'Proposed change: ' + l.pending.option, l.pending.reason)
@@ -468,18 +548,18 @@ export function mount(root, ctx) {
     block: () => {
       const p = l.pending
       l.pending = null; l.reason = p.reason
-      record('You · Engineering', 'Confirmed conflict. Reopened expiry and blocked NC-44 only.', p.reason)
-      ctx.update({agreed:false, expiry:p.option})
-      ctx.toast('NC-44 blocked · Other branches keep their agreement')
+      record('Theo · Engineering', 'Confirmed conflict. Reopened U12 and blocked OR-4 only.', p.reason)
+      ctx.update({agreed:false, [UNIT_KEY]:p.option})
+      ctx.toast('OR-4 blocked · Other branches keep their agreement')
     },
-    'reject-change': () => { record('Dev · Engineering', 'Rejected proposed change: ' + l.pending.option); l.pending = null; l.choice = s.expiry; refresh() },
+    'reject-change': () => { record('Theo · Engineering', 'Rejected proposed change: ' + l.pending.option); l.pending = null; l.choice = unit(); refresh() },
     investigate: () => {
-      const j = ctx.job('Trace impact of the expired-link fallback')
+      const j = ctx.job('Trace impact of the For-you badge unit (U12)')
       if (!j) return
       l.investigating = true; drawPanel()
       later(() => {
         l.investigating = false
-        l.analysis = 'Prefer a generic message. Only NC-44 depends on this answer. NC-42 and NC-43 stay unaffected. Retest expiry without exposing request data' + (s.scenario === 'delivery' ? ', and verify PR #248 in production before rollout.' : '.')
+        l.analysis = 'Recommend “Each action once”. It matches the success criterion. Only OR-4 depends on the answer; OR-1, OR-2 and OR-3 are unaffected. OR-6 should check the badge in the agreed unit for product and engineering' + (delivery ? ', and #311’s fixture should count actions, not rows. Unverified: how the fixture counts today.' : '.')
         j.finish()
         if (!signal.aborted) drawPanel()
       }, 1400)
@@ -491,7 +571,7 @@ export function mount(root, ctx) {
       l.generating = true; drawPanel()
       later(() => {
         l.generating = false
-        l.proposal = {branches, at:'Today ' + now(), previous:l.proposal ? plan(l.proposal.branches).map(r => r.n) : []}
+        l.proposal = {branches, link:l.link, agreed:s.agreed, at:'Today ' + now(), rows:plan(branches).map(r => r.n), previous:l.proposal ? l.proposal.rows || [] : []}
         l.committedNow = null
         j.finish()
         if (!signal.aborted) drawPanel()
@@ -502,8 +582,8 @@ export function mount(root, ctx) {
     commit: () => {
       const ids = plan(l.proposal.branches).map(r => r.n).filter(n => !l.rejected.includes(n) && !existing(n))
       l.committed.push(...ids); l.committedNow = ids
-      if (ids.some(n => l.edits[n])) ctx.update({tasks:s.tasks.map(t => { const n = +t.id.slice(3); return ids.includes(n) && l.edits[n] ? {...t, title:l.edits[n]} : t })})
-      record('You', 'Committed ' + ids.map(n => 'NC-' + n).join(', ') + ' to the Task map.', 'From ' + l.proposal.branches.map(k => NODES[k].title).join(', '))
+      if (ids.some(n => l.edits[n])) ctx.update({tasks:s.tasks.map(t => { const n = +t.id.replace('OR-', ''); return ids.includes(n) && l.edits[n] ? {...t, title:l.edits[n]} : t })})
+      record('You · Product', 'Committed ' + taskList(ids) + ' to the Task map.', 'From ' + l.proposal.branches.map(k => NODES[k].title).join(', '))
       drawPanel(); ctx.toast('Committed ' + ids.length + ' tasks')
     },
     discard: () => { l.proposal = null; l.committedNow = null; drawPanel() }
@@ -536,7 +616,7 @@ export function mount(root, ctx) {
   }, {signal})
   window.addEventListener('uxchange', ev => {
     const d = ev.detail || {}
-    if ('expiry' in d || 'agreed' in d || 'tasks' in d) { l.choice = s.expiry || l.choice; refresh() }
+    if (UNIT_KEY in d || 'agreed' in d || 'tasks' in d) { l.choice = unit() || l.choice; refresh() }
   }, {signal})
 
   paint()

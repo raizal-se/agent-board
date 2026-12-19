@@ -127,6 +127,14 @@
 .ux-plan .row.sticky{position:sticky;bottom:0;padding:10px 0;background:var(--paper);border-top:1px solid var(--line)}
 .ux-plan .btn[disabled]{opacity:.5;cursor:not-allowed}
 
+/* captures: real ab-* images carry a fixture caption; missing v2.7.0 captures show a placeholder */
+.ux-plan .pending{display:grid;place-items:center;aspect-ratio:16/10;width:100%;padding:12px;border:1px dashed #c4c8bf;border-radius:7px;background:var(--wash);color:var(--muted);font-size:12px;font-weight:550;text-align:center}
+.ux-plan .cap{display:block;margin-top:4px;font-size:11px;color:var(--muted)}
+.ux-plan .ok{display:inline-flex;align-items:center;gap:4px;color:var(--green);font-weight:600}
+.ux-plan .ok svg{width:14px;height:14px}
+.ux-plan .hd .sub{margin:2px 0 0;font-size:13px}
+.ux-plan .branches li>span:first-child{min-width:0}
+
 @media (max-width:760px){
   .ux-plan .hd{padding:14px 16px 12px}
   .ux-plan .hd h1{font-size:26px}

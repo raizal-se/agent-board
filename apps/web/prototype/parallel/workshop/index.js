@@ -9,9 +9,12 @@ const SIZE = {
   expanded: { doc: [440, 470], note: [320, 250], finding: [340, 300], any: [520, 440] },
 }
 const ACTIONS = ['Summarize', 'Compare', 'Investigate', 'Organize', 'Ask AI']
-const SECTIONS = ['Problem', 'Goals', 'Audience', 'Reviewer journey', 'Requirements', 'Email preferences', 'Expired links', 'Success measures', 'Open questions']
+const SECTIONS = ['Executive summary', 'Problem', 'Intended outcome', 'UX and flows', 'Scope', 'Success criteria', 'Assumptions', 'Open questions', 'Sources']
 const REL = ['supports', 'contradicts', 'depends on', 'answers']
-const SHOTS = [['mail', 'New approval email'], ['review', 'Request review page'], ['denied', 'Access denied'], ['inbox', 'Web inbox'], ['saved', 'Decision saved'], ['off', 'Emails turned off']]
+const SHOTS = [['ab-epic-board', 'Epic board · For you 3'], ['ab-task-board', 'Task summary · approval slots'], ['ab-comment-pin', 'Comment pinned on a component'], ['ab-change-card', 'Agent change card with diff'], ['ab-decision', 'Decision added to the summary'], ['ab-still-ok', 'Changed since approval · Still OK']]
+const PENDING = 'Capture pending · run the v2-team e2e'
+const CAPTION = 'Captured on the Checkout demo fixture'
+const ALIAS = { prd: 'roadmap', mockup: 'board' }
 
 const now = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 const uid = p => p + Math.random().toString(36).slice(2, 7)
@@ -46,42 +49,49 @@ function seed(L, S, cap) {
   L.focused = null
   const src = id => S.sources.find(s => s.id === id)
   if (S.scenario !== 'empty') {
-    const prd = src('prd'), mock = src('mockup')
-    const add = (o) => L.items.push(Object.assign({ mode: 'preview', sz: {}, by: 'Mira', rev: 1, at: 'Mon 09:12' }, o))
-    add({ id: 'prd', type: 'doc', title: prd?.title || 'Approval notifications · PRD', x: 60, y: 70, text: [
-      prd?.text || 'Send one email to each reviewer.',
-      'Goal: reviewers act on approval requests within one working day without opening the web inbox first.',
-      'Scope: email and web alerts for approval events. Digest emails are out of scope for v1.8.0.',
-      'Constraint: never reveal request details to someone who has lost access.'] })
-    add({ id: 'mockup', type: 'prototype', title: mock?.title || 'Direct approval · Prototype', x: 420, y: 50, img: 'mail', screens: ['mail', 'review', 'saved'], screen: 0, text: [mock?.text || 'The email links directly to the request.'], by: 'Rafi' })
-    add({ id: 'deck', type: 'deck', title: 'Reviewer interviews · deck', x: 60, y: 360, by: 'Sam', slide: 0, slides: [
-      ['review', 'Seven of nine reviewers act from email, often hours later'],
-      ['inbox', 'The web inbox is opened only after a reminder'],
-      ['denied', 'Two reviewers hit an access error after a role change']] })
-    add({ id: 'old', type: 'image', title: 'Current email · v1.7.0', x: 800, y: 50, img: 'old', by: 'Sam', text: ['Baseline: the email opens the workspace, not the request.'] })
-    add({ id: 'prefs', type: 'image', title: 'Email preferences screen', x: 800, y: 380, img: 'prefs', ref: 'product', by: 'Lin', revs: { 1: { img: 'prefs', note: 'One switch for all approval email' } }, text: ['Shared from the Product Workshop.'] })
-    add({ id: 'q1', type: 'note', title: 'Open question', x: 440, y: 400, text: ['What happens when a link expires?'], by: 'Rafi' })
-    if (S.idea) add({ id: 'idea', type: 'note', title: 'Initial idea', x: 440, y: 640, text: [S.idea], by: 'You' })
-    L.groups.push({ id: 'g1', title: 'Email experience', ids: ['mockup', 'old'] })
-    L.links.push({ id: 'l1', from: 'q1', to: 'mockup', label: '', by: 'Rafi' })
-    L.links.push({ id: 'l2', from: 'deck', to: 'prd', label: 'supports', by: 'Sam' })
-    L.threads.push({ id: 't1', target: 'deck', anchor: 'Slide 3', text: 'Is the access error in slide 3 the same as an expired link?', by: 'Mira', replies: [{ by: 'Sam', text: 'Different cause, same dead end for the reviewer.' }], resolved: false })
-    L.threads.push({ id: 't2', target: 'workshop', anchor: '', text: 'Do we keep web alerts when someone opts out of email?', by: 'Rafi', replies: [], resolved: false })
-    // A teammate already investigated the PRD and prototype — overlapping work is visible.
-    const a = { id: 'a-sam', owner: 'Sam', mine: false, action: 'Investigate', ids: ['prd', 'mockup'], status: 'done', progress: 100, note: 'From a security perspective', at: 'Mon 10:02' }
+    const rm = src('roadmap'), bd = src('board'), fd = src('finding')
+    const add = (o) => L.items.push(Object.assign({ mode: 'preview', sz: {}, by: 'You', rev: 1, at: 'Thu 09:12' }, o))
+    add({ id: 'roadmap', type: 'doc', title: rm?.title || 'Handoff pilot · Implementation roadmap', path: rm?.path || 'docs/plan/implementation-roadmap.md', x: 60, y: 70, text: [
+      rm?.text || 'Verify that the badge counts outstanding actions once each.',
+      'Outcome: a teammate who opens the Epic finds and acts on every item that needs them without help.',
+      'Rehearsal: on an 11-task Epic the walkthrough produced 11 open questions and 10 proposed links. Engineering saw 3 of 15 grouped actions.',
+      'Out of scope: alerts outside the board and read or unread state.'] })
+    add({ id: 'board', type: 'image', title: bd?.title || 'Epic board · For you 3', path: bd?.path || 'docs/demo/v2-01-epic-board.png', x: 800, y: 380, img: 'ab-epic-board', ref: 'product', by: 'Theo', at: 'Thu 09:30',
+      revs: { 1: { img: 'ab-epic-board', note: 'For you 3 · Needs you lists three rows' } }, text: [bd?.text || 'The badge reads For you 3 and Needs you lists three rows.'] })
+    add({ id: 'finding', type: 'finding', title: fd?.title || 'Where the preview hides items · Agent finding', path: fd?.path || 'packages/model/src/v2/rules/needs-you.ts', x: 440, y: 640, by: 'Theo’s agent', at: 'Thu 10:05', proposed: false, sources: ['board', 'roadmap'], text: [
+      'Code fact: needsYou returns at most three items (max ?? 3, line 58) and EpicBoard passes needs.length as the badge count (line 138 at 37a00c8). Questions are grouped per task.',
+      'Recommendation: derive the full list once and count each action.',
+      'Unverified: what Product means by “one action”.'] })
+    add({ id: 'flow', type: 'prototype', title: 'Approve, change, Still OK · M1 flow', x: 420, y: 50, img: 'ab-task-board', screens: ['ab-task-board', 'ab-change-card', 'ab-still-ok', 'ab-reapproved'], screen: 0, text: ['Click through the verified approval flow. ' + 'Captured on the Checkout demo fixture.'], by: 'Ines' })
+    add({ id: 'deck', type: 'deck', title: 'Walkthrough rehearsal · findings', x: 60, y: 360, slide: 0, slides: [
+      ['ab-epic-board', 'For you read 3 while Engineering had 15 grouped actions'],
+      ['ab-task-board', 'A badge click jumped to the first item’s task'],
+      [null, 'The pending plan approval was never shown']] })
+    add({ id: 'old', type: 'image', title: 'Baseline board · v2.6.0 “Open brief”', x: 800, y: 50, img: 'ab-epic-board', by: 'Lena', text: ['Baseline: the dashboard button says “Open brief”. The v2.7.0 tab says “Plan review”.'] })
+    add({ id: 'q1', type: 'note', title: 'Open question · U12', x: 440, y: 400, text: ['Does a task with three questions add one or three to your badge?'], by: 'Theo' })
+    if (S.idea) add({ id: 'idea', type: 'note', title: 'Initial idea', x: 60, y: 660, text: [S.idea], by: 'You' })
+    L.groups.push({ id: 'g1', title: 'Badge evidence', ids: ['board', 'old'] })
+    L.links.push({ id: 'l1', from: 'q1', to: 'board', label: '', by: 'Theo' })
+    L.links.push({ id: 'l2', from: 'deck', to: 'roadmap', label: 'supports', by: 'You' })
+    L.links.push({ id: 'l3', from: 'finding', to: 'board', label: 'cites', by: 'Theo’s agent' })
+    L.threads.push({ id: 't1', target: 'deck', anchor: 'Slide 3', text: 'Was the plan approval never derived, or cut after the first three?', by: 'Theo', replies: [{ by: 'Kai', text: 'Derived, then cut by items.slice(0, max).' }], resolved: false })
+    L.threads.push({ id: 't2', target: 'workshop', anchor: '', text: 'Should the dashboard button also say “Plan review”?', by: 'Ines', replies: [], resolved: false })
+    // A teammate already investigated the roadmap and the board — overlapping work is visible.
+    const a = { id: 'a-theo', owner: 'Theo', mine: false, action: 'Investigate', ids: ['roadmap', 'board'], status: 'done', progress: 100, note: 'From an engineering perspective', at: 'Thu 10:02' }
     L.assign.push(a)
-    addFinding(L, a, 'No fallback for expired links', 'The PRD promises a direct link, but neither source defines what a reviewer sees once a link expires or access is revoked. Treat this as a contradiction until decided.', 1080, 60)
-    addFinding(L, a, 'Access check must precede details', 'The prototype shows the amount before checking access. The PRD constraint requires the check first.', 1080, 300)
+    addFinding(L, a, 'The plan approval falls off the list', 'With more than three items, anything after the third, including a pending plan approval, never reaches the list or the badge. Unverified until the 15-action fixture runs.', 1080, 60)
+    addFinding(L, a, 'The badge click skips the list', 'EpicBoard jumps to needs[0] on a badge click (line 128 at 37a00c8), so the reader never sees what else is waiting.', 1080, 300)
     const versionCount = S.briefVersion || 0
     for (let n = 1; n <= versionCount; n++) {
-      const snap = snapshot(L, 'Auto · Brief v' + n, true, 'Mira')
-      L.versions.push({ n, mode: 'suggested', at: n === 1 ? 'Mon 11:40' : 'Tue 16:05', snap: snap.id, by: 'Mira', sources: [['prd', 1], ['mockup', 1], ['deck', 1], ['q1', 1], ['prefs', 1]], open: 2 })
+      const snap = snapshot(L, 'Auto · Brief v' + n, true, 'You')
+      L.versions.push({ n, mode: 'suggested', at: n === 1 ? 'Thu 11:40' : 'Fri 16:05', snap: snap.id, by: 'You', draft: n === 2, sources: [['roadmap', 1], ['board', 1], ['finding', 1]], open: 2 })
     }
     L.log = [
-      { by: 'Mira', what: 'Added Approval notifications · PRD', at: 'Mon 09:12' },
-      { by: 'Rafi', what: 'Connected Open question to Direct approval · Prototype', at: 'Mon 09:40' },
-      { by: 'Sam', what: 'Started Investigate on PRD and Prototype', at: 'Mon 10:02' },
-    ].concat(L.versions.map(v => ({ by: v.by, what: 'Generated Brief v' + v.n + ' · snapshot saved', at: v.at })))
+      { by: 'You', what: 'Added Handoff pilot · Implementation roadmap', at: 'Thu 09:12' },
+      { by: 'Theo', what: 'Added Epic board · For you 3 from the Product Workshop', at: 'Thu 09:30' },
+      { by: 'Theo', what: 'Started Investigate on the roadmap and the board', at: 'Thu 10:02' },
+      { by: 'Theo’s agent', what: 'Added Where the preview hides items', at: 'Thu 10:05' },
+    ].concat(L.versions.map(v => ({ by: v.by, what: 'Generated Brief v' + v.n + (v.draft ? ' (working draft)' : '') + ' · snapshot saved', at: v.at })))
   }
 }
 
@@ -110,9 +120,9 @@ export function mount(root, ctx) {
   root.classList.add('ux-workshop')
   root.innerHTML = `<div class="ws">
   <header class="ws-top">
-    <div class="ws-head"><div class="eyebrow" data-r="crumb"></div><h1>Approval notifications</h1></div>
+    <div class="ws-head"><div class="eyebrow" data-r="crumb"></div><h1>Planning pipeline</h1></div>
     <div class="ws-seg" role="tablist" aria-label="Workshop scope">
-      <button role="tab" data-act="scope:version">v1.8.0 Workshop</button><button role="tab" data-act="scope:product">Product Workshop</button>
+      <button role="tab" data-act="scope:version">v2.7.0 Workshop</button><button role="tab" data-act="scope:product">Product Workshop</button>
     </div>
     <div class="ws-topact" data-r="topact"></div>
   </header>
@@ -197,19 +207,21 @@ export function mount(root, ctx) {
   // ---------- item rendering ----------
   const threadsOn = id => L.threads.filter(t => t.target === id && !t.resolved)
   const working = id => L.assign.filter(a => a.status === 'running' && a.ids.includes(id))
+  const pending = (t = PENDING) => `<div class="ws-pending" role="img" aria-label="${esc(t)}"><span>${esc(t)}</span></div>`
+  const big = (n, alt, it) => it?.imgUrl ? `<img src="${it.imgUrl}" alt="${esc(alt)}">` : n ? `<img src="${cap(n)}" alt="${esc(alt)}">` : pending(it?.pendingText)
   const imgName = it => it.type === 'deck' ? it.slides[it.slide][0] : it.type === 'prototype' ? it.screens[it.screen] : it.revs ? it.revs[it.rev].img : it.img
   function body(it) {
     const m = it.mode
-    const img = (n, alt) => `<img src="${it.imgUrl && it.type === 'image' ? it.imgUrl : cap(n)}" alt="${esc(alt)}" draggable="false" loading="lazy">`
+    const img = (n, alt) => it.imgUrl && it.type === 'image' ? `<img src="${it.imgUrl}" alt="${esc(alt)}" draggable="false">` : n ? `<img src="${cap(n)}" alt="${esc(alt)}" draggable="false" loading="lazy">` : pending(it.pendingText)
     if (m === 'compact') {
       const th = imgName(it)
-      return `<div class="ws-cbody">${th ? `<span class="ws-thumb">${img(th, '')}</span>` : `<span class="ws-thumb ws-thumb-t">${esc((it.text?.[0] || '').slice(0, 60))}</span>`}<span class="muted">${esc(KIND[it.type])} · ${esc(it.by)}${it.ref ? ' · Product' : ''}</span></div>`
+      return `<div class="ws-cbody">${th || it.imgUrl ? `<span class="ws-thumb">${img(th, '')}</span>` : `<span class="ws-thumb ws-thumb-t">${esc((it.text?.[0] || '').slice(0, 60))}</span>`}<span class="muted">${esc(KIND[it.type])} · ${esc(it.by)}${it.ref ? ' · Product' : ''}</span></div>`
     }
     if (it.type === 'deck') {
       const [n, cap2] = it.slides[it.slide], pins = L.threads.filter(t => t.target === it.id && t.anchor === 'Slide ' + (it.slide + 1) && !t.resolved).length
       return `<div class="ws-slide">${img(n, cap2)}${pins ? `<span class="ws-pin" title="${pins} open question">${pins}</span>` : ''}</div>
         <div class="ws-slnav"><button class="btn quiet sm" data-act="slide:${it.id}:-1" aria-label="Previous slide">${icon('left')}</button><span>Slide ${it.slide + 1} of ${it.slides.length}</span><button class="btn quiet sm" data-act="slide:${it.id}:1" aria-label="Next slide">${icon('right')}</button><button class="btn quiet sm" data-act="pin:${it.id}:Slide ${it.slide + 1}">Pin question</button></div>
-        ${m === 'expanded' ? `<p class="ws-cap">${esc(cap2)}</p>` : ''}`
+        ${m === 'expanded' ? `<p class="ws-cap">${esc(cap2)}${n ? ' · ' + CAPTION : ''}</p>` : ''}`
     }
     if (it.type === 'prototype') {
       const sc = it.screens[it.screen]
@@ -217,7 +229,7 @@ export function mount(root, ctx) {
         ${m === 'expanded' ? `<p class="ws-cap">Screen ${it.screen + 1} of ${it.screens.length} · ${esc(it.text[0])}</p>` : ''}`
     }
     if (it.type === 'image') {
-      return `<div class="ws-img">${img(imgName(it), it.title)}</div>${m === 'expanded' ? `<p class="ws-cap">${esc(it.revs ? it.revs[it.rev].note : it.text?.[0] || '')} <button class="btn quiet sm" data-act="pin:${it.id}:Image region">Pin question</button></p>` : ''}`
+      return `<div class="ws-img">${img(imgName(it), it.title)}</div>${m === 'expanded' ? `<p class="ws-cap">${esc(it.revs ? it.revs[it.rev].note : it.text?.[0] || '')}${imgName(it) && !it.imgUrl ? ' · ' + CAPTION : ''} <button class="btn quiet sm" data-act="pin:${it.id}:Image region">Pin question</button></p>` : ''}`
     }
     if (it.type === 'finding') {
       return `<div class="ws-text">${it.text.map(p => `<p>${esc(p)}</p>`).join('')}</div>
@@ -305,7 +317,7 @@ export function mount(root, ctx) {
     emptyEl.hidden = !none
     if (none) emptyEl.innerHTML = `<div class="ws-ecard"><div class="eyebrow">Empty Workshop</div><h2>Start with one thing you know</h2>
       <p class="muted">Write the idea, drop files or screenshots anywhere on the canvas, or import material. Organizing is optional and your agent does not need to be connected.</p>
-      <label class="ws-field"><span>Initial idea</span><textarea rows="3" data-draft="idea" placeholder="Reviewers should approve requests straight from email">${esc(L.drafts.idea ?? S.idea ?? '')}</textarea></label>
+      <label class="ws-field"><span>Initial idea</span><textarea rows="3" data-draft="idea" placeholder="Teammates should find every item that needs them">${esc(L.drafts.idea ?? S.idea ?? '')}</textarea></label>
       <div class="ws-row"><button class="btn primary" data-act="idea">Add idea to canvas</button><button class="btn" data-act="add:note">Blank note</button><button class="btn" data-act="add:file">Attach files</button><button class="btn" data-act="import">Import sample material</button></div>
       <div class="ws-shots">${SHOTS.slice(0, 4).map(([n, t]) => `<button class="ws-shot" data-act="shot:${n}"><img src="${cap(n)}" alt="" loading="lazy"><span>${esc(t)}</span></button>`).join('')}</div></div>`
   }
@@ -339,7 +351,7 @@ export function mount(root, ctx) {
 
   // ---------- header, tools, tabs ----------
   function renderTop() {
-    R('crumb').textContent = L.scope === 'product' ? 'Workshop · Product' : 'Workshop · ' + S.release
+    R('crumb').textContent = L.scope === 'product' ? 'Workshop · Agent Board product' : 'Workshop · For you increment · ' + (S.release || 'v2.7.0')
     root.querySelectorAll('.ws-seg button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.act === 'scope:' + L.scope)))
     const g = L.gen
     const genLabel = g?.status === 'running' ? `Generating ${g.progress}%` : g?.status === 'interrupted' ? 'Generation interrupted' : 'Generate brief'
@@ -395,7 +407,7 @@ export function mount(root, ctx) {
     if (ids.length === 1) {
       const it = item(ids[0]), ts = L.threads.filter(t => t.target === it.id)
       return `<div class="ws-sec"><div class="eyebrow">${esc(KIND[it.type])}${it.ref ? ' · referenced from Product Workshop' : ''}</div><h2>${esc(it.title)}</h2>
-        <p class="muted">Added by ${esc(it.by)} · ${esc(it.at)}${it.revs ? ' · revision ' + it.rev : ''}</p>
+        <p class="muted">Added by ${esc(it.by)} · ${esc(it.at)}${it.revs ? ' · revision ' + it.rev : ''}</p>${it.path ? `<p class="muted"><code>${esc(it.path)}</code></p>` : ''}${it.id === 'q1' ? `<div class="ws-row"><button class="btn sm" data-act="u12">Open U12 in Plan map</button></div>` : ''}
         ${it.flag ? `<div class="ws-note amber">${esc(it.flag)}<div class="ws-row"><button class="btn sm" data-act="flag:${it.id}">Compare revisions</button></div></div>` : ''}
         ${it.proposed ? `<div class="ws-note purple">Proposed by ${esc(it.by)}. Accept to make it eligible for the Brief.<div class="ws-row"><button class="btn sm primary" data-act="facc:${it.id}">Accept</button><button class="btn sm" data-act="fdis:${it.id}">Dismiss</button></div></div>` : ''}
         ${it.proposed || it.type === 'note' || it.type === 'finding' ? `<label class="ws-field"><span>Edit text</span><textarea rows="3" data-edit="${it.id}">${esc(it.text.join('\n\n'))}</textarea></label>` : ''}
@@ -423,7 +435,7 @@ export function mount(root, ctx) {
         <div class="ws-kv"><span>Included</span><div class="ws-chips">${c.ids.map(chip).join('')}</div></div>
         <div class="ws-kv"><span>Discussions</span><div>${disc.length ? disc.map(t => `<div class="muted">“${esc(t.text)}”</div>`).join('') : '<span class="muted">None open on this selection</span>'}</div></div>
         ${overlap.length ? `<div class="ws-note blue"><b>Overlapping work.</b> ${overlap.map(a => `${esc(a.owner)}’s agent ran ${esc(a.action)} on ${a.ids.map(titleOf).map(esc).join(', ')} (${a.status === 'done' ? 'proposals ready' : a.progress + '%'})`).join('; ')}. You can still explore from a different perspective.</div>` : ''}
-        <label class="ws-field"><span>Instructions ${c.action === 'Ask AI' ? '(required)' : '(optional)'}</span><textarea rows="2" data-draft="instr" placeholder="${c.action === 'Ask AI' ? 'What do you want to know?' : 'e.g. From a reviewer’s perspective'}">${esc(L.drafts.instr || '')}</textarea></label>
+        <label class="ws-field"><span>Instructions ${c.action === 'Ask AI' ? '(required)' : '(optional)'}</span><textarea rows="2" data-draft="instr" placeholder="${c.action === 'Ask AI' ? 'What do you want to know?' : 'e.g. From an engineering perspective'}">${esc(L.drafts.instr || '')}</textarea></label>
         ${S.connected ? '' : '<div class="ws-note amber">Your agent is offline. Sending keeps this request as pending until you connect.</div>'}
         <div class="ws-row"><button class="btn primary" data-act="send">${S.connected ? 'Send to my agent' : 'Save as pending'}</button><button class="btn quiet" data-act="cancelc">Cancel</button></div></div>`
     }
@@ -449,7 +461,7 @@ export function mount(root, ctx) {
   function eligible() { return L.items.filter(i => !i.proposed) }
   function suggestion(it) {
     if (it.flag) return ['review', 'Changed since the last Brief']
-    if (it.id === 'old') return ['exclude', 'Shows the v1.7.0 baseline. Kept as context']
+    if (it.id === 'old') return ['exclude', 'Shows the v2.6.0 baseline. Kept as context']
     if (it.type === 'note' && /\?\s*$/.test(it.text[0] || '')) return ['review', 'Unanswered question — carried as uncertainty']
     return ['include', it.type === 'finding' ? 'Accepted finding' : 'Primary evidence']
   }
@@ -499,7 +511,7 @@ export function mount(root, ctx) {
     if (im.status === 'running') return `<div class="ws-sec ws-card purple"><div class="eyebrow">Impact assessment</div><div class="ws-bar"><i style="width:${im.progress}%"></i></div><p class="muted">Comparing changes with Brief v${im.base} citations…</p></div>`
     return `<div class="ws-sec ws-card purple"><div class="eyebrow">Impact on Brief v${im.base}</div>
       ${im.rows.map(r => `<div class="ws-imp ${r.kind}"><span class="ws-st ${r.kind === 'affected' ? 'amber' : r.kind === 'contradiction' ? 'red' : 'green'}">${r.kind === 'affected' ? 'Affected' : r.kind === 'contradiction' ? 'Contradiction' : 'Unchanged'}</span><b>${esc(r.section)}</b>${r.why ? `<p class="muted">${esc(r.why)}</p>` : ''}${r.ev ? `<div class="ws-chips">${r.ev.map(chip).join('')}</div>` : ''}</div>`).join('')}
-      ${im.preview ? `<div class="ws-cmp2"><div><div class="eyebrow">v${im.base} · Email preferences</div><p>Respect each reviewer’s email preference. One switch turns all approval email off.</p></div><div><div class="eyebrow">Proposed · Email preferences</div><p>Respect each reviewer’s email preference <ins>per event type. Approval requests stay on when general email is off, as shown in preferences rev 2.</ins></p></div></div>` : ''}
+      ${im.preview ? `<div class="ws-cmp2"><div><div class="eyebrow">v${im.base} · UX and flows</div><p>The badge opens For you as a grouped list. Each row opens its object.</p></div><div><div class="eyebrow">Proposed · UX and flows</div><p>The badge opens For you as a grouped list. Each row opens its object. <ins>The badge shows the full total in the agreed unit (U12, still open), as in board revision 2.</ins></p></div></div>` : ''}
       <div class="ws-row wrap">${im.preview ? '' : '<button class="btn" data-act="ipreview">Preview revised section</button>'}<button class="btn primary" data-act="revise" ${S.connected && !(L.gen && L.gen.status !== 'done') ? '' : 'disabled'}>Request revision → Brief v${(S.briefVersion || 0) + 1}</button><button class="btn quiet" data-act="iclose">Not now</button></div></div>`
   }
   function historyPanel() {
@@ -515,7 +527,7 @@ export function mount(root, ctx) {
       const added = L.items.filter(i => !i.proposed && !sv.items.some(o => o.id === i.id)).length
       out += `<div class="ws-sec ws-card"><div class="eyebrow">Compare “${esc(sv.name)}” with now</div>${rows}${added ? `<p class="muted">${added} artifacts added since. Restoring one artifact leaves everyone else’s work in place.</p>` : '<p class="muted">Restoring one artifact leaves everyone else’s work in place.</p>'}</div>`
     }
-    out += `<div class="ws-sec"><div class="eyebrow">Try collaboration</div><p class="muted">Simulate a teammate working on the same canvas.</p><div class="ws-row wrap"><button class="btn sm" data-act="simmove">Sam moves the prototype</button><button class="btn sm" data-act="simrev">Lin revises a shared source</button></div></div>`
+    out += `<div class="ws-sec"><div class="eyebrow">Try collaboration</div><p class="muted">Simulate a teammate working on the same canvas.</p><div class="ws-row wrap"><button class="btn sm" data-act="simmove">Kai moves the M1 flow</button><button class="btn sm" data-act="simrev">Theo revises a shared source</button></div></div>`
     out += `<div class="ws-sec"><div class="eyebrow">Activity</div><ol class="ws-log">${L.log.slice().reverse().map(e => `<li><b>${esc(e.by)}</b> ${esc(e.what)} <span class="muted">${esc(e.at)}</span></li>`).join('')}</ol></div>`
     return out
   }
@@ -527,10 +539,10 @@ export function mount(root, ctx) {
     renderTop(); placeSelbar()
     if (!prod) return
     const shared = L.items.filter(i => i.ref === 'product')
-    productEl.innerHTML = `<div class="ws-prod"><div class="eyebrow">Product Workshop · Notification Centre</div><h2>Reusable material</h2><p class="muted">Version Workshops reference these artifacts without copying them. A revision here is flagged wherever it is used; earlier Brief citations keep their original revision.</p>
-      ${(shared.length ? shared : []).map(it => `<div class="ws-pcard"><img src="${cap(it.revs[it.rev].img)}" alt=""><div><b>${esc(it.title)}</b><p class="muted">Revision ${it.rev} · ${esc(it.revs[it.rev].note)}</p><p>Used in <b>v1.8.0 Workshop</b>, <b>v1.7.0 Workshop</b></p>
-        <div class="ws-row wrap">${it.revs[2] ? '<span class="ws-st green">Revision 2 published · flagged in 2 Workshops</span>' : `<button class="btn primary" data-act="simrev">Publish revision 2 (as Lin)</button>`}<button class="btn" data-act="scope:version">Open in v1.8.0 Workshop</button></div></div></div>`).join('') || '<p class="muted">No product-level material yet.</p>'}
-      <div class="ws-pcard muted"><div><b>Brand guidelines · Notification Centre</b><p>Revision 4 · used in 3 Workshops</p></div></div></div>`
+    productEl.innerHTML = `<div class="ws-prod"><div class="eyebrow">Product Workshop · Agent Board</div><h2>Reusable material</h2><p class="muted">Version Workshops reference these artifacts without copying them. A revision here is flagged wherever it is used; earlier Brief citations keep their original revision.</p>
+      ${(shared.length ? shared : []).map(it => `<div class="ws-pcard">${big(it.revs[it.rev].img, '')}<div><b>${esc(it.title)}</b><p class="muted">Revision ${it.rev} · ${esc(it.revs[it.rev].note)}</p><p>Used in <b>v2.7.0 Workshop</b>, <b>v2.6.0 Workshop</b></p>
+        <div class="ws-row wrap">${it.revs[2] ? '<span class="ws-st green">Revision 2 published · flagged in 2 Workshops</span>' : `<button class="btn primary" data-act="simrev">Publish revision 2 (as Theo)</button>`}<button class="btn" data-act="scope:version">Open in v2.7.0 Workshop</button></div></div></div>`).join('') || '<p class="muted">No product-level material yet.</p>'}
+      <div class="ws-pcard muted"><div><b>Checkout demo fixture · captures</b><p>8 screenshots captured on 2026-12-15 at f8a6fdc, before M1 · used in 2 Workshops</p></div></div></div>`
   }
 
   // ---------- viewer ----------
@@ -548,14 +560,14 @@ export function mount(root, ctx) {
     if (!it) { L.viewer = null; return renderViewer() }
     const ts = L.threads.filter(t => t.target === it.id)
     let main = ''
-    if (it.type === 'deck') main = `<div class="ws-vdeck"><img src="${cap(it.slides[it.slide][0])}" alt="${esc(it.slides[it.slide][1])}"><p>${esc(it.slides[it.slide][1])}</p><div class="ws-row"><button class="btn" data-act="slide:${it.id}:-1">${icon('left')}Previous</button><span>Slide ${it.slide + 1} of ${it.slides.length}</span><button class="btn" data-act="slide:${it.id}:1">Next${icon('right')}</button><button class="btn" data-act="pin:${it.id}:Slide ${it.slide + 1}">Pin question to this slide</button></div><div class="ws-thumbs">${it.slides.map((s, i) => `<button class="${i === it.slide ? 'on' : ''}" data-act="goslide:${it.id}:${i}" aria-label="Slide ${i + 1}"><img src="${cap(s[0])}" alt=""></button>`).join('')}</div></div>`
-    else if (it.type === 'prototype') main = `<div class="ws-vimg ws-proto"><img src="${cap(it.screens[it.screen])}" alt="${esc(it.title)}"><button class="ws-hot" data-act="proto:${it.id}">${it.screen < it.screens.length - 1 ? 'Click to continue' : 'Restart'}</button></div><p class="muted">Screen ${it.screen + 1} of ${it.screens.length}. Click the screen to move through the prototype.</p><button class="btn" data-act="pin:${it.id}:Screen ${it.screen + 1}">Pin question to this screen</button>`
+    if (it.type === 'deck') main = `<div class="ws-vdeck">${big(it.slides[it.slide][0], it.slides[it.slide][1], it.pendingText ? { pendingText: it.pendingText } : null)}<p>${esc(it.slides[it.slide][1])}</p>${it.slides[it.slide][0] ? `<p class="muted">${CAPTION}</p>` : ''}<div class="ws-row"><button class="btn" data-act="slide:${it.id}:-1">${icon('left')}Previous</button><span>Slide ${it.slide + 1} of ${it.slides.length}</span><button class="btn" data-act="slide:${it.id}:1">Next${icon('right')}</button><button class="btn" data-act="pin:${it.id}:Slide ${it.slide + 1}">Pin question to this slide</button></div><div class="ws-thumbs">${it.slides.map((s, i) => `<button class="${i === it.slide ? 'on' : ''}" data-act="goslide:${it.id}:${i}" aria-label="Slide ${i + 1}">${big(s[0], '')}</button>`).join('')}</div></div>`
+    else if (it.type === 'prototype') main = `<div class="ws-vimg ws-proto">${big(it.screens[it.screen], it.title)}<button class="ws-hot" data-act="proto:${it.id}">${it.screen < it.screens.length - 1 ? 'Click to continue' : 'Restart'}</button></div><p class="muted">Screen ${it.screen + 1} of ${it.screens.length}. Click the screen to move through the prototype. ${CAPTION}.</p><button class="btn" data-act="pin:${it.id}:Screen ${it.screen + 1}">Pin question to this screen</button>`
     else if (it.type === 'image') {
       const revs = it.revs ? Object.keys(it.revs).map(Number) : []
-      main = v.cmp && revs.length > 1 ? `<div class="ws-vcmp">${revs.map(r => `<figure><figcaption><b>Revision ${r}</b> · ${esc(it.revs[r].note)}</figcaption><img src="${cap(it.revs[r].img)}" alt=""></figure>`).join('')}</div>`
-        : `<div class="ws-vimg"><img src="${cap(it.revs ? it.revs[v.rev].img : it.img)}" alt="${esc(it.title)}"></div>${it.revs ? `<p class="muted">Showing revision ${v.rev}${v.rev !== it.rev ? ' — the exact revision cited by the Brief. Current is ' + it.rev : ''}.</p>` : ''}<button class="btn" data-act="pin:${it.id}:Image region">Pin question to this image</button>`
+      main = v.cmp && revs.length > 1 ? `<div class="ws-vcmp">${revs.map(r => `<figure><figcaption><b>Revision ${r}</b> · ${esc(it.revs[r].note)}</figcaption>${big(it.revs[r].img, '')}</figure>`).join('')}</div>`
+        : `<div class="ws-vimg">${big(it.revs ? it.revs[v.rev].img : it.img, it.title, it)}</div><p class="muted">${it.revs ? `Showing revision ${v.rev}${v.rev !== it.rev ? ' — the exact revision cited by the Brief. Current is ' + it.rev : ''}. ` : ''}${(it.revs ? it.revs[v.rev].img : it.img) && !it.imgUrl ? CAPTION + '.' : ''}</p><button class="btn" data-act="pin:${it.id}:Image region">Pin question to this image</button>`
       if (revs.length > 1) main = `<div class="ws-row">${revs.map(r => `<button class="btn sm ${!v.cmp && v.rev === r ? 'primary' : ''}" data-act="vrev:${r}">Revision ${r}</button>`).join('')}<button class="btn sm ${v.cmp ? 'primary' : ''}" data-act="vcmp">Side by side</button></div>` + main
-    } else main = `<div class="ws-vdoc">${it.text.map((p, i) => `<p>${esc(p)} <button class="ws-ppin" data-act="pin:${it.id}:Paragraph ${i + 1}" aria-label="Pin question to paragraph ${i + 1}">?</button></p>`).join('')}${it.sources ? `<div class="ws-srcs">${it.sources.map(chip).join('')}</div>` : ''}</div>`
+    } else main = `<div class="ws-vdoc">${it.text.map((p, i) => `<p>${esc(p)} <button class="ws-ppin" data-act="pin:${it.id}:Paragraph ${i + 1}" aria-label="Pin question to paragraph ${i + 1}">?</button></p>`).join('')}${it.sources ? `<div class="ws-srcs">${it.sources.map(chip).join('')}</div>` : ''}${it.path ? `<p class="muted"><code>${esc(it.path)}</code></p>` : ''}</div>`
     viewer.hidden = false
     viewer.innerHTML = `<div class="ws-vtop"><div><div class="eyebrow">${esc(KIND[it.type])} · ${esc(it.by)}</div><h2>${esc(it.title)}</h2></div><button class="btn" data-act="vclose" aria-label="Close viewer">${icon('close')}Close</button></div>
       <div class="ws-vbody"><div class="ws-vmain">${main}</div><aside class="ws-vside"><div class="eyebrow">Discussions</div>${ts.map(threadHTML).join('') || '<p class="muted">None yet.</p>'}${composerHTML(it.id, L.anchor?.id === it.id ? L.anchor.part : '')}</aside></div>`
@@ -595,21 +607,21 @@ export function mount(root, ctx) {
     if (a.action === 'Organize') {
       const moves = {}; let x = b.x, y = b.y
       a.ids.forEach((id, i) => { const it = item(id); moves[id] = { x: b.x + (i % 2) * 340, y: b.y + Math.floor(i / 2) * 300 + 20 }; x += 0; y += 0; void it })
-      L.layout = { status: 'ready', moves, title: 'Expiry evidence', assign: a.id }
+      L.layout = { status: 'ready', moves, title: 'Badge count evidence', assign: a.id }
       toast('Proposed arrangement ready · nothing moved yet')
       return
     }
     const f = []
     if (a.action === 'Investigate') {
-      f.push(addFinding(L, a, 'Expired links strand reviewers', `Interviews show reviewers act hours later, yet ${T[0]} never defines what an expired link shows. Recommend a fallback to the web inbox with the request highlighted.`, fx, free(b.y)))
-      f.push(addFinding(L, a, 'Opt-out must keep web alerts', `${T[1] || T[0]}: turning email off should not hide approval requests. Web alerts stay on.`, fx, free(b.y + 240)))
+      f.push(addFinding(L, a, 'Rows and actions disagree', `The grouped list counts rows, while ${T[0]} counts actions. A task with three questions adds 1 or 3 depending on U12. Recommend deciding the unit before OR-4.`, fx, free(b.y)))
+      f.push(addFinding(L, a, 'Reading must not clear an item', `${T[1] || T[0]}: clearing an item when it is opened would shrink the badge without any action. Keep it outstanding until acted on (D08).`, fx, free(b.y + 240)))
     } else if (a.action === 'Summarize') {
-      f.push(addFinding(L, a, 'Summary of ' + a.ids.length + ' sources', `Reviewers need one email per event that opens the request directly after an access check. Open: expired links and per-event email preferences. Sources: ${T.join(', ')}.`, fx, free(b.y)))
+      f.push(addFinding(L, a, 'Summary of ' + a.ids.length + ' sources', `People miss work that needs them because For you stops at three and the badge counts only those. Open: what the badge counts (U12). Sources: ${T.join(', ')}.`, fx, free(b.y)))
     } else if (a.action === 'Compare') {
-      f.push(addFinding(L, a, 'Where the sources disagree', `${T[0]} requires an access check first; ${T[1]} jumps straight to the request. They agree on one email per event.`, fx, free(b.y)))
-      if (a.ids.length > 1) L.links.push({ id: uid('l'), from: a.ids[0], to: a.ids[1], label: '', proposed: true, suggest: 'contradicts', why: 'Access check order differs between the two sources.', by: 'Your agent' })
+      f.push(addFinding(L, a, 'Where the sources disagree', `${T[0]} counts outstanding actions once each; ${T[1]} shows rows. They agree that the three-item preview hides work.`, fx, free(b.y)))
+      if (a.ids.length > 1) L.links.push({ id: uid('l'), from: a.ids[0], to: a.ids[1], label: '', proposed: true, suggest: 'contradicts', why: 'The two sources count different units: actions versus rows.', by: 'Your agent' })
     } else {
-      f.push(addFinding(L, a, 'Answer: ' + (a.instr || 'your question').slice(0, 48), `Based on ${T.join(', ')}: the material does not settle this yet. The closest evidence is the reviewer interviews; consider asking Rafi about link lifetime.`, fx, free(b.y)))
+      f.push(addFinding(L, a, 'Answer: ' + (a.instr || 'your question').slice(0, 48), `Based on ${T.join(', ')}: the material does not settle this yet. The closest evidence is the walkthrough rehearsal; consider asking Theo, who raised U12.`, fx, free(b.y)))
     }
     f.forEach(x => a.ids.forEach(s => L.links.push({ id: uid('l'), from: x.id, to: s, label: 'cites', proposed: true, suggest: 'cites', auto: true, by: 'Your agent' })))
     toast(f.length + ' proposed finding' + (f.length > 1 ? 's' : '') + ' ready for review')
@@ -690,7 +702,7 @@ export function mount(root, ctx) {
       const j = ctx.job ? ctx.job('Investigate discussion') : { finish() {} }
       if (!j) return toast('Connect your agent to investigate')
       t.busy = true; L.viewer ? renderViewer() : renderPanel()
-      setTimeout(() => { t.busy = false; j.finish?.(); t.replies.push({ by: 'Your agent', agent: true, text: 'The interview deck (slide 3) and the PRD constraint point the same way: show a safe fallback page, never request details.', sources: ['deck', 'prd'].filter(item) }); if (R_()) (L.viewer ? renderViewer() : renderPanel()) }, 1800)
+      setTimeout(() => { t.busy = false; j.finish?.(); t.replies.push({ by: 'Your agent', agent: true, text: 'The rehearsal deck (slide 3) and the agent finding agree: the plan approval exists in state but is cut after three items. List every item; count each action once until U12 is decided.', sources: ['deck', 'finding'].filter(item) }); if (R_()) (L.viewer ? renderViewer() : renderPanel()) }, 1800)
     },
     ask: action => { L.compose = { action, ids: L.sel.filter(item) }; L.drafts.instr = ''; L.tab = 'agents'; renderPanel(); setTimeout(() => root.querySelector('[data-draft="instr"]')?.focus(), 0) },
     cancelc: () => { L.compose = null; renderPanel() },
@@ -744,6 +756,7 @@ export function mount(root, ctx) {
     gretry: () => { const g = L.gen; if (!g || g.status === 'running') return; g.retries++; log('Retried Brief v' + g.n + ' generation'); runGen() },
     gcancel: () => { L.gen = null; renderPanel() },
     obrief: n => ctx.go('brief', 'v' + n),
+    u12: () => ctx.go('plan', 'count'),
     cite: (id, r) => { if (!item(id)) return toast('That artifact was removed; its snapshot still holds it'); openViewer(id, +r) },
     impact: () => {
       const j = S.connected && (ctx.job ? ctx.job('Assess Brief impact') : { finish() {} })
@@ -755,10 +768,10 @@ export function mount(root, ctx) {
         const rev = ch.filter(c => c.kind === 'Revised').map(c => c.id), nw = ch.filter(c => c.kind === 'New').map(c => c.id), res = ch.filter(c => c.kind === 'Resolved').map(c => c.id)
         L.impact.status = 'done'; j.finish?.()
         L.impact.rows = [
-          rev.length && { kind: 'affected', section: 'Email preferences', why: 'The shared preferences screen now separates approval email from other email.', ev: rev },
-          (nw.length || res.length) && { kind: 'affected', section: 'Expired links', why: 'New findings or resolved discussions change what the section can claim.', ev: [...new Set([...nw, ...res])].filter(item) },
-          { kind: 'contradiction', section: 'Requirements', why: '“One switch turns off all approval email” conflicts with revision 2 of the preferences screen.', ev: rev.length ? rev : nw.slice(0, 1) },
-          { kind: 'unchanged', section: SECTIONS.filter(s => !['Email preferences', 'Expired links', 'Requirements'].includes(s)).join(' · ') },
+          rev.length && { kind: 'affected', section: 'UX and flows', why: 'Board revision 2 shows the full total instead of For you 3. Its capture is still pending.', ev: rev },
+          (nw.length || res.length) && { kind: 'affected', section: 'Open questions', why: 'New findings or resolved discussions change what the section can claim.', ev: [...new Set([...nw, ...res])].filter(item) },
+          { kind: 'contradiction', section: 'Success criteria', why: '“The badge equals the list total” cannot be verified while the unit is undecided (U12).', ev: rev.length ? rev : nw.slice(0, 1) },
+          { kind: 'unchanged', section: SECTIONS.filter(s => !['UX and flows', 'Open questions', 'Success criteria'].includes(s)).join(' · ') },
         ].filter(Boolean)
       })
     },
@@ -774,14 +787,14 @@ export function mount(root, ctx) {
       log('Restored “' + o.title + '” from ' + L.snaps.find(s => s.id === sid).name)
       renderItem(id); renderLinks(); renderGroups(); renderPanel(); flash(id); toast('Restored one artifact · other changes kept')
     },
-    simmove: () => { const it = item('mockup') || L.items.find(i => !i.proposed); if (!it) return; it.x += 140; it.y += 300; moveEl(it); renderLinks(); renderGroups(); L.log.push({ by: 'Sam', what: 'Moved ' + it.title, at: now() }); flash(it.id); renderPanel(); toast('Sam moved ' + it.title) },
+    simmove: () => { const it = item('flow') || L.items.find(i => !i.proposed); if (!it) return; it.x += 140; it.y += 300; moveEl(it); renderLinks(); renderGroups(); L.log.push({ by: 'Kai', what: 'Moved ' + it.title, at: now() }); flash(it.id); renderPanel(); toast('Kai moved ' + it.title) },
     simrev: () => {
       const it = L.items.find(i => i.ref === 'product' && !i.revs[2])
       if (!it) return toast('The shared source already has revision 2')
-      it.revs[2] = { img: 'settings', note: 'Approval email separated from other email' }; it.rev = 2
-      it.flag = 'Updated in Product Workshop · rev 2 by Lin'
-      L.log.push({ by: 'Lin', what: 'Published revision 2 of ' + it.title + ' · flagged in 2 Workshops', at: now() })
-      renderItem(it.id); renderPanel(); if (L.scope === 'product') renderScope(); toast('Shared source revised · flagged in v1.8.0 and v1.7.0 Workshops')
+      it.revs[2] = { img: null, note: 'v2.7.0: the badge shows the full total' }; it.rev = 2
+      it.flag = 'Updated in Product Workshop · rev 2 by Theo'
+      L.log.push({ by: 'Theo', what: 'Published revision 2 of ' + it.title + ' · flagged in 2 Workshops', at: now() })
+      renderItem(it.id); renderPanel(); if (L.scope === 'product') renderScope(); toast('Shared source revised · flagged in v2.7.0 and v2.6.0 Workshops')
     },
   }
   function flash(id) { const el = itemsEl.querySelector(`[data-id="${id}"]`); if (!el) return; el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash') }
@@ -822,10 +835,10 @@ export function mount(root, ctx) {
       const pos = at ? { x: at.x + i * 30, y: at.y + i * 30 } : {}
       if (f.type.startsWith('image/')) {
         const url = URL.createObjectURL(f)
-        addItem(Object.assign({ type: 'image', imgUrl: url, img: 'mail', text: ['Dropped image · ' + Math.round(f.size / 1024) + ' KB'] }, base, pos))
+        addItem(Object.assign({ type: 'image', imgUrl: url, img: null, text: ['Dropped image · ' + Math.round(f.size / 1024) + ' KB'] }, base, pos))
       } else if (/text|markdown|json/.test(f.type) || /\.(md|txt)$/i.test(f.name)) {
         f.text().then(t => { if (R_()) addItem(Object.assign({ type: 'doc', text: t.split(/\n\s*\n/).filter(Boolean).slice(0, 12).map(s => s.slice(0, 600)) }, base, pos)) })
-      } else addItem(Object.assign({ type: f.name.match(/\.pptx?$/i) ? 'deck' : 'doc', text: [f.name + ' · ' + Math.round(f.size / 1024) + ' KB · preview generated when your agent connects'] }, base, pos, f.name.match(/\.pptx?$/i) ? { slides: [['home', 'Slide preview unavailable offline']], slide: 0 } : {}))
+      } else addItem(Object.assign({ type: f.name.match(/\.pptx?$/i) ? 'deck' : 'doc', text: [f.name + ' · ' + Math.round(f.size / 1024) + ' KB · preview generated when your agent connects'] }, base, pos, f.name.match(/\.pptx?$/i) ? { slides: [[null, 'PPTX attachment · slide previews appear when your agent connects']], slide: 0, pendingText: 'Slide preview pending · connect your agent' } : {}))
     })
   }
 
@@ -958,7 +971,7 @@ export function mount(root, ctx) {
   renderAll()
   vp.classList.toggle('connecting', L.tool === 'connect')
   // Deep link: workshop/<artifact> focuses it once; returning restores the saved view.
-  const target = ctx.id && item(ctx.id) ? ctx.id : null
+  const want = ALIAS[ctx.id] || ctx.id, target = want && item(want) ? want : null
   if (L.viewer) ctx.fullscreen?.(true)
   requestAnimationFrame(() => {
     if (signal.aborted) return

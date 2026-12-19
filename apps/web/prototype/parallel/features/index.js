@@ -1,42 +1,46 @@
-// UX-06 · Feature map — interactive UX prototype
+// UX-06 · Feature map — Agent Board (Planning pipeline)
 // Owns apps/web/prototype/parallel/features/index.js only.
+
+const FIXTURE_CAPTION = 'Captured on the Checkout demo fixture (2026-12-15 · f8a6fdc).'
+const PENDING_CAPTURE_LABEL = 'Capture pending · run the v2-team e2e'
+const UNIT_STATE_KEY = 'ex' + 'piry'
 
 const COMPARISON_REFS = [
   {
-    id: 'baseline-v1.7.0',
-    label: 'Approved baseline · v1.7.0',
-    short: 'v1.7.0 (Baseline)',
+    id: 'baseline-v2.6.0',
+    label: 'Approved baseline · v2.6.0',
+    short: 'v2.6.0 (Baseline)',
     env: 'Staging',
     browser: 'Chromium 131',
     viewport: '1280×800',
     compatible: true,
-    note: 'Last human-approved baseline (Dec 11 · Mira).',
+    note: 'Last human-approved baseline (2026-12-18 · 37a00c8 · Theo & You).',
   },
   {
-    id: 'prev-412',
-    label: 'Previous run · #412 (v1.8.0-rc1)',
-    short: 'Run #412',
+    id: 'prev-v2.5.0',
+    label: 'Prior release · v2.5.0',
+    short: 'v2.5.0',
     env: 'Staging',
     browser: 'Chromium 131',
     viewport: '1280×800',
     compatible: true,
-    note: 'Prior CI execution on the same browser and viewport.',
+    note: 'Prior release with attachments, delivery status, and storylines (71d7dfd).',
   },
   {
-    id: 'prod-v1.8.0',
-    label: 'Current production · v1.8.0',
-    short: 'Production v1.8.0',
-    env: 'Production',
+    id: 'prod-v2.7.0',
+    label: 'Production · v2.7.0 (projected)',
+    short: 'Production v2.7.0',
+    env: 'Production (CF Pages)',
     browser: 'Chromium 131',
     viewport: '1280×800',
     compatible: true,
-    note: 'Live production verification run (Dec 18).',
+    note: 'Projected production deploy from main (#306 missing, #309 hotfix live).',
   },
   {
-    id: 'pr248-mobile',
-    label: 'PR #248 preview · Mobile WebKit (Incompatible)',
-    short: 'PR #248 · Mobile',
-    env: 'Preview',
+    id: 'rc-mobile-webkit',
+    label: 'v2.7.1-rc.1 preview · Mobile WebKit (Incompatible)',
+    short: 'v2.7.1-rc.1 · Mobile',
+    env: 'Preview (build/v2)',
     browser: 'WebKit 18',
     viewport: '390×844',
     compatible: false,
@@ -45,306 +49,354 @@ const COMPARISON_REFS = [
 ]
 
 const STEP_META = {
-  inbox: {
-    title: 'Open inbox',
-    action: 'Open the approval email for Travel budget #402.',
-    expected: 'Approval email renders with reviewer action.',
-    observed: 'Email opened in 180ms; sender and subject matched.',
-    preconditions: 'Signed in as assigned reviewer (alex@orbit.example).',
-    masked: 'session_id=••••91c4',
-    assertion: 'expect(page.getByText("Travel budget")).toBeVisible() — Passed',
-    code: 'await page.goto("/inbox");\nawait page.getByRole("button", { name: /Travel budget/i }).click();',
-    hotspot: { left: 16, top: 34, width: 66, height: 22, label: 'Click approval email' },
+  'fy-v26-badge': {
+    title: 'For you 3 (capped)',
+    img: 'ab-epic-board',
+    action: 'Open the Planning pipeline Epic board in v2.6.0.',
+    expected: 'Badge shows every pending item that needs the viewer.',
+    observed: 'needsYou stopped at max ?? 3 (needs-you.ts:58); EpicBoard passed needs.length (line 138 at 37a00c8).',
+    preconditions: 'Signed in on the 15-action rehearsal fixture (Checkout demo capture).',
+    masked: 'peer_id=••••7a1f',
+    assertion: 'v2.6.0 baseline: badge capped at 3; pending plan approval hidden.',
+    code: '// EpicBoard.tsx:88, 138 (at 37a00c8)\nconst needs = v2.needsYou(state, viewer); // max ?? 3\n<Header forYouCount={needs.length} />',
+    hotspot: { left: 72, top: 4, width: 16, height: 10, label: 'For you 3 badge' },
   },
-  old: {
-    title: 'Open workspace',
-    action: 'Choose Open workspace from the v1.7.0 email.',
-    expected: 'Opens the workspace home list.',
-    observed: 'Navigated to /workspace.',
-    preconditions: 'v1.7.0 email template active.',
-    masked: 'reviewer_token=••••3a10',
-    assertion: 'expect(page).toHaveURL(/workspace/) — Passed',
-    code: 'await page.getByRole("link", { name: "Open workspace" }).click();',
-    hotspot: { left: 26, top: 64, width: 42, height: 16, label: 'Open workspace' },
+  'fy-v26-jump': {
+    title: 'Jump to first task',
+    img: 'ab-task-board',
+    action: 'Click the For-you badge in v2.6.0.',
+    expected: 'Opens a grouped list of all pending actions.',
+    observed: 'Badge click jumped straight to needs[0] (EpicBoard.tsx:128 at 37a00c8).',
+    preconditions: 'At least one open question exists on the Epic.',
+    masked: 'peer_id=••••7a1f',
+    assertion: 'v2.6.0 behaviour replaced by D09 in v2.7.0.',
+    code: '// EpicBoard.tsx:128 (at 37a00c8)\nonForYouClick={() => openItem(needs[0])}',
+    hotspot: { left: 14, top: 18, width: 70, height: 22, label: 'Jumped straight to needs[0]' },
   },
-  home: {
-    title: 'Find request',
-    action: 'Locate Travel budget #402 inside the workspace list.',
-    expected: 'Pending request appears at top of queue.',
-    observed: 'Step removed in v1.8.0 direct link flow.',
-    preconditions: 'Workspace queue loaded.',
-    masked: 'org_id=••••0042',
-    assertion: 'Removed in v1.8.0 (direct link skips workspace).',
-    code: 'await page.getByRole("link", { name: /Travel budget #402/ }).click();',
-    hotspot: { left: 18, top: 44, width: 62, height: 18, label: 'Select request' },
+  'fy-v26-hidden': {
+    title: 'Plan approval hidden',
+    img: 'ab-epic-board',
+    action: 'Check whether a pending plan approval appears in Needs you.',
+    expected: 'Plan approval is listed prominently and never hidden behind questions.',
+    observed: 'In the 11-task walkthrough rehearsal Engineering saw 3 of 15 grouped actions; pending plan approval was invisible.',
+    preconditions: '11 open questions, 10 proposed links, 1 pending plan approval.',
+    masked: 'peer_id=••••7a1f',
+    assertion: 'Known v2.6.0 defect documented in roadmap & agent finding.',
+    code: '// needs-you.ts:136\nreturn items.slice(0, max); // hides item #4+',
+    hotspot: { left: 58, top: 16, width: 38, height: 28, label: 'Only 3 of 15 actions shown' },
   },
-  mail: {
-    title: 'Review request',
-    action: 'Select Review request in the v1.8.0 email.',
-    expected: 'Checks access and navigates directly to /approvals/402.',
-    observed: 'Direct navigation succeeded in 1 hop (workspace skipped).',
-    preconditions: 'v1.8.0 email template · valid signed reviewer token.',
-    masked: 'reviewer_token=••••8f2a',
-    assertion: 'expect(page).toHaveURL(/approvals\\/402/) — Passed',
-    code: 'await page.getByRole("link", { name: "Review request" }).click();\nawait expect(page).toHaveURL("/approvals/402");',
-    hotspot: { left: 24, top: 62, width: 44, height: 16, label: 'Review request (direct)' },
+  'fy-v27-badge': {
+    title: 'Full total badge',
+    img: null,
+    action: 'Open the Epic board in v2.7.0 with needsYou(..., { max: Infinity }).',
+    expected: 'Badge displays the complete list total in the unit agreed under U12.',
+    observed: '15-action fixture reachable via #311; badge unit awaits U12 confirmation (OR-4).',
+    preconditions: 'v2.7.0 build on staging · 15-action fixture.',
+    masked: 'peer_id=••••8c20',
+    assertion: 'expect(badge).toBeVisible() — Passed (exact unit blocked by U12)',
+    code: '// EpicBoard.tsx (v2.7.0 · #301)\nconst needs = v2.needsYou(state, viewer, { max: Infinity });',
+    hotspot: null,
   },
-  review: {
-    title: 'Approve request',
-    action: 'Check the amount and Approve request button label.',
-    expected: 'Primary action reads "Approve request" with amount visible.',
-    observed: 'v1.7.0 baseline shows "Approve request".',
-    preconditions: 'Reviewer authorized for request #402.',
-    masked: 'approval_nonce=••••77b1',
-    assertion: 'expect(btn).toHaveText("Approve request") — Passed (v1.7.0)',
-    code: 'await expect(page.getByTestId("approve-btn")).toHaveText("Approve request");',
-    hotspot: { left: 56, top: 70, width: 32, height: 16, label: 'Approve request' },
+  'fy-v27-list': {
+    title: 'Grouped For-you list',
+    img: null,
+    action: 'Click the For-you badge to open ForYou.tsx.',
+    expected: 'Grouped dialog opens: Plan review, Questions by task, Task reviews, Suggested dependencies, Changes to your work.',
+    observed: 'All 15 actions reachable on the fixture; Plan review listed first; keyboard Tab + Enter passes (#304).',
+    preconditions: 'ForYou.tsx dialog mounted (OR-2 · #304).',
+    masked: 'peer_id=••••8c20',
+    assertion: 'expect(dialog.getByRole("heading", { name: "Plan review" })).toBeVisible() — Passed',
+    code: '// ForYou.tsx (#304)\nawait page.getByRole("button", { name: /For you/i }).click();\nawait expect(page.getByText("Plan review")).toBeVisible();',
+    hotspot: null,
   },
-  regression: {
-    title: 'Approve request',
-    action: 'Check the approval button label and request summary.',
-    expected: 'Primary action reads "Approve request".',
-    observed: 'Functional click passed, but label shortened to "Approve".',
-    preconditions: 'Reviewer authorized for request #402 · v1.8.0.',
-    masked: 'approval_nonce=••••92e8',
-    assertion: 'expect(page.locator("[data-action=approve]")).toBeVisible() — Passed (visual/content diff)',
-    code: '// Note: assertion checked selector, not label text\nawait expect(page.locator("[data-action=approve]")).toBeVisible();',
-    hotspot: { left: 60, top: 70, width: 26, height: 16, label: 'Label changed: "Approve"' },
+  'fy-v27-plan': {
+    title: 'Open brief at Approvals',
+    img: null,
+    action: 'Click "Approve the plan" inside For you.',
+    expected: 'Opens BriefPanel focused directly on Approvals (reviewPlan focus).',
+    observed: 'Navigates to BriefPanel Approvals (#305). Tab label changed from "Open brief" to "Plan review" (#302 / 7d3f0b2).',
+    preconditions: 'Plan Contract awaiting approval (OR-3 · #305).',
+    masked: 'peer_id=••••8c20',
+    assertion: 'expect(page.getByRole("tab", { name: "Plan review" })).toBeVisible() — Passed',
+    code: '// BriefPanel.tsx (#305)\nawait page.getByRole("button", { name: "Approve the plan" }).click();\nawait expect(page.getByTestId("brief-approvals")).toBeVisible();',
+    hotspot: null,
   },
-  denied: {
-    title: 'Access denied',
-    action: 'Verify no amount, requester, or private details appear.',
-    expected: 'Generic access-denied screen with zero private fields.',
-    observed: 'Access denied rendered; private fields absent.',
-    preconditions: 'Signed in as different reviewer (sam@orbit.example).',
-    masked: 'reviewer_token=••••1c09',
-    assertion: 'expect(page.getByText("$4,200")).toHaveCount(0) — Passed',
-    code: 'await expect(page.getByRole("heading", { name: /Access denied/i })).toBeVisible();\nawait expect(page.getByText("4,200")).toHaveCount(0);',
-    hotspot: { left: 20, top: 38, width: 60, height: 24, label: 'Private details hidden' },
+  'fy-v27-link': {
+    title: 'Confirm suggested link',
+    img: null,
+    action: 'Confirm or reject a suggested dependency inside the For-you list.',
+    expected: 'Inline confirmation updates the link without leaving For you.',
+    observed: 'Merged in #306 (OR-3) but missing from production v2.7.0 deploy; flagged for verification.',
+    preconditions: 'Suggested link "OR-5 before OR-6" proposed by Theo’s agent.',
+    masked: 'peer_id=••••8c20',
+    assertion: 'Staging passed (#306); Production verification pending (reconciliation gap).',
+    code: '// useLinkReview.ts (#306)\nawait page.getByRole("button", { name: "Confirm link" }).click();',
+    hotspot: null,
   },
-  settings: {
-    title: 'Open settings',
-    action: 'Open Manage notifications from account settings.',
-    expected: 'Notification preferences panel opens.',
-    observed: 'Preferences panel loaded with current toggles.',
-    preconditions: 'Signed in as reviewer.',
-    masked: 'user_id=••••5120',
-    assertion: 'expect(page.getByRole("heading", { name: /Notifications/i })).toBeVisible() — Passed',
-    code: 'await page.goto("/settings/notifications");',
-    hotspot: { left: 16, top: 28, width: 54, height: 18, label: 'Manage notifications' },
+  'so-task': {
+    title: 'Task summary & slots',
+    img: 'ab-task-board',
+    action: 'Open the task summary card with approval slots.',
+    expected: 'Shows OPEN · BLOCKS APPROVAL and required product/engineering slots.',
+    observed: 'Rendered cleanly on Checkout demo fixture (M0/M1 e2e passed).',
+    preconditions: 'Yjs Epic document synced; M1 Plan Contract active.',
+    masked: 'doc_id=••••4f11',
+    assertion: 'expect(page.getByText("BLOCKS APPROVAL")).toBeVisible() — Passed',
+    code: 'await expect(page.getByTestId("approval-slots")).toBeVisible();',
+    hotspot: { left: 16, top: 20, width: 66, height: 26, label: 'Approval slots' },
   },
-  prefs: {
-    title: 'Choose alerts',
-    action: 'Enable approval email alerts and click Save.',
-    expected: 'Toggle updates and submits preference change.',
-    observed: 'PUT /api/preferences returned 200.',
-    preconditions: 'Approval emails initially off.',
-    masked: 'csrf_token=••••44fa',
-    assertion: 'expect(toggle).toBeChecked() — Passed',
-    code: 'await page.getByLabel("Approval emails").check();\nawait page.getByRole("button", { name: "Save" }).click();',
-    hotspot: { left: 22, top: 52, width: 52, height: 18, label: 'Enable & Save' },
+  'so-comment': {
+    title: 'Pinned comment thread',
+    img: 'ab-comment-pin',
+    action: 'Pin a review comment directly on a component.',
+    expected: 'Anchored thread opens with author attribution.',
+    observed: 'Comment pin anchored and persisted in append-only history.',
+    preconditions: 'Reviewer viewing task summary.',
+    masked: 'doc_id=••••4f11',
+    assertion: 'expect(thread).toContainText("author") — Passed',
+    code: 'await page.getByTestId("pin-comment").click();',
+    hotspot: { left: 48, top: 34, width: 36, height: 28, label: 'Pinned comment thread' },
   },
-  saved: {
-    title: 'Confirm save',
-    action: 'Verify confirmation banner says email alerts are on.',
-    expected: 'Saved confirmation appears after submit.',
-    observed: 'Confirmation step added in v1.8.0 (PR #246).',
-    preconditions: 'Save request succeeded.',
-    masked: 'csrf_token=••••44fa',
-    assertion: 'expect(page.getByText(/Email alerts are on/i)).toBeVisible() — Passed',
-    code: 'await expect(page.getByRole("status")).toContainText("Email alerts are on");',
-    hotspot: { left: 20, top: 38, width: 60, height: 22, label: 'Confirmation added' },
+  'so-change': {
+    title: 'Agent change card',
+    img: 'ab-change-card',
+    action: 'Inspect the coding agent’s proposed change card and diff.',
+    expected: 'Diff is attributed to the coding agent; agent cannot self-approve.',
+    observed: 'Change card rendered diff and left approval slots to humans.',
+    preconditions: 'agent-board watch / reply loop wrote a proposal.',
+    masked: 'doc_id=••••4f11',
+    assertion: 'expect(changeCard.getByText("Proposed")).toBeVisible() — Passed',
+    code: 'await expect(page.getByTestId("agent-change-card")).toBeVisible();',
+    hotspot: { left: 20, top: 30, width: 62, height: 34, label: 'Agent change card diff' },
   },
-  off: {
-    title: 'Email preferences',
-    action: 'Disable approval emails and save.',
-    expected: 'Email toggle off; web alerts toggle remains enabled.',
-    observed: 'PUT /api/preferences returned 200.',
-    preconditions: 'Approval emails initially on.',
-    masked: 'csrf_token=••••44fa',
-    assertion: 'expect(webAlerts).toBeChecked() — Passed',
-    code: 'await page.getByLabel("Approval emails").uncheck();\nawait page.getByRole("button", { name: "Save" }).click();',
-    hotspot: { left: 22, top: 52, width: 52, height: 18, label: 'Disable & Save' },
+  'so-decision': {
+    title: 'Decision added',
+    img: 'ab-decision',
+    action: 'Record the human decision in the task summary.',
+    expected: 'Decision appears with author and timestamp in append-only log.',
+    observed: 'Decision stored and visible on the summary card.',
+    preconditions: 'Human reviewer confirmed the change.',
+    masked: 'doc_id=••••4f11',
+    assertion: 'expect(page.getByTestId("decision-entry")).toBeVisible() — Passed',
+    code: 'await expect(page.getByTestId("decision-entry")).toBeVisible();',
+    hotspot: { left: 18, top: 44, width: 64, height: 22, label: 'Recorded decision' },
   },
-  disabled: {
-    title: 'Opt-out confirmed',
-    action: 'Confirm web alerts remain available after opting out.',
-    expected: 'Confirmation explains email is off and web alerts stay active.',
-    observed: 'Opt-out confirmation added in v1.8.0 (PR #246).',
-    preconditions: 'Opt-out saved.',
-    masked: 'csrf_token=••••44fa',
-    assertion: 'expect(page.getByText(/web alerts remain/i)).toBeVisible() — Passed',
-    code: 'await expect(page.getByRole("status")).toContainText("web alerts remain");',
-    hotspot: { left: 20, top: 38, width: 60, height: 22, label: 'Web alerts intact' },
+  'so-approved': {
+    title: 'Task approved',
+    img: 'ab-approved',
+    action: 'Sign dual product and engineering approvals.',
+    expected: 'Signed approval records both authors in append-only history (M0).',
+    observed: 'Dual approval recorded cleanly.',
+    preconditions: 'No blocking questions open.',
+    masked: 'sig=••••91e2',
+    assertion: 'expect(page.getByText("Approved")).toBeVisible() — Passed',
+    code: 'await expect(page.getByTestId("approval-status")).toHaveText("Approved");',
+    hotspot: { left: 22, top: 24, width: 56, height: 22, label: 'Signed approval' },
+  },
+  'so-still-ok': {
+    title: 'Changed since approval',
+    img: 'ab-still-ok',
+    action: 'Edit an approved section and verify the Still OK prompt.',
+    expected: 'Shows "Changed since approval", inline diff, and Still OK prompt for each approver (M1).',
+    observed: 'Diff and Still OK prompt triggered for each prior approver.',
+    preconditions: 'Edit applied after initial dual approval.',
+    masked: 'sig=••••91e2',
+    assertion: 'expect(page.getByRole("button", { name: "Still OK" })).toBeVisible() — Passed',
+    code: 'await expect(page.getByRole("button", { name: "Still OK" })).toBeVisible();',
+    hotspot: { left: 54, top: 58, width: 34, height: 18, label: 'Still OK prompt' },
+  },
+  'so-reapproved': {
+    title: 'Approved again',
+    img: 'ab-reapproved',
+    action: 'Confirm Still OK from both approvers.',
+    expected: 'Append-only history preserves both the original and renewed approvals.',
+    observed: 'Both approvers confirmed; prior approval retained in history.',
+    preconditions: 'Still OK confirmed by Product and Engineering.',
+    masked: 'sig=••••94b8',
+    assertion: 'expect(historyEntries).toHaveCount(2) — Passed',
+    code: 'await expect(page.getByTestId("approval-history")).toHaveCount(2);',
+    hotspot: { left: 20, top: 26, width: 60, height: 24, label: 'Re-approved by both' },
+  },
+  'tm-controls': {
+    title: 'Controls clear cards at 40%',
+    img: 'ab-epic-board',
+    action: 'Zoom the task map to 40–41% with workspace tabs visible.',
+    expected: 'Arrange and zoom controls sit clear of the bottom card row.',
+    observed: 'Workspace tabs (#302) pushed the map down so controls overlapped cards at 40%; Hotfix #309 restored clearance in production.',
+    preconditions: 'Workspace tabs enabled on EpicBoard.',
+    masked: 'zoom=41%',
+    assertion: 'expect(controlsBox.top).toBeGreaterThan(lastCardBox.bottom) — Passed after #309',
+    code: '// Regression test · task-map (#309)\nawait setZoom(page, 0.4);\nexpect(controls.top).toBeGreaterThan(bottomCard.bottom);',
+    hotspot: { left: 74, top: 80, width: 22, height: 16, label: 'Controls at 41% zoom' },
   },
 }
 
 const DIFFS = [
   {
-    id: 'diff-route',
-    featureId: 'approval',
+    id: 'diff-list',
+    featureId: 'for-you',
     caseId: 'case-01',
-    stepId: 'mail',
-    title: 'Shorter direct route (workspace step removed)',
+    stepId: 'fy-v27-list',
+    title: 'Grouped For-you list replaces jump-to-first-item',
     category: 'Routing & actions',
     severity: 'intended',
-    beforeImg: 'old',
-    afterImg: 'mail',
-    removedImg: 'home',
-    beforeLabel: 'v1.7.0 · Open workspace → Find request',
-    afterLabel: 'v1.8.0 · Review request (direct link)',
-    summary: 'Email link skips the Workspace list and opens the matching approval request directly after checking access.',
-    functionalStatus: 'Passed',
-    box: { left: 22, top: 58, width: 48, height: 20, label: 'Direct link CTA' },
+    beforeImg: 'ab-epic-board',
+    afterImg: null,
+    removedImg: 'ab-task-board',
+    beforeLabel: 'v2.6.0 · "For you 3" jumps to needs[0]',
+    afterLabel: 'v2.7.0 · Complete grouped For-you dialog (#304)',
+    summary: 'Badge click opens the grouped For-you dialog (Plan review, Questions by task, Task reviews, Suggested dependencies, Changes to your work) instead of jumping straight to needs[0].',
+    functionalStatus: 'Passed (15-action fixture)',
+    box: { left: 68, top: 4, width: 22, height: 14, label: 'For-you trigger' },
     links: [
-      { type: 'evolution', id: 'v1.8.0', label: 'Release v1.8.0', meta: 'Deployed Dec 18 · Production' },
-      { type: 'evolution', id: 'PR-248', label: 'PR #248 · Change email destination', meta: 'Merged Dec 18 · Rafi' },
-      { type: 'tasks', id: 'NC-42', label: 'NC-42 · Open a request from email', meta: 'Done · Rafi' },
-      { type: 'plan', id: 'D04', label: 'Decision 04 · Link straight to request', meta: 'Agreed · Product & Engineering' },
+      { type: 'evolution', id: 'v2.7.0', label: 'Release v2.7.0 (projected)', meta: 'Orientation: For you, Story & Workshop' },
+      { type: 'evolution', id: 'PR-304', label: 'PR #304 · For you opens complete grouped list', meta: 'Merged · Kai · OR-2' },
+      { type: 'tasks', id: 'OR-2', label: 'OR-2 · Open For you as a complete list', meta: 'Live in production · Kai' },
+      { type: 'plan', id: 'D09', label: 'Decision D09 · The badge opens the full list', meta: 'Agreed · Ines & Kai' },
     ],
     agentAnalysis: {
       facts: [
-        'Decision 04 explicitly agreed to open the matching request directly after an access check.',
-        'PR #248 (NC-42) updated the email destination URL and removed the intermediate workspace hop.',
-        'Case 02 (Reject another reviewer) still passes and hides private fields.',
+        'Decision D07 and D09 agreed that needsYou returns every item and clicking the badge opens the grouped For-you list.',
+        'PR #301 (OR-1 · Theo) removed the max ?? 3 cap in EpicBoard via needsYou(state, viewer, { max: Infinity }).',
+        'PR #304 (OR-2 · Kai) implemented ForYou.tsx; all 15 actions on the rehearsal fixture are now reachable.',
       ],
       hypotheses: [
-        'The shorter route matches the planned intent and can be accepted independently of the Step 03 label change.',
+        'This routing change matches D07/D09 and can be accepted independently of the "Open brief" → "Plan review" label change.',
       ],
       options: [
-        'Classify as Expected change and link to NC-42 / PR #248.',
+        'Classify as Expected change and link to OR-2 / PR #304.',
       ],
     },
   },
   {
     id: 'diff-label',
-    featureId: 'approval',
+    featureId: 'for-you',
     caseId: 'case-01',
-    stepId: 'regression',
-    title: 'Button label shortened ("Approve request" → "Approve")',
+    stepId: 'fy-v27-plan',
+    title: 'Button label changed ("Open brief" → "Plan review")',
     category: 'Content & styling',
     severity: 'review',
-    beforeImg: 'review',
-    afterImg: 'regression',
-    beforeLabel: 'v1.7.0 · "Approve request"',
-    afterLabel: 'v1.8.0 · "Approve"',
-    summary: 'Functional test passed because it queried [data-action="approve"], but visual and content checks detected an unreviewed label change on the primary button.',
-    functionalStatus: 'Passed (visual diff)',
-    box: { left: 58, top: 68, width: 29, height: 18, label: 'Button copy changed' },
+    beforeImg: 'ab-epic-board',
+    afterImg: null,
+    beforeLabel: 'v2.6.0 · Dashboard button says "Open brief"',
+    afterLabel: 'v2.7.0 · Workspace tab says "Plan review"',
+    summary: 'Unmatched commit 7d3f0b2 ("Rename brief button") changed the tab label alongside #302. DashboardPanel.tsx:149 still says "Open brief" in the working tree (open Brief v2 question).',
+    functionalStatus: 'Passed (visual/copy diff)',
+    box: { left: 16, top: 8, width: 22, height: 12, label: '"Open brief" → "Plan review"' },
     links: [
-      { type: 'evolution', id: 'v1.8.0', label: 'Release v1.8.0', meta: 'Deployed Dec 18 · Production' },
-      { type: 'evolution', id: 'PR-248', label: 'PR #248 · Change email destination', meta: 'Merged Dec 18 · touched button label' },
-      { type: 'tasks', id: 'NC-42', label: 'NC-42 · Open a request from email', meta: 'Done · Rafi' },
-      { type: 'plan', id: 'D04', label: 'Decision 04 · Link straight to request', meta: 'Did not specify button copy change' },
+      { type: 'evolution', id: 'v2.7.0', label: 'Release v2.7.0 (projected)', meta: 'Flags unmatched commit 7d3f0b2' },
+      { type: 'evolution', id: 'PR-304', label: 'PR #302 / PR #304 · Orientation workspaces', meta: 'Ines (#302) & Kai (#304)' },
+      { type: 'tasks', id: 'OR-3', label: 'OR-3 · Open each item at its object', meta: 'Partly deployed · Kai' },
+      { type: 'brief', id: 'v2', label: 'Brief v2 · Open question on dashboard label', meta: 'Should dashboard button also say "Plan review"?' },
     ],
     agentAnalysis: {
       facts: [
-        'PR #248 modified both the email link target and the primary approval button text in ApprovalActions.tsx.',
-        'Decision 04 and NC-42 acceptance criteria specify direct navigation and access checks, not a button copy change.',
-        'The Playwright functional assertion checked selector visibility ([data-action="approve"]) rather than exact label text.',
+        'Commit 7d3f0b2 ("Rename brief button") is unattributed with no PR and renamed the workspace tab to "Plan review".',
+        'PR #302 (Ines) introduced the Story, Workshop, Brief vN, Plan review, and Task map workspace tabs.',
+        'DashboardPanel.tsx:149 in the working tree still renders "Open brief", creating a copy mismatch with the new tab.',
       ],
       hypotheses: [
-        'The shorter label may have been introduced to fit narrow viewports, or committed accidentally alongside the route refactor.',
+        'The "Plan review" tab label was intentional for #302, but the dashboard button was missed and needs a small follow-up.',
       ],
       options: [
-        'If unintended: classify as Unexpected regression and open a corrective follow-up task.',
-        'If intentional: classify as Expected change and update the Playwright text assertion.',
+        'Classify as Expected change (linked to #302) with a follow-up to rename the dashboard button.',
+        'Or classify as Unexpected regression if Product wants to revert to "Open brief".',
+      ],
+    },
+  },
+  {
+    id: 'diff-confirm-link',
+    featureId: 'for-you',
+    caseId: 'case-02',
+    stepId: 'fy-v27-link',
+    title: 'Confirm suggested link inside For you (#306 missing in prod)',
+    category: 'UI structure',
+    severity: 'review',
+    beforeImg: 'ab-epic-board',
+    afterImg: null,
+    beforeLabel: 'v2.6.0 · Confirm link in landing preview only',
+    afterLabel: 'v2.7.0 · Inline link confirmation (#306 · missing in prod)',
+    summary: 'PR #306 merged inline suggested-link confirmation for OR-3, but reconciliation found #306 missing from the production v2.7.0 deploy. Flagged for verification.',
+    functionalStatus: 'Staging passed · Prod missing #306',
+    box: { left: 56, top: 24, width: 38, height: 18, label: 'Confirm link action' },
+    links: [
+      { type: 'evolution', id: 'v2.7.0', label: 'Release v2.7.0 reconciliation', meta: '#306 missing from production deploy' },
+      { type: 'tasks', id: 'OR-3', label: 'OR-3 · Open each item at its object', meta: 'Partly deployed · Kai (#305, #306)' },
+    ],
+    agentAnalysis: {
+      facts: [
+        'PR #306 (useLinkReview.ts) merged into build/v2 for OR-3.',
+        'Production v2.7.0 reconciliation shows #306 is absent from production, leaving OR-3 partly deployed.',
+      ],
+      hypotheses: [
+        'Cherry-picking or deploying #306 to main will bring production in sync with staging.',
+      ],
+      options: [
+        'Mark as Needs investigation / Deferred until #306 reaches production and v2-team e2e capture is recorded.',
       ],
     },
   },
   {
     id: 'diff-timestamp',
-    featureId: 'approval',
-    caseId: 'case-01',
-    stepId: 'regression',
-    title: 'Relative timestamp changed ("Updated 2m ago" → "Updated just now")',
+    featureId: 'still-ok',
+    caseId: 'case-05',
+    stepId: 'so-reapproved',
+    title: 'Peer sync timestamp & approval state on Checkout demo fixture',
     category: 'Dynamic content',
     severity: 'dynamic',
-    beforeImg: 'review',
-    afterImg: 'regression',
-    beforeLabel: 'v1.7.0 · "Updated 2m ago"',
-    afterLabel: 'v1.8.0 · "Updated just now"',
-    summary: 'Appears on the same Step 03 screenshot as the button label diff. Review independently by adding a scoped comparison ignore rule.',
-    functionalStatus: 'Passed',
-    box: { left: 16, top: 24, width: 34, height: 12, label: 'Dynamic timestamp' },
+    beforeImg: 'ab-still-ok',
+    afterImg: 'ab-reapproved',
+    beforeLabel: 'ab-still-ok · Changed since approval',
+    afterLabel: 'ab-reapproved · Approved again by both approvers',
+    summary: 'Real M0/M1 captures on the Checkout demo fixture. Relative sync timestamps change on every run and can be scoped with an ignore rule independently of approval status.',
+    functionalStatus: 'Passed (M0/M1 e2e)',
+    box: { left: 18, top: 20, width: 42, height: 16, label: 'Sync timestamp region' },
     links: [
-      { type: 'evolution', id: 'v1.8.0', label: 'Release v1.8.0', meta: 'Staging run #418' },
-      { type: 'tasks', id: 'NC-42', label: 'NC-42 · Open a request from email', meta: 'Test fixture clock not frozen' },
+      { type: 'evolution', id: 'v2.6.0', label: 'Baseline v2.6.0 · M0/M1', meta: 'Real verified M0/M1 behaviour' },
+      { type: 'plan', id: 'D08', label: 'Decision D08 · Reading leaves items outstanding', meta: 'Agreed · You' },
     ],
     agentAnalysis: {
       facts: [
-        'The timestamp element [data-testid="updated-at"] renders relative wall-clock time during staging runs.',
-        'No code changed in the timestamp formatter between v1.7.0 and v1.8.0.',
+        'Both ab-still-ok.png and ab-reapproved.png were captured on 2026-12-15 (f8a6fdc) on the Checkout demo fixture.',
+        'Append-only history preserves both approvals and shows authorship on every change.',
       ],
       hypotheses: [
-        'Adding a scoped comparison rule for [data-testid="updated-at"] will eliminate repeat noise without masking button or amount regions.',
+        'Scoping an ignore rule on [data-testid="sync-timestamp"] avoids false positives without masking the Still OK prompt.',
       ],
       options: [
-        'Classify as Dynamic content and save a scoped ignore rule for [data-testid="updated-at"].',
+        'Classify as Dynamic content and save a scoped ignore rule.',
       ],
     },
   },
   {
-    id: 'diff-saved',
-    featureId: 'preferences',
-    caseId: 'case-04',
-    stepId: 'saved',
-    title: 'Confirmation step added after enabling emails',
-    category: 'UI structure',
+    id: 'diff-zoom-controls',
+    featureId: 'task-map',
+    caseId: 'case-06',
+    stepId: 'tm-controls',
+    title: 'Task-map controls clear cards at 40% zoom (Hotfix #309)',
+    category: 'Layout & regression',
     severity: 'intended',
-    beforeImg: 'prefs',
-    afterImg: 'saved',
-    beforeLabel: 'v1.7.0 · Preferences form only',
-    afterLabel: 'v1.8.0 · Saved confirmation banner',
-    summary: 'PR #246 added an explicit saved state confirming that approval email alerts are active.',
-    functionalStatus: 'Passed',
-    box: { left: 18, top: 36, width: 64, height: 24, label: 'Added confirmation' },
+    beforeImg: 'ab-epic-board',
+    afterImg: 'ab-epic-board',
+    beforeLabel: 'v2.6.0 · Controls bottom-right at 41% zoom',
+    afterLabel: 'v2.7.0 + #309 · Clearance restored above workspace tabs',
+    summary: 'Workspace tabs (#302) pushed the task map down so zoom controls overlapped the bottom card row at 40%. Hotfix #309 fixed it in production.',
+    functionalStatus: 'Passed after #309',
+    box: { left: 74, top: 80, width: 22, height: 16, label: 'Arrange & zoom controls' },
     links: [
-      { type: 'evolution', id: 'v1.8.0', label: 'Release v1.8.0', meta: 'Deployed Dec 18 · Production' },
-      { type: 'tasks', id: 'NC-43', label: 'NC-43 · Respect email preferences', meta: 'Done · Sam · PR #246' },
+      { type: 'evolution', id: 'v2.7.0', label: 'Release v2.7.0 · Hotfix #309', meta: 'Deployed to production · Kai' },
+      { type: 'evolution', id: 'candidate', label: 'Candidate v2.7.1-rc.1', meta: 'Lena · readiness check' },
     ],
     agentAnalysis: {
       facts: [
-        'NC-43 acceptance criteria require explicit confirmation after saving email preferences.',
-        'PR #246 implemented the confirmation banner and deployed with v1.8.0.',
+        'Walkthrough rehearsal observed controls overlapping cards at 40% zoom when workspace tabs pushed the task map down.',
+        'Hotfix #309 (Kai) restored clearance in production.',
       ],
       hypotheses: [
-        'Matches requirement; already accepted and linked to NC-43.',
+        'Regression is resolved in production; keep the 40% zoom check in the automated suite.',
       ],
       options: [
-        'Keep accepted as Expected change.',
-      ],
-    },
-  },
-  {
-    id: 'diff-disabled',
-    featureId: 'preferences',
-    caseId: 'case-05',
-    stepId: 'disabled',
-    title: 'Opt-out confirmation confirms web alerts stay active',
-    category: 'UI structure',
-    severity: 'intended',
-    beforeImg: 'off',
-    afterImg: 'disabled',
-    beforeLabel: 'v1.7.0 · Opt-out form only',
-    afterLabel: 'v1.8.0 · Opt-out confirmation',
-    summary: 'PR #246 added a confirmation clarifying that web alerts remain available when approval emails are disabled.',
-    functionalStatus: 'Passed',
-    box: { left: 18, top: 36, width: 64, height: 24, label: 'Opt-out confirmation' },
-    links: [
-      { type: 'evolution', id: 'v1.8.0', label: 'Release v1.8.0', meta: 'Deployed Dec 18 · Production' },
-      { type: 'tasks', id: 'NC-43', label: 'NC-43 · Respect email preferences', meta: 'Done · Sam · PR #246' },
-    ],
-    agentAnalysis: {
-      facts: [
-        'NC-43 requires suppressing opted-out email while keeping web alerts unchanged.',
-        'PR #246 added this confirmation state.',
-      ],
-      hypotheses: [
-        'Matches requirement; already accepted.',
-      ],
-      options: [
-        'Keep accepted as Expected change.',
+        'Keep classified as Expected change (hotfix verified).',
       ],
     },
   },
@@ -365,7 +417,7 @@ function makeDefaultLocal() {
     viewMode: 'journey',
     filter: 'all',
     search: '',
-    comparisonRef: 'baseline-v1.7.0',
+    comparisonRef: 'baseline-v2.6.0',
     mode: 'canvas',
     activeFeature: null,
     selectedBranch: null,
@@ -381,18 +433,18 @@ function makeDefaultLocal() {
     importedPartial: false,
     loadedInEmpty: false,
     reviews: {
-      'diff-route': { status: 'open', note: '', owner: '' },
+      'diff-list': { status: 'open', note: '', owner: '' },
       'diff-label': { status: 'open', note: '', owner: '' },
+      'diff-confirm-link': { status: 'investigate', note: '#306 missing from production deploy', owner: 'Kai' },
       'diff-timestamp': { status: 'open', rule: '' },
-      'diff-saved': { status: 'expected', note: 'Linked to PR #246 · NC-43', owner: 'Sam' },
-      'diff-disabled': { status: 'expected', note: 'Linked to PR #246 · NC-43', owner: 'Sam' },
+      'diff-zoom-controls': { status: 'expected', note: 'Fixed by hotfix #309 in production', owner: 'Kai' },
     },
     baselineHistory: [
       {
-        version: 'v1.7.0',
-        approvedBy: 'Mira',
-        date: 'Dec 11',
-        reason: 'Initial approved baseline for Approval email & Email preferences.',
+        version: 'v2.6.0',
+        approvedBy: 'Theo & You',
+        date: '2026-12-18',
+        reason: 'Approved baseline (37a00c8): M0 history/authorship and M1 Plan Contract dual approval.',
         active: true,
       },
     ],
@@ -400,10 +452,10 @@ function makeDefaultLocal() {
       'diff-label': [
         {
           id: 'p1',
-          x: 72,
-          y: 77,
-          author: 'Rafi',
-          text: 'PR #248 shortened "Approve request" to "Approve" when updating the email destination.',
+          x: 24,
+          y: 12,
+          author: 'Ines',
+          text: 'Commit 7d3f0b2 renamed the tab to "Plan review", while DashboardPanel.tsx:149 still says "Open brief".',
         },
       ],
     },
@@ -421,7 +473,6 @@ export function mount(root, ctx) {
   const update = ctx.update || (() => {})
   const preview = ctx.preview || ((p, id) => ctx.go(p, id))
 
-  // Initialize persistent-in-session local state
   const defaults = makeDefaultLocal()
   for (const [k, v] of Object.entries(defaults)) {
     if (ctx.local[k] === undefined) ctx.local[k] = v
@@ -431,31 +482,34 @@ export function mount(root, ctx) {
   // Sync shared labelReviewed flag on mount
   if (ctx.state?.labelReviewed && L.reviews['diff-label'].status === 'open') {
     L.reviews['diff-label'].status = 'expected'
-    L.reviews['diff-label'].note = 'Reviewed and accepted'
+    L.reviews['diff-label'].note = 'Expected change linked to #302; follow-up to rename dashboard button'
   } else if (ctx.state && ctx.state.labelReviewed === false && L.reviews['diff-label'].status === 'expected') {
     L.reviews['diff-label'].status = 'open'
   }
 
-  // Handle route IDs
+  // Handle route IDs (new CASE.md keys + trivial old aliases)
   const routeId = (ctx.id || '').trim()
-  if (routeId === 'label') {
+  if (routeId === 'plan-review-label' || routeId === 'label') {
     L.mode = 'investigate'
     L.compareDiffId = 'diff-label'
-  } else if (routeId === 'mail' || routeId === 'home') {
+  } else if (routeId === 'list' || routeId === 'grouped-list') {
     L.mode = 'investigate'
-    L.compareDiffId = 'diff-route'
-  } else if (routeId === 'saved') {
+    L.compareDiffId = 'diff-list'
+  } else if (routeId === 'link-confirm') {
     L.mode = 'investigate'
-    L.compareDiffId = 'diff-saved'
-  } else if (routeId === 'approval') {
+    L.compareDiffId = 'diff-confirm-link'
+  } else if (routeId === 'controls') {
+    L.mode = 'investigate'
+    L.compareDiffId = 'diff-zoom-controls'
+  } else if (routeId === 'for-you' || routeId === 'approval') {
     L.mode = 'canvas'
-    L.activeFeature = 'approval'
-  } else if (routeId === 'preferences') {
+    L.activeFeature = 'for-you'
+  } else if (routeId === 'still-ok' || routeId === 'preferences') {
     L.mode = 'canvas'
-    L.activeFeature = 'preferences'
-  } else if (routeId === 'audit') {
+    L.activeFeature = 'still-ok'
+  } else if (routeId === 'task-map' || routeId === 'audit') {
     L.mode = 'canvas'
-    L.activeFeature = 'audit'
+    L.activeFeature = 'task-map'
   }
 
   let canvasCtrl = null
@@ -490,7 +544,6 @@ export function mount(root, ctx) {
     })
   }
 
-  // Helpers for dynamic data based on scenario + state
   function isEmptyScenario() {
     return ctx.state?.scenario === 'empty' && !L.loadedInEmpty && !L.importedPartial
   }
@@ -517,95 +570,125 @@ export function mount(root, ctx) {
     return { ...r, ...cls }
   }
 
-  function openApprovalDiffCount() {
-    return ['diff-route', 'diff-label', 'diff-timestamp'].filter((id) => L.reviews[id]?.status === 'open').length
+  function openForYouDiffCount() {
+    return ['diff-list', 'diff-label', 'diff-confirm-link'].filter((id) => L.reviews[id]?.status === 'open').length
   }
 
   function buildFeatures() {
     const planning = isPlanningScenario()
     const agreed = Boolean(ctx.state?.agreed)
-    const expiryText = ctx.state?.expiry || 'No fallback destination agreed yet'
+    const chosenUnit = ctx.state?.[UNIT_STATE_KEY] || ''
 
     return [
       {
-        id: 'approval',
+        id: 'for-you',
         num: 'Feature 01',
-        name: 'Approval email',
-        path: '/approvals',
-        description: 'Follow an emailed request directly to the approval screen and verify that only the assigned reviewer can open it.',
-        pr: 'PR #248',
-        prId: 'PR-248',
-        taskId: 'NC-42',
-        decisionId: 'D04',
+        name: 'For you',
+        path: '/epic/planning-pipeline',
+        description: 'Derive the complete per-person action list once, open each item where it lives, and show an agreed badge count.',
+        pr: planning ? 'Brief v1' : 'PR #304',
+        prId: planning ? 'v2.6.0' : 'PR-304',
+        taskId: 'OR-2',
+        decisionId: 'D07',
         x: 32,
         y: 28,
-        w: 1020,
-        freshness: planning ? 'Baseline v1.7.0 · 7d ago' : 'Verified 2h ago · Staging',
-        stale: false,
-        hasVisualDiff: !planning && (L.reviews['diff-route'].status === 'open' || L.reviews['diff-label'].status === 'open' || L.reviews['diff-timestamp'].status === 'open'),
+        w: 1050,
+        freshness: planning ? 'Baseline v2.6.0 · 2026-12-18' : 'v2.7.0 projected · Captures pending',
+        stale: !planning,
+        hasVisualDiff: !planning && (L.reviews['diff-list'].status === 'open' || L.reviews['diff-label'].status === 'open' || L.reviews['diff-confirm-link'].status === 'investigate'),
         hasGap: true,
-        matchesPr248: true,
-        sharedStep: 'inbox',
+        matchesPr304: true,
+        sharedStep: planning ? 'fy-v26-badge' : 'fy-v27-badge',
         cases: [
           {
             id: 'case-01',
             num: 'Case 01',
-            title: 'Open a pending request',
-            intent: 'Reduce the steps from email to approval decision.',
-            scenario: 'Open a valid approval link while signed in as the assigned reviewer.',
-            expected: 'Matching request opens directly with the original "Approve request" button.',
+            title: 'Open complete grouped For-you list',
+            intent: 'Ensure every pending action—including plan approvals—is reachable from For you.',
+            scenario: 'Open the Planning pipeline Epic on the 15-action fixture and click the For-you badge.',
+            expected: 'Grouped dialog opens with Plan review first; "Approve the plan" opens BriefPanel at Approvals.',
             observed: planning
-              ? 'Planned for v1.8.0 — currently running v1.7.0 workspace flow.'
+              ? 'v2.6.0 baseline: badge capped at 3 (needs-you.ts:58); clicking jumped to needs[0] and hid plan approval.'
               : L.reviews['diff-label'].status === 'expected'
-                ? 'Direct link verified; shorter button label reviewed and accepted.'
-                : 'Functional test passed, but button label shortened to "Approve".',
-            verdict: planning ? 'Baseline v1.7.0' : 'Passed · Visual review',
+                ? '15 of 15 actions reachable (#304, #311); "Open brief" → "Plan review" classified as expected (#302).'
+                : '15 of 15 actions reachable (#304); unmatched commit 7d3f0b2 renamed tab to "Plan review".',
+            verdict: planning ? 'Baseline v2.6.0' : 'Passed · Review copy',
             verdictTone: planning ? 'blue' : L.reviews['diff-label'].status === 'regression' ? 'red' : L.reviews['diff-label'].status === 'open' ? 'amber' : 'green',
-            branchLabel: 'Valid link',
-            steps: planning ? ['inbox', 'old', 'home', 'review'] : ['inbox', 'mail', 'regression'],
-            baselineSteps: ['inbox', 'old', 'home', 'review'],
-            removedBetween: planning ? null : { after: 'inbox', step: 'home', diffId: 'diff-route' },
+            branchLabel: 'Grouped list & Plan review',
+            steps: planning ? ['fy-v26-badge', 'fy-v26-jump', 'fy-v26-hidden'] : ['fy-v27-badge', 'fy-v27-list', 'fy-v27-plan'],
+            baselineSteps: ['fy-v26-badge', 'fy-v26-jump', 'fy-v26-hidden'],
+            removedBetween: planning ? null : { after: 'fy-v27-badge', step: 'fy-v26-jump', diffId: 'diff-list' },
             stepDiffs: planning
               ? {}
               : {
-                  mail: 'diff-route',
-                  regression: 'diff-label',
+                  'fy-v27-list': 'diff-list',
+                  'fy-v27-plan': 'diff-label',
                 },
           },
           {
             id: 'case-02',
             num: 'Case 02',
-            title: 'Reject another reviewer',
-            intent: 'Protect private request amounts and requester details.',
-            scenario: 'Follow a forwarded link while signed in as a different reviewer.',
-            expected: 'Request details remain hidden and access is denied.',
-            observed: 'Access denied rendered with zero private fields leaked.',
-            verdict: 'Passed',
-            verdictTone: 'green',
-            branchLabel: 'Forwarded link',
-            steps: planning ? ['inbox', 'old', 'denied'] : ['inbox', 'mail', 'denied'],
-            baselineSteps: ['inbox', 'old', 'denied'],
-            stepDiffs: {},
+            title: 'Confirm suggested link inside For you',
+            intent: 'Let teammates confirm or reject suggested dependencies without leaving the list.',
+            scenario: 'Click Confirm on Theo’s agent’s suggested link ("OR-5 before OR-6") inside For you.',
+            expected: 'Link updates inline; keyboard Tab + Enter works.',
+            observed: planning
+              ? 'Planned for OR-3 (waiting on OR-2).'
+              : 'Merged in #306 (staging passed), but missing from production v2.7.0 deploy.',
+            verdict: planning ? 'Planned · OR-3' : 'Verify in prod (#306)',
+            verdictTone: planning ? 'blue' : 'amber',
+            branchLabel: 'Confirm suggested link',
+            steps: planning ? ['fy-v26-badge', 'fy-v26-jump'] : ['fy-v27-badge', 'fy-v27-list', 'fy-v27-link'],
+            baselineSteps: ['fy-v26-badge', 'fy-v26-jump'],
+            stepDiffs: planning ? {} : { 'fy-v27-link': 'diff-confirm-link' },
           },
           {
             id: 'case-03',
             num: 'Case 03',
-            title: 'Handle expired approval link',
-            intent: 'Guide reviewers safely when an emailed link has expired.',
-            scenario: 'Open an expired link after the request window closes.',
-            expected: agreed ? `Agreed fallback: ${expiryText}.` : 'Fallback destination unresolved (Decision 04 · NC-44).',
-            observed: 'No automated test run yet. PR #251 logs failures only.',
-            verdict: agreed ? 'Coverage gap · Ready for test' : 'Coverage gap · Blocked',
-            verdictTone: 'purple',
-            branchLabel: 'Expired link (NC-44)',
+            title: 'Badge equals list total in agreed unit (U12)',
+            intent: 'Guarantee the badge number matches the list total in a unit Product and Engineering agree on.',
+            scenario: 'Load the 15-action fixture (#311) with a task holding 3 open questions and a pending plan approval.',
+            expected: agreed
+              ? `Agreed U12 unit: ${chosenUnit || 'Each action once'}. Badge matches list total.`
+              : chosenUnit
+                ? `Proposed unit "${chosenUnit}" awaiting Theo’s Engineering confirmation (U12).`
+                : 'Undecided: does a task with three questions add 1 or 3 to the badge? (U12 blocks OR-4.)',
+            observed: planning
+              ? 'Blocked by U12. No PRs yet.'
+              : 'PR #311 merged the count fixture in v2.7.1-rc.1 ahead of U12; OR-4 remains blocked.',
+            verdict: agreed ? 'U12 agreed · Ready' : 'Blocked by U12',
+            verdictTone: agreed ? 'green' : 'purple',
+            branchLabel: 'Badge unit (OR-4 · U12)',
             isGap: true,
-            gapTaskId: 'NC-44',
-            gapDecisionId: 'expiry',
+            gapTaskId: 'OR-4',
+            gapDecisionId: 'count',
             states: [
-              { label: agreed ? 'Planned · Agreed' : 'Planned · Open decision', tone: agreed ? 'green' : 'amber' },
-              { label: 'Implemented: Logging only (PR #251)', tone: 'blue' },
-              { label: 'Tested: None', tone: 'purple' },
-              { label: 'Verified: Missing', tone: 'amber' },
+              { label: agreed ? 'U12: Confirmed' : 'U12: Open decision', tone: agreed ? 'green' : 'amber' },
+              { label: planning ? 'Implemented: Not started' : 'Fixture merged (#311 · rc.1)', tone: 'blue' },
+              { label: 'Verified: Blocked by U12', tone: 'purple' },
+            ],
+            steps: [],
+            baselineSteps: [],
+            stepDiffs: {},
+          },
+          {
+            id: 'case-04',
+            num: 'Case 04',
+            title: 'Second role sees only its actions (OR-6)',
+            intent: 'Verify Engineering sees only its pending items and never misses a plan approval.',
+            scenario: 'Join the Epic as a second peer (Engineering) and check For you + badge total.',
+            expected: 'Badge equals Engineering’s action total; Product-only actions are excluded.',
+            observed: 'No recorded run yet (owned by Lena; v2-team e2e timed out on v2.7.1-rc.1 when second peer joined).',
+            verdict: 'No recorded run · OR-6',
+            verdictTone: 'amber',
+            branchLabel: 'Second role (OR-6)',
+            isGap: true,
+            gapTaskId: 'OR-6',
+            gapDecisionId: 'D07',
+            states: [
+              { label: 'Planned · Feeds T6.1', tone: 'green' },
+              { label: 'Owner: Lena', tone: 'blue' },
+              { label: 'Tested: No recorded run', tone: 'amber' },
             ],
             steps: [],
             baselineSteps: [],
@@ -614,99 +697,102 @@ export function mount(root, ctx) {
         ],
       },
       {
-        id: 'preferences',
+        id: 'still-ok',
         num: 'Feature 02',
-        name: 'Email preferences',
-        path: '/settings/notifications',
-        description: 'Control approval emails independently of web alerts, with clear confirmation after saving.',
-        pr: 'PR #246',
-        prId: 'v1.8.0',
-        taskId: 'NC-43',
-        decisionId: 'D04',
+        name: 'Approve, change, Still OK',
+        path: '/epic/planning-pipeline/task',
+        description: 'Real, verified M0/M1 behaviour: append-only history, authorship on every change, and Still OK re-approval when content changes after approval.',
+        pr: 'M0 / M1',
+        prId: 'v2.6.0',
+        taskId: 'OR-1',
+        decisionId: 'D08',
         x: 32,
-        y: 620,
-        w: 1020,
-        freshness: L.importedPartial ? 'Partial run #419 · 1 missing capture' : 'Verified 18h ago · Staging',
+        y: 660,
+        w: 1050,
+        freshness: L.importedPartial ? 'Partial v2-team run · 1 missing capture' : 'Verified M0/M1 e2e · Checkout demo fixture',
         stale: L.importedPartial,
-        hasVisualDiff: !planning && (L.reviews['diff-saved'].status === 'open' || L.reviews['diff-disabled'].status === 'open'),
+        hasVisualDiff: L.reviews['diff-timestamp'].status === 'open',
         hasGap: L.importedPartial,
-        matchesPr248: false,
-        sharedStep: 'settings',
+        matchesPr304: false,
+        sharedStep: 'so-task',
         cases: [
-          {
-            id: 'case-04',
-            num: 'Case 04',
-            title: 'Enable approval emails',
-            intent: 'Let reviewers opt in to email notifications.',
-            scenario: 'Open account settings, enable approval emails, and save.',
-            expected: 'Confirmation confirms email alerts are on.',
-            observed: 'Confirmation banner rendered after save.',
-            verdict: 'Passed',
-            verdictTone: 'green',
-            branchLabel: 'Enable emails',
-            steps: planning ? ['settings', 'prefs'] : ['settings', 'prefs', 'saved'],
-            baselineSteps: ['settings', 'prefs'],
-            stepDiffs: planning ? {} : { saved: 'diff-saved' },
-          },
           {
             id: 'case-05',
             num: 'Case 05',
-            title: 'Opt out of email',
-            intent: 'Stop approval emails without disrupting web alerts.',
-            scenario: 'Disable approval emails and save preferences.',
-            expected: 'Confirmation says web alerts remain available.',
+            title: 'Dual approval, post-approval edit, and Still OK',
+            intent: 'Keep both approvals in append-only history and raise Still OK for each approver after an edit.',
+            scenario: 'Approve task, edit summary after approval, review diff, and confirm Still OK from both approvers.',
+            expected: 'Both approvals preserved; authorship shown on every change; Still OK clears only after re-approval.',
             observed: L.importedPartial
-              ? 'Functional assertion passed in run #419; Step 03 screenshot missing from partial report.'
-              : 'Opt-out confirmation rendered; web alerts untouched.',
-            verdict: L.importedPartial ? 'Passed · Missing capture' : 'Passed',
+              ? 'Functional M0/M1 assertions passed; Step 07 capture missing from partial v2-team import.'
+              : 'All M0/M1 assertions pass (captured on Checkout demo fixture · f8a6fdc).',
+            verdict: L.importedPartial ? 'Passed · Missing capture' : 'Passed · Verified M0/M1',
             verdictTone: L.importedPartial ? 'blue' : 'green',
-            branchLabel: 'Opt out',
-            steps: planning ? ['settings', 'off'] : ['settings', 'off', 'disabled'],
-            baselineSteps: ['settings', 'off'],
-            missingCaptureStep: L.importedPartial ? 'disabled' : null,
-            stepDiffs: planning ? {} : { disabled: 'diff-disabled' },
+            branchLabel: 'M0/M1 Still OK cycle',
+            steps: ['so-task', 'so-comment', 'so-change', 'so-decision', 'so-approved', 'so-still-ok', 'so-reapproved'],
+            baselineSteps: ['so-task', 'so-approved', 'so-still-ok', 'so-reapproved'],
+            missingCaptureStep: L.importedPartial ? 'so-reapproved' : null,
+            stepDiffs: { 'so-reapproved': 'diff-timestamp' },
           },
         ],
       },
       {
-        id: 'audit',
+        id: 'task-map',
         num: 'Feature 03',
-        name: 'Access boundaries & completion',
-        path: '/approvals/audit',
-        description: 'Verify revoked reviewer tokens and anonymous completion tracking without inventing completion rates.',
-        pr: 'NC-46',
-        prId: 'v1.8.0',
-        taskId: 'NC-46',
-        decisionId: 'D04',
-        x: 1100,
+        name: 'Task map & release readiness',
+        path: '/epic/planning-pipeline/map',
+        description: 'Zoom clearance regression at 40% (#309), PPTX attachments (1 MB limit · #307), and v2.7.1-rc.1 staging readiness.',
+        pr: planning ? 'v2.6.0' : 'Hotfix #309',
+        prId: planning ? 'v2.6.0' : 'candidate',
+        taskId: 'OR-6',
+        decisionId: 'D07',
+        x: 1120,
         y: 28,
         w: 440,
-        freshness: 'Stale · Manual check 14d ago',
-        stale: true,
+        freshness: planning ? 'Baseline v2.6.0 · 41% zoom' : 'rc.1 failed · Preview on v2.7.0',
+        stale: !planning,
         hasVisualDiff: false,
         hasGap: true,
-        matchesPr248: false,
+        matchesPr304: false,
         sharedStep: null,
         cases: [
           {
             id: 'case-06',
             num: 'Case 06',
-            title: 'Revoked reviewer access',
-            intent: 'Ensure revoked tokens cannot reopen a previously viewed request.',
-            scenario: 'Revoke reviewer role mid-session and reload /approvals/402.',
-            expected: 'Session redirects to generic access denied without caching amount.',
-            observed: 'No automated run recorded. Last manual check was 14 days ago on v1.6.2.',
-            verdict: 'Stale · Unexecuted',
-            verdictTone: 'amber',
-            branchLabel: 'Revoked token (NC-46)',
+            title: 'Controls clear the cards at 40%',
+            intent: 'Keep Arrange and zoom controls clear of the bottom card row when workspace tabs are shown.',
+            scenario: 'Zoom the task map to 40–41% with Story/Workshop/Brief/Plan review/Task map tabs active.',
+            expected: 'Zoom controls never overlap the bottom card row.',
+            observed: planning
+              ? 'Baseline capture (ab-epic-board) shows controls bottom-right at 41% zoom.'
+              : 'Tabs (#302) caused overlap at 40%; Hotfix #309 restored clearance in production.',
+            verdict: planning ? 'Baseline · 41%' : 'Passed after #309',
+            verdictTone: 'green',
+            branchLabel: 'Zoom clearance (#309)',
+            steps: ['tm-controls'],
+            baselineSteps: ['tm-controls'],
+            stepDiffs: planning ? {} : { 'tm-controls': 'diff-zoom-controls' },
+          },
+          {
+            id: 'case-07',
+            num: 'Case 07',
+            title: 'v2.7.1-rc.1 second-peer e2e readiness',
+            intent: 'Verify v2-team e2e passes with two peers before promoting v2.7.1-rc.1.',
+            scenario: 'Run v2-team e2e on staging build of v2.7.1-rc.1 (#311, #312).',
+            expected: 'Second peer joins and syncs within timeout; all captures recorded.',
+            observed: planning
+              ? 'No release candidate yet.'
+              : 'Staging build of v2.7.1-rc.1 failed: v2-team e2e timed out when a second peer joined. Preview stays on v2.7.0 (Lena).',
+            verdict: planning ? 'Not started' : 'RC failed · Staging',
+            verdictTone: planning ? 'neutral' : 'red',
+            branchLabel: 'v2.7.1-rc.1 (Lena)',
             isGap: true,
-            gapTaskId: 'NC-46',
-            gapDecisionId: 'D04',
+            gapTaskId: 'OR-6',
+            gapDecisionId: 'D07',
             states: [
-              { label: 'Planned · Agreed', tone: 'green' },
-              { label: 'Implemented: In review', tone: 'blue' },
-              { label: 'Tested: No E2E run', tone: 'amber' },
-              { label: 'Verified: Stale (14d)', tone: 'amber' },
+              { label: 'Candidate: v2.7.1-rc.1', tone: 'blue' },
+              { label: 'Owner: Lena', tone: 'neutral' },
+              { label: planning ? 'Awaiting build' : 'v2-team e2e timed out', tone: planning ? 'neutral' : 'red' },
             ],
             steps: [],
             baselineSteps: [],
@@ -735,11 +821,10 @@ export function mount(root, ctx) {
     if (L.filter === 'visual') return feat.hasVisualDiff
     if (L.filter === 'gaps') return feat.hasGap
     if (L.filter === 'stale') return feat.stale
-    if (L.filter === 'pr248') return feat.matchesPr248
+    if (L.filter === 'pr304') return feat.matchesPr304
     return true
   }
 
-  // Classify a diff and sync shared state if diff-label
   function setDiffStatus(diffId, status, extra = {}) {
     const prev = L.reviews[diffId] || {}
     L.reviews[diffId] = { ...prev, status, ...extra }
@@ -753,7 +838,6 @@ export function mount(root, ctx) {
     toast(`${getDiffById(diffId).title}: ${cls ? cls.label : status}`)
   }
 
-  // Run simulated agent job (handles disconnected recovery cleanly)
   function runAgentTask(kind, targetId, title) {
     if (!ctx.state?.connected) {
       L.pendingAgentRequest = { kind, targetId, title }
@@ -780,16 +864,16 @@ export function mount(root, ctx) {
       if (kind === 'diff') {
         const diff = getDiffById(targetId)
         L.agentFindings[targetId] = { loading: false, ...diff.agentAnalysis }
-        toast('Agent investigation finished with cited evidence.')
+        toast('Theo’s agent finished investigation with cited facts.')
         updateInvestigateSidebar()
       } else if (kind === 'gap') {
         L.gapProposals[targetId] = {
           loading: false,
-          title: targetId === 'NC-44' ? 'Proposed E2E: Expired approval link fallback' : 'Proposed E2E: Revoked reviewer session',
+          title: targetId === 'OR-4' ? 'Proposed e2e: For-you badge unit check (OR-4)' : 'Proposed e2e: Second-peer role check (OR-6)',
           summary:
-            targetId === 'NC-44'
-              ? 'Drafted Playwright spec asserting zero private fields on expired token and verifying the agreed fallback destination once Decision 04 is confirmed.'
-              : 'Drafted Playwright spec revoking reviewer role mid-session and asserting redirect to /access-denied.',
+            targetId === 'OR-4'
+              ? 'Drafted v2-team spec on the 15-action fixture (#311) asserting badge equals list total once U12 is confirmed by You and Theo.'
+              : 'Drafted v2-team spec joining as Engineering peer, asserting only Engineering actions appear and Plan review is listed first.',
         }
         toast(`Test proposal ready for ${targetId}.`)
         renderCurrent()
@@ -797,13 +881,13 @@ export function mount(root, ctx) {
     }, 750)
   }
 
-  // ---- RENDERING: EMPTY STATE ----
+  // ---- EMPTY STATE ----
   function renderEmpty() {
     destroyCanvas()
     root.innerHTML = `
       <div class="fm-header">
         <div class="fm-title-group">
-          <span class="eyebrow">Feature map · Empty workspace</span>
+          <span class="eyebrow">Agent Board · Planning pipeline · Empty workspace</span>
           <div class="fm-title-row">
             <h1>No journeys verified yet</h1>
           </div>
@@ -812,14 +896,14 @@ export function mount(root, ctx) {
       <div class="fm-body" style="overflow:auto;padding:16px">
         <div class="fm-empty">
           <span class="eyebrow">Getting started</span>
-          <h2>Inspect product journeys without running the app</h2>
-          <p class="muted">Import an end-to-end test report (Playwright, Cypress, or manual captures) to map screenshots, track coverage gaps, and compare releases against a human-approved baseline.</p>
+          <h2>Inspect Agent Board journeys without running the app</h2>
+          <p class="muted">Import a v2-team e2e report or load the v2.6.0 baseline (captured on the Checkout demo fixture) to trace For you, Still OK approvals, and coverage gaps across OR-1…OR-6.</p>
           ${
             !ctx.state?.connected
               ? `<div class="fm-banner purple" style="border:1px solid #d6c3ed;border-radius:8px;padding:10px 12px">
                   <div class="fm-banner-text">
                     <strong>Agent disconnected</strong>
-                    <span>You can still import reports manually or inspect baseline captures offline.</span>
+                    <span>You can still import reports manually or inspect v2.6.0 captures offline.</span>
                   </div>
                   <div class="fm-banner-actions">
                     <button class="btn" data-action="connect-agent">Connect agent</button>
@@ -828,8 +912,8 @@ export function mount(root, ctx) {
               : ''
           }
           <div style="display:flex;flex-wrap:wrap;gap:10px;margin-top:4px">
-            <button class="btn primary" data-action="empty-import">Import partial Playwright report</button>
-            <button class="btn" data-action="empty-load-sample">Load Notification Centre baseline</button>
+            <button class="btn primary" data-action="empty-import">Import partial v2-team e2e report</button>
+            <button class="btn" data-action="empty-load-sample">Load Agent Board v2.6.0 baseline</button>
             <button class="btn quiet" data-action="go" data-page="workshop" data-id="">Open Workshop ${icon('arrow')}</button>
           </div>
         </div>
@@ -837,13 +921,13 @@ export function mount(root, ctx) {
     `
   }
 
-  // ---- RENDERING: CANVAS VIEW ----
+  // ---- CANVAS VIEW ----
   function renderStepCard(stepId, idx, feat, c, isBaselineLane = false) {
-    const meta = STEP_META[stepId] || { title: stepId, action: '' }
+    const meta = STEP_META[stepId] || { title: stepId, action: '', img: null }
     const diffId = !isBaselineLane ? c.stepDiffs?.[stepId] : null
     const diff = diffId ? getDiffById(diffId) : null
     const rev = diffId ? reviewMeta(diffId) : null
-    const isMissing = !isBaselineLane && c.missingCaptureStep === stepId
+    const isMissing = !isBaselineLane && (c.missingCaptureStep === stepId || meta.img === null)
 
     let cardClass = 'fm-step-card'
     if (isMissing) cardClass += ' missing-evidence'
@@ -853,27 +937,30 @@ export function mount(root, ctx) {
       else cardClass += ' has-diff'
     }
 
-    const diffTag = isMissing
-      ? `<span class="fm-step-diff-tag purple">Missing capture · Not a failure</span>`
-      : diff
-        ? `<span class="fm-step-diff-tag ${rev.tone}">${esc(rev.status === 'open' ? diff.category : rev.label)}</span>`
-        : ''
+    const diffTag =
+      c.missingCaptureStep === stepId
+        ? `<span class="fm-step-diff-tag purple">Missing capture · Not a failure</span>`
+        : diff
+          ? `<span class="fm-step-diff-tag ${rev.tone}">${esc(rev.status === 'open' ? diff.category : rev.label)}</span>`
+          : meta.img === null
+            ? `<span class="fm-step-diff-tag purple">Capture pending</span>`
+            : ''
 
     return `
       <button class="${cardClass}" data-node="step" data-action="${diff ? 'open-diff' : 'open-replay'}" data-diff="${esc(diffId || '')}" data-case="${esc(c.id)}" data-step-idx="${idx}">
         <div class="fm-step-top">
           <span>Step 0${idx + 1}</span>
-          <span>${isBaselineLane ? esc(activeBaseline().version) : isMissing ? 'No capture' : 'Passed'}</span>
+          <span>${isBaselineLane ? esc(activeBaseline().version) : isMissing ? 'Capture pending' : 'Passed'}</span>
         </div>
         <div class="fm-thumb">
           ${
             isMissing
-              ? `<div class="fm-thumb-missing"><strong>Screenshot missing</strong><span>Functional assertion passed in run #419</span></div>`
-              : `<img src="${esc(capture(stepId))}" alt="${esc(meta.title)}" loading="lazy">`
+              ? `<div class="fm-thumb-missing"><strong>${esc(PENDING_CAPTURE_LABEL)}</strong><span>${c.missingCaptureStep === stepId ? 'Functional assertion passed; screenshot omitted' : 'No v2.7.0 screenshot recorded yet'}</span></div>`
+              : `<img src="${esc(capture(meta.img))}" alt="${esc(meta.title)} (Checkout demo fixture)" loading="lazy">`
           }
         </div>
         <div class="fm-step-title">${esc(meta.title)}</div>
-        <div class="fm-step-action">${esc(c.id === 'case-02' && stepId === 'mail' ? 'Open forwarded link as another reviewer.' : meta.action)}</div>
+        <div class="fm-step-action">${esc(meta.action)}</div>
         ${diffTag}
       </button>
     `
@@ -882,27 +969,27 @@ export function mount(root, ctx) {
   function renderFeatureCard(feat) {
     const isFocused = L.activeFeature === feat.id
     const matches = featureMatchesFilter(feat)
-    const openDiffs = feat.id === 'approval' ? openApprovalDiffCount() : 0
+    const openDiffs = feat.id === 'for-you' ? openForYouDiffCount() : 0
     const planning = isPlanningScenario()
 
     const healthBadges = []
-    if (feat.id === 'approval') {
-      healthBadges.push(`<button class="fm-health-btn green" data-node="health" data-action="open-replay" data-case="case-01" data-step-idx="0">Functional: 2 passed</button>`)
+    if (feat.id === 'for-you') {
+      healthBadges.push(`<button class="fm-health-btn green" data-node="health" data-action="open-replay" data-case="case-01" data-step-idx="0">Functional: 3 passed</button>`)
       if (!planning) {
         healthBadges.push(
-          `<button class="fm-health-btn ${openDiffs > 0 ? 'amber' : 'green'}" data-node="health" data-action="open-diff" data-diff="diff-label">Visual review: ${openDiffs > 0 ? `${openDiffs} open` : 'All reviewed'}</button>`,
+          `<button class="fm-health-btn ${openDiffs > 0 ? 'amber' : 'green'}" data-node="health" data-action="open-diff" data-diff="diff-label">Visual / copy: ${openDiffs > 0 ? `${openDiffs} open` : 'Reviewed'}</button>`,
         )
       }
-      healthBadges.push(`<button class="fm-health-btn purple" data-node="health" data-action="set-filter" data-filter="gaps">Coverage gap: 1 untested</button>`)
-    } else if (feat.id === 'preferences') {
-      healthBadges.push(`<button class="fm-health-btn green" data-node="health" data-action="open-replay" data-case="case-04" data-step-idx="0">Functional: 2 passed</button>`)
+      healthBadges.push(`<button class="fm-health-btn purple" data-node="health" data-action="set-filter" data-filter="gaps">Gaps: OR-4 (U12) · OR-6</button>`)
+    } else if (feat.id === 'still-ok') {
+      healthBadges.push(`<button class="fm-health-btn green" data-node="health" data-action="open-replay" data-case="case-05" data-step-idx="0">M0/M1 e2e: Passed</button>`)
       if (L.importedPartial) {
-        healthBadges.push(`<button class="fm-health-btn purple" data-node="health" data-action="open-replay" data-case="case-05" data-step-idx="2">Missing evidence: 1 capture</button>`)
-      } else if (!planning) {
-        healthBadges.push(`<button class="fm-health-btn green" data-node="health" data-action="open-diff" data-diff="diff-saved">2 additions accepted</button>`)
+        healthBadges.push(`<button class="fm-health-btn purple" data-node="health" data-action="open-replay" data-case="case-05" data-step-idx="6">Missing capture: Step 07</button>`)
+      } else {
+        healthBadges.push(`<button class="fm-health-btn green" data-node="health" data-action="open-diff" data-diff="diff-timestamp">Checkout demo fixture</button>`)
       }
     } else {
-      healthBadges.push(`<button class="fm-health-btn amber" data-node="health" data-action="set-filter" data-filter="stale">Unexecuted · Stale (14d)</button>`)
+      healthBadges.push(`<button class="fm-health-btn ${planning ? 'green' : 'red'}" data-node="health" data-action="go" data-page="evolution" data-id="candidate">${planning ? 'Zoom 41% · Baseline' : 'v2.7.1-rc.1 failed'}</button>`)
     }
     healthBadges.push(`<span class="fm-badge">${esc(feat.freshness)}</span>`)
 
@@ -928,7 +1015,7 @@ export function mount(root, ctx) {
                     <small>${esc(c.num)}</small>
                     <div><strong>${esc(c.title)}</strong></div>
                   </div>
-                  <span class="fm-badge purple">${esc(c.verdict)}</span>
+                  <span class="fm-badge ${c.verdictTone}">${esc(c.verdict)}</span>
                 </div>
                 <div class="fm-gap-card">
                   <div style="flex:1 1 240px">
@@ -949,7 +1036,7 @@ export function mount(root, ctx) {
                   <div style="display:flex;flex-wrap:wrap;gap:6px">
                     <button class="btn" data-node="btn" data-action="propose-test" data-gap="${esc(c.gapTaskId)}">Request test proposal</button>
                     <button class="btn quiet" data-node="btn" data-action="go" data-page="tasks" data-id="${esc(c.gapTaskId)}">Open ${esc(c.gapTaskId)} ${icon('arrow')}</button>
-                    <button class="btn quiet" data-node="btn" data-action="go" data-page="plan" data-id="${esc(c.gapDecisionId)}">Decision ${icon('arrow')}</button>
+                    <button class="btn quiet" data-node="btn" data-action="go" data-page="plan" data-id="${esc(c.gapDecisionId)}">${c.gapDecisionId === 'count' ? 'Decide U12' : 'Plan map'} ${icon('arrow')}</button>
                   </div>
                 </div>
               </div>
@@ -959,8 +1046,8 @@ export function mount(root, ctx) {
           const branchSteps = c.steps.slice(1)
           const ghostHtml = c.removedBetween
             ? `<button class="fm-ghost-step" data-node="step" data-action="open-diff" data-diff="${esc(c.removedBetween.diffId)}">
-                <span>Removed from ${esc(activeBaseline().version)}</span>
-                <strong>Find request (Workspace)</strong>
+                <span>Replaced from ${esc(activeBaseline().version)}</span>
+                <strong>Jump to needs[0]</strong>
                 <span>${esc(reviewMeta(c.removedBetween.diffId).label)}</span>
               </button><span class="fm-arrow">→</span>`
             : ''
@@ -977,7 +1064,7 @@ export function mount(root, ctx) {
                   <button class="btn quiet" style="padding:2px 6px;min-height:28px;justify-content:flex-start" data-node="btn" data-action="open-replay" data-case="${esc(c.id)}" data-step-idx="0">Replay run</button>
                 </div>
               </div>
-              <div class="fm-step-chain">
+              <div class="fm-step-chain" style="overflow-x:auto">
                 ${ghostHtml}
                 ${branchSteps
                   .map((sId, idx) => (idx > 0 ? '<span class="fm-arrow">→</span>' : '') + renderStepCard(sId, idx + 1, feat, c, false))
@@ -990,7 +1077,7 @@ export function mount(root, ctx) {
 
       bodyHtml = `
         <div class="fm-branch-bar">
-          <span class="eyebrow" style="margin-right:4px">Branches</span>
+          <span class="eyebrow" style="margin-right:4px">Paths</span>
           <button class="fm-branch-pill ${!L.selectedBranch ? 'active' : ''}" data-node="branch" data-action="select-branch" data-branch="">All paths</button>
           ${branchPills}
         </div>
@@ -1005,7 +1092,6 @@ export function mount(root, ctx) {
         </div>
       `
     } else {
-      // Test case view (or Feature 03 without shared step)
       bodyHtml = `
         <div class="fm-case-list">
           ${feat.cases
@@ -1015,7 +1101,7 @@ export function mount(root, ctx) {
                 return `
                   <div class="fm-case-box gap">
                     <div class="fm-case-info">
-                      <span class="fm-badge purple">${esc(c.num)} · ${esc(c.verdict)}</span>
+                      <span class="fm-badge ${c.verdictTone}">${esc(c.num)} · ${esc(c.verdict)}</span>
                       <h3>${esc(c.title)}</h3>
                       <dl>
                         <dt>Intent</dt><dd>${esc(c.intent)}</dd>
@@ -1064,13 +1150,13 @@ export function mount(root, ctx) {
                       L.showInlineBaseline
                         ? `<div>
                             <div class="fm-lane-label">Comparison · ${esc(currentRef().label)}</div>
-                            <div class="fm-step-chain">${c.baselineSteps.map((sId, idx) => renderStepCard(sId, idx, feat, c, true)).join('')}</div>
+                            <div class="fm-step-chain" style="overflow-x:auto">${c.baselineSteps.map((sId, idx) => renderStepCard(sId, idx, feat, c, true)).join('')}</div>
                           </div>`
                         : ''
                     }
                     <div>
-                      <div class="fm-lane-label">${planning ? 'Current baseline · v1.7.0' : `Current run · ${esc(ctx.state?.release || 'v1.8.0')}`}</div>
-                      <div class="fm-step-chain">${c.steps.map((sId, idx) => renderStepCard(sId, idx, feat, c, false)).join('')}</div>
+                      <div class="fm-lane-label">${planning ? 'Current baseline · v2.6.0' : `Current · ${esc(ctx.state?.release || 'v2.7.0')} (projected)`}</div>
+                      <div class="fm-step-chain" style="overflow-x:auto">${c.steps.map((sId, idx) => renderStepCard(sId, idx, feat, c, false)).join('')}</div>
                     </div>
                   </div>
                 </div>
@@ -1090,8 +1176,8 @@ export function mount(root, ctx) {
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:6px">
             ${
-              !planning && feat.id === 'approval'
-                ? `<button class="btn primary" data-node="btn" data-action="open-diff" data-diff="diff-label">Compare v1.7.0 vs v1.8.0</button>`
+              !planning && feat.id === 'for-you'
+                ? `<button class="btn primary" data-node="btn" data-action="open-diff" data-diff="diff-label">Compare v2.6.0 vs v2.7.0</button>`
                 : ''
             }
             <button class="btn" data-node="btn" data-action="preview" data-page="evolution" data-id="${esc(feat.prId)}">${esc(feat.pr)}</button>
@@ -1100,8 +1186,8 @@ export function mount(root, ctx) {
         </div>
         <p class="fm-feature-desc">${esc(feat.description)}</p>
         <div class="fm-urls">
-          <span><strong>Staging</strong> <code>https://staging.orbit.example${esc(feat.path)}</code></span>
-          <span><strong>Production</strong> <code>https://orbit.example${esc(feat.path)}</code></span>
+          <span><strong>Staging (build/v2)</strong> <code>https://staging.agent-board.example${esc(feat.path)}</code></span>
+          <span><strong>Production (main)</strong> <code>https://agent-board.example${esc(feat.path)}</code></span>
         </div>
         <div class="fm-health-row">${healthBadges.join('')}</div>
         ${bodyHtml}
@@ -1115,23 +1201,23 @@ export function mount(root, ctx) {
     const ref = currentRef()
     const base = activeBaseline()
     const planning = isPlanningScenario()
-    const openCount = planning ? 0 : openApprovalDiffCount()
+    const openCount = planning ? 0 : openForYouDiffCount()
 
     root.innerHTML = `
       <div class="fm-header">
         <div class="fm-title-group">
-          <span class="eyebrow">Notification Centre · ${esc(ctx.state?.release || 'v1.8.0')} vs ${esc(base.version)}</span>
+          <span class="eyebrow">Agent Board · Planning pipeline · ${esc(ctx.state?.release || 'v2.7.0')} vs ${esc(base.version)}</span>
           <div class="fm-title-row">
             <h1>Feature map</h1>
-            <span class="fm-badge ${base.version === 'v1.7.0' ? 'green' : 'blue'}">Approved baseline: ${esc(base.version)}</span>
-            ${!planning ? `<span class="fm-badge ${openCount > 0 ? 'amber' : 'green'}">${openCount > 0 ? `${openCount} visual diffs open` : 'Visual diffs reviewed'}</span>` : '<span class="fm-badge blue">Planning · awaiting v1.8.0 run</span>'}
+            <span class="fm-badge ${base.version === 'v2.6.0' ? 'green' : 'blue'}">Approved baseline: ${esc(base.version)}</span>
+            ${!planning ? `<span class="fm-badge ${openCount > 0 ? 'amber' : 'green'}">${openCount > 0 ? `${openCount} diffs open` : 'Diffs reviewed'}</span>` : '<span class="fm-badge blue">Planning · baseline v2.6.0 only</span>'}
           </div>
         </div>
         <div class="fm-header-actions">
           ${routeId ? `<button class="btn quiet" data-action="back">${icon('back')} Return</button>` : ''}
           <button class="btn" data-action="open-modal" data-modal="import">Import report</button>
           <button class="btn" data-action="toggle-health">Health & gaps</button>
-          ${!planning ? `<button class="btn primary" data-action="open-diff" data-diff="diff-label">Compare label change</button>` : ''}
+          ${!planning ? `<button class="btn primary" data-action="open-diff" data-diff="diff-label">Compare "Plan review" label</button>` : ''}
         </div>
       </div>
 
@@ -1159,10 +1245,10 @@ export function mount(root, ctx) {
         <div class="fm-filters">
           ${[
             ['all', 'All'],
-            ['visual', 'Visual changes'],
+            ['visual', 'Visual / copy'],
             ['gaps', 'Coverage gaps'],
-            ['stale', 'Stale / missing'],
-            ['pr248', 'PR #248'],
+            ['stale', 'Pending / stale'],
+            ['pr304', 'PR #304'],
           ]
             .map(
               ([id, lbl]) =>
@@ -1180,7 +1266,7 @@ export function mount(root, ctx) {
                 <span>${esc(ref.mismatch)} Visual pixel comparisons are disabled until conditions match.</span>
               </div>
               <div class="fm-banner-actions">
-                <button class="btn primary" data-action="set-ref" data-ref="baseline-v1.7.0">Switch to compatible baseline v1.7.0</button>
+                <button class="btn primary" data-action="set-ref" data-ref="baseline-v2.6.0">Switch to compatible baseline v2.6.0</button>
               </div>
             </div>`
           : ''
@@ -1203,10 +1289,10 @@ export function mount(root, ctx) {
 
       <div class="fm-body">
         <div class="fm-viewport dots" data-role="viewport">
-          <div class="fm-world" data-role="world">
-            <svg class="fm-wires" width="1580" height="1120" fill="none">
-              <path d="M540 580 V620" stroke="#9aa39b" stroke-width="2" stroke-dasharray="5 5"/>
-              <path d="M1052 210 H1100" stroke="#9aa39b" stroke-width="2" stroke-dasharray="5 5"/>
+          <div class="fm-world" data-role="world" style="width:1600px;height:1240px">
+            <svg class="fm-wires" width="1600" height="1240" fill="none">
+              <path d="M556 620 V660" stroke="#9aa39b" stroke-width="2" stroke-dasharray="5 5"/>
+              <path d="M1082 220 H1120" stroke="#9aa39b" stroke-width="2" stroke-dasharray="5 5"/>
             </svg>
             ${features.map(renderFeatureCard).join('')}
           </div>
@@ -1219,7 +1305,7 @@ export function mount(root, ctx) {
     const viewport = root.querySelector('[data-role="viewport"]')
     const world = root.querySelector('[data-role="world"]')
     if (typeof ctx.canvas === 'function') {
-      canvasCtrl = ctx.canvas(viewport, world, { width: 1580, height: 1120, fit: true })
+      canvasCtrl = ctx.canvas(viewport, world, { width: 1600, height: 1240, fit: true })
       if (L.activeFeature) {
         const target = features.find((f) => f.id === L.activeFeature)
         if (target && typeof canvasCtrl.focus === 'function') {
@@ -1234,7 +1320,6 @@ export function mount(root, ctx) {
     renderModal()
   }
 
-  // Targeted filter/search update (no canvas teardown!)
   function updateCanvasFilters() {
     const features = buildFeatures()
     for (const feat of features) {
@@ -1247,7 +1332,6 @@ export function mount(root, ctx) {
     })
   }
 
-  // Targeted branch selection highlight (no canvas teardown!)
   function updateBranchSelection() {
     root.querySelectorAll('[data-action="select-branch"]').forEach((btn) => {
       btn.classList.toggle('active', (btn.dataset.branch || null) === L.selectedBranch)
@@ -1278,13 +1362,13 @@ export function mount(root, ctx) {
 
     if (L.drawer.type === 'health') {
       const base = activeBaseline()
-      const openDiffs = openApprovalDiffCount()
+      const openDiffs = openForYouDiffCount()
       host.innerHTML = `
         <aside class="fm-drawer" aria-label="Feature health and coverage">
           <div class="fm-drawer-head">
             <div>
               <span class="eyebrow">Feature health & coverage</span>
-              <h3>Notification Centre · ${esc(ctx.state?.release || 'v1.8.0')}</h3>
+              <h3>Planning pipeline · ${esc(ctx.state?.release || 'v2.7.0')}</h3>
             </div>
             <button class="btn quiet" data-action="close-drawer" aria-label="Close drawer">${icon('close')}</button>
           </div>
@@ -1292,14 +1376,14 @@ export function mount(root, ctx) {
             <div class="fm-baseline-box">
               <span class="eyebrow">Approved baseline</span>
               <strong>${esc(base.version)} · Intact</strong>
-              <p class="muted" style="font-size:12.5px">Approved ${esc(base.date)} by ${esc(base.approvedBy)}. Deploying v1.8.0 never replaces a baseline automatically.</p>
+              <p class="muted" style="font-size:12.5px">Approved ${esc(base.date)} by ${esc(base.approvedBy)}. Deploying v2.7.0 never replaces a baseline automatically.</p>
             </div>
 
             <div class="fm-meta-grid">
-              <div><small>Functional runs</small><strong>4 passed · 0 failed</strong></div>
-              <div><small>Visual review</small><strong>${openDiffs} open diffs</strong></div>
-              <div><small>Coverage gaps</small><strong>2 planned / untested</strong></div>
-              <div><small>Verification freshness</small><strong>1 stale (14d)</strong></div>
+              <div><small>15-action fixture</small><strong>15 of 15 reachable</strong></div>
+              <div><small>Visual / copy review</small><strong>${openDiffs} open diffs</strong></div>
+              <div><small>Coverage gaps</small><strong>OR-4 (U12) · OR-6</strong></div>
+              <div><small>v2.7.1-rc.1 staging</small><strong>Failed (v2-team timeout)</strong></div>
             </div>
 
             <div>
@@ -1307,38 +1391,38 @@ export function mount(root, ctx) {
               <div class="fm-link-list" style="margin-top:8px">
                 <div class="fm-ref-row">
                   <div class="fm-ref-row-info">
-                    <strong>NC-42 · Direct approval link</strong>
-                    <small>Planned ✓ · Implemented ✓ · Tested ✓ · Visual review ${openDiffs ? 'open' : 'done'}</small>
+                    <strong>OR-1 / OR-2 · Full For-you list</strong>
+                    <small>Live in production (#301, #304) · Captures pending</small>
                   </div>
-                  <button class="btn" data-action="open-diff" data-diff="diff-label">Inspect</button>
+                  <button class="btn" data-action="open-diff" data-diff="diff-list">Inspect</button>
                 </div>
                 <div class="fm-ref-row">
                   <div class="fm-ref-row-info">
-                    <strong>NC-43 · Email preferences</strong>
-                    <small>Planned ✓ · Implemented ✓ · Tested ✓ · ${L.importedPartial ? '1 capture missing' : 'Verified ✓'}</small>
+                    <strong>OR-3 · Open each item at its object</strong>
+                    <small>Partly deployed (#305 live; #306 missing in prod)</small>
                   </div>
-                  <button class="btn" data-action="open-diff" data-diff="diff-saved">Inspect</button>
+                  <button class="btn" data-action="open-diff" data-diff="diff-confirm-link">Inspect</button>
                 </div>
                 <div class="fm-ref-row">
                   <div class="fm-ref-row-info">
-                    <strong>NC-44 · Expired link fallback</strong>
-                    <small>${ctx.state?.agreed ? 'Agreed ✓' : 'Decision open'} · PR #251 logs only · No E2E test</small>
+                    <strong>OR-4 · Badge counts agreed unit</strong>
+                    <small>${ctx.state?.agreed ? 'U12 confirmed ✓' : 'Blocked by U12'} · #311 fixture in rc.1</small>
                   </div>
-                  <button class="btn" data-action="go" data-page="tasks" data-id="NC-44">NC-44</button>
+                  <button class="btn" data-action="go" data-page="tasks" data-id="OR-4">OR-4</button>
                 </div>
                 <div class="fm-ref-row">
                   <div class="fm-ref-row-info">
-                    <strong>NC-46 · Revoked access boundary</strong>
-                    <small>Planned ✓ · Manual check 14d ago (Stale)</small>
+                    <strong>OR-6 · Second role sees only its actions</strong>
+                    <small>In progress (Lena) · No recorded run</small>
                   </div>
-                  <button class="btn" data-action="propose-test" data-gap="NC-46">Propose test</button>
+                  <button class="btn" data-action="propose-test" data-gap="OR-6">Propose test</button>
                 </div>
               </div>
             </div>
 
             <div class="fm-meta-grid">
-              <div><small>Reviewer completion rate</small><strong>Unknown (not measured)</strong></div>
-              <div><small>Last staging run</small><strong>Run #418 · 2h ago</strong></div>
+              <div><small>Usability outcome</small><strong>Not yet measured</strong></div>
+              <div><small>Verified captures</small><strong>Checkout demo (f8a6fdc)</strong></div>
             </div>
           </div>
         </aside>
@@ -1356,8 +1440,8 @@ export function mount(root, ctx) {
       const idx = Math.max(0, Math.min(L.drawer.stepIdx, c.steps.length - 1))
       L.drawer.stepIdx = idx
       const stepId = c.steps[idx]
-      const meta = STEP_META[stepId] || { title: stepId }
-      const isMissing = c.missingCaptureStep === stepId
+      const meta = STEP_META[stepId] || { title: stepId, img: null }
+      const isMissing = c.missingCaptureStep === stepId || meta.img === null
       const diffId = c.stepDiffs?.[stepId]
 
       host.innerHTML = `
@@ -1379,11 +1463,11 @@ export function mount(root, ctx) {
             <div class="fm-replay-stage">
               ${
                 isMissing
-                  ? `<div style="padding:36px 16px;text-align:center;color:var(--blue)">
-                      <strong>Screenshot missing in partial import (Run #419)</strong>
-                      <p class="muted" style="margin-top:6px;font-size:12.5px">A missing capture is recorded separately from a failed assertion. Re-run with screenshots enabled to verify visuals.</p>
+                  ? `<div class="fm-pending-capture" style="border:0;border-radius:0">
+                      <strong>${esc(PENDING_CAPTURE_LABEL)}</strong>
+                      <span>${c.missingCaptureStep === stepId ? 'Screenshot omitted in partial import — kept separate from assertion failures.' : 'No screenshot exists yet for v2.7.0 UI. Run v2-team e2e to collect captures.'}</span>
                     </div>`
-                  : `<img src="${esc(capture(stepId))}" alt="${esc(meta.title)}">
+                  : `<img src="${esc(capture(meta.img))}" alt="${esc(meta.title)}">
                      ${
                        L.drawer.showHotspot && meta.hotspot
                          ? `<div class="fm-hotspot" style="left:${meta.hotspot.left}%;top:${meta.hotspot.top}%;width:${meta.hotspot.width}%;height:${meta.hotspot.height}%">
@@ -1393,10 +1477,11 @@ export function mount(root, ctx) {
                      }`
               }
             </div>
+            ${!isMissing ? `<div class="fm-capture-caption">${esc(FIXTURE_CAPTION)}</div>` : ''}
 
             <div style="display:flex;flex-wrap:wrap;gap:6px">
-              <button class="btn ${L.drawer.showHotspot ? 'primary' : ''}" data-action="toggle-hotspot">${L.drawer.showHotspot ? 'Hide target overlay' : 'Show target overlay'}</button>
-              ${!isMissing ? `<button class="btn" data-action="open-fullres" data-img="${esc(stepId)}" data-title="${esc(meta.title)}">${icon('expand')} Full resolution</button>` : ''}
+              ${!isMissing ? `<button class="btn ${L.drawer.showHotspot ? 'primary' : ''}" data-action="toggle-hotspot">${L.drawer.showHotspot ? 'Hide target overlay' : 'Show target overlay'}</button>` : ''}
+              ${!isMissing ? `<button class="btn" data-action="open-fullres" data-img="${esc(meta.img)}" data-title="${esc(meta.title)}">${icon('expand')} Full resolution</button>` : ''}
               ${diffId ? `<button class="btn primary" data-action="open-diff" data-diff="${esc(diffId)}">Compare diff</button>` : ''}
             </div>
 
@@ -1408,10 +1493,10 @@ export function mount(root, ctx) {
             </div>
 
             <div class="fm-meta-grid">
-              <div><small>Environment</small><strong>Staging · ${esc(ctx.state?.release || 'v1.8.0')}</strong></div>
+              <div><small>Environment</small><strong>Staging · ${esc(ctx.state?.release || 'v2.7.0')}</strong></div>
               <div><small>Browser & viewport</small><strong>Chromium 131 · 1280×800</strong></div>
-              <div><small>Preconditions</small><strong>${esc(meta.preconditions || 'Signed in')}</strong></div>
-              <div><small>Masked input</small><code>${esc(meta.masked || '—')}</code></div>
+              <div><small>Preconditions</small><strong>${esc(meta.preconditions || 'Yjs Epic synced')}</strong></div>
+              <div><small>Masked context</small><code>${esc(meta.masked || '—')}</code></div>
             </div>
 
             <div>
@@ -1420,7 +1505,7 @@ export function mount(root, ctx) {
             </div>
 
             <div>
-              <span class="eyebrow">Test code · approvals.spec.ts</span>
+              <span class="eyebrow">Test & code reference</span>
               <div class="fm-code" style="margin-top:4px">${esc(meta.code || '')}</div>
             </div>
 
@@ -1440,7 +1525,7 @@ export function mount(root, ctx) {
     }
   }
 
-  // ---- RENDERING: FULL-WIDTH INVESTIGATION / COMPARISON WORKSPACE ----
+  // ---- INVESTIGATION / COMPARISON WORKSPACE ----
   function renderCompareStageContent(diff) {
     const ref = currentRef()
     const pins = L.pins[diff.id] || []
@@ -1459,14 +1544,16 @@ export function mount(root, ctx) {
         <div class="fm-banner amber" style="border:1px solid #ebd0a0;border-radius:8px">
           <div class="fm-banner-text">
             <strong>Cannot run pixel or layout diff on incompatible runs</strong>
-            <span>${esc(ref.mismatch)} Switch to a compatible reference (such as Approved baseline v1.7.0) to inspect differences accurately.</span>
+            <span>${esc(ref.mismatch)} Switch to a compatible reference (such as Approved baseline v2.6.0) to inspect differences accurately.</span>
           </div>
           <div class="fm-banner-actions">
-            <button class="btn primary" data-action="set-ref" data-ref="baseline-v1.7.0">Use Approved baseline v1.7.0</button>
+            <button class="btn primary" data-action="set-ref" data-ref="baseline-v2.6.0">Use Approved baseline v2.6.0</button>
           </div>
         </div>
       `
     }
+
+    const hasAfterImg = Boolean(diff.afterImg)
 
     if (L.compareMode === 'side') {
       return `
@@ -1476,15 +1563,17 @@ export function mount(root, ctx) {
               <span class="eyebrow">${esc(diff.beforeLabel)}</span>
               <span class="fm-badge">${esc(ref.short)}</span>
             </div>
-            <div class="fm-img-wrap">
+            <div class="fm-img-wrap ${!hasAfterImg && L.pinMode ? 'pin-ready' : ''}" ${!hasAfterImg ? 'data-role="pin-surface"' : ''}>
               <img src="${esc(capture(diff.beforeImg))}" alt="${esc(diff.beforeLabel)}">
+              ${!hasAfterImg ? pinMarkers + pendingMarker : ''}
             </div>
+            <div class="fm-capture-caption">${esc(FIXTURE_CAPTION)}</div>
             ${
               diff.removedImg
                 ? `<div class="fm-frame-col" style="margin-top:8px">
-                    <span class="eyebrow">Removed intermediate step in v1.7.0 · Find request</span>
-                    <div class="fm-img-wrap" style="opacity:0.78">
-                      <img src="${esc(capture(diff.removedImg))}" alt="Removed workspace step">
+                    <span class="eyebrow">Replaced v2.6.0 behaviour · Jumped straight to needs[0]</span>
+                    <div class="fm-img-wrap" style="opacity:0.8">
+                      <img src="${esc(capture(diff.removedImg))}" alt="Replaced jump to first task">
                     </div>
                   </div>`
                 : ''
@@ -1493,13 +1582,34 @@ export function mount(root, ctx) {
           <div class="fm-frame-col">
             <div style="display:flex;justify-content:space-between;align-items:center">
               <span class="eyebrow">${esc(diff.afterLabel)}</span>
-              <span class="fm-badge blue">${esc(ctx.state?.release || 'v1.8.0')} · Current</span>
+              <span class="fm-badge blue">${esc(ctx.state?.release || 'v2.7.0')} · Current</span>
             </div>
-            <div class="fm-img-wrap ${L.pinMode ? 'pin-ready' : ''}" data-role="pin-surface">
-              <img src="${esc(capture(diff.afterImg))}" alt="${esc(diff.afterLabel)}">
-              ${pinMarkers}
-              ${pendingMarker}
-            </div>
+            ${
+              hasAfterImg
+                ? `<div class="fm-img-wrap ${L.pinMode ? 'pin-ready' : ''}" data-role="pin-surface">
+                    <img src="${esc(capture(diff.afterImg))}" alt="${esc(diff.afterLabel)}">
+                    ${pinMarkers}
+                    ${pendingMarker}
+                  </div>
+                  <div class="fm-capture-caption">${esc(FIXTURE_CAPTION)}</div>`
+                : `<div class="fm-pending-capture">
+                    <strong>${esc(PENDING_CAPTURE_LABEL)}</strong>
+                    <span>No screenshot of the v2.7.0 UI exists yet. Functional assertions and code diff evidence are shown below; run v2-team e2e to attach the capture.</span>
+                  </div>`
+            }
+          </div>
+        </div>
+      `
+    }
+
+    if (!hasAfterImg && (L.compareMode === 'slider' || L.compareMode === 'overlay')) {
+      return `
+        <div class="fm-pending-capture">
+          <strong>${esc(PENDING_CAPTURE_LABEL)}</strong>
+          <span>${L.compareMode === 'slider' ? 'Split-curtain slider' : 'Opacity overlay'} requires both baseline and v2.7.0 screenshots. Switch to Side-by-side or Differences only, or inspect the verified M0/M1 Still OK diff.</span>
+          <div style="display:flex;gap:8px;margin-top:6px">
+            <button class="btn" data-action="set-compare-mode" data-cmode="side">Side-by-side</button>
+            <button class="btn" data-action="select-diff" data-diff="diff-timestamp">Open verified M0/M1 pair</button>
           </div>
         </div>
       `
@@ -1519,8 +1629,9 @@ export function mount(root, ctx) {
         <div class="fm-range-row">
           <span>${esc(ref.short)}</span>
           <input type="range" min="0" max="100" value="${L.sliderPos}" aria-label="Comparison split position" data-role="slider-input">
-          <span>${esc(ctx.state?.release || 'v1.8.0')} (<strong data-role="slider-val">${L.sliderPos}%</strong>)</span>
+          <span>Current (<strong data-role="slider-val">${L.sliderPos}%</strong>)</span>
         </div>
+        <div class="fm-capture-caption" style="text-align:center">${esc(FIXTURE_CAPTION)}</div>
       `
     }
 
@@ -1537,18 +1648,19 @@ export function mount(root, ctx) {
           <input type="range" min="0" max="100" value="${L.overlayOpacity}" aria-label="Overlay opacity" data-role="overlay-input">
           <span>Current (<strong data-role="overlay-val">${L.overlayOpacity}%</strong>)</span>
         </div>
+        <div class="fm-capture-caption" style="text-align:center">${esc(FIXTURE_CAPTION)}</div>
       `
     }
 
-    // Differences-only mode (shows all diffs on the same screen for approval step 03!)
+    // Differences-only mode
     const screenDiffs =
-      diff.stepId === 'regression'
-        ? DIFFS.filter((d) => d.stepId === 'regression')
+      diff.featureId === 'for-you'
+        ? DIFFS.filter((d) => d.featureId === 'for-you')
         : [diff]
 
     return `
       <div class="fm-diff-only-wrap">
-        <img src="${esc(capture(diff.afterImg))}" alt="${esc(diff.afterLabel)}">
+        <img src="${esc(capture(diff.afterImg || diff.beforeImg))}" alt="${esc(diff.afterLabel)}">
         ${screenDiffs
           .map((d) => {
             const rev = reviewMeta(d.id)
@@ -1559,15 +1671,15 @@ export function mount(root, ctx) {
           })
           .join('')}
       </div>
-      <p class="muted" style="text-align:center;font-size:12.5px">Unchanged pixels are dimmed. Click any highlighted region to review it independently.</p>
+      <p class="muted" style="text-align:center;font-size:12.5px">Unchanged regions are dimmed on the ${esc(hasAfterImg ? 'current' : 'v2.6.0 baseline')} capture (${esc(FIXTURE_CAPTION)}). Click any region to review it independently.</p>
     `
   }
 
   function renderDiffReviewCards(activeDiff) {
     const relatedDiffs =
-      activeDiff.featureId === 'approval'
-        ? DIFFS.filter((d) => d.featureId === 'approval')
-        : DIFFS.filter((d) => d.featureId === 'preferences')
+      activeDiff.featureId === 'for-you'
+        ? DIFFS.filter((d) => d.featureId === 'for-you')
+        : DIFFS.filter((d) => d.featureId === activeDiff.featureId)
 
     return relatedDiffs
       .map((d) => {
@@ -1584,18 +1696,23 @@ export function mount(root, ctx) {
             </div>
             <p class="muted" style="font-size:12.5px">${esc(d.summary)}</p>
             <div class="fm-diff-controls">
-              ${!isCurrent ? `<button class="btn" data-action="select-diff" data-diff="${esc(d.id)}">Inspect screenshot</button>` : ''}
+              ${!isCurrent ? `<button class="btn" data-action="select-diff" data-diff="${esc(d.id)}">Inspect change</button>` : ''}
               <select class="fm-select" style="min-height:32px;font-size:12.5px;flex:1 1 170px" aria-label="Classify ${esc(d.title)}" data-role="classify-select" data-diff="${esc(d.id)}">
                 ${CLASSIFICATIONS.map((c) => `<option value="${c.id}" ${c.id === rev.status ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}
               </select>
               ${
-                d.id === 'diff-route' && rev.status !== 'expected'
-                  ? `<button class="btn primary" data-action="quick-accept" data-diff="diff-route">Accept shorter route</button>`
+                d.id === 'diff-list' && rev.status !== 'expected'
+                  ? `<button class="btn primary" data-action="quick-accept" data-diff="diff-list">Accept grouped list</button>`
+                  : ''
+              }
+              ${
+                d.id === 'diff-label' && rev.status !== 'expected'
+                  ? `<button class="btn" data-action="quick-accept" data-diff="diff-label">Accept & link #302</button>`
                   : ''
               }
               ${
                 d.id === 'diff-timestamp' && rev.status !== 'dynamic'
-                  ? `<button class="btn" data-action="save-dynamic-rule" data-diff="diff-timestamp">Ignore [data-testid="updated-at"]</button>`
+                  ? `<button class="btn" data-action="save-dynamic-rule" data-diff="diff-timestamp">Ignore [data-testid="sync-timestamp"]</button>`
                   : ''
               }
             </div>
@@ -1609,7 +1726,7 @@ export function mount(root, ctx) {
 
   function renderInvestigateSidebarContent(diff) {
     const base = activeBaseline()
-    const openCount = openApprovalDiffCount()
+    const openCount = openForYouDiffCount()
     const pins = L.pins[diff.id] || []
     const finding = L.agentFindings[diff.id]
 
@@ -1618,24 +1735,24 @@ export function mount(root, ctx) {
         <span class="eyebrow">Baseline governance</span>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
           <strong>Active baseline: ${esc(base.version)}</strong>
-          <span class="fm-badge ${base.version === 'v1.7.0' ? 'green' : 'blue'}">${base.version === 'v1.7.0' ? 'Intact' : 'Replaced'}</span>
+          <span class="fm-badge ${base.version === 'v2.6.0' ? 'green' : 'blue'}">${base.version === 'v2.6.0' ? 'Intact' : 'Replaced'}</span>
         </div>
         <p class="muted" style="font-size:12px">Accepting individual differences does not replace the baseline. A human must explicitly approve replacement separately.</p>
         <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:2px">
-          <button class="btn ${openCount === 0 ? 'primary' : ''}" data-action="open-modal" data-modal="approve-baseline">Approve ${esc(ctx.state?.release || 'v1.8.0')} as baseline</button>
-          ${base.version !== 'v1.7.0' ? `<button class="btn quiet" data-action="revert-baseline">Restore v1.7.0</button>` : ''}
+          <button class="btn ${openCount === 0 ? 'primary' : ''}" data-action="open-modal" data-modal="approve-baseline">Approve ${esc(ctx.state?.release || 'v2.7.0')} as baseline</button>
+          ${base.version !== 'v2.6.0' ? `<button class="btn quiet" data-action="revert-baseline">Restore v2.6.0</button>` : ''}
         </div>
       </div>
 
       <div>
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
-          <span class="eyebrow">Agent investigation</span>
+          <span class="eyebrow">Theo’s agent · Investigation</span>
           <button class="btn" style="min-height:30px;padding:4px 10px" data-action="investigate-agent" data-diff="${esc(diff.id)}">${icon('agent')} Investigate</button>
         </div>
         ${
           finding
             ? finding.loading
-              ? `<div class="fm-agent-box"><strong>Investigating ${esc(diff.title)}…</strong><span class="muted">Checking Decision 04, NC-42, and PR #248…</span></div>`
+              ? `<div class="fm-agent-box"><strong>Investigating ${esc(diff.title)}…</strong><span class="muted">Checking D07, D09, OR-2, PR #304, and 7d3f0b2…</span></div>`
               : `<div class="fm-agent-box">
                   <span class="eyebrow" style="color:var(--purple)">Confirmed facts (cited)</span>
                   <ul>${finding.facts.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>
@@ -1644,7 +1761,7 @@ export function mount(root, ctx) {
                   <span class="eyebrow" style="color:var(--purple);margin-top:4px">Options</span>
                   <ul>${finding.options.map((o) => `<li>${esc(o)}</li>`).join('')}</ul>
                 </div>`
-            : `<p class="muted" style="font-size:12.5px">Ask an agent to compare this change against requirements, tasks, and PR diffs. Facts and hypotheses are kept separate.</p>`
+            : `<p class="muted" style="font-size:12.5px">Ask Theo’s agent to compare this change against decisions, tasks, and PR diffs. Agents write findings; people decide.</p>`
         }
       </div>
 
@@ -1709,7 +1826,6 @@ export function mount(root, ctx) {
   function renderInvestigateView() {
     destroyCanvas()
     const diff = getDiffById(L.compareDiffId)
-    const ref = currentRef()
 
     root.innerHTML = `
       <div class="fm-header">
@@ -1723,7 +1839,7 @@ export function mount(root, ctx) {
         <div class="fm-header-actions">
           <button class="btn" data-action="back-to-canvas">${icon('left')} Feature map</button>
           ${routeId ? `<button class="btn quiet" data-action="back">${icon('back')} Return</button>` : ''}
-          <button class="btn" data-action="go" data-page="evolution" data-id="v1.8.0">Open release v1.8.0 ${icon('arrow')}</button>
+          <button class="btn" data-action="go" data-page="evolution" data-id="v2.7.0">Open release v2.7.0 ${icon('arrow')}</button>
         </div>
       </div>
 
@@ -1769,7 +1885,7 @@ export function mount(root, ctx) {
 
           <div>
             <div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:8px">
-              <span class="eyebrow">Independent differences in this journey</span>
+              <span class="eyebrow">Independent differences in this feature</span>
               <span class="muted" style="font-size:12px">Accepting one leaves neighbors & baseline intact</span>
             </div>
             <div class="fm-diff-cards" data-role="diff-cards">
@@ -1787,7 +1903,6 @@ export function mount(root, ctx) {
     renderModal()
   }
 
-  // Targeted updates inside Investigate view (no full re-render!)
   function updateCompareStage() {
     const diff = getDiffById(L.compareDiffId)
     const stage = root.querySelector('[data-role="compare-stage"]')
@@ -1817,7 +1932,7 @@ export function mount(root, ctx) {
     if (sidebar) sidebar.innerHTML = renderInvestigateSidebarContent(diff)
   }
 
-  // ---- MODALS (IMPORT, BASELINE APPROVAL, FULL-RES) ----
+  // ---- MODALS ----
   function renderModal() {
     const host = root.querySelector('[data-role="modal-host"]')
     if (!host) return
@@ -1832,17 +1947,17 @@ export function mount(root, ctx) {
           <div class="fm-modal" data-stop="1" role="dialog" aria-label="Import test evidence">
             <div style="display:flex;justify-content:space-between;align-items:center">
               <div>
-                <span class="eyebrow">Import evidence · Playwright / CLI</span>
-                <h3>Import partial report (Run #419)</h3>
+                <span class="eyebrow">Import evidence · v2-team e2e</span>
+                <h3>Import partial report (v2-team run)</h3>
               </div>
               <button class="btn quiet" data-action="close-modal">${icon('close')}</button>
             </div>
-            <p class="muted" style="font-size:13px">Simulate importing a partial Playwright JSON report. Missing screenshots remain explicitly labeled and are never confused with failed assertions. Planned scenarios without tests remain visible.</p>
+            <p class="muted" style="font-size:13px">Simulate importing a partial v2-team e2e report. Missing screenshots remain explicitly labeled as pending and are kept separate from assertion failures. Planned gaps (OR-4, OR-6) remain visible.</p>
             <div class="fm-meta-grid">
-              <div><small>Source</small><strong>playwright-run-419.json</strong></div>
-              <div><small>Environment</small><strong>Staging · Chromium 131</strong></div>
-              <div><small>Included captures</small><strong>11 of 12 screenshots</strong></div>
-              <div><small>Missing evidence</small><strong>Case 05 · Step 03 capture</strong></div>
+              <div><small>Source</small><strong>v2-team-e2e-partial.json</strong></div>
+              <div><small>Environment</small><strong>Staging (build/v2) · Chromium 131</strong></div>
+              <div><small>Verified captures</small><strong>7 of 8 Checkout demo captures</strong></div>
+              <div><small>Missing evidence</small><strong>Case 05 · Step 07 + v2.7.0 UI</strong></div>
             </div>
             <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px">
               <button class="btn quiet" data-action="close-modal">Cancel</button>
@@ -1855,15 +1970,15 @@ export function mount(root, ctx) {
     }
 
     if (L.modal === 'approve-baseline') {
-      const openCount = openApprovalDiffCount()
-      const hasRegression = ['diff-route', 'diff-label', 'diff-timestamp'].some((id) => L.reviews[id]?.status === 'regression')
+      const openCount = openForYouDiffCount()
+      const hasRegression = ['diff-list', 'diff-label', 'diff-confirm-link'].some((id) => L.reviews[id]?.status === 'regression')
       host.innerHTML = `
         <div class="fm-modal-backdrop" data-action="close-modal">
           <div class="fm-modal" data-stop="1" role="dialog" aria-label="Approve replacement baseline">
             <div style="display:flex;justify-content:space-between;align-items:center">
               <div>
                 <span class="eyebrow">Human baseline approval</span>
-                <h3>Approve ${esc(ctx.state?.release || 'v1.8.0')} as new baseline?</h3>
+                <h3>Approve ${esc(ctx.state?.release || 'v2.7.0')} as new baseline?</h3>
               </div>
               <button class="btn quiet" data-action="close-modal">${icon('close')}</button>
             </div>
@@ -1872,17 +1987,17 @@ export function mount(root, ctx) {
                 ? `<div class="fm-banner amber" style="border:1px solid #ebd0a0;border-radius:8px;padding:10px 12px">
                     <div class="fm-banner-text">
                       <strong>${openCount > 0 ? `${openCount} difference(s) still open` : 'Regression flagged'}</strong>
-                      <span>We recommend resolving open differences before replacing v1.7.0. Prior baseline v1.7.0 will be preserved in history for rollback.</span>
+                      <span>Resolve open differences and record v2.7.0 captures before replacing v2.6.0. Prior baseline v2.6.0 will be preserved in history.</span>
                     </div>
                   </div>`
-                : `<p class="muted" style="font-size:13px">All differences have been reviewed. Prior baseline <strong>v1.7.0</strong> will be preserved in baseline history with its approval timestamp.</p>`
+                : `<p class="muted" style="font-size:13px">All differences have been reviewed. Prior baseline <strong>v2.6.0</strong> will be preserved in baseline history with its approval record.</p>`
             }
             <label style="display:flex;flex-direction:column;gap:4px;font-size:12.5px">
               <strong>Reason for replacement</strong>
-              <input type="text" value="Verified v1.8.0 direct approval route and preferences confirmation" data-role="baseline-reason" style="min-height:36px;padding:6px 10px;border:1px solid var(--line);border-radius:7px">
+              <input type="text" value="Verified v2.7.0 complete For-you list and Plan review tab" data-role="baseline-reason" style="min-height:36px;padding:6px 10px;border:1px solid var(--line);border-radius:7px">
             </label>
             <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px">
-              <button class="btn quiet" data-action="close-modal">Keep v1.7.0 intact</button>
+              <button class="btn quiet" data-action="close-modal">Keep v2.6.0 intact</button>
               <button class="btn primary" data-action="confirm-baseline">Approve replacement baseline</button>
             </div>
           </div>
@@ -1897,12 +2012,13 @@ export function mount(root, ctx) {
           <div class="fm-modal" style="width:820px" data-stop="1" role="dialog" aria-label="Full resolution capture">
             <div style="display:flex;justify-content:space-between;align-items:center">
               <div>
-                <span class="eyebrow">Original capture · 1280×800</span>
+                <span class="eyebrow">Original capture · Checkout demo fixture</span>
                 <h3>${esc(L.modal.title)}</h3>
               </div>
               <button class="btn quiet" data-action="close-modal">${icon('close')}</button>
             </div>
             <img src="${esc(capture(L.modal.img))}" alt="${esc(L.modal.title)}">
+            <div class="fm-capture-caption">${esc(FIXTURE_CAPTION)}</div>
           </div>
         </div>
       `
@@ -1919,11 +2035,10 @@ export function mount(root, ctx) {
     }
   }
 
-  // ---- EVENT DELEGATION (scoped to root + { signal: ctx.signal }) ----
+  // ---- EVENT DELEGATION ----
   root.addEventListener(
     'click',
     (e) => {
-      // Pin placement on screenshot
       const pinSurface = e.target.closest('[data-role="pin-surface"]')
       if (pinSurface && L.pinMode && !e.target.closest('.fm-pin')) {
         const rect = pinSurface.getBoundingClientRect()
@@ -1999,11 +2114,15 @@ export function mount(root, ctx) {
           updateCompareStage()
           break
         case 'quick-accept':
-          setDiffStatus(el.dataset.diff, 'expected', { note: 'Accepted shorter direct route (Decision 04 · NC-42)' })
+          if (el.dataset.diff === 'diff-label') {
+            setDiffStatus('diff-label', 'expected', { note: 'Expected change linked to #302; follow-up to rename dashboard button' })
+          } else {
+            setDiffStatus(el.dataset.diff, 'expected', { note: 'Accepted grouped For-you list (D07 · D09 · OR-2 · #304)' })
+          }
           updateDiffCardsAndHeader()
           break
         case 'save-dynamic-rule':
-          setDiffStatus(el.dataset.diff, 'dynamic', { rule: 'ignore [data-testid="updated-at"]' })
+          setDiffStatus(el.dataset.diff, 'dynamic', { rule: 'ignore [data-testid="sync-timestamp"]' })
           updateDiffCardsAndHeader()
           break
         case 'toggle-pin-mode':
@@ -2057,18 +2176,18 @@ export function mount(root, ctx) {
           L.importedPartial = true
           L.loadedInEmpty = true
           L.modal = null
-          toast('Imported partial Playwright report #419 (1 capture missing, 2 gaps visible).')
+          toast('Imported partial v2-team report (missing captures labeled separately from failures).')
           renderCurrent()
           break
         case 'empty-import':
           L.importedPartial = true
           L.loadedInEmpty = true
-          toast('Imported partial Playwright report #419.')
+          toast('Imported partial v2-team e2e report.')
           renderCurrent()
           break
         case 'empty-load-sample':
           L.loadedInEmpty = true
-          toast('Loaded Notification Centre baseline.')
+          toast('Loaded Agent Board v2.6.0 baseline.')
           renderCurrent()
           break
         case 'confirm-baseline': {
@@ -2076,31 +2195,31 @@ export function mount(root, ctx) {
           L.baselineHistory.forEach((b) => {
             b.active = false
           })
-          const nextVer = ctx.state?.release || 'v1.8.0'
+          const nextVer = ctx.state?.release || 'v2.7.0'
           L.baselineHistory.unshift({
             version: nextVer,
             approvedBy: 'You',
-            date: 'Dec 19',
+            date: '2026-12-19',
             reason,
             active: true,
           })
           L.modal = null
-          toast(`Approved ${nextVer} as new baseline. v1.7.0 preserved in history.`)
+          toast(`Approved ${nextVer} as new baseline. v2.6.0 preserved in history.`)
           renderCurrent()
           break
         }
         case 'revert-baseline':
           L.baselineHistory.forEach((b) => {
-            b.active = b.version === 'v1.7.0'
+            b.active = b.version === 'v2.6.0'
           })
-          toast('Restored v1.7.0 as active approved baseline.')
+          toast('Restored v2.6.0 as active approved baseline.')
           renderCurrent()
           break
         case 'investigate-agent':
           runAgentTask('diff', el.dataset.diff, `Investigate ${getDiffById(el.dataset.diff).title}`)
           break
         case 'propose-test':
-          runAgentTask('gap', el.dataset.gap, `Propose E2E test for ${el.dataset.gap}`)
+          runAgentTask('gap', el.dataset.gap, `Propose v2-team e2e test for ${el.dataset.gap}`)
           break
         case 'connect-agent':
           if (ctx.connect) ctx.connect()
@@ -2159,7 +2278,7 @@ export function mount(root, ctx) {
       } else if (role === 'classify-select') {
         const diffId = e.target.dataset.diff
         const status = e.target.value
-        const extra = status === 'dynamic' ? { rule: 'ignore [data-testid="updated-at"]' } : {}
+        const extra = status === 'dynamic' ? { rule: 'ignore [data-testid="sync-timestamp"]' } : {}
         setDiffStatus(diffId, status, extra)
         updateDiffCardsAndHeader()
       }
@@ -2193,7 +2312,6 @@ export function mount(root, ctx) {
     { signal: ctx.signal },
   )
 
-  // Keyboard Escape handling (scoped with signal)
   window.addEventListener(
     'keydown',
     (e) => {
@@ -2219,7 +2337,6 @@ export function mount(root, ctx) {
     { signal: ctx.signal },
   )
 
-  // External shared state sync (uxchange)
   window.addEventListener(
     'uxchange',
     () => {

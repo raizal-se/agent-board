@@ -282,3 +282,8 @@
   .ux-workshop .ws-ecard h2{font-size:22px}
 }
 @media (prefers-reduced-motion:reduce){.ux-workshop *{transition:none!important;animation:none!important}}
+
+/* Capture pending placeholder (CASE.md §14: no capture exists yet) */
+.ux-workshop .ws-pending { display: grid; place-items: center; width: 100%; aspect-ratio: 900 / 585; padding: 10px; border: 1px dashed var(--line, #c9ccd3); border-radius: 6px; background: var(--wash, #f4f5f7); color: var(--muted, #6b7280); font-size: 12px; text-align: center; line-height: 1.35 }
+.ux-workshop .ws-thumb .ws-pending, .ux-workshop .ws-thumbs .ws-pending { font-size: 9px; padding: 2px; border-radius: 3px }
+.ux-workshop .ws-vimg .ws-pending, .ux-workshop .ws-vdeck .ws-pending, .ux-workshop .ws-pcard .ws-pending { font-size: 14px }

@@ -1,72 +1,75 @@
-// UX-03 · Brief — annotated document inside Workshop.
+// UX-03 · Brief — annotated document inside Workshop. Case: Agent Board dogfooding itself (see ../CASE.md).
 // Owns only this folder. All handlers are delegated on root or bound with ctx.signal.
 
-const PEOPLE = { Mira: 'Product', Rafi: 'Engineering', Sam: 'QA', Lee: 'Design', Ana: 'Security' }
-const ME = 'Mira'
+const PEOPLE = { You: 'Product lead', Theo: 'Engineering', Kai: 'Engineering', Ines: 'Product design', Lena: 'QA and release' }
+const ME = 'You'
 const TITLES = ['Executive summary', 'Problem and motivation', 'Intended outcome', 'User experience and illustrated flows', 'Scope and exclusions', 'Success criteria', 'Assumptions and uncertainties', 'Open questions and contradictions', 'Source references']
+// Passages from the three Workshop sources (CASE.md §4). Finding passages keep code fact / recommendation / unverified apart.
 const QUOTES = {
-  p1: ['prd', 'Send one email to each reviewer.'],
-  p2: ['prd', 'Open the matching request after checking access.'],
-  p3: ['prd', 'Respect email preferences and keep web alerts.'],
-  m1: ['mockup', 'The email links directly to the request.'],
-  m2: ['mockup', 'What happens when a link expires?'],
+  r1: ['roadmap', 'An engineer opens the board, sees a short list of questions and cannot tell whether a plan approval also needs attention.'],
+  r2: ['roadmap', 'Verify that the badge counts outstanding actions once each, regardless of grouping, preview limits or read state.'],
+  b1: ['board', 'The badge reads For you 3 and Needs you lists three rows.'],
+  b2: ['board', 'Nothing on screen says whether more items, such as a plan approval, are waiting.'],
+  f1: ['finding', 'Code fact: needsYou returns at most three items (max ?? 3, line 58) and EpicBoard passes needs.length as the badge count (line 138 at 37a00c8).'],
+  f2: ['finding', 'Recommendation: derive the full list once and count each action.'],
+  f3: ['finding', 'Unverified: what Product means by “one action”.'],
 }
-const SUMMARY = 'Reviewers get one email for each approval request and open the matching request directly, after an access check. Web alerts stay as they are.'
-const OPEN_SENTENCE = ' One product decision is still open: what a reviewer sees when the email link has expired.'
+const SRC_LABEL = { r1: 'Roadmap', r2: 'Roadmap', b1: 'Screenshot', b2: 'Screenshot', f1: 'Finding · code fact', f2: 'Finding · recommendation', f3: 'Finding · unverified' }
+const SUMMARY = 'People who open the Planning pipeline Epic miss work that needs them, because For you shows at most three items and the badge counts only those. This increment makes For you a complete, grouped list, opens each item where it lives, and makes the badge count a unit we agree on.'
 const TEXT_V1 = [
   SUMMARY,
-  'Today the email lands reviewers on the workspace home. They search for the request they were asked to review, so approvals wait longer than they should and some requests are missed entirely.',
-  'A reviewer goes from email to the right request in one step. People without access never see private request details.',
-  'The email carries a direct link to the request. The app checks access before showing anything. Reviewers with access land on the request; others see the standard denial screen.',
-  'In scope: approval request emails, direct links, the access check and per-reviewer email preferences. Out of scope: daily digests, mobile push and any change to existing web alerts.',
-  'Each reviewer receives exactly one email per request. The link opens the matching request in one step.',
-  'Reviewer email addresses are already registered. Email preference settings already exist and only need a new category.',
+  'needsYou caps its result at three, and the badge shows that capped length. Clicking the badge jumps to the first item. In the walkthrough rehearsal Engineering saw 3 of 15 grouped actions, and a pending plan approval was never shown.',
+  'A teammate who opens the Epic finds and acts on every item that needs them without help.',
+  'The badge opens For you as a grouped list: Plan review, Questions by task, Task reviews, Suggested dependencies and Changes to your work. Each row opens its object; “Approve the plan” opens the brief at Approvals. Suggested links can be confirmed or rejected inside the list, and a missing approver can be invited from it. The landing preview still shows the first three.',
+  'In scope: the full list, open-at-object, the agreed badge unit, inviting a missing approver and second-role verification. Out of scope: notifications outside the board, such as push; read and unread state (see D08); role-based permissions, which wait for M3 / U1; and blocking-only filtering, which depends on M2 T2.1.',
+  'On the 15-action fixture, every action is reachable from For you. The badge equals the list total in the agreed unit. A plan approval is never hidden behind questions. Keyboard and phone work.',
+  'Older boards load unchanged. Approval permissions are unchanged. The pilot runs with a trusted team until M3 (U7; U1 is still open). One derivation in needs-you.ts serves both the list and the preview.',
   'Items below stay visible until the team resolves them. Publishing records them; it does not resolve them.',
-  'This draft was generated from the Workshop snapshot taken on 19 December at 10:42. Each section links the passages it relies on.',
+  'Generated from the Workshop snapshot of three sources: the handoff pilot roadmap, the Epic board screenshot and the agent finding. Each section links the passages it relies on.',
 ]
-const TEXT_DRAFT = TEXT_V1.slice()
-TEXT_DRAFT[0] = SUMMARY + OPEN_SENTENCE
-TEXT_DRAFT[2] = 'A reviewer goes from email to the right request in one step. People without access never see private request details, whether the link is fresh or expired.'
-TEXT_DRAFT[3] = TEXT_V1[3] + ' The destination for an expired link is not decided yet.'
-TEXT_DRAFT[5] = TEXT_V1[5] + ' Reviewers without access see no request details. Expired links reveal no request details.'
-TEXT_DRAFT[6] = 'Reviewer email addresses are already registered. Links stay valid for seven days; Security has not confirmed this. Email preference settings already exist and only need a new category.'
-const SRC_V1 = [['p1', 'p2'], ['p2'], ['p2'], ['m1', 'p2'], ['p3'], ['p1', 'p2'], ['p3'], [], ['p1', 'p2', 'p3', 'm1']]
-const SRC_DRAFT = SRC_V1.map(a => a.slice())
-SRC_DRAFT[0].push('m2'); SRC_DRAFT[3].push('m2'); SRC_DRAFT[5].push('m2'); SRC_DRAFT[7].push('p2', 'm2'); SRC_DRAFT[8].push('m2')
-const REVIEWERS = [[['Mira', 1, 1], ['Rafi', 1, 1]], [['Mira', 1, 1]], [['Mira', 1, 1], ['Lee', 0, 1]], [['Rafi', 1, 1], ['Lee', 1, 1]], [['Mira', 1, 1], ['Rafi', 1, 1]], [['Sam', 1, 0], ['Rafi', 1, 1]], [['Rafi', 1, 1], ['Ana', 0, 0]], [['Mira', 1, 1], ['Rafi', 1, 0]], [['Sam', 1, 1]]]
-const SUGGEST = { s4: 'Ana', s6: 'Ana', s7: 'Ana', s3: 'Sam', s1: 'Lee' }
+// Brief v2 working draft (delivery): differences marked (v2) in CASE.md §5.
+const TEXT_V2 = TEXT_V1.slice()
+TEXT_V2[5] = TEXT_V1[5] + ' The badge matches the list total for 2 roles (product and engineering).'
+TEXT_V2[8] = TEXT_V1[8] + ' Regression note: workspace tabs pushed the task map down, so at 40% zoom the controls overlapped the bottom card row. Hotfix #309 fixed it.'
+const SRC_V1 = [['b1', 'f1'], ['f1', 'b2'], ['r1'], ['r1', 'b1'], ['r2'], ['r2'], ['f2'], ['f3', 'r2'], ['r1', 'b1', 'f1']]
+const SRC_V2 = SRC_V1.map(a => a.slice())
+SRC_V2[5].push('f2'); SRC_V2[8].push('b2')
+const REVIEWERS = [[['You', 1, 1], ['Theo', 1, 1]], [['You', 1, 1], ['Theo', 1, 1]], [['You', 1, 1], ['Ines', 0, 1]], [['Ines', 1, 1], ['Kai', 1, 1]], [['You', 1, 1], ['Theo', 1, 1]], [['Lena', 1, 0], ['Theo', 1, 1]], [['Theo', 1, 1], ['Lena', 0, 0]], [['You', 1, 1], ['Theo', 1, 0]], [['Lena', 1, 1]]]
+const SUGGEST = { s1: 'Ines', s3: 'Lena', s4: 'Lena', s6: 'Kai', s7: 'Kai' }
+const PENDING = 'pending'
 const FLOW_V1 = [
-  { id: 'n1', title: 'Review requested email', cap: 'mail', edge: '', state: 'ok', src: 'm1' },
-  { id: 'n2', title: 'Access check', cap: '', edge: '', state: 'ok', src: 'p2' },
-  { id: 'n3', title: 'Request opens', cap: 'review', edge: 'Has access', state: 'ok', src: 'p2' },
-  { id: 'n4', title: 'Access denied', cap: 'denied', edge: 'No access', state: 'ok', src: 'p2' },
+  { id: 'n1', title: 'Today: badge stops at For you 3', cap: 'ab-epic-board', edge: '', state: 'ok', src: 'b1' },
+  { id: 'n2', title: 'Badge opens the grouped For-you list', cap: PENDING, edge: '', state: 'ok', src: 'f2' },
+  { id: 'n3', title: '“Approve the plan” opens the brief at Approvals', cap: PENDING, edge: 'Plan review', state: 'ok', src: 'r1' },
+  { id: 'n4', title: 'Confirm or reject a link in the list', cap: PENDING, edge: 'Suggested dependencies', state: 'ok', src: 'r2' },
+  { id: 'n5', title: 'Badge counts …', cap: '', edge: 'Badge total', state: 'open', src: 'f3', note: 'Unit undecided · U12' },
 ]
-const EXPIRED_NODE = { id: 'n5', title: 'Link expired', cap: '', edge: 'Link expired', state: 'open', src: 'm2', note: 'Destination undecided · Q1' }
-const ITEMS = [
-  { id: 'Q1', kind: 'question', title: 'What should a reviewer see when an email link has expired?', detail: 'Product wants reviewers to continue quickly. Engineering needs a route that reveals no expired request details. NC-44 depends on the answer.', by: 'Agent, from the prototype', src: ['m2'], owner: 'Mira', resolved: false },
-  { id: 'C1', kind: 'contradiction', title: 'The PRD opens the matching request after checking access; the prototype assumes the request is still active.', detail: 'Both can be true only if expiry is handled before the access check.', by: 'Agent, comparing PRD and prototype', src: ['p2', 'm2'], resolved: false },
+const ITEMS_V1 = [
+  { id: 'U12', kind: 'question', title: 'What does the For-you badge count?', detail: 'Options: each action once (recommended; a task with three open questions adds 3), each row once (matches the current grouping; adds 1), or blocking actions only, which depends on M2 T2.1. You decide; Theo confirms. It blocks OR-4.', by: 'Theo, in a mention: “Does a task with three questions add one or three to your badge?”', src: ['f3', 'r2'], resolved: false },
+  { id: 'CT1', kind: 'contradiction', title: 'The grouped list shows rows, while the success criterion says actions.', detail: 'If the unit is not decided, the badge and the list disagree. Deciding U12 resolves this.', by: 'Agent, comparing the finding and the roadmap', src: ['f2', 'r2'], resolved: false },
 ]
+const ITEM_LABEL = { id: 'Q2', kind: 'question', title: 'Should the dashboard button also say “Plan review”?', detail: 'The v2.7.0 workspace tab says “Plan review”, while DashboardPanel.tsx:149 still says “Open brief”.', by: 'Added in the v2 draft', src: ['b1'], resolved: false }
 const CANNED = {
-  s1: { from: OPEN_SENTENCE.trim(), to: OPEN_SENTENCE.trim() + ' Planning can proceed on everything else.', note: 'The summary matches sections 3 to 8. Naming what can proceed helps planning.' },
-  s2: { note: 'Supported by the PRD. No source measures how long requests wait today, so avoid quoting a number.' },
-  s3: { note: 'The outcome is supported by the PRD and the prototype. No contradiction found.' },
-  s4: { from: 'The destination for an expired link is not decided yet.', to: 'If the link has expired, show a generic notice that reveals no request details and offer a way back to the inbox. Product still has to confirm this.', node: 'Generic expiry notice', note: 'The prototype asks about expiry but shows no screen. A generic notice keeps the access rule intact.' },
-  s5: { note: 'Scope matches the PRD. Expired-link handling is implied by the direct link and is in scope.' },
-  s6: { from: 'Expired links reveal no request details.', to: 'Expired links reveal no request details and record a failure event for support.', note: 'NC-44 and PR #251 log expired-link failures; the criterion does not mention it yet.' },
-  s7: { from: 'Links stay valid for seven days; Security has not confirmed this.', to: 'Links stay valid for seven days. Ana (Security) should confirm this before NC-44 starts.', note: 'The seven-day lifetime appears in no source. Treat it as an assumption owned by Security.' },
-  s8: { note: 'Q1 and C1 share a root cause: expiry is checked nowhere in the PRD. Resolving Q1 likely resolves C1.' },
-  s9: { note: 'Every section cites at least one passage. The prototype is the only source for expiry.' },
+  s1: { from: 'makes the badge count a unit we agree on.', to: 'makes the badge count a unit we agree on (U12). Work that does not depend on the unit can proceed.', note: 'The summary matches sections 3 to 8. Naming what can proceed helps planning.' },
+  s2: { note: 'Code facts verified in the finding: needs-you.ts:58 sets max ?? 3 and EpicBoard.tsx:138 passes needs.length at 37a00c8.' },
+  s3: { note: 'The outcome matches the Epic direction. No contradiction found.' },
+  s4: { from: 'The landing preview still shows the first three.', to: 'The landing preview still shows the first three. The badge counts each action once, as recommended for U12; Product still has to decide.', node: 'Badge counts each action once', note: 'The finding recommends counting each action; what Product means by “one action” is still unverified.' },
+  s5: { note: 'Scope matches the roadmap. Read and unread state stays out, consistent with D08.' },
+  s6: { from: 'The badge equals the list total in the agreed unit.', to: 'The badge equals the list total in the agreed unit (U12), checked on the 15-action fixture.', note: 'This criterion cannot pass until U12 is decided.' },
+  s7: { from: 'The pilot runs with a trusted team until M3 (U7; U1 is still open).', to: 'The pilot runs with a trusted team until M3 (U7; U1 is still open; docs/audit/authorization.md recommends option (a)).', note: 'The trusted-team assumption is recorded as U7; U1 is open.' },
+  s8: { note: 'U12 and the rows-versus-actions contradiction share one cause. Deciding U12 resolves both.' },
+  s9: { note: 'Every section cites at least one passage. Only the agent finding carries verified code facts with line references.' },
 }
 const NODE_NOTES = {
-  n1: 'Supported by the prototype: “The email links directly to the request.”',
-  n2: 'Supported by the PRD: “Open the matching request after checking access.” The order of the expiry and access checks is not specified.',
-  n3: 'The prototype assumes the request is still active. See contradiction C1.',
-  n4: 'Reuses the existing denial screen. No source asks for a change.',
+  n1: 'From the Epic board screenshot: “The badge reads For you 3 and Needs you lists three rows.” Captured on the Checkout demo fixture.',
+  n2: 'Supported by the agent finding: “derive the full list once and count each action.” No screenshot of the v2.7.0 UI exists yet.',
+  n3: 'From the roadmap: an engineer “cannot tell whether a plan approval also needs attention.” Plan review is listed first.',
+  n4: 'Suggested links are confirmed or rejected inside the list. No screenshot exists yet.',
 }
 const EXTRA = [
-  ['Business rules', 'A link expires after its validity period or when the request is withdrawn. An expired link never reveals request details.'],
-  ['Data model', 'Each email link stores the request, the reviewer and an expiry time. No request content is embedded in the link.'],
-  ['Migration strategy', 'Existing web alerts continue unchanged. Email preferences gain one new category, defaulting to on.'],
+  ['Business rules', 'An item stays in For you until it is acted on; opening it does not clear it (D08). The badge opens the full list (D09).'],
+  ['Data model', 'needsYou derives every item from the Epic document; the landing preview takes its first three (D07). No second query is added.'],
+  ['Migration strategy', 'Older boards load unchanged. Approval permissions are unchanged.'],
 ]
 const STATUS = { reviewed: ['Reviewed', 'ok'], pending: ['Review pending', 'wait'], reopened: ['Review reopened', 'warn'] }
 
@@ -75,25 +78,25 @@ const now = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '
 let seq = 0
 const uid = p => p + Date.now().toString(36) + (seq++)
 
+// kind: 'blank' | 'fresh' (Workshop just generated v1) | 'planning' (v1 published) | 'delivery' (v2 working draft) | 'v1' (published snapshot)
 function buildSections(kind) {
-  const blank = kind === 'blank', v1 = kind === 'v1', fresh = kind === 'fresh'
+  const blank = kind === 'blank', v2 = kind === 'delivery', fresh = kind === 'fresh'
   return TITLES.map((title, i) => ({
     id: 's' + (i + 1), n: i + 1, title,
-    text: blank ? '' : (v1 ? TEXT_V1 : TEXT_DRAFT)[i],
-    sources: blank ? [] : (v1 ? SRC_V1 : SRC_DRAFT)[i].slice(),
+    text: blank ? '' : (v2 ? TEXT_V2 : TEXT_V1)[i],
+    sources: blank ? [] : (v2 ? SRC_V2 : SRC_V1)[i].slice(),
     reviewers: blank ? [] : REVIEWERS[i].map(([who, req, done]) => ({ who, required: !!req, status: (fresh || !done) ? 'pending' : 'reviewed' })),
     discussion: [], proposals: [], notes: [], edited: '',
   }))
 }
 function buildDoc(kind) {
-  const doc = { sections: buildSections(kind), flow: clone(FLOW_V1), items: [], history: [] }
-  if (kind === 'blank') { doc.flow = []; return doc }
+  const doc = { sections: buildSections(kind), flow: clone(FLOW_V1), items: clone(ITEMS_V1), history: [] }
+  if (kind === 'blank') { doc.flow = []; doc.items = []; return doc }
+  if (kind === 'delivery') doc.items.push(clone(ITEM_LABEL))
   if (kind !== 'v1') {
-    doc.flow.push(clone(EXPIRED_NODE))
-    doc.items = clone(ITEMS)
-    doc.sections[3].discussion.push({ who: 'Lee', text: 'The denial screen already exists. Could expired links reuse it?', quote: '', at: '10:48' })
-    doc.sections[7].discussion.push({ who: 'Rafi', text: 'NC-44 cannot finish until we know where expired links go.', quote: '', at: '10:51' })
-    doc.history.push({ sec: 's1', who: 'Agent', what: 'Generated the working draft from the Workshop snapshot', at: '10:42' })
+    doc.sections[3].discussion.push({ who: 'Ines', text: 'The landing preview keeps three rows. Should it say how many more are waiting?', quote: '', at: '10:48' })
+    doc.sections[7].discussion.push({ who: 'Theo', text: 'Does a task with three questions add one or three to your badge? OR-4 waits on this.', quote: '', at: '10:51' })
+    doc.history.push({ sec: 's1', who: 'Theo’s agent', what: kind === 'fresh' ? 'Generated the working draft from the Workshop snapshot' : 'Started the working draft from published v1', at: '10:42' })
   }
   return doc
 }
@@ -108,11 +111,11 @@ export function mount(root, ctx) {
   signal.addEventListener('abort', () => timers.forEach(clearTimeout), { once: true })
 
   // Local session state, reset when the scenario changes.
-  const key = S.scenario + ':' + (S.briefVersion > 0 ? 'b' : 'e')
+  const key = 'ab:' + S.scenario + ':' + (S.briefVersion > 0 ? 'b' : 'e')
   if (L.key !== key) {
     for (const k of Object.keys(L)) delete L[k]
     Object.assign(L, {
-      key, draft: S.briefVersion > 0 ? buildDoc(S.published > 0 ? 'draft' : 'fresh') : null,
+      key, draft: S.briefVersion > 0 ? buildDoc(S.published > 0 ? (S.briefVersion >= 2 ? 'delivery' : 'planning') : 'fresh') : null,
       versions: {}, mode: 'draft', view: 0, sel: { sec: 's1' }, navCollapsed: false, changedOnly: false,
       ai: {}, pending: [], jobs: {}, dialog: null, ack: false, plan: 'none', editing: null, dirty: {}, compose: null,
       saved: '', route: null, sheet: false,
@@ -129,7 +132,7 @@ export function mount(root, ctx) {
     if (req.length ? req.some(r => r.status !== 'reviewed') : !s.reviewers.some(r => r.status === 'reviewed')) return 'pending'
     return 'reviewed'
   }
-  const itemOpen = it => !(it.resolved || (it.id === 'Q1' && S.agreed))
+  const itemOpen = it => !(it.resolved || (it.id === 'U12' && S.agreed))
   const runningFor = id => Object.values(L.jobs).some(j => j.args?.sec === id)
 
   // Route handling: only re-focus when the route changes, so returning keeps scroll and selection.
@@ -139,8 +142,10 @@ export function mount(root, ctx) {
     const m = /^v(\d+)$/i.exec(ctx.id)
     if (m && +m[1] <= pub()) { L.mode = 'version'; L.view = +m[1] }
     else if (ctx.id) L.mode = 'draft'
-    if (ctx.id === 'expiry') { L.sel = { sec: 's8', item: 'Q1' }; L.focus = 's8' }
+    if (ctx.id === 'count') { L.sel = { sec: 's8', item: 'U12' }; L.focus = 's8' }
   }
+
+  const pendingHTML = () => '<span class="bf-pending">Capture pending · run the v2-team e2e</span>'
 
   // ---------- Skeleton (rendered once) ----------
   root.innerHTML = `<div class="bf${L.navCollapsed ? ' nav-min' : ''}">
@@ -165,9 +170,9 @@ export function mount(root, ctx) {
     for (let v = 1; v <= n; v++) tabs.push(`<button role="tab" aria-selected="${L.mode === 'version' && L.view === v}" data-act="mode" data-mode="version" data-v="${v}">v${v}</button>`)
     tabs.push(`<button role="tab" aria-selected="${L.mode === 'compare'}" data-act="mode" data-mode="compare"${n ? '' : ' disabled title="Nothing published yet"'}>Compare</button>`)
     el.head.innerHTML = `<div class="bf-title">
-        <div class="eyebrow">Workshop · Brief</div>
-        <h1>Approval notifications from email</h1>
-        <p class="muted">Working draft for <b>v${n + 1}</b>${n ? ` · based on published v${n}` : ' · not published yet'} · from the Workshop snapshot of 19 Dec, 10:42 (${S.sources?.length || 2} sources) <span class="bf-saved">${L.saved ? 'Saved ' + esc(L.saved) : 'All changes saved'}</span></p>
+        <div class="eyebrow">Planning pipeline · Workshop · Brief</div>
+        <h1>For you: find and act on every pending item</h1>
+        <p class="muted">Working draft for <b>v${n + 1}</b>${n ? ` · based on published v${n}` : ' · not published yet'} · from the Workshop snapshot of 19 Dec, 10:42 (${S.sources?.length || 3} sources) <span class="bf-saved">${L.saved ? 'Saved ' + esc(L.saved) : 'All changes saved'}</span></p>
       </div>
       <div class="bf-head-side">
         <span class="bf-conn"></span>
@@ -257,15 +262,15 @@ export function mount(root, ctx) {
   }
   function srcChip(q, secId) {
     const [src, text] = QUOTES[q] || ['', q]
-    const t = S.sources?.find(x => x.id === src)?.title || (src === 'prd' ? 'PRD' : 'Prototype')
-    return `<button class="bf-src" data-act="source" data-src="${src}" data-sec="${secId || ''}" title="${esc(t)}"><b>${src === 'prd' ? 'PRD' : 'Prototype'}</b> “${esc(text)}”</button>`
+    const t = S.sources?.find(x => x.id === src)?.title || src
+    return `<button class="bf-src" data-act="source" data-src="${src}" data-sec="${secId || ''}" title="${esc(t)}"><b>${SRC_LABEL[q] || 'Source'}</b> “${esc(text)}”</button>`
   }
   function flowHTML(doc, ro) {
     const node = n => {
       const sel = !ro && L.sel.node === n.id
-      const inner = n.cap
-        ? `<img src="${cap(n.cap)}" alt="${esc(n.title)} screenshot" loading="lazy">`
-        : n.id === 'n2' ? `<span class="bf-diamond" aria-hidden="true">?</span>` : `<span class="bf-blank" aria-hidden="true">${n.state === 'open' ? '?' : icon('brief')}</span>`
+      const inner = n.cap === PENDING ? pendingHTML()
+        : n.cap ? `<img src="${cap(n.cap)}" alt="${esc(n.title)} screenshot" loading="lazy">`
+        : `<span class="bf-blank" aria-hidden="true">${n.state === 'open' ? '?' : icon('brief')}</span>`
       const tag = n.state === 'open' ? '<span class="bf-chip warn">Undecided</span>' : n.state === 'proposed' ? '<span class="bf-chip prop">Proposed</span>' : ''
       return `<button class="bf-node s-${n.state}${sel ? ' sel' : ''}" data-act="${ro ? 'noop' : 'node'}" data-node="${n.id}" aria-pressed="${sel}">
         ${n.edge ? `<span class="bf-edge">${esc(n.edge)}</span>` : ''}<span class="bf-shot">${inner}</span><span class="bf-node-t">${esc(n.title)}</span>${n.note ? `<span class="bf-node-n">${esc(n.note)}</span>` : ''}${tag}</button>`
@@ -273,23 +278,26 @@ export function mount(root, ctx) {
     const head = doc.flow.filter(n => !n.edge), branches = doc.flow.filter(n => n.edge)
     return `<figure class="bf-flow" aria-label="Illustrated flow">
       <div class="bf-flow-row">${head.map(node).join('<span class="bf-arrow" aria-hidden="true"></span>')}<span class="bf-arrow" aria-hidden="true"></span><div class="bf-branches">${branches.map(node).join('')}</div></div>
-      <figcaption class="muted">${ro ? 'Flow at publication.' : 'Select a step to inspect its source, mark a screenshot region or challenge it.'}</figcaption></figure>`
+      <figcaption class="muted">${ro ? 'Flow at publication.' : 'Select a step to inspect its source, mark a screenshot region or challenge it.'} Screenshots captured on the Checkout demo fixture before M1; the new steps have no capture yet.</figcaption></figure>`
   }
   function itemsHTML(doc, ro) {
     if (!doc.items.length) return '<p class="muted bf-none">No open questions or contradictions were recorded.</p>'
     return `<div class="bf-items">${doc.items.map(it => {
       const open = ro ? !it.resolved : itemOpen(it)
-      const agreed = it.id === 'Q1' && S.agreed && S.expiry
+      const unit = it.id === 'U12' && S.expiry
+        ? (S.agreed ? `<p class="bf-agreed">${icon('check')}Agreed in Plan map: ${esc(S.expiry)} · confirmed by Theo</p>` : `<p class="bf-proposed">Proposed in Plan map: ${esc(S.expiry)} · awaiting Theo’s confirmation</p>`)
+        : it.id === 'Q2' && S.labelReviewed ? `<p class="bf-agreed">${icon('check')}Label change classified as expected (#302). Follow-up: rename the dashboard button.</p>` : ''
       return `<div class="bf-item k-${it.kind}${open ? '' : ' done'}${!ro && L.sel.item === it.id ? ' sel' : ''}" data-item="${it.id}">
-        <div class="bf-item-h"><span class="bf-chip ${open ? (it.kind === 'question' ? 'warn' : 'bad') : 'ok'}">${it.id} · ${it.kind === 'question' ? 'Open question' : 'Contradiction'}${open ? '' : ' · resolved'}</span>${it.id === 'Q1' ? '<span class="bf-pin">Pinned</span>' : ''}<span class="muted">${esc(it.by)}</span></div>
+        <div class="bf-item-h"><span class="bf-chip ${open ? (it.kind === 'question' ? 'warn' : 'bad') : 'ok'}">${it.id} · ${it.kind === 'question' ? 'Open question' : 'Contradiction'}${open ? '' : ' · resolved'}</span>${it.id === 'U12' ? '<span class="bf-pin">Pinned · blocks OR-4</span>' : ''}<span class="muted">${esc(it.by)}</span></div>
         <h3>${esc(it.title)}</h3><p>${esc(it.detail)}</p>
-        ${agreed ? `<p class="bf-agreed">${icon('check')}Agreed in Plan map: ${esc(S.expiry)}</p>` : ''}
+        ${unit}
         <div class="bf-item-src">${it.src.map(q => srcChip(q, 's8')).join('')}</div>
         ${ro ? '' : `<div class="bf-item-acts">
-          ${it.id === 'Q1' ? `<button class="btn${open ? ' primary' : ''}" data-act="to-plan">${icon('plan')}${pub() ? 'Open branch in Plan map' : 'Propose Plan map branch'}</button>` : ''}
+          ${it.id === 'U12' ? `<button class="btn${open ? ' primary' : ''}" data-act="to-plan">${icon('plan')}${pub() ? 'Open U12 in Plan map' : 'Propose Plan map branch'}</button><button class="btn quiet" data-act="preview" data-page="tasks" data-id="OR-4">${icon('expand')}OR-4</button>` : ''}
+          ${it.id === 'Q2' ? `<button class="btn" data-act="preview" data-page="features" data-id="plan-review-label">${icon('expand')}Inspect label change</button>` : ''}
           <button class="btn" data-act="compose" data-kind="discuss" data-sec="s8" data-quote="${esc(it.id + ': ' + it.title)}">Discuss</button>
           ${it.kind === 'contradiction' ? `<button class="btn quiet" data-act="resolve" data-item="${it.id}">${open ? 'Mark resolved' : 'Reopen'}</button>` : ''}
-          ${open && it.id === 'Q1' ? '<span class="muted">Carried into planning when published</span>' : ''}</div>`}
+          ${open && it.id === 'U12' ? '<span class="muted">Carried into planning when published</span>' : ''}</div>`}
       </div>`
     }).join('')}</div>`
   }
@@ -367,11 +375,11 @@ export function mount(root, ctx) {
       <div class="bf-ai">
         <div class="bf-ai-h">${icon('agent')}<b>Agent explanation</b>${S.connected ? '' : '<span class="muted">Connect an agent to explain changes and investigate effects. The comparison above works without one.</span>'}</div>
         <div class="bf-ai-acts"><button class="btn" data-act="explain"${ai.explain ? ' disabled' : ''}>Explain what changed and why</button><button class="btn" data-act="effects"${ai.effects ? ' disabled' : ''}>Investigate effects on plan, tasks and features</button>${S.connected ? '' : '<button class="btn quiet" data-act="connect">Connect agent</button>'}${running ? '<span class="bf-working">Working…</span>' : ''}</div>
-        ${ai.explain ? `<p class="bf-ai-text">The draft adds the expired-link case across five sections. It came from the prototype’s question “What happens when a link expires?”, which v${n} did not cite. Success criteria and assumptions now name the risk; the flow gains an undecided branch. Scope is unchanged.</p>` : ''}
+        ${ai.explain ? `<p class="bf-ai-text">${stats.changed + stats.added + stats.removed ? `The draft adds a second-role criterion, the question whether the dashboard button should also say “Plan review”, and a regression note: workspace tabs pushed the task map down until hotfix #309. The criterion follows OR-6; the question follows the “Open brief” to “Plan review” label change. Scope and U12 are unchanged since v${n}.` : `Nothing changed since v${n}. U12 is still open.`}</p>` : ''}
         ${ai.effects ? `<ul class="bf-findings">${[
-          ['plan', 'D04', 'Decision 04 · expired-link fallback', 'The new branch needs a decision before dependent work can finish.'],
-          ['tasks', 'NC-44', 'NC-44 · Handle expired links', 'Its criteria do not yet mention a destination. Merged PR #251 logs failures only.'],
-          ['features', 'approval', 'Approval journey', 'Verification has no expired-link step. Add one before release.'],
+          ['plan', 'count', 'U12 · What does the For-you badge count?', 'The two-role criterion needs the agreed unit for each role. It still blocks OR-4.'],
+          ['tasks', 'OR-6', 'OR-6 · Second role sees only its actions', 'The new criterion matches its check, which has no recorded run yet.'],
+          ['features', 'plan-review-label', '“Plan review” label', 'The dashboard button question links to this visual change.'],
         ].map(([p, id, t, d]) => `<li><span class="bf-chip prop">Finding for review</span><div><b>${esc(t)}</b><span>${esc(d)}</span></div><button class="btn quiet" data-act="preview" data-page="${p}" data-id="${id}">${icon('expand')}Preview</button></li>`).join('')}</ul><p class="muted">Potential effects are findings for review, not changes. Nothing in the plan was modified.</p>` : ''}
       </div>${rows.join('') || '<p class="muted">No differences.</p>'}`
   }
@@ -390,8 +398,8 @@ export function mount(root, ctx) {
     if (node) {
       const r = L.sel.region
       html += `<span class="eyebrow">§4 · Flow step</span><h3>${esc(node.title)}</h3>
-        ${node.cap ? `<div class="bf-region" data-act="region" title="Click to mark a region"><img src="${cap(node.cap)}" alt="${esc(node.title)} screenshot">${r ? `<span class="bf-mark" style="left:${r.x}%;top:${r.y}%"></span>` : ''}</div><p class="muted bf-small">${r ? 'Region marked. Discuss it or ask an agent about it.' : 'Click the screenshot to mark a region.'}</p>` : ''}
-        <div class="bf-block"><span class="eyebrow">Source</span>${srcChip(node.src, 's4')}<p class="bf-small">${esc(NODE_NOTES[node.id] || 'Raised by the agent from the prototype. No screen exists yet.')}</p></div>
+        ${node.cap === PENDING ? `<div class="bf-region-pending">${pendingHTML()}</div>` : node.cap ? `<div class="bf-region" data-act="region" title="Click to mark a region"><img src="${cap(node.cap)}" alt="${esc(node.title)} screenshot">${r ? `<span class="bf-mark" style="left:${r.x}%;top:${r.y}%"></span>` : ''}</div><p class="muted bf-small">${r ? 'Region marked. Discuss it or ask an agent about it.' : 'Click the screenshot to mark a region.'}</p>` : ''}
+        <div class="bf-block"><span class="eyebrow">Source</span>${srcChip(node.src, 's4')}<p class="bf-small">${esc(NODE_NOTES[node.id] || 'Raised from the agent finding. No screenshot exists yet.')}</p></div>
         <div class="bf-row"><button class="btn" data-act="challenge" data-node="${node.id}">${icon('agent')}Challenge</button><button class="btn" data-act="compose" data-kind="discuss" data-sec="s4" data-quote="${esc((r ? 'Region on ' : 'Step ') + '“' + node.title + '”')}">Discuss</button><button class="btn quiet" data-act="node-clear">Section details</button></div>`
       html += notesHTML(s)
     } else {
@@ -456,9 +464,9 @@ export function mount(root, ctx) {
           <div class="bf-plan-opt"><b>Generate Plan map</b><p class="muted">An agent proposes outcomes, requirements, decisions and open questions, each linked to its Brief section.</p>
             ${L.plan === 'ready' ? '' : L.plan === 'running' ? `<span class="bf-working">${icon('agent')}Generating proposal…</span>` : `<button class="btn primary" data-act="plan-generate">${icon('agent')}Generate</button>${S.connected ? '' : '<p class="muted bf-small">No agent connected. Your request will wait until you connect.</p>'}`}</div>
         </div>
-        ${L.plan === 'ready' ? `<div class="bf-proposal"><span class="bf-chip prop">Proposed · not applied</span><h3>Branch: Expired-link fallback (Decision 04)</h3>
-          <p>From §8 Q1 and §4. Blocks NC-44 only. Unrelated branches and manual layout stay in place.</p>
-          <div class="bf-evidence"><span class="eyebrow">Evidence attached</span>${srcChip('m2', 's8')}${srcChip('p2', 's8')}<span class="bf-src static"><b>Brief</b> §8 Q1 · §4 flow step “Link expired”</span></div>
+        ${L.plan === 'ready' ? `<div class="bf-proposal"><span class="bf-chip prop">Proposed · not applied</span><h3>Branch: Trust the number (C3) · U12</h3>
+          <p>From §8 U12, §6 and §4. Blocks OR-4 only; OR-1, OR-2, OR-3 and OR-5 stay available. Unrelated branches and manual layout stay in place.</p>
+          <div class="bf-evidence"><span class="eyebrow">Evidence attached</span>${srcChip('f3', 's8')}${srcChip('r2', 's8')}<span class="bf-src static"><b>Brief</b> §8 U12 · §4 flow step “Badge total”</span></div>
           <button class="btn primary" data-act="plan-open">${icon('plan')}Open proposed branch in Plan map</button></div>` : ''}
         <p class="muted bf-small">Publishing alone never changes the map or approves work.</p></div>`
     }
@@ -529,7 +537,7 @@ export function mount(root, ctx) {
         s.notes.push({ text: NODE_NOTES[args.node] + ' No revision proposed.', at: now() })
       } else {
         s.notes.push({ text: c.note + (args.quote ? ` (about “${args.quote.slice(0, 60)}”)` : ''), at: now() })
-        if (c.to && !s.proposals.some(p => p.status === 'open' && p.to === c.to)) s.proposals.push({ id: uid('p'), from: s.text.includes(c.from) ? c.from : '', to: c.to, node: c.node, by: 'Agent · requested by ' + ME, at: now(), why: 'Grounded in ' + (QUOTES[s.sources.at(-1)]?.[0] === 'mockup' ? 'the prototype' : 'the PRD') + '.', status: 'open' })
+        if (c.to && !s.proposals.some(p => p.status === 'open' && p.to === c.to)) s.proposals.push({ id: uid('p'), from: s.text.includes(c.from) ? c.from : '', to: c.to, node: c.node, by: 'Agent · requested by ' + ME, at: now(), why: 'Grounded in ' + ({ roadmap: 'the roadmap', board: 'the Epic board screenshot', finding: 'the agent finding' }[QUOTES[s.sources.at(-1)]?.[0]] || 'the sources') + '.', status: 'open' })
       }
       if (L.mode === 'draft') { refreshSection(s.id); if (L.sel.sec === s.id) renderSide() }
       toast(`Agent finished “${s.title}”. ${c.to && kind === 'ask' || args.node === 'n5' ? 'Review the proposed revision.' : 'See findings.'}`)
@@ -546,11 +554,11 @@ export function mount(root, ctx) {
 
   // ---------- Empty state ----------
   function renderEmpty() {
-    el.head.innerHTML = `<div class="bf-title"><div class="eyebrow">Workshop · Brief</div><h1>No Brief yet</h1><p class="muted">The Brief is where the team checks the agent’s interpretation before planning.</p></div>`
+    el.head.innerHTML = `<div class="bf-title"><div class="eyebrow">Workshop · Brief</div><h1>No Brief yet</h1><p class="muted">Start the Planning pipeline Epic from an idea or your own sources.</p></div>`
     el.nav.remove(); el.side.remove()
     el.doc.innerHTML = `<div class="bf-empty">
       <div class="bf-empty-art" aria-hidden="true">${TITLES.map((t, i) => `<span style="--w:${60 + ((i * 37) % 35)}%"><i>${i + 1}</i></span>`).join('')}</div>
-      <div><h2>Collect sources first</h2><p>Workshop turns the sources you choose into a first draft with nine sections: summary, problem, outcome, illustrated flows, scope, success criteria, assumptions, open questions and source references.</p>
+      <div><h2>Collect sources first</h2><p>Workshop turns the sources you choose, such as the handoff pilot roadmap or an Epic board screenshot, into a first draft with nine sections: summary, problem, outcome, illustrated flows, scope, success criteria, assumptions, open questions and source references.</p>
       <div class="bf-row"><button class="btn primary" data-act="go-workshop">${icon('workshop')}Open Workshop</button><button class="btn" data-act="go-story">${icon('story')}Back to Story</button></div>
       <p class="muted bf-small">${S.connected ? 'An agent is connected and can draft once sources exist.' : 'No agent connected. You can still collect sources manually.'}</p></div></div>`
     root.addEventListener('click', e => {
@@ -589,7 +597,7 @@ export function mount(root, ctx) {
       case 'add-menu': L.addMenu = !L.addMenu; renderNav(); break
       case 'add-section': {
         const ex = EXTRA.find(x => x[0] === b.dataset.t)
-        const ss = L.draft.sections, ns = { id: uid('x'), n: 0, title: ex[0], text: ex[1], sources: ['m2'], reviewers: [{ who: 'Rafi', required: true, status: 'pending' }], discussion: [], proposals: [], notes: [], edited: 'Added by ' + ME + ' at ' + now(), extra: true }
+        const ss = L.draft.sections, ns = { id: uid('x'), n: 0, title: ex[0], text: ex[1], sources: ['f2'], reviewers: [{ who: 'Theo', required: true, status: 'pending' }], discussion: [], proposals: [], notes: [], edited: 'Added by ' + ME + ' at ' + now(), extra: true }
         ss.splice(ss.length - 2, 0, ns); ss.forEach((x, i) => { x.n = i + 1 })
         history(ns.id, 'Added the section'); L.addMenu = false; L.saved = now()
         renderHead(); renderNav(); renderDoc(); select(ns.id); scrollTo(ns.id); toast(`Added “${ex[0]}” to the working draft.`); break
@@ -642,7 +650,7 @@ export function mount(root, ctx) {
         const p = s.proposals.find(x => x.id === b.dataset.prop); if (!p) break
         const ta = el.doc.querySelector(`textarea[data-in="modify"][data-prop="${p.id}"]`); if (ta) p.to = ta.value
         s.text = p.from && s.text.includes(p.from) ? s.text.replace(p.from, p.to) : (s.text ? s.text + ' ' : '') + p.to
-        if (p.node) { const n5 = L.draft.flow.find(x => x.id === 'n5'); if (n5) Object.assign(n5, { title: p.node, state: 'proposed', note: 'Awaiting Product decision · Q1' }) }
+        if (p.node) { const n5 = L.draft.flow.find(x => x.id === 'n5'); if (n5) Object.assign(n5, { title: p.node, state: 'proposed', note: 'Awaiting your decision · U12' }) }
         p.status = 'accepted'; L.modify = null
         history(id, `Accepted ${ta ? 'a modified ' : ''}proposal from ${p.by.split(' ')[0]}`)
         reopen(s, `${ME} accepted a proposal`)
@@ -660,8 +668,8 @@ export function mount(root, ctx) {
         history('s8', `${it.resolved ? 'Resolved' : 'Reopened'} ${it.id}`); refreshSection('s8'); renderSide(); break
       }
       case 'to-plan':
-        toast(pub() ? 'Opening the expired-link branch with Q1 evidence.' : 'Proposed branch opened in Plan map. Publishing will carry Q1 into planning.')
-        ctx.go('plan', 'expiry'); break
+        toast(pub() ? 'Opening U12 in Plan map with its Brief evidence.' : 'Proposed branch opened in Plan map. Publishing will carry U12 into planning.')
+        ctx.go('plan', 'count'); break
       case 'connect': ctx.connect?.(); break
       case 'resume': {
         const list = L.pending.splice(0)
@@ -689,7 +697,7 @@ export function mount(root, ctx) {
       }
       case 'plan-manual': L.dialog = null; ctx.go('plan', ''); break
       case 'plan-generate': if (agent('plan', {}, 'Generate Plan map from Brief v' + pub())) { L.plan = 'running'; renderModal() } else renderModal(); break
-      case 'plan-open': L.dialog = null; ctx.go('plan', 'expiry'); break
+      case 'plan-open': L.dialog = null; ctx.go('plan', 'count'); break
       case 'go-workshop': ctx.go('workshop'); break
     }
   }
