@@ -240,8 +240,8 @@ const PRS = {
     review: 'Approved (2/2)',
     ci: 'Passed',
     commit: '301a9f2',
-    mergedAt: '19 Dec · 10:15',
-    deployments: ['Preview (build/v2)', 'Production (main · v2.7.0)'],
+    mergedAt: '19 Dec 08:15',
+    deployments: ['Preview (build/v2)', 'Production (main · v2.7.0 · 19 Dec 09:10)'],
     release: 'v2.7.0',
     tasks: [1],
     verification: { status: 'Passed', detail: '15-action fixture returns all 15 items; landing preview stays at 3.', capture: 'ab-epic-board', featureId: 'for-you' }
@@ -258,8 +258,8 @@ const PRS = {
     review: 'Approved (2/2)',
     ci: 'Passed',
     commit: '304c8b1',
-    mergedAt: '19 Dec · 12:40',
-    deployments: ['Preview (build/v2)', 'Production (main · v2.7.0)'],
+    mergedAt: '19 Dec 08:40',
+    deployments: ['Preview (build/v2)', 'Production (main · v2.7.0 · 19 Dec 09:10)'],
     release: 'v2.7.0',
     tasks: [2],
     verification: { status: 'Capture pending', detail: 'All 15 actions reachable and keyboard Tab/Enter passing. New v2.7.0 screenshot pending v2-team e2e.', capture: '', featureId: 'for-you' }
@@ -276,8 +276,8 @@ const PRS = {
     review: 'Approved (2/2)',
     ci: 'Passed',
     commit: '305e1d4',
-    mergedAt: '19 Dec · 13:20',
-    deployments: ['Preview (build/v2)', 'Production (main · v2.7.0)'],
+    mergedAt: '19 Dec 08:50',
+    deployments: ['Preview (build/v2)', 'Production (main · v2.7.0 · 19 Dec 09:10)'],
     release: 'v2.7.0',
     tasks: [3],
     verification: { status: 'Passed', detail: 'Plan review row opens BriefPanel at Approvals.', capture: 'ab-task-board', featureId: 'for-you' }
@@ -294,8 +294,8 @@ const PRS = {
     review: 'Approved (2/2)',
     ci: 'Passed',
     commit: '306b4e9',
-    mergedAt: '19 Dec · 14:05',
-    deployments: ['Merged to build/v2 · Missing from production v2.7.0'],
+    mergedAt: '19 Dec 09:05',
+    deployments: ['Merged to build/v2 · Missing from production v2.7.0 (Planned · 22 Dec)'],
     release: '',
     tasks: [3],
     verification: {
@@ -318,8 +318,8 @@ const PRS = {
     review: 'Approved (1/1)',
     ci: 'Passed (rc staging e2e timed out)',
     commit: '311f7c0',
-    mergedAt: '19 Dec · 15:10',
-    deployments: ['Candidate v2.7.1-rc.1 · Staging e2e failed on second-peer join'],
+    mergedAt: '19 Dec 10:05',
+    deployments: ['Candidate v2.7.1-rc.1 (Planned · 22 Dec) · Staging e2e failed 19 Dec 10:20'],
     release: 'v2.7.1-rc.1',
     tasks: [4, 6],
     verification: {
@@ -432,6 +432,17 @@ export function mount(root, ctx) {
   const delivered = s.scenario === 'delivery'
   const d07Ready = () => delivered || !!l.d07Done
   const owner = (n) => (l.taken[n] ? 'You' : task(n).owner)
+  const u12Unit = () => s.expiry || s.question?.recommended || 'Each action once'
+  const u12AgreedText = () => `Agreed: ${u12Unit()} (You + Theo)`
+  const specRef = (n) => (n === 4 && s.agreed ? `Uses U12: ${u12Unit()}` : SPECS[n].ref)
+  const specDod = (n) => (n === 4 && s.agreed ? `Implement agreed badge unit (${u12Unit()}) and pass 2-role count check.` : SPECS[n].dod)
+  const specOutcomeNote = (n) => (n === 4 && s.agreed ? `${u12AgreedText()}. PR #311 count fixture is in v2.7.1-rc.1; ready to wire the badge counting rule.` : SPECS[n].outcomeNote)
+  const specWhiteboardNote = (n) => (n === 4 && s.agreed ? `${u12AgreedText()}. Wire the confirmed unit on top of PR #311’s 15-action fixture.` : SPECS[n].whiteboardNote)
+  const actionableTasks = () => ids.filter((n) => ['Ready to start', 'In progress', 'Partly deployed'].includes(status(n)))
+  const offlineTitle = 'Connect your agent to use this'
+  const offlineBanner = () => !s.connected
+    ? `<div class="ux-offline">${icon('agent')}<span><strong>Agent offline · manual work available</strong> — Connect your agent to delegate or ask for investigation.</span>${btn('connect-agent', 'Connect agent', 'primary')}</div>`
+    : ''
 
   const prsFor = (n) => {
     if (!delivered) return []
@@ -479,7 +490,7 @@ export function mount(root, ctx) {
     if (n === 3) return delivered ? 'Partly deployed (#305 live · #306 missing from prod)' : (d07Ready() ? 'OR-2 contract ready · Can start in P2' : 'Waiting on OR-2 complete list')
     if (n === 4) {
       if (!s.agreed) return delivered ? 'Blocked by U12 (#311 fixture in rc only)' : 'Blocked by U12 (Plan map · badge unit)'
-      return d07Ready() ? 'U12 confirmed · Ready to wire badge' : 'U12 confirmed · Waiting on OR-1'
+      return d07Ready() ? `${u12AgreedText()} · Ready to wire badge` : `${u12AgreedText()} · Waiting on OR-1`
     }
     if (n === 5) return delivered ? 'PR #313 open in review · Optional in P2' : 'Task contract in review (no PR yet)'
     if (n === 6) return delivered ? 'v2-team e2e timed out on v2.7.1-rc.1 · No recorded run' : (d07Ready() ? 'Fixture prep ready · E2E waits on OR-4 & U12' : 'Waiting on OR-3 and OR-4')
@@ -488,7 +499,7 @@ export function mount(root, ctx) {
 
   const tag = (st) => `<span class="tm-tag" style="--tone:var(--${TONES[st] || 'muted'})">${e(st)}</span>`
   const btn = (action, label, cls = '', extra = '') => `<button type="button" class="btn ${cls}" data-act="${action}" ${extra}>${label}</button>`
-  const goBtn = (page, id, label) => btn(`go:${page}:${id}`, `${e(label)} ↗`, 'quiet')
+  const goBtn = (page, id, label) => btn(`go:${page}:${id}`, e(label), 'quiet')
   const prSummary = (n) => {
     const list = prsFor(n)
     if (!list.length) return delivered ? 'No PR yet' : 'Planning · no PRs yet'
@@ -510,7 +521,7 @@ export function mount(root, ctx) {
     const filterOk =
       l.filter === 'All' ||
       l.filter === bucket ||
-      (l.filter === 'Mine' && ['Theo', 'You'].includes(owner(n)))
+      (l.filter === 'Mine' && owner(n) === 'You')
     const fieldsOk = fieldsOf(n).every((val, i) => !l.fields[i] || l.fields[i] === val)
     return filterOk && fieldsOk
   }
@@ -621,10 +632,10 @@ export function mount(root, ctx) {
       <div class="tm-empty">
         <p class="eyebrow">Agent Board · Planning pipeline</p>
         <h1>Tasks not proposed yet</h1>
-        <p class="muted">Start the Planning pipeline Epic from an idea or your own sources. Publish Brief v1 and confirm the first Plan map branches to propose OR-1 through OR-6.</p>
+        <p class="muted">Start the Planning pipeline Epic from an idea or your own sources. Publish a brief and confirm the first Plan map branches to propose parallel tasks.</p>
         <div class="tm-row">
           ${btn('go:workshop:', 'Collect sources in Workshop', 'primary')}
-          ${s.briefVersion ? btn('go:brief:v1', 'Review Brief v' + s.briefVersion) : ''}
+          ${s.briefVersion ? btn('go:brief:v' + s.briefVersion, 'Review Brief v' + s.briefVersion) : ''}
           ${btn('go:plan:', 'Inspect Plan map', 'quiet')}
         </div>
       </div>`
@@ -645,7 +656,7 @@ export function mount(root, ctx) {
   wireEvents()
 
   function renderMapShell() {
-    const readyCount = ids.filter((n) => status(n) === 'Ready to start').length
+    const actionableCount = actionableTasks().length
     root.innerHTML = `
       <div class="tm-shell">
         <header class="tm-head">
@@ -655,12 +666,13 @@ export function mount(root, ctx) {
               <h1>Task map</h1>
             </div>
             <div class="tm-row tm-head-actions">
-              ${!delivered ? btn('d07-agree', d07Ready() ? icon('check') + ' D07 derivation ready' : 'Confirm D07 derivation (OR-1)', d07Ready() ? '' : 'primary', d07Ready() ? 'disabled' : '') : ''}
-              ${btn('panel:ready', `Parallel work${readyCount ? ` (${readyCount})` : ''}`, delivered ? 'primary' : '')}
+              ${!delivered ? btn('d07-agree', d07Ready() ? icon('check') + ' D07 derivation ready' : 'Confirm D07 derivation (OR-1)', d07Ready() || !s.connected ? '' : 'primary', d07Ready() ? 'disabled title="D07 derivation already confirmed"' : '') : ''}
+              ${btn('panel:ready', `Parallel work${actionableCount ? ` (${actionableCount})` : ''}`, delivered && s.connected ? 'primary' : '')}
               ${btn('panel:phase:0', 'Phase outcomes')}
               ${btn('view', l.delivery ? 'Map view' : 'Delivery view')}
             </div>
           </div>
+          ${offlineBanner()}
           <div class="tm-filter-bar">
             <div class="tm-row tm-filters" role="group" aria-label="Status filters">
               ${FILTERS.map((f) => btn('filter:' + f, e(f), 'quiet tm-pill', `aria-pressed="${l.filter === f}"`)).join('')}
@@ -685,6 +697,7 @@ export function mount(root, ctx) {
 
         <div class="tm-workspace">
           <div class="tm-viewport dots" ${l.delivery ? 'hidden' : ''}>
+            <div class="tm-filter-empty" hidden aria-live="polite"></div>
             <div class="tm-world">
               ${PHASES.map((p, i) => `
                 <section class="tm-phase" data-phase="${i}" style="left:${i * 454 + 16}px">
@@ -696,7 +709,7 @@ export function mount(root, ctx) {
                     <strong>${e(p.title)}</strong>
                     <span class="tm-phase-desc">${e(p.description)}</span>
                   </button>
-                  ${p.tasks.map((n) => `<article class="tm-card" data-node data-task="${n}" tabindex="0"></article>`).join('')}
+                  ${p.tasks.map((n) => `<article class="tm-card" role="region" aria-label="OR-${n}: ${e(task(n).title)}" data-node data-task="${n}" tabindex="0"></article>`).join('')}
                 </section>`).join('')}
               <svg class="tm-links" width="1260" height="820" aria-hidden="true"></svg>
             </div>
@@ -715,7 +728,11 @@ export function mount(root, ctx) {
     const viewport = $('.tm-viewport')
     if (viewport && viewport.clientWidth > 700) {
       canvas = ctx.canvas(viewport, board, { width: 1260, height: 820, fit: true })
-      if (l.transform) board.style.transform = l.transform
+      if (l.transform) {
+        board.style.transform = l.transform
+      } else if (canvas.scale < 0.8) {
+        canvas.zoomBy(0.8 / canvas.scale)
+      }
       observer = new MutationObserver(adaptCards)
       observer.observe(board, { attributes: true, attributeFilter: ['style'] })
       adaptCards()
@@ -757,7 +774,7 @@ export function mount(root, ctx) {
       <div class="tm-card-cond ${st.startsWith('Blocked') ? 'is-blocked' : ''}">${e(condition(n))}</div>
       <div class="tm-card-normal">
         <div class="tm-meta-row">
-          <span>${e(owner(n))} · ${e(spec.ref)}</span>
+          <span>${e(owner(n))} · ${e(specRef(n))}</span>
           ${run ? `<span class="tm-agent-pill">Agent: ${e(run.state)}</span>` : ''}
         </div>
         <div class="tm-pr-line">${e(prSummary(n))}</div>
@@ -770,8 +787,8 @@ export function mount(root, ctx) {
         ${prList.length ? `<div class="tm-pr-chips">${prList.map((k) => `<span class="tm-chip" style="--tone:var(--${PRS[k].tone})">#${k} ${e(PRS[k].env)}</span>`).join('')}</div>` : ''}
       </div>
       <div class="tm-card-foot">
-        <span class="muted">Double-click to open</span>
-        ${btn('open:' + n, 'Open ↗', 'quiet tm-open-inline')}
+        <span class="tm-hint">Double-click to open</span>
+        ${btn('open:' + n, 'Open', 'quiet tm-open-inline')}
       </div>`
   }
 
@@ -781,6 +798,7 @@ export function mount(root, ctx) {
       const el = $(`[data-task="${n}"]`)
       if (!el) continue
       el.innerHTML = cardMarkup(n)
+      el.setAttribute('aria-label', `OR-${n}: ${task(n).title}, ${status(n)}`)
       const defaultTop = n === PHASES[phaseOf(n)].tasks[0] ? 124 : 448
       el.style.top = (l.positions[n]?.y ?? defaultTop) + 'px'
       el.style.left = (l.positions[n]?.x ?? 14) + 'px'
@@ -788,13 +806,14 @@ export function mount(root, ctx) {
     const d07Btn = $('[data-act="d07-agree"]')
     if (d07Btn) {
       d07Btn.innerHTML = d07Ready() ? icon('check') + ' D07 derivation ready' : 'Confirm D07 derivation (OR-1)'
-      d07Btn.classList.toggle('primary', !d07Ready())
+      d07Btn.classList.toggle('primary', !d07Ready() && s.connected)
       d07Btn.disabled = d07Ready()
+      d07Btn.title = d07Ready() ? 'D07 derivation already confirmed' : ''
     }
     const readyBtn = $('[data-act="panel:ready"]')
     if (readyBtn) {
-      const readyCount = ids.filter((n) => status(n) === 'Ready to start').length
-      readyBtn.textContent = `Parallel work${readyCount ? ` (${readyCount})` : ''}`
+      const actionableCount = actionableTasks().length
+      readyBtn.textContent = `Parallel work${actionableCount ? ` (${actionableCount})` : ''}`
     }
     PHASES.forEach((p, i) => {
       const head = $(`[data-phase="${i}"] .eyebrow`)
@@ -878,7 +897,7 @@ export function mount(root, ctx) {
 
       return `
         <g data-edge="${ed.from} ${ed.to}" style="color:var(--${tone})">
-          <path d="${d}" fill="none" stroke="currentColor" stroke-width="2" ${ed.ok ? '' : 'stroke-dasharray="5 4"'} />
+          <path d="${d}" fill="none" stroke="currentColor" stroke-width="2" ${ed.suggested ? 'stroke-dasharray="5 4"' : ''} />
           <rect x="${lx - bw / 2}" y="${ly - 11}" width="${bw}" height="22" rx="6" fill="#fff" stroke="currentColor" stroke-width="1.2" />
           <text x="${lx}" y="${ly + 3.5}" text-anchor="middle" fill="currentColor" font-size="10.5" font-weight="600">${e(badge)}</text>
         </g>`
@@ -889,19 +908,35 @@ export function mount(root, ctx) {
     $$('[data-act^="filter:"]').forEach((el) => {
       el.setAttribute('aria-pressed', String(el.dataset.act === 'filter:' + l.filter))
     })
+    const matchingIds = ids.filter(matches)
+    const emptyFilter = matchingIds.length === 0
+    const filterNotice = $('.tm-filter-empty')
+    if (filterNotice) {
+      filterNotice.hidden = !emptyFilter
+      if (emptyFilter) {
+        const msg = l.filter === 'Blocked'
+          ? 'Nothing blocked — all tasks have their prerequisites met.'
+          : l.filter === 'Mine'
+            ? 'No tasks assigned to You yet — use Take task on any card or in Parallel work to claim one.'
+            : `No tasks match “${l.filter}”.`
+        filterNotice.innerHTML = `<span>${e(msg)}</span>${btn('reset', 'Show all', 'quiet')}`
+      }
+    }
     const related = new Set(l.selected)
     $$('[data-edge]').forEach((el) => {
       const [a, b] = el.dataset.edge.split(' ').map(Number)
       const connected = l.selected.includes(a) || l.selected.includes(b)
       if (connected) { related.add(a); related.add(b) }
-      el.style.opacity = l.selected.length && !connected ? '0.24' : '1'
+      el.style.opacity = l.selected.length && !connected ? '0.45' : '1'
     })
     for (const n of ids) {
       const el = $(`[data-task="${n}"]`)
       if (!el) continue
       const isMatch = matches(n)
       const isPicked = l.selected.includes(n)
-      el.classList.toggle('tm-fade', !isMatch || (l.selected.length > 0 && !related.has(n)))
+      const dimByFilter = !emptyFilter && !isMatch
+      const dimBySelection = l.selected.length > 0 && !related.has(n)
+      el.classList.toggle('tm-fade', !isPicked && (dimByFilter || dimBySelection))
       el.classList.toggle('tm-picked', isPicked)
       const toggle = el.querySelector('[data-act^="toggle:"]')
       if (toggle) {
@@ -920,13 +955,13 @@ export function mount(root, ctx) {
             <span class="muted">${l.selected.length === 1 ? e(condition(first)) : `${l.selected.length} tasks selected`}</span>
           </div>
           <div class="tm-row">
-            ${l.selected.length === 1 ? btn('open:' + first, 'Open workspace', 'primary') + btn('panel:phase:' + phaseOf(first), 'Phase outcome') : ''}
-            ${canDelegate ? btn('panel:delegate', l.selected.length > 1 ? `Review parallel delegation (${l.selected.length})` : 'Delegate to agent', l.selected.length > 1 ? 'primary' : '') : ''}
+            ${l.selected.length === 1 ? btn('open:' + first, 'Open workspace', s.connected ? 'primary' : '') + btn('panel:phase:' + phaseOf(first), 'Phase outcome') : ''}
+            ${canDelegate ? btn('panel:delegate', l.selected.length > 1 ? `Review parallel delegation (${l.selected.length})` : 'Delegate to agent', l.selected.length > 1 && s.connected ? 'primary' : '', !s.connected ? `disabled title="${offlineTitle}"` : '') : ''}
             ${btn('clear', 'Clear', 'quiet')}
           </div>`
       } else {
-        const visible = ids.filter(matches).length
-        bar.innerHTML = `<span class="muted">${visible} of ${ids.length} tasks match · Click a card to trace dependencies, Shift-click to multi-select, double-click to open</span>`
+        const visible = matchingIds.length
+        bar.innerHTML = `<span class="muted">${visible === 0 && l.filter === 'Blocked' ? 'Nothing blocked' : `${visible} of ${ids.length} tasks match`} · Click a card to trace dependencies, Shift-click to multi-select, double-click to open</span>`
       }
     }
     if (l.delivery) renderDeliveryView()
@@ -975,13 +1010,14 @@ export function mount(root, ctx) {
                   <div class="tm-row">
                     <strong>OR-${n}</strong>
                     ${tag(status(n))}
-                    <span class="muted">${e(owner(n))} · ${e(SPECS[n].ref)}</span>
+                    <span class="muted">${e(owner(n))} · ${e(specRef(n))}</span>
                   </div>
-                  ${btn('open:' + n, 'Open workspace ↗', 'quiet')}
+                  ${btn('open:' + n, 'Open workspace', 'quiet')}
                 </div>
                 <h3>${e(task(n).title)}</h3>
                 <p class="muted">${e(condition(n))}</p>
                 ${n === 4 && !s.agreed ? `<div class="tm-callout warn"><strong>Why merged PR #311 does not finish OR-4:</strong> PR #311 merged the 15-action count fixture ahead of U12 so it is in v2.7.1-rc.1, while the badge counting rule stays blocked until Product decides U12 and Theo confirms.<div class="tm-row">${btn('preview:plan:count', icon('link') + ' Preview U12')}${goBtn('plan', 'count', 'Open Plan map')}</div></div>` : ''}
+                ${n === 4 && s.agreed ? `<div class="tm-callout ok"><strong>${e(u12AgreedText())}:</strong> OR-4 is unblocked. PR #311 count fixture is already in v2.7.1-rc.1; ready to wire the badge counting rule.</div>` : ''}
                 ${n === 3 && delivered ? `<div class="tm-callout danger"><strong>Reconciliation gap (#306):</strong> Production v2.7.0 includes #305 and hotfix #309, but lacks merged #306 (inline link confirmation). Verify in Feature map and amend release notes.<div class="tm-row">${goBtn('evolution', 'v2.7.0', 'Inspect v2.7.0 in Evolution')}${goBtn('features', 'for-you', 'Verify For you')}</div></div>` : ''}
                 ${renderPrList(n, true)}
               </article>`).join('')}
@@ -998,6 +1034,8 @@ export function mount(root, ctx) {
     return `<div class="tm-pr-list">${list.map((k) => {
       const pr = PRS[k]
       const sharedWith = pr.tasks.filter((id) => id !== n)
+      const verStatus = k === 311 && s.agreed ? `Fixture in v2.7.1-rc.1 · ${u12AgreedText()}` : pr.verification.status
+      const verDetail = k === 311 && s.agreed ? `Fixture merged in v2.7.1-rc.1 and ${u12AgreedText()}. Staging v2-team e2e still timed out when a second peer joined (OR-6).` : pr.verification.detail
       return `
         <div class="tm-pr-item ${pr.verification.failed && (n === 3 || n === 6) ? 'is-failed' : ''}">
           <div class="tm-row tm-between">
@@ -1016,11 +1054,11 @@ export function mount(root, ctx) {
               <div><dt>CI</dt><dd>${e(pr.ci)}</dd></div>
               <div><dt>Merge</dt><dd><code>${e(pr.commit)}</code> · ${e(pr.mergedAt)}</dd></div>
               <div><dt>Deployments</dt><dd>${e(pr.deployments.join(' → '))}</dd></div>
-              <div><dt>Verification</dt><dd>${e(pr.verification.status)}</dd></div>
-            </dl>` : `<p class="muted">${e(pr.branch)} · ${e(pr.review)} · CI ${e(pr.ci)} · ${e(pr.verification.status)}</p>`}
+              <div><dt>Verification</dt><dd>${e(verStatus)}</dd></div>
+            </dl>` : `<p class="muted">${e(pr.branch)} · ${e(pr.review)} · CI ${e(pr.ci)} · ${e(verStatus)}</p>`}
           ${pr.verification.failed && (n === 3 || n === 6) ? `
             <div class="tm-callout danger">
-              <strong>${n === 3 ? 'Missing from production deploy:' : 'Failed rc staging check:'}</strong> ${e(pr.verification.detail)}
+              <strong>${n === 3 ? 'Missing from production deploy:' : 'Failed rc staging check:'}</strong> ${e(verDetail)}
               ${renderCaptureBox(pr.verification.capture, 'Capture pending · run the v2-team e2e')}
               <div class="tm-row">
                 ${goBtn('features', pr.verification.featureId, 'Inspect in Feature map')}
@@ -1043,7 +1081,7 @@ export function mount(root, ctx) {
     l.panel = spec
     panel.hidden = false
     if (spec === 'ready') {
-      const ready = ids.filter((n) => ['Ready to start', 'In progress', 'Partly deployed'].includes(status(n)))
+      const ready = actionableTasks()
       panel.innerHTML = `
         <div class="tm-panel-head">
           <div><span class="eyebrow">Recommendations</span><h2>Safe parallel work</h2></div>
@@ -1051,11 +1089,11 @@ export function mount(root, ctx) {
         </div>
         <div class="tm-panel-body">
           <p class="muted">Tasks whose prerequisites hold can start concurrently, even across different phases.</p>
-          ${!delivered && !d07Ready() ? `<div class="tm-callout"><strong>Unlock downstream work:</strong> Confirming the D07 single-derivation contract in OR-1 unblocks OR-2 (P1), OR-3 (P2), and OR-6 fixture prep (P3) while OR-4 stays blocked on U12.<div class="tm-row">${btn('d07-agree', 'Confirm D07 derivation (OR-1)', 'primary')}</div></div>` : ''}
+          ${!delivered && !d07Ready() ? `<div class="tm-callout"><strong>Unlock downstream work:</strong> Confirming the D07 single-derivation contract in OR-1 unblocks OR-2 (P1), OR-3 (P2), and OR-6 fixture prep (P3)${s.agreed ? '' : ' while OR-4 stays blocked on U12'}.<div class="tm-row">${btn('d07-agree', 'Confirm D07 derivation (OR-1)', s.connected ? 'primary' : '')}</div></div>` : ''}
           ${ready.length ? `
             <div class="tm-row tm-between">
               <strong>${ready.length} actionable now</strong>
-              ${ready.length > 1 ? btn('select-ready', 'Select all for delegation', 'primary') : ''}
+              ${ready.length > 1 ? btn('select-ready', 'Select all for delegation', s.connected ? 'primary' : '', !s.connected ? `disabled title="${offlineTitle}"` : '') : ''}
             </div>
             <div class="tm-rec-list">
               ${ready.map((n) => `
@@ -1087,7 +1125,13 @@ export function mount(root, ctx) {
           <p class="muted">Agents write proposals and replies, never approve. Each task keeps its own owner, conversation, evidence, and PR record.</p>
           <div class="tm-stack">
             <strong class="eyebrow">Included tasks (${targets.length})</strong>
-            ${targets.map((n) => `<div class="tm-mini-row"><span><strong>OR-${n}</strong> · ${e(task(n).title)}</span><span class="muted">Owner: ${e(owner(n))}</span></div>`).join('')}
+            ${targets.map((n) => {
+              const own = owner(n)
+              const runner = own === 'You'
+                ? 'Owner: You · Runs on Your agent'
+                : `Owner: ${own} · Runs on Your agent on ${own}’s behalf (proposal sent to ${own})`
+              return `<div class="tm-mini-row"><span><strong>OR-${n}</strong> · ${e(task(n).title)}</span><span class="muted">${e(runner)}</span></div>`
+            }).join('')}
           </div>
           <div class="tm-stack">
             <strong class="eyebrow">Conflict assessment</strong>
@@ -1109,9 +1153,9 @@ export function mount(root, ctx) {
             <span class="eyebrow">Instructions for your agent</span>
             <textarea rows="3" data-draft="delegate" placeholder="Keep PRs scoped per task and derive everything from needs-you.ts…">${e(draftNote)}</textarea>
           </label>
-          ${l.pendingDelegation ? `<div class="tm-callout danger"><strong>Agent disconnected:</strong> Your delegation request for ${l.pendingDelegation.tasks.map((n) => 'OR-' + n).join(', ')} is preserved. Connect an agent to resume or keep working manually.<div class="tm-row">${btn('connect-agent', 'Connect agent')}${btn('run-delegate', 'Retry delegation', 'primary')}</div></div>` : ''}
+          ${!s.connected ? `<div class="tm-callout warn"><strong>Agent offline · manual work available</strong>${l.pendingDelegation ? ` — Your delegation request for ${l.pendingDelegation.tasks.map((n) => 'OR-' + n).join(', ')} is preserved.` : ' — Connect your agent to start these assignments.'}<div class="tm-row">${btn('connect-agent', 'Connect agent', 'primary')}</div></div>` : ''}
           <div class="tm-row">
-            ${btn('run-delegate', `Start ${targets.length} separate ${targets.length === 1 ? 'assignment' : 'assignments'}`, 'primary')}
+            ${btn('run-delegate', `Start ${targets.length} separate ${targets.length === 1 ? 'assignment' : 'assignments'}`, s.connected ? 'primary' : '', !s.connected ? `disabled title="${offlineTitle}"` : '')}
             ${btn('close-panel', 'Cancel', 'quiet')}
           </div>
         </div>`
@@ -1134,10 +1178,12 @@ export function mount(root, ctx) {
             ${p.criteria.map((c) => {
               const autoMet = c.auto && c.check(delivered, s)
               const checked = autoMet || !!l.phaseCriteria[c.id]
+              const label = c.id === 'p3-u12' && s.agreed ? `U12 ${u12AgreedText()}` : c.label
+              const reason = c.auto ? (autoMet ? 'Auto-verified from trusted evidence' : 'Automatically satisfied once trusted evidence lands') : ''
               return `
                 <label class="tm-check-row">
-                  <input type="checkbox" data-phase-crit="${c.id}" ${checked ? 'checked' : ''} ${c.auto ? 'disabled' : ''} />
-                  <span>${e(c.label)} <small class="muted">${c.auto ? (autoMet ? '· Auto-verified by evidence' : '· Waiting for trusted evidence') : '· Human confirmation'}</small></span>
+                  <input type="checkbox" data-phase-crit="${c.id}" ${checked ? 'checked' : ''} ${c.auto ? `disabled title="${reason}"` : ''} />
+                  <span>${e(label)} <small class="muted">${c.auto ? (autoMet ? '· Auto-verified by evidence' : '· Waiting for trusted evidence') : '· Human confirmation'}</small></span>
                 </label>`
             }).join('')}
           </div>
@@ -1190,8 +1236,8 @@ export function mount(root, ctx) {
     const activeTab = l.tabs[n] || 'Overview'
     root.innerHTML = `
       <div class="tm-page">
+        ${offlineBanner()}
         <div class="tm-page-top">
-          ${btn('back-map', icon('back') + ' Task map', 'quiet')}
           <div class="tm-row">
             ${btn('preview:plan:' + spec.planId, icon('link') + ' Preview ' + spec.planLabel)}
             ${goBtn('plan', spec.planId, 'Open plan')}
@@ -1203,7 +1249,7 @@ export function mount(root, ctx) {
           <div class="tm-row">
             <strong class="tm-id">OR-${n}</strong>
             ${tag(st)}
-            <span class="muted">${e(owner(n))} · ${p.code} (${e(p.title)}) · ${e(spec.ref)} · ${spec.points} pts</span>
+            <span class="muted">${e(owner(n))} · ${p.code} (${e(p.title)}) · ${e(specRef(n))} · ${spec.points} pts</span>
             ${spec.optional ? '<span class="tm-opt">Optional</span>' : ''}
           </div>
           <div class="tm-row tm-between">
@@ -1218,7 +1264,7 @@ export function mount(root, ctx) {
           ${TABS.map((t) => btn('tab:' + t, t, 'quiet tm-tab', `role="tab" aria-selected="${activeTab === t}"`)).join('')}
         </nav>
         <div class="tm-page-grid">
-          <main class="tm-main"></main>
+          <div class="tm-main"></div>
           <aside class="tm-side"></aside>
         </div>
       </div>`
@@ -1248,13 +1294,21 @@ export function mount(root, ctx) {
               ${goBtn('plan', 'count', 'Resolve U12 in Plan map')}
             </div>
           </div>` : ''}
+        ${n === 4 && s.agreed ? `
+          <div class="tm-callout ok">
+            <strong>${e(u12AgreedText())}</strong> — OR-4 is unblocked. PR #311 count fixture is already in v2.7.1-rc.1; ready to wire the badge counting rule.
+            <div class="tm-row">
+              ${btn('preview:plan:count', icon('link') + ' Preview U12 decision')}
+              ${goBtn('plan', 'count', 'Open U12 in Plan map')}
+            </div>
+          </div>` : ''}
         ${n === 3 && delivered ? `
           <div class="tm-callout danger">
             <strong>Partly deployed:</strong> PR #305 is live in v2.7.0, while merged PR #306 (confirm/reject suggested links inside For you) is missing from the production deploy.
             <div class="tm-row">${goBtn('evolution', 'v2.7.0', 'Inspect v2.7.0 reconciliation')}</div>
           </div>` : ''}
         <section class="tm-card-section">
-          <span class="eyebrow">Task contract · ${e(spec.ref)}</span>
+          <span class="eyebrow">Task contract · ${e(specRef(n))}</span>
           <h2>Objective &amp; scope</h2>
           <p><strong>Objective:</strong> ${e(spec.objective)}</p>
           <p><strong>Scope:</strong> ${e(spec.scope)}</p>
@@ -1265,15 +1319,19 @@ export function mount(root, ctx) {
             <div><span class="eyebrow">Definition of done</span><h2>Acceptance criteria (${ch.filter((c) => c.done).length}/${ch.length})</h2></div>
             <span class="muted">Task completion ≠ feature verification</span>
           </div>
-          <p class="muted">${e(spec.dod)}</p>
+          <p class="muted">${e(specDod(n))}</p>
           <div class="tm-stack">
-            ${ch.map((c) => `
-              <label class="tm-check-row">
-                <input type="checkbox" data-task-crit="${c.id}" ${c.done ? 'checked' : ''} ${c.id === 'c4-2' ? 'disabled' : ''} />
-                <span>${e(c.label)} <small class="muted">${c.auto ? '· Evidence-backed' : '· Human review'}</small></span>
-              </label>`).join('')}
+            ${ch.map((c) => {
+              const label = c.id === 'c4-2' && s.agreed ? `U12 ${u12AgreedText()}` : c.label
+              const disAttr = c.id === 'c4-2' ? `disabled title="${s.agreed ? 'Satisfied by Plan map decision U12' : 'Decide and confirm U12 in Plan map to satisfy this criterion'}"` : ''
+              return `
+                <label class="tm-check-row">
+                  <input type="checkbox" data-task-crit="${c.id}" ${c.done ? 'checked' : ''} ${disAttr} />
+                  <span>${e(label)} <small class="muted">${c.auto ? '· Evidence-backed' : '· Human review'}</small></span>
+                </label>`
+            }).join('')}
           </div>
-          <p class="muted tm-note-line">${e(spec.outcomeNote)}</p>
+          <p class="muted tm-note-line">${e(specOutcomeNote(n))}</p>
         </section>
         <section class="tm-card-section">
           <span class="eyebrow">Dependencies &amp; lineage</span>
@@ -1307,7 +1365,7 @@ export function mount(root, ctx) {
               <div class="tm-wb-node" data-node style="left:24px;top:24px;width:270px">
                 <span class="eyebrow">Code reference</span>
                 <strong>${e(spec.codeRef)}</strong>
-                <p class="muted">${e(spec.whiteboardNote)}</p>
+                <p class="muted">${e(specWhiteboardNote(n))}</p>
               </div>
               <div class="tm-wb-node" data-node style="left:320px;top:24px;width:296px">
                 <span class="eyebrow">${spec.capture ? 'Reference capture' : 'v2.7.0 UI capture'}</span>
@@ -1325,7 +1383,7 @@ export function mount(root, ctx) {
               <input type="text" data-draft="pin-${n}" value="${e(l.drafts['pin-' + n] || '')}" placeholder="Ask about needsYou derivation, Yjs sync, or v2-team e2e…" />
             </label>
             <div class="tm-row">
-              ${btn('add-pin:' + n, 'Pin & ask agent', 'primary')}
+              ${btn('add-pin:' + n, s.connected ? 'Pin & ask agent' : 'Save pin manually', s.connected ? 'primary' : '')}
               ${btn('pin-mode', 'Cancel', 'quiet')}
             </div>
           </div>
@@ -1335,10 +1393,10 @@ export function mount(root, ctx) {
               <div class="tm-pin-card">
                 <div class="tm-row tm-between">
                   <strong>#${idx + 1} · ${e(pin.author)}</strong>
-                  ${!pin.reply ? btn('ask-pin:' + n + ':' + pin.id, 'Retry agent answer', 'quiet') : '<span class="tm-agent-pill">Agent replied</span>'}
+                  ${!pin.reply ? btn('ask-pin:' + n + ':' + pin.id, 'Retry agent answer', 'quiet', !s.connected ? `disabled title="${offlineTitle}"` : '') : '<span class="tm-agent-pill">Agent replied</span>'}
                 </div>
                 <p>${e(pin.text)}</p>
-                ${pin.reply ? `<div class="tm-agent-reply">${e(pin.reply)}</div>` : '<p class="muted">Awaiting agent connection to investigate.</p>'}
+                ${pin.reply ? `<div class="tm-agent-reply">${e(pin.reply)}</div>` : '<p class="ux-reason">Connect your agent to generate an investigation reply.</p>'}
               </div>`).join('') || '<p class="muted">No pins on this whiteboard yet.</p>'}
           </div>
         </section>`
@@ -1349,11 +1407,13 @@ export function mount(root, ctx) {
       }
     } else if (tab === 'Execution') {
       const run = l.runs[n]
+      const own = owner(n)
+      const runnerNote = own === 'You' ? 'Runs on Your agent.' : `Runs on Your agent on ${own}’s behalf (proposal sent to ${own} for review).`
       main.innerHTML = `
         <section class="tm-card-section">
           <div class="tm-row tm-between">
-            <div><span class="eyebrow">Ownership &amp; execution</span><h2>Accountable owner: ${e(owner(n))}</h2></div>
-            ${btn('delegate-single:' + n, run ? 'Re-run agent assignment' : 'Delegate to agent', 'primary')}
+            <div><span class="eyebrow">Ownership &amp; execution</span><h2>Accountable owner: ${e(own)}</h2><p class="ux-reason">${e(runnerNote)}</p></div>
+            ${btn('delegate-single:' + n, run ? 'Re-run agent assignment' : 'Delegate to agent', s.connected ? 'primary' : '', !s.connected ? `disabled title="${offlineTitle}"` : '')}
           </div>
           ${run ? `
             <div class="tm-callout ${run.state === 'Failed' ? 'danger' : 'ok'}">
@@ -1389,6 +1449,7 @@ export function mount(root, ctx) {
             </div>
           </div>
           ${n === 4 && !s.agreed ? `<div class="tm-callout warn"><strong>Partial delivery:</strong> PR #311 merged the 15-action count fixture into <code>v2.7.1-rc.1</code>, while the badge counting rule remains blocked until U12 is confirmed.</div>` : ''}
+          ${n === 4 && s.agreed ? `<div class="tm-callout ok"><strong>${e(u12AgreedText())}:</strong> PR #311 merged the 15-action count fixture into <code>v2.7.1-rc.1</code>. Ready to implement the agreed badge counting rule.</div>` : ''}
           ${renderPrList(n, false)}
         </section>`
     } else if (tab === 'History') {
@@ -1419,7 +1480,7 @@ export function mount(root, ctx) {
         <form class="tm-note-form" data-note-form="${n}">
           <textarea rows="3" data-draft="note-${n}" placeholder="Add a note or question on OR-${n}…">${e(draft)}</textarea>
           <div class="tm-row">
-            <button type="submit" class="btn primary">Post note</button>
+            <button type="submit" class="btn ${s.connected ? 'primary' : ''}">Post note</button>
           </div>
         </form>
       </div>`
@@ -1478,17 +1539,22 @@ export function mount(root, ctx) {
     l.drafts['pin-' + n] = ''
     l.pinMode = false
     addHistory(n, 'You', `Pinned question on whiteboard: "${text}"`)
-    investigatePin(n, pin)
+    if (s.connected) {
+      investigatePin(n, pin)
+    } else {
+      ctx.toast('Pin saved manually · Agent offline')
+    }
     renderTaskTab(n, 'Whiteboard')
   }
 
   function investigatePin(n, pin) {
+    if (!s.connected) return
     const handle = ctx.job(`Investigate whiteboard pin on OR-${n}`)
     if (!handle) {
       ctx.toast('Pin saved · Connect agent to generate response')
       return
     }
-    pin.reply = `Theo’s agent (${SPECS[n].expertise}): Checked ${SPECS[n].codeRef}. ${SPECS[n].whiteboardNote}`
+    pin.reply = `Theo’s agent (${SPECS[n].expertise}): Checked ${SPECS[n].codeRef}. ${specWhiteboardNote(n)}`
     handle.finish()
     addHistory(n, 'Theo’s agent', `Answered whiteboard pin on OR-${n}.`)
     ctx.toast('Agent replied to whiteboard pin')
@@ -1602,8 +1668,6 @@ export function mount(root, ctx) {
         ctx.preview(page, id)
       } else if (act.startsWith('open:')) {
         ctx.go('tasks', 'OR-' + act.split(':')[1])
-      } else if (act === 'back-map') {
-        ctx.go('tasks', '')
       } else if (act.startsWith('select:')) {
         const n = Number(act.split(':')[1])
         if (ev.shiftKey) {

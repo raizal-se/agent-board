@@ -333,3 +333,7 @@
   .ux-evolution .ev-stepactions .btn{flex:1 1 auto}
   .ux-evolution .ev-journey li{flex-basis:120px}
 }
+.ux-evolution .ux-offline{margin:0 0 14px}
+.ux-evolution .ev-hstatus{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.ux-evolution .ev-hstatus:empty{display:none}
+.ux-evolution .ev-refpair[data-preview]{cursor:default}

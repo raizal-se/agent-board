@@ -18,7 +18,7 @@
 .ux-plan .edges{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
 .ux-plan .edges path{fill:none;stroke:#a6b6ab;stroke-width:1.6}
 .ux-plan .edges path.on{stroke:var(--accent);stroke-width:2.2}
-.ux-plan .edges path.risky{stroke:var(--amber);stroke-dasharray:6 5}
+.ux-plan .edges path.risky{stroke:var(--amber)}
 .ux-plan .tools{position:absolute;left:16px;bottom:16px;display:flex;align-items:center;gap:2px;padding:3px;background:var(--paper);border:1px solid var(--line);border-radius:9px;box-shadow:0 4px 14px rgba(32,34,31,.08);cursor:default}
 .ux-plan .tools .btn{min-height:32px;padding:4px 9px}
 .ux-plan .tools .zoom{min-width:56px;font-variant-numeric:tabular-nums}
@@ -125,7 +125,6 @@
 .ux-plan .ptask input{font-weight:600}
 .ux-plan .ptask .row{margin:2px 0 0}
 .ux-plan .row.sticky{position:sticky;bottom:0;padding:10px 0;background:var(--paper);border-top:1px solid var(--line)}
-.ux-plan .btn[disabled]{opacity:.5;cursor:not-allowed}
 
 /* captures: real ab-* images carry a fixture caption; missing v2.7.0 captures show a placeholder */
 .ux-plan .pending{display:grid;place-items:center;aspect-ratio:16/10;width:100%;padding:12px;border:1px dashed #c4c8bf;border-radius:7px;background:var(--wash);color:var(--muted);font-size:12px;font-weight:550;text-align:center}
@@ -135,6 +134,12 @@
 .ux-plan .hd .sub{margin:2px 0 0;font-size:13px}
 .ux-plan .branches li>span:first-child{min-width:0}
 
+.ux-plan .ux-offline{margin:12px 0}
+.ux-plan .ux-reason{align-self:center}
+.ux-plan .tags .rec{color:var(--purple);border-color:color-mix(in srgb,var(--purple) 35%,white);background:color-mix(in srgb,var(--purple) 7%,white)}
+.ux-plan .pick input{accent-color:var(--blue);cursor:pointer}
+.ux-plan summary::marker{content:'▸ '}
+.ux-plan details[open]>summary::marker{content:'▾ '}
 @media (max-width:760px){
   .ux-plan .hd{padding:14px 16px 12px}
   .ux-plan .hd h1{font-size:26px}

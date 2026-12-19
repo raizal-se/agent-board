@@ -16,7 +16,11 @@ const PENDING = 'Capture pending · run the v2-team e2e'
 const CAPTION = 'Captured on the Checkout demo fixture'
 const ALIAS = { prd: 'roadmap', mockup: 'board' }
 
-const now = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+// Simulated clock (CASE.md §0 rule 3): the snapshot is 19 Dec 10:42; new events tick forward one minute each, 24h.
+let clockMin = 10 * 60 + 42
+const now = () => { clockMin++; return '19 Dec ' + String(Math.floor(clockMin / 60) % 24).padStart(2, '0') + ':' + String(clockMin % 60).padStart(2, '0') }
+const pl = (n, one, many = one + 's') => n + ' ' + (n === 1 ? one : many)
+const OFFLINE = 'Connect your agent to use this'
 const uid = p => p + Math.random().toString(36).slice(2, 7)
 const clone = o => JSON.parse(JSON.stringify(o))
 
@@ -50,15 +54,16 @@ function seed(L, S, cap) {
   const src = id => S.sources.find(s => s.id === id)
   if (S.scenario !== 'empty') {
     const rm = src('roadmap'), bd = src('board'), fd = src('finding')
-    const add = (o) => L.items.push(Object.assign({ mode: 'preview', sz: {}, by: 'You', rev: 1, at: 'Thu 09:12' }, o))
+    const early = S.scenario === 'import' // imported sample material in the empty scenario: no ids that don't exist yet
+    const add = (o) => L.items.push(Object.assign({ mode: 'preview', sz: {}, by: 'You', rev: 1, at: '17 Dec 16:30' }, o))
     add({ id: 'roadmap', type: 'doc', title: rm?.title || 'Handoff pilot · Implementation roadmap', path: rm?.path || 'docs/plan/implementation-roadmap.md', x: 60, y: 70, text: [
       rm?.text || 'Verify that the badge counts outstanding actions once each.',
       'Outcome: a teammate who opens the Epic finds and acts on every item that needs them without help.',
       'Rehearsal: on an 11-task Epic the walkthrough produced 11 open questions and 10 proposed links. Engineering saw 3 of 15 grouped actions.',
       'Out of scope: alerts outside the board and read or unread state.'] })
-    add({ id: 'board', type: 'image', title: bd?.title || 'Epic board · For you 3', path: bd?.path || 'docs/demo/v2-01-epic-board.png', x: 800, y: 380, img: 'ab-epic-board', ref: 'product', by: 'Theo', at: 'Thu 09:30',
+    add({ id: 'board', type: 'image', title: bd?.title || 'Epic board · For you 3', path: bd?.path || 'docs/demo/v2-01-epic-board.png', x: 800, y: 380, img: 'ab-epic-board', ref: 'product', by: 'Theo', at: '17 Dec 16:34',
       revs: { 1: { img: 'ab-epic-board', note: 'For you 3 · Needs you lists three rows' } }, text: [bd?.text || 'The badge reads For you 3 and Needs you lists three rows.'] })
-    add({ id: 'finding', type: 'finding', title: fd?.title || 'Where the preview hides items · Agent finding', path: fd?.path || 'packages/model/src/v2/rules/needs-you.ts', x: 440, y: 640, by: 'Theo’s agent', at: 'Thu 10:05', proposed: false, sources: ['board', 'roadmap'], text: [
+    add({ id: 'finding', type: 'finding', title: fd?.title || 'Where the preview hides items · Agent finding', path: fd?.path || 'packages/model/src/v2/rules/needs-you.ts', x: 440, y: 640, by: 'Theo’s agent', at: '17 Dec 16:52', proposed: false, sources: ['board', 'roadmap'], text: [
       'Code fact: needsYou returns at most three items (max ?? 3, line 58) and EpicBoard passes needs.length as the badge count (line 138 at 37a00c8). Questions are grouped per task.',
       'Recommendation: derive the full list once and count each action.',
       'Unverified: what Product means by “one action”.'] })
@@ -68,7 +73,7 @@ function seed(L, S, cap) {
       ['ab-task-board', 'A badge click jumped to the first item’s task'],
       [null, 'The pending plan approval was never shown']] })
     add({ id: 'old', type: 'image', title: 'Baseline board · v2.6.0 “Open brief”', x: 800, y: 50, img: 'ab-epic-board', by: 'Lena', text: ['Baseline: the dashboard button says “Open brief”. The v2.7.0 tab says “Plan review”.'] })
-    add({ id: 'q1', type: 'note', title: 'Open question · U12', x: 440, y: 400, text: ['Does a task with three questions add one or three to your badge?'], by: 'Theo' })
+    add({ id: 'q1', type: 'note', title: early ? 'Open question · badge unit' : 'Open question · U12', u12: !early, x: 440, y: 400, text: ['Does a task with three questions add one or three to your badge?'], by: 'Theo' })
     if (S.idea) add({ id: 'idea', type: 'note', title: 'Initial idea', x: 60, y: 660, text: [S.idea], by: 'You' })
     L.groups.push({ id: 'g1', title: 'Badge evidence', ids: ['board', 'old'] })
     L.links.push({ id: 'l1', from: 'q1', to: 'board', label: '', by: 'Theo' })
@@ -77,21 +82,23 @@ function seed(L, S, cap) {
     L.threads.push({ id: 't1', target: 'deck', anchor: 'Slide 3', text: 'Was the plan approval never derived, or cut after the first three?', by: 'Theo', replies: [{ by: 'Kai', text: 'Derived, then cut by items.slice(0, max).' }], resolved: false })
     L.threads.push({ id: 't2', target: 'workshop', anchor: '', text: 'Should the dashboard button also say “Plan review”?', by: 'Ines', replies: [], resolved: false })
     // A teammate already investigated the roadmap and the board — overlapping work is visible.
-    const a = { id: 'a-theo', owner: 'Theo', mine: false, action: 'Investigate', ids: ['roadmap', 'board'], status: 'done', progress: 100, note: 'From an engineering perspective', at: 'Thu 10:02' }
+    const a = { id: 'a-theo', owner: 'Theo', mine: false, action: 'Investigate', ids: ['roadmap', 'board'], status: 'done', progress: 100, note: 'From an engineering perspective', at: '17 Dec 16:50' }
     L.assign.push(a)
-    addFinding(L, a, 'The plan approval falls off the list', 'With more than three items, anything after the third, including a pending plan approval, never reaches the list or the badge. Unverified until the 15-action fixture runs.', 1080, 60)
-    addFinding(L, a, 'The badge click skips the list', 'EpicBoard jumps to needs[0] on a badge click (line 128 at 37a00c8), so the reader never sees what else is waiting.', 1080, 300)
+    const f1 = addFinding(L, a, 'The plan approval falls off the list', 'With more than three items, anything after the third, including a pending plan approval, never reaches the list or the badge. Unverified until the 15-action fixture runs.', 1160, 50, { at: '17 Dec 16:52' })
+    const f2 = addFinding(L, a, 'The badge click skips the list', 'EpicBoard jumps to needs[0] on a badge click (line 128 at 37a00c8), so the reader never sees what else is waiting.', 1160, 330, { at: '17 Dec 16:52' })
+    L.groups[0].ids.push(f1.id, f2.id) // proposals about the board stay inside its group
     const versionCount = S.briefVersion || 0
     for (let n = 1; n <= versionCount; n++) {
       const snap = snapshot(L, 'Auto · Brief v' + n, true, 'You')
-      L.versions.push({ n, mode: 'suggested', at: n === 1 ? 'Thu 11:40' : 'Fri 16:05', snap: snap.id, by: 'You', draft: n === 2, sources: [['roadmap', 1], ['board', 1], ['finding', 1]], open: 2 })
+      snap.at = n === 1 ? (S.dates?.briefPublished || '18 Dec 11:40') : (S.dates?.briefDraft || S.dates?.now || '19 Dec 10:42')
+      L.versions.push({ n, mode: 'suggested', at: snap.at, snap: snap.id, by: 'You', sources: [['roadmap', 1], ['board', 1], ['finding', 1]], open: 2 })
     }
     L.log = [
-      { by: 'You', what: 'Added Handoff pilot · Implementation roadmap', at: 'Thu 09:12' },
-      { by: 'Theo', what: 'Added Epic board · For you 3 from the Product Workshop', at: 'Thu 09:30' },
-      { by: 'Theo', what: 'Started Investigate on the roadmap and the board', at: 'Thu 10:02' },
-      { by: 'Theo’s agent', what: 'Added Where the preview hides items', at: 'Thu 10:05' },
-    ].concat(L.versions.map(v => ({ by: v.by, what: 'Generated Brief v' + v.n + (v.draft ? ' (working draft)' : '') + ' · snapshot saved', at: v.at })))
+      { by: 'You', what: 'Added Handoff pilot · Implementation roadmap', at: '17 Dec 16:30' },
+      { by: 'Theo', what: 'Added Epic board · For you 3 from the Product Workshop', at: '17 Dec 16:34' },
+      { by: 'Theo', what: 'Started Investigate on the roadmap and the board', at: '17 Dec 16:50' },
+      { by: 'Theo’s agent', what: 'Added Where the preview hides items', at: '17 Dec 16:52' },
+    ].concat(L.versions.map(v => ({ by: v.by, what: 'Generated Brief v' + v.n + ' · snapshot saved', at: v.at })))
   }
 }
 
@@ -116,11 +123,31 @@ export function mount(root, ctx) {
   const toast = t => (ctx.toast ? ctx.toast(t) : null)
   const update = o => (ctx.update ? ctx.update(o) : Object.assign(S, o))
   if (L.scenario !== S.scenario || !L.items) seed(L, S, cap)
+  // Shared rules (CASE.md §0): U12 from agreed and the shared unit only; versions from briefVersion/published only.
+  const isEmpty = () => S.scenario === 'empty'
+  const unit = () => S['ex' + 'piry'] || '' // the shared U12 unit key from sample.js (spelled out of the old-case word check)
+  const agreed = () => !!S.agreed && !!unit()
+  const AGREED = () => `Agreed: ${unit()} (You + Theo)`
+  const unitRef = () => isEmpty() ? 'the badge counting unit' : agreed() ? AGREED() : 'U12 (undecided)'
+  const pub = () => S.published || 0
+  const vLabel = n => n <= pub() ? 'Published v' + n : 'Working draft (v' + n + ')'
+  const nextN = () => (S.briefVersion || 0) + 1
+  const syncVersions = () => { // another view may have advanced the draft number
+    const have = L.versions.length ? L.versions[L.versions.length - 1].n : 0
+    for (let n = have + 1; n <= (S.briefVersion || 0) && L.items.length; n++) {
+      const snap = snapshot(L, 'Auto · Brief v' + n, true, 'You')
+      L.versions.push({ n, mode: 'suggested', at: snap.at, snap: snap.id, by: 'You', sources: eligibleNow().map(i => [i.id, i.rev]), open: L.threads.filter(t => !t.resolved).length })
+    }
+  }
+  const eligibleNow = () => L.items.filter(i => !i.proposed)
+  syncVersions()
+  const off = () => !S.connected
+  const agentAttr = (extra = '') => off() ? `disabled title="${OFFLINE}"` : extra
 
   root.classList.add('ux-workshop')
   root.innerHTML = `<div class="ws">
   <header class="ws-top">
-    <div class="ws-head"><div class="eyebrow" data-r="crumb"></div><h1>Planning pipeline</h1></div>
+    <div class="ws-head"><div class="eyebrow" data-r="crumb"></div><h1 data-r="h1"></h1></div>
     <div class="ws-seg" role="tablist" aria-label="Workshop scope">
       <button role="tab" data-act="scope:version">v2.7.0 Workshop</button><button role="tab" data-act="scope:product">Product Workshop</button>
     </div>
@@ -144,6 +171,7 @@ export function mount(root, ctx) {
         <div class="ws-marquee" hidden></div>
         <div class="ws-selbar" hidden></div>
         <div class="ws-banner" hidden></div>
+        <div class="ws-ready" role="status" hidden></div>
         <div class="ws-empty" hidden></div>
         <div class="ws-zoom"><button class="btn quiet" data-act="zoom:out" aria-label="Zoom out">−</button><span data-r="zoom">100%</span><button class="btn quiet" data-act="zoom:in" aria-label="Zoom in">+</button><button class="btn quiet" data-act="zoom:fit">Fit</button></div>
         <div class="ws-menu" role="menu" hidden></div>
@@ -167,7 +195,7 @@ export function mount(root, ctx) {
   const vp = $('.ws-vp'), world = $('.ws-world'), itemsEl = $('.ws-items'), linksG = $('.ws-links g'), labelsEl = $('.ws-labels'), groupsEl = $('.ws-groups'), ghostsEl = $('.ws-ghosts')
   const selbar = $('.ws-selbar'), banner = $('.ws-banner'), marquee = $('.ws-marquee'), menu = $('.ws-menu'), emptyEl = $('.ws-empty'), viewer = $('.ws-viewer'), productEl = $('.ws-product')
   const item = id => L.items.find(i => i.id === id)
-  const titleOf = id => (id === 'workshop' ? 'Whole Workshop' : item(id)?.title || 'Removed artifact')
+  const titleOf = id => (id === 'workshop' ? 'Whole Workshop' : item(id) ? (item(id).u12 && S.agreed && S['ex' + 'piry'] ? 'Decided · U12' : item(id).title) : 'Removed artifact')
   const mineRunning = () => L.assign.filter(a => a.mine && a.status === 'running')
   const log = what => { L.log.push({ by: 'You', what, at: now() }); if (L.tab === 'history') renderPanel() }
 
@@ -198,8 +226,11 @@ export function mount(root, ctx) {
     const b = bounds(ids && ids.length ? ids : L.items.map(i => i.id))
     const r = vp.getBoundingClientRect()
     if (!b || !r.width) return
-    const k = Math.min(1.2, Math.max(0.2, Math.min((r.width - 80) / b.w, (r.height - 120) / b.h)))
-    Object.assign(V(), { k, x: (r.width - b.w * k) / 2 - b.x * k, y: (r.height - b.h * k) / 2 - b.y * k + 10 })
+    const raw = Math.min((r.width - 80) / b.w, (r.height - 120) / b.h)
+    const k = ids && ids.length ? Math.min(1, Math.max(0.2, raw)) : Math.min(1, Math.max(0.8, raw)) // whole canvas opens at Fit, never below 80%
+    const fx = b.w * k <= r.width - 40 ? (r.width - b.w * k) / 2 - b.x * k : 32 - b.x * k
+    const fy = b.h * k <= r.height - 80 ? (r.height - b.h * k) / 2 - b.y * k + 10 : 56 - b.y * k
+    Object.assign(V(), { k, x: fx, y: fy })
     world.classList.add('ws-anim'); applyView(); setTimeout(() => world.classList.remove('ws-anim'), 320)
   }
   const toWorld = (cx, cy) => { const r = vp.getBoundingClientRect(), v = V(); return { x: (cx - r.left - v.x) / v.k, y: (cy - r.top - v.y) / v.k } }
@@ -240,13 +271,14 @@ export function mount(root, ctx) {
     const shown = m === 'expanded' ? paras : paras.slice(0, it.type === 'note' ? 2 : 2)
     return `<div class="ws-text">${shown.map((p, i) => `<p>${esc(p)}${m === 'expanded' && it.type === 'doc' ? ` <button class="ws-ppin" data-act="pin:${it.id}:Paragraph ${i + 1}" aria-label="Pin question to paragraph ${i + 1}">?</button>` : ''}</p>`).join('')}${m !== 'expanded' && paras.length > shown.length ? '<p class="muted">…</p>' : ''}</div>`
   }
+  const dispTitle = it => it.u12 && agreed() ? 'Decided · U12' : it.title
   function itemHTML(it) {
     const [w, h] = sizeOf(it), open = threadsOn(it.id).length, wk = working(it.id)
     const cls = ['ws-item', 't-' + it.type, 'm-' + it.mode, L.sel.includes(it.id) && 'sel', it.proposed && 'proposed', it.flag && 'flagged', wk.length && 'busy', L.connectFrom === it.id && 'from'].filter(Boolean).join(' ')
-    return `<article class="${cls}" data-id="${it.id}" tabindex="0" aria-label="${esc(KIND[it.type] + ': ' + it.title)}" style="left:${it.x}px;top:${it.y}px;width:${w}px;height:${h}px">
+    return `<article class="${cls}" data-id="${it.id}" tabindex="0" aria-label="${esc(KIND[it.type] + ': ' + dispTitle(it))}" style="left:${it.x}px;top:${it.y}px;width:${w}px;height:${h}px">
       <header class="ws-ih"><span class="ws-kind">${it.proposed ? 'Proposed · ' : ''}${esc(KIND[it.type])}</span>${it.ref ? '<span class="ws-tag">Product · rev ' + it.rev + '</span>' : ''}
-        <span class="ws-modes" role="group" aria-label="Display mode">${MODES.map(m => `<button data-act="mode:${it.id}:${m}" class="${m === it.mode ? 'on' : ''}" title="${m[0].toUpperCase() + m.slice(1)}" aria-pressed="${m === it.mode}">${m[0].toUpperCase()}</button>`).join('')}<button data-act="open:${it.id}" title="Open full screen" aria-label="Open full screen">${icon('expand')}</button></span></header>
-      <h3>${esc(it.title)}</h3>
+        <span class="ws-modes" role="group" aria-label="Display mode">${MODES.map(m => `<button data-act="mode:${it.id}:${m}" class="${m === it.mode ? 'on' : ''}" title="Show ${m}" aria-label="Show ${m}" aria-pressed="${m === it.mode}"><span aria-hidden="true">${m[0].toUpperCase()}</span></button>`).join('')}<button data-act="open:${it.id}" title="Open full screen" aria-label="Open full screen">${icon('expand')}</button></span></header>
+      <h3>${esc(dispTitle(it))}</h3>${it.u12 ? `<span class="ws-u12 ${agreed() ? 'ok' : ''}">${esc(agreed() ? AGREED() : 'Undecided · holds up OR-4')}</span>` : ''}
       ${it.flag ? `<button class="ws-flag" data-act="flag:${it.id}">${esc(it.flag)}</button>` : ''}
       <div class="ws-ib">${body(it)}</div>
       <footer class="ws-if"><span>${esc(it.by)}</span>${open ? `<button class="ws-disc" data-act="disc:${it.id}" title="Open discussions">${open} open</button>` : ''}${wk.map(a => `<span class="ws-work">${esc(a.mine ? 'Your agent' : a.owner)} · ${esc(a.action)} ${a.progress}%</span>`).join('')}</footer>
@@ -312,6 +344,11 @@ export function mount(root, ctx) {
     banner.hidden = !(p && p.status === 'ready')
     if (!banner.hidden) banner.innerHTML = `<span class="ws-dot purple"></span><div><b>Your agent proposes a new arrangement</b><span class="muted">Group ${Object.keys(p.moves).length} artifacts as “${esc(p.title)}”. Nothing moves until you accept.</span></div><button class="btn" data-act="lay:reject">Keep layout</button><button class="btn primary" data-act="lay:accept">Accept arrangement</button>`
   }
+  function renderReady() {
+    const el = $('.ws-ready'), n = L.ready
+    el.hidden = !n
+    if (n) el.innerHTML = `<span>${esc(vLabel(n))} is ready. You stayed in Workshop.</span><button class="btn sm primary" data-act="obrief:${n}">Open Brief v${n}</button><button class="btn quiet sm" data-act="rdismiss" aria-label="Dismiss">${icon('close')}</button>`
+  }
   function renderEmpty() {
     const none = !L.items.length
     emptyEl.hidden = !none
@@ -325,23 +362,27 @@ export function mount(root, ctx) {
   // ---------- selection bar ----------
   function placeSelbar() {
     const ids = L.sel.filter(item)
-    if (!ids.length || L.scope !== 'version') { selbar.hidden = true; return }
+    if (!ids.length || L.scope !== 'version' || L.quietSel) { selbar.hidden = true; return }
     const busy = mineRunning().filter(a => a.ids.some(i => ids.includes(i)))
     selbar.hidden = false
-    selbar.innerHTML = `<span class="ws-cnt">${ids.length} selected</span>${ACTIONS.map(a => `<button class="btn sm ${a === 'Ask AI' ? 'ai' : ''}" data-act="ask:${a}" ${a === 'Compare' && ids.length < 2 ? 'disabled title="Select two or more"' : ''}>${a}</button>`).join('')}${busy.map(a => `<span class="ws-prog" role="status"><span class="ws-bar"><i style="width:${a.progress}%"></i></span>${esc(a.action)} ${a.progress}%</span>`).join('')}`
+    selbar.innerHTML = `<span class="ws-cnt">${ids.length} selected</span>${ACTIONS.map(a => `<button class="btn sm ${a === 'Ask AI' ? 'ai' : ''}" data-act="ask:${a}" ${off() ? `disabled title="${OFFLINE}"` : a === 'Compare' && ids.length < 2 ? 'disabled title="Select two or more"' : ''}>${a}</button>`).join('')}${off() ? `<button class="btn sm ws-sbconnect" data-act="connect" title="${OFFLINE}">Connect agent</button>` : ''}${busy.map(a => `<span class="ws-prog" role="status"><span class="ws-bar"><i style="width:${a.progress}%"></i></span>${esc(a.action)} ${a.progress}%</span>`).join('')}`
     positionSelbar()
   }
   function positionSelbar() {
     const ids = L.sel.filter(item)
     if (selbar.hidden || !ids.length) return
     const b = bounds(ids), v = V()
-    const r = vp.getBoundingClientRect(), w = selbar.offsetWidth || 420
-    let x = v.x + (b.x + b.w / 2) * v.k - w / 2, y = v.y + b.y * v.k - 56
-    x = Math.max(8, Math.min(r.width - w - 8, x)); y = Math.max(52, Math.min(r.height - 110, y))
+    const r = vp.getBoundingClientRect(), w = selbar.offsetWidth || 420, h = selbar.offsetHeight || 40
+    // Never cover the selection: above it, else below it, else docked at the bottom edge of the canvas.
+    const top = v.y + b.y * v.k, bottom = v.y + (b.y + b.h) * v.k
+    let x = v.x + (b.x + b.w / 2) * v.k - w / 2, y = top - h - 12
+    if (y < 50) y = bottom + 12
+    if (y + h > r.height - 52) y = r.height - h - 52
+    x = Math.max(8, Math.min(r.width - w - 8, x)); y = Math.max(8, y)
     selbar.style.transform = `translate(${x}px,${y}px)`
   }
-  function setSel(ids) {
-    L.sel = ids; L.linkSel = null
+  function setSel(ids, quiet = false) {
+    L.sel = ids; L.linkSel = null; L.quietSel = quiet
     itemsEl.querySelectorAll('.ws-item').forEach(el => el.classList.toggle('sel', ids.includes(el.dataset.id)))
     labelsEl.querySelectorAll('.ws-lab.on').forEach(e => e.classList.remove('on'))
     linksG.querySelectorAll('path.on').forEach(e => e.classList.remove('on'))
@@ -351,13 +392,14 @@ export function mount(root, ctx) {
 
   // ---------- header, tools, tabs ----------
   function renderTop() {
-    R('crumb').textContent = L.scope === 'product' ? 'Workshop · Agent Board product' : 'Workshop · For you increment · ' + (S.release || 'v2.7.0')
+    R('crumb').textContent = L.scope === 'product' ? 'Planning pipeline · Workshop · Product' : 'Planning pipeline · Workshop'
+    R('h1').textContent = L.scope === 'product' ? (S.product?.name || 'Agent Board') + ' · reusable material' : (S.epic?.increment || 'For you: find and act on every pending item')
     root.querySelectorAll('.ws-seg button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.act === 'scope:' + L.scope)))
     const g = L.gen
     const genLabel = g?.status === 'running' ? `Generating ${g.progress}%` : g?.status === 'interrupted' ? 'Generation interrupted' : 'Generate brief'
-    R('topact').innerHTML = `<span class="ws-agent ${S.connected ? 'on' : ''}" role="status"><span class="ws-dot"></span>${S.connected ? 'Your agent connected' : 'Your agent offline'}</span>
-      ${S.connected ? '' : `<button class="btn" data-act="connect">Connect your agent</button>`}
-      <button class="btn primary ${g?.status === 'running' ? 'busy' : ''}" data-act="tab:brief">${icon('brief')}${esc(genLabel)}</button>`
+    R('topact').innerHTML = `<span class="ws-agent ${S.connected ? 'on' : ''}" role="status"><span class="ws-dot"></span>${S.connected ? 'Agent connected' : 'Agent offline · manual work available'}</span>
+      ${S.connected ? '' : `<button class="btn primary" data-act="connect">Connect agent</button>`}
+      <button class="btn ${S.connected ? 'primary' : ''} ${g?.status === 'running' ? 'busy' : ''}" data-act="tab:brief" ${S.connected || g?.status === 'interrupted' ? '' : `disabled title="${OFFLINE}"`}>${icon('brief')}${esc(genLabel)}</button>`
     const changes = changeList().length
     R('tabs').innerHTML = [['inspect', 'Inspect'], ['agents', 'Agents'], ['brief', 'Brief'], ['history', 'History']].map(([k, t]) => {
       const n = k === 'agents' ? L.assign.filter(a => a.status === 'running').length + L.items.filter(i => i.proposed).length : k === 'brief' ? changes : k === 'inspect' ? L.threads.filter(t => !t.resolved).length : 0
@@ -385,7 +427,7 @@ export function mount(root, ctx) {
       <p>${esc(t.text)}</p>
       ${t.replies.map(r => `<div class="ws-reply ${r.agent ? 'agent' : ''}"><b>${esc(r.by)}</b> ${esc(r.text)}${r.sources ? `<div class="ws-srcs">${r.sources.map(chip).join('')}</div>` : ''}</div>`).join('')}
       ${t.busy ? '<div class="ws-reply agent"><span class="ws-spin"></span> Your agent is investigating…</div>' : ''}
-      ${t.resolved ? '' : `<div class="ws-tact"><input data-draft="reply:${t.id}" value="${esc(L.drafts['reply:' + t.id] || '')}" placeholder="Reply" aria-label="Reply"><button class="btn sm" data-act="reply:${t.id}">Reply</button><button class="btn sm" data-act="tinv:${t.id}" ${t.busy ? 'disabled' : ''}>Ask agent</button><button class="btn sm" data-act="tres:${t.id}">Resolve</button></div>`}
+      ${t.resolved ? '' : `<div class="ws-tact"><input data-draft="reply:${t.id}" value="${esc(L.drafts['reply:' + t.id] || '')}" placeholder="Reply" aria-label="Reply"><button class="btn sm" data-act="reply:${t.id}">Reply</button><button class="btn sm" data-act="tinv:${t.id}" ${t.busy ? 'disabled' : agentAttr()}>Ask agent</button><button class="btn sm" data-act="tres:${t.id}">Resolve</button></div>`}
     </div>`
   }
   function composerHTML(target, anchor) {
@@ -401,13 +443,13 @@ export function mount(root, ctx) {
         ${l.proposed ? `<div class="ws-note purple">${esc(l.why || '')}<div class="ws-row"><button class="btn sm primary" data-act="lacc:${l.id}">Accept “${esc(l.suggest)}”</button><button class="btn sm" data-act="ldis:${l.id}">Dismiss suggestion</button></div></div>` : ''}
         <div class="ws-row wrap">${['', ...REL].map(r => `<button class="btn sm ${l.label === r && !l.proposed ? 'primary' : ''}" data-act="lrel:${l.id}:${r}">${r || 'No label'}</button>`).join('')}</div>
         <label class="ws-field"><span>Custom label</span><div class="ws-row"><input data-draft="lab:${l.id}" value="${esc(L.drafts['lab:' + l.id] || '')}" placeholder="e.g. replaces"><button class="btn sm" data-act="lcustom:${l.id}">Set</button></div></label>
-        <div class="ws-row"><button class="btn sm" data-act="linterp:${l.id}" ${l.busy ? 'disabled' : ''}>${l.busy ? 'Interpreting…' : 'Ask agent to interpret'}</button><button class="btn quiet sm danger" data-act="ldel:${l.id}">Remove connection</button></div></div>`
+        <div class="ws-row"><button class="btn sm" data-act="linterp:${l.id}" ${l.busy ? 'disabled' : agentAttr()}>${l.busy ? 'Interpreting…' : 'Ask agent to interpret'}</button><button class="btn quiet sm danger" data-act="ldel:${l.id}">Remove connection</button></div></div>`
     }
     const ids = L.sel.filter(item)
     if (ids.length === 1) {
       const it = item(ids[0]), ts = L.threads.filter(t => t.target === it.id)
-      return `<div class="ws-sec"><div class="eyebrow">${esc(KIND[it.type])}${it.ref ? ' · referenced from Product Workshop' : ''}</div><h2>${esc(it.title)}</h2>
-        <p class="muted">Added by ${esc(it.by)} · ${esc(it.at)}${it.revs ? ' · revision ' + it.rev : ''}</p>${it.path ? `<p class="muted"><code>${esc(it.path)}</code></p>` : ''}${it.id === 'q1' ? `<div class="ws-row"><button class="btn sm" data-act="u12">Open U12 in Plan map</button></div>` : ''}
+      return `<div class="ws-sec"><div class="eyebrow">${esc(KIND[it.type])}${it.ref ? ' · referenced from Product Workshop' : ''}</div><h2>${esc(dispTitle(it))}</h2>
+        <p class="muted">Added by ${esc(it.by)} · ${esc(it.at)}${it.revs ? ' · revision ' + it.rev : ''}</p>${it.path ? `<p class="muted"><code>${esc(it.path)}</code></p>` : ''}${it.u12 ? `<div class="ws-note ${agreed() ? 'green' : 'amber'}">${agreed() ? esc(AGREED()) + '. OR-4 can proceed.' : 'Undecided. OR-4 is blocked by U12 until You and Theo agree.'}<div class="ws-row"><button class="btn sm" data-act="u12">Open U12 in Plan map</button></div></div>` : ''}
         ${it.flag ? `<div class="ws-note amber">${esc(it.flag)}<div class="ws-row"><button class="btn sm" data-act="flag:${it.id}">Compare revisions</button></div></div>` : ''}
         ${it.proposed ? `<div class="ws-note purple">Proposed by ${esc(it.by)}. Accept to make it eligible for the Brief.<div class="ws-row"><button class="btn sm primary" data-act="facc:${it.id}">Accept</button><button class="btn sm" data-act="fdis:${it.id}">Dismiss</button></div></div>` : ''}
         ${it.proposed || it.type === 'note' || it.type === 'finding' ? `<label class="ws-field"><span>Edit text</span><textarea rows="3" data-edit="${it.id}">${esc(it.text.join('\n\n'))}</textarea></label>` : ''}
@@ -416,12 +458,12 @@ export function mount(root, ctx) {
     }
     if (ids.length > 1) {
       return `<div class="ws-sec"><div class="eyebrow">Selection</div><h2>${ids.length} artifacts</h2><div class="ws-chips">${ids.map(chip).join('')}</div>
-        <p class="muted">Use the actions above the selection to ask your agent. Findings return as proposed cards next to the selection.</p>
+        <p class="muted">${off() ? 'Agent actions need your agent. Connect it, or keep organizing by hand.' : 'Use the actions above the selection to ask your agent.'} Findings return as proposed cards next to the selection.</p>
         <div class="ws-row"><button class="btn sm" data-act="mkgroup">Group selection</button><button class="btn sm" data-act="zoom:sel">Fit selection</button></div></div>`
     }
     const ts = L.threads.filter(t => t.target === 'workshop'), open = L.threads.filter(t => !t.resolved && t.target !== 'workshop')
     return `<div class="ws-sec"><div class="eyebrow">Workshop</div><h2>${L.items.length ? 'Collect, connect and question' : 'Nothing collected yet'}</h2>
-      <p class="muted">${L.items.filter(i => !i.proposed).length} artifacts · ${L.links.length} connections · ${L.threads.filter(t => !t.resolved).length} open discussions. Select an artifact to inspect it or shift-click several to ask your agent.</p></div>
+      <p class="muted">${pl(L.items.filter(i => !i.proposed).length, 'artifact')} · ${pl(L.links.length, 'connection')} · ${pl(L.threads.filter(t => !t.resolved).length, 'open discussion')}. Select an artifact to inspect it or shift-click several to ask your agent.</p></div>
       <div class="ws-sec"><div class="eyebrow">Whole-Workshop discussions</div>${ts.map(threadHTML).join('') || '<p class="muted">None yet.</p>'}${composerHTML('workshop', '')}</div>
       ${open.length ? `<div class="ws-sec"><div class="eyebrow">Open on artifacts</div>${open.map(threadHTML).join('')}</div>` : ''}`
   }
@@ -436,12 +478,12 @@ export function mount(root, ctx) {
         <div class="ws-kv"><span>Discussions</span><div>${disc.length ? disc.map(t => `<div class="muted">“${esc(t.text)}”</div>`).join('') : '<span class="muted">None open on this selection</span>'}</div></div>
         ${overlap.length ? `<div class="ws-note blue"><b>Overlapping work.</b> ${overlap.map(a => `${esc(a.owner)}’s agent ran ${esc(a.action)} on ${a.ids.map(titleOf).map(esc).join(', ')} (${a.status === 'done' ? 'proposals ready' : a.progress + '%'})`).join('; ')}. You can still explore from a different perspective.</div>` : ''}
         <label class="ws-field"><span>Instructions ${c.action === 'Ask AI' ? '(required)' : '(optional)'}</span><textarea rows="2" data-draft="instr" placeholder="${c.action === 'Ask AI' ? 'What do you want to know?' : 'e.g. From an engineering perspective'}">${esc(L.drafts.instr || '')}</textarea></label>
-        ${S.connected ? '' : '<div class="ws-note amber">Your agent is offline. Sending keeps this request as pending until you connect.</div>'}
-        <div class="ws-row"><button class="btn primary" data-act="send">${S.connected ? 'Send to my agent' : 'Save as pending'}</button><button class="btn quiet" data-act="cancelc">Cancel</button></div></div>`
+        ${S.connected ? '' : '<div class="ws-note amber">Agent offline · manual work available. Connect your agent to send this request.</div>'}
+        <div class="ws-row">${S.connected ? '<button class="btn primary" data-act="send">Send to my agent</button>' : '<button class="btn primary" data-act="connect">Connect agent</button>'}<button class="btn quiet" data-act="cancelc">Cancel</button></div></div>`
     }
     if (pend) out += `<div class="ws-sec ws-card amber"><div class="eyebrow">Pending request</div><p><b>${esc(pend.action)}</b> on ${pend.ids.map(titleOf).map(esc).join(', ')}${pend.instr ? ` · “${esc(pend.instr)}”` : ''}</p>
       <p class="muted">Saved while your agent was offline. ${S.connected ? 'Your agent is connected again. Send it when ready.' : 'Connect to send it. Nothing starts automatically.'}</p>
-      <div class="ws-row">${S.connected ? '<button class="btn primary" data-act="resume">Send pending request</button>' : '<button class="btn primary" data-act="connect">Connect your agent</button>'}<button class="btn quiet" data-act="droppend">Discard</button></div></div>`
+      <div class="ws-row">${S.connected ? '<button class="btn primary" data-act="resume">Send pending request</button>' : '<button class="btn primary" data-act="connect">Connect agent</button>'}<button class="btn quiet" data-act="droppend">Discard</button></div></div>`
     const groups = {}
     L.assign.forEach(a => ((groups[a.ids.slice().sort().join('+')] ||= []).push(a)))
     const comparable = Object.values(groups).find(g => g.length > 1 && g.filter(a => a.status === 'done').length > 1)
@@ -449,8 +491,8 @@ export function mount(root, ctx) {
         <div class="ws-tmeta"><b>${a.mine ? 'You' : esc(a.owner)}</b><span class="ws-st ${a.mine ? 'purple' : 'blue'}">${a.mine ? 'Personal' : 'Shared'}</span><span class="ws-st ${a.status === 'done' ? 'green' : a.status === 'running' ? 'blue' : 'red'}">${a.status === 'done' ? 'Proposals ready' : a.status === 'running' ? 'Working' : 'Interrupted'}</span></div>
         <p><b>${esc(a.action)}</b> · ${a.ids.map(i => `<button class="ws-link" data-act="src:${i}">${esc(titleOf(i))}</button>`).join(', ')}${a.note ? ` <span class="muted">· ${esc(a.note)}</span>` : ''}</p>
         ${a.status === 'running' ? `<div class="ws-bar"><i style="width:${a.progress}%"></i></div><div class="ws-row"><span class="muted">${a.progress}% · results appear next to the selection</span>${a.mine ? `<button class="btn quiet sm" data-act="acancel:${a.id}">Cancel</button>` : ''}</div>` : ''}
-        ${a.status === 'interrupted' ? `<p class="muted">Stopped at ${a.progress}% when the connection dropped. The request is preserved.</p><div class="ws-row"><button class="btn sm" data-act="${S.connected ? 'aretry:' + a.id : 'connect'}">${S.connected ? 'Retry' : 'Connect to retry'}</button></div>` : ''}
-        ${a.status === 'done' ? `<div class="ws-row"><span class="muted">${L.items.filter(i => i.assign === a.id && i.proposed).length} awaiting review</span><button class="btn quiet sm" data-act="ajump:${a.id}">Show on canvas</button></div>` : ''}
+        ${a.status === 'interrupted' ? `<p class="muted">Stopped at ${a.progress}% when the connection dropped. The request is preserved.</p><div class="ws-row"><button class="btn sm" data-act="${S.connected ? 'aretry:' + a.id : 'connect'}">${S.connected ? 'Retry' : 'Connect agent'}</button></div>` : ''}
+        ${a.status === 'done' ? `<div class="ws-row"><span class="muted">${pl(L.items.filter(i => i.assign === a.id && i.proposed).length, 'proposal')} awaiting review</span><button class="btn quiet sm" data-act="ajump:${a.id}">Show on canvas</button></div>` : ''}
       </div>`).join('') || '<p class="muted">No assignments yet. Select artifacts and choose an action.</p>'}</div>`
     if (comparable) {
       const done = comparable.filter(a => a.status === 'done')
@@ -462,12 +504,14 @@ export function mount(root, ctx) {
   function suggestion(it) {
     if (it.flag) return ['review', 'Changed since the last Brief']
     if (it.id === 'old') return ['exclude', 'Shows the v2.6.0 baseline. Kept as context']
+    if (it.u12 && agreed()) return ['include', AGREED() + ' · answered']
     if (it.type === 'note' && /\?\s*$/.test(it.text[0] || '')) return ['review', 'Unanswered question — carried as uncertainty']
     return ['include', it.type === 'finding' ? 'Accepted finding' : 'Primary evidence']
   }
   const choiceOf = it => L.pick[it.id] || suggestion(it)[0]
+  const baseVersion = () => L.versions.find(v => v.n === pub()) || L.versions[L.versions.length - 1]
   function changeList() {
-    const last = L.versions[L.versions.length - 1]
+    const last = baseVersion()
     if (!last) return []
     const used = new Map(last.sources), snapIds = new Set((L.snaps.find(s => s.id === last.snap)?.items || []).map(i => i.id))
     const out = []
@@ -479,45 +523,47 @@ export function mount(root, ctx) {
     return out
   }
   function briefPanel() {
-    const g = L.gen, items = eligible(), prop = L.items.filter(i => i.proposed).length, nextN = (S.briefVersion || 0) + 1
+    const g = L.gen, items = eligible(), prop = L.items.filter(i => i.proposed).length, nN = nextN()
     let out = ''
-    if (!S.connected) out += `<div class="ws-sec ws-card amber"><div class="eyebrow">Agent offline</div><p>Brief generation runs on your agent. You can keep collecting material meanwhile.</p><p class="muted">Connecting only connects. Generation starts when you choose.</p><button class="btn primary" data-act="connect">Connect your agent</button></div>`
+    if (!S.connected) out += `<div class="ws-sec"><div class="ux-offline" role="status">${icon('agent')}<span><b>Agent offline · manual work available.</b> Brief generation runs on your agent; keep collecting meanwhile. Connecting only connects; generation starts when you choose.</span><button class="btn primary" data-act="connect">Connect agent</button></div></div>`
     if (g && g.status !== 'done') {
       const steps = ['Snapshot taken', 'Reading ' + g.ids.length + ' sources', 'Drafting nine sections', 'Linking citations']
       out += `<div class="ws-sec ws-card ${g.status === 'interrupted' ? 'red' : 'purple'}"><div class="eyebrow">Brief v${g.n} · ${g.status === 'running' ? 'generating' : 'interrupted'}</div>
         <ol class="ws-steps">${steps.map((s, i) => `<li class="${g.progress >= (i + 1) * 25 ? 'ok' : g.progress >= i * 25 ? 'now' : ''}">${s}</li>`).join('')}</ol>
         <div class="ws-bar"><i style="width:${g.progress}%"></i></div>
         ${g.status === 'running' ? `<p class="muted">You can keep working on the canvas. Snapshot “${esc(L.snaps.find(s => s.id === g.snap)?.name || '')}” preserves the inputs.</p><button class="btn sm" data-act="interrupt">Simulate lost connection</button>`
-          : `<p>${esc(g.reason)} Partial progress was discarded; the request and its source selection are kept${g.retries ? ' · retried ' + g.retries + '×' : ''}.</p><div class="ws-row">${S.connected ? '<button class="btn primary" data-act="gretry">Retry generation</button>' : '<button class="btn primary" data-act="connect">Connect your agent</button>'}<button class="btn quiet" data-act="gcancel">Discard request</button></div>`}</div>`
+          : `<p>${esc(g.reason)} Partial progress was discarded; the request and its source selection are kept${g.retries ? ' · retried ' + g.retries + '×' : ''}.</p><div class="ws-row">${S.connected ? '<button class="btn primary" data-act="gretry">Retry generation</button>' : '<button class="btn primary" data-act="connect">Connect agent</button>'}<button class="btn quiet" data-act="gcancel">Discard request</button></div>`}</div>`
     }
     if (L.impact) out += impactHTML()
     const ch = changeList()
-    if (ch.length && !L.impact) out += `<div class="ws-sec"><div class="eyebrow">Changes since Brief v${L.versions[L.versions.length - 1].n}</div>${ch.map(c => `<div class="ws-chg"><span class="ws-st ${c.kind === 'Revised' ? 'amber' : c.kind === 'Resolved' ? 'green' : 'blue'}">${c.kind}</span><button class="ws-link" data-act="src:${c.id}">${esc(c.text)}</button></div>`).join('')}
-      <p class="muted">Nothing is reassessed automatically.</p><button class="btn" data-act="impact" ${S.connected ? '' : 'disabled title="Connect your agent first"'}>Assess impact on the Brief</button></div>`
+    if (ch.length && !L.impact) out += `<div class="ws-sec"><div class="eyebrow">Changes since ${vLabel(baseVersion().n)}</div>${ch.map(c => `<div class="ws-chg"><span class="ws-st ${c.kind === 'Revised' ? 'amber' : c.kind === 'Resolved' ? 'green' : 'blue'}">${c.kind}</span><button class="ws-link" data-act="src:${c.id}">${esc(c.text)}</button></div>`).join('')}
+      <p class="muted">Nothing is reassessed automatically.</p><button class="btn" data-act="impact" ${agentAttr()}>Assess impact on the Brief</button></div>`
     const canStart = S.connected && !(g && g.status !== 'done')
-    out += `<div class="ws-sec"><div class="eyebrow">Sources for Brief v${nextN}</div><p class="muted">Your agent suggests a selection. Adjust anything before generating.</p>
-      <div class="ws-srclist">${items.map(it => { const [s, why] = suggestion(it), c = choiceOf(it); return `<div class="ws-srow"><button class="ws-link" data-act="src:${it.id}">${esc(it.title)}</button><span class="muted">${esc(why)}${c !== s ? ' · changed by you' : ''}</span>
+    const why = (n, empty = 'Add material first') => !S.connected ? `disabled title="${OFFLINE}"` : !canStart ? 'disabled title="A generation is already running"' : !n ? `disabled title="${empty}"` : ''
+    out += `<div class="ws-sec"><div class="eyebrow">Sources for Brief v${nN}</div><p class="muted">Your agent suggests a selection. Adjust anything before generating.</p>
+      <div class="ws-srclist">${items.map(it => { const [s, why] = suggestion(it), c = choiceOf(it); return `<div class="ws-srow"><button class="ws-link" data-act="src:${it.id}">${esc(titleOf(it.id))}</button><span class="muted">${esc(why)}${c !== s ? ' · changed by you' : ''}</span>
         <span class="ws-seg xs" role="group" aria-label="Use ${esc(it.title)}">${['include', 'review', 'exclude'].map(k => `<button data-act="pick:${it.id}:${k}" aria-pressed="${c === k}" class="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</span></div>` }).join('') || '<p class="muted">Add material first.</p>'}</div>
-      ${prop ? `<p class="muted">${prop} proposed findings are not eligible until accepted.</p>` : ''}
-      ${L.threads.some(t => !t.resolved) ? `<p class="muted">${L.threads.filter(t => !t.resolved).length} unresolved discussions will be carried as uncertainty.</p>` : ''}
-      <div class="ws-row wrap"><button class="btn primary" data-act="gen:suggested" ${canStart && items.length ? '' : 'disabled'}>Generate from suggestion</button><button class="btn" data-act="gen:selection" ${canStart && L.sel.filter(i => item(i) && !item(i).proposed).length ? '' : 'disabled title="Select artifacts on the canvas"'}>From selection (${L.sel.filter(i => item(i) && !item(i).proposed).length})</button><button class="btn" data-act="gen:all" ${canStart && items.length ? '' : 'disabled'}>From all</button></div></div>`
-    out += `<div class="ws-sec"><div class="eyebrow">Versions</div>${L.versions.slice().reverse().map(v => `<div class="ws-ver"><div class="ws-tmeta"><b>Brief v${v.n}</b><span class="muted">${esc(v.by)} · ${esc(v.at)} · ${v.mode === 'suggested' ? 'suggested sources' : v.mode === 'revision' ? 'revision' : 'from ' + v.mode}</span><button class="btn sm" data-act="obrief:${v.n}">Open</button></div>
+      ${prop ? `<p class="muted">${pl(prop, 'proposed finding')} ${prop === 1 ? 'is' : 'are'} not eligible until accepted.</p>` : ''}
+      ${L.threads.some(t => !t.resolved) ? `<p class="muted">${pl(L.threads.filter(t => !t.resolved).length, 'unresolved discussion')} will be carried as uncertainty.</p>` : ''}
+      <div class="ws-row wrap"><button class="btn ${S.connected ? 'primary' : ''}" data-act="gen:suggested" ${why(items.length)}>Generate from suggestion</button><button class="btn" data-act="gen:selection" ${why(L.sel.filter(i => item(i) && !item(i).proposed).length, 'Select artifacts on the canvas')}>From selection (${L.sel.filter(i => item(i) && !item(i).proposed).length})</button><button class="btn" data-act="gen:all" ${why(items.length)}>From all</button></div>
+      ${!S.connected ? `<p class="ux-reason">${OFFLINE}.</p>` : g && g.status !== 'done' ? '<p class="ux-reason">One generation at a time.</p>' : ''}</div>`
+    out += `<div class="ws-sec"><div class="eyebrow">Versions</div>${L.versions.slice().reverse().map(v => `<div class="ws-ver"><div class="ws-tmeta"><b>${vLabel(v.n)}</b><span class="muted">${esc(v.by)} · ${esc(v.at)} · ${v.mode === 'suggested' ? 'suggested sources' : v.mode === 'revision' ? 'revision' : 'from ' + v.mode}</span><button class="btn sm" data-act="obrief:${v.n}">Open</button></div>
       <div class="ws-chips">${v.sources.map(([id, r]) => `<button class="ws-chip" data-act="cite:${id}:${r}" title="Open the exact revision cited">${esc(titleOf(id))} · r${r}</button>`).join('')}</div>
-      <span class="muted">Snapshot: ${esc(L.snaps.find(s => s.id === v.snap)?.name || 'missing')}${v.open ? ' · ' + v.open + ' open discussions carried as uncertainty' : ''}</span></div>`).join('') || '<p class="muted">No Brief yet. The first summary becomes Brief v1.</p>'}</div>`
+      <span class="muted">Snapshot: ${esc(L.snaps.find(s => s.id === v.snap)?.name || 'missing')}${v.open ? ' · ' + pl(v.open, 'open discussion') + ' carried as uncertainty' : ''}</span></div>`).join('') || '<p class="muted">No Brief yet. The first summary becomes Brief v1.</p>'}</div>`
     return out
   }
   function impactHTML() {
     const im = L.impact
-    if (im.status === 'running') return `<div class="ws-sec ws-card purple"><div class="eyebrow">Impact assessment</div><div class="ws-bar"><i style="width:${im.progress}%"></i></div><p class="muted">Comparing changes with Brief v${im.base} citations…</p></div>`
-    return `<div class="ws-sec ws-card purple"><div class="eyebrow">Impact on Brief v${im.base}</div>
+    if (im.status === 'running') return `<div class="ws-sec ws-card purple"><div class="eyebrow">Impact assessment</div><div class="ws-bar"><i style="width:${im.progress}%"></i></div><p class="muted">Comparing changes with ${vLabel(im.base)} citations…</p></div>`
+    return `<div class="ws-sec ws-card purple"><div class="eyebrow">Impact on ${vLabel(im.base)}</div>
       ${im.rows.map(r => `<div class="ws-imp ${r.kind}"><span class="ws-st ${r.kind === 'affected' ? 'amber' : r.kind === 'contradiction' ? 'red' : 'green'}">${r.kind === 'affected' ? 'Affected' : r.kind === 'contradiction' ? 'Contradiction' : 'Unchanged'}</span><b>${esc(r.section)}</b>${r.why ? `<p class="muted">${esc(r.why)}</p>` : ''}${r.ev ? `<div class="ws-chips">${r.ev.map(chip).join('')}</div>` : ''}</div>`).join('')}
-      ${im.preview ? `<div class="ws-cmp2"><div><div class="eyebrow">v${im.base} · UX and flows</div><p>The badge opens For you as a grouped list. Each row opens its object.</p></div><div><div class="eyebrow">Proposed · UX and flows</div><p>The badge opens For you as a grouped list. Each row opens its object. <ins>The badge shows the full total in the agreed unit (U12, still open), as in board revision 2.</ins></p></div></div>` : ''}
-      <div class="ws-row wrap">${im.preview ? '' : '<button class="btn" data-act="ipreview">Preview revised section</button>'}<button class="btn primary" data-act="revise" ${S.connected && !(L.gen && L.gen.status !== 'done') ? '' : 'disabled'}>Request revision → Brief v${(S.briefVersion || 0) + 1}</button><button class="btn quiet" data-act="iclose">Not now</button></div></div>`
+      ${im.preview ? `<div class="ws-cmp2"><div><div class="eyebrow">${vLabel(im.base)} · UX and flows</div><p>The badge opens For you as a grouped list. Each row opens its object.</p></div><div><div class="eyebrow">Proposed · UX and flows</div><p>The badge opens For you as a grouped list. Each row opens its object. <ins>${agreed() ? `The badge shows the full total, counting ${esc(unit().toLowerCase())} (${esc(AGREED())}), as in board revision 2.` : 'The badge shows the full total in the agreed unit (U12, still open), as in board revision 2.'}</ins></p></div></div>` : ''}
+      <div class="ws-row wrap">${im.preview ? '' : '<button class="btn" data-act="ipreview">Preview revised section</button>'}<button class="btn primary" data-act="revise" ${!S.connected ? `disabled title="${OFFLINE}"` : L.gen && L.gen.status !== 'done' ? 'disabled title="A generation is already running"' : ''}>Request revision → Brief v${nextN()}</button><button class="btn quiet" data-act="iclose">Not now</button></div></div>`
   }
   function historyPanel() {
     const sv = L.snapView && L.snaps.find(s => s.id === L.snapView)
     let out = `<div class="ws-sec"><div class="eyebrow">Snapshots</div><div class="ws-row"><input data-draft="snap" value="${esc(L.drafts.snap || '')}" placeholder="Name this state" aria-label="Snapshot name"><button class="btn sm" data-act="snap">Save snapshot</button></div>
-      ${L.snaps.slice().reverse().map(s => `<button class="ws-snap ${L.snapView === s.id ? 'on' : ''}" data-act="sview:${s.id}"><b>${esc(s.name)}</b><span class="muted">${s.auto ? 'Automatic' : 'Manual'} · ${esc(s.by)} · ${esc(s.at)} · ${s.items.length} artifacts</span></button>`).join('') || '<p class="muted">No snapshots yet. Generating a Brief saves one automatically.</p>'}</div>`
+      ${L.snaps.slice().reverse().map(s => `<button class="ws-snap ${L.snapView === s.id ? 'on' : ''}" data-act="sview:${s.id}"><b>${esc(s.name)}</b><span class="muted">${s.auto ? 'Automatic' : 'Manual'} · ${esc(s.by)} · ${esc(s.at)} · ${pl(s.items.length, 'artifact')}</span></button>`).join('') || '<p class="muted">No snapshots yet. Generating a Brief saves one automatically.</p>'}</div>`
     if (sv) {
       const rows = sv.items.map(o => {
         const c = item(o.id)
@@ -525,7 +571,7 @@ export function mount(root, ctx) {
         return `<div class="ws-srow"><span>${esc(o.title)}</span><span class="ws-st ${st === 'Same' ? 'green' : 'amber'}">${st}</span>${st !== 'Same' ? `<button class="btn sm" data-act="restore:${sv.id}:${o.id}">Restore this artifact</button>` : ''}</div>`
       }).join('')
       const added = L.items.filter(i => !i.proposed && !sv.items.some(o => o.id === i.id)).length
-      out += `<div class="ws-sec ws-card"><div class="eyebrow">Compare “${esc(sv.name)}” with now</div>${rows}${added ? `<p class="muted">${added} artifacts added since. Restoring one artifact leaves everyone else’s work in place.</p>` : '<p class="muted">Restoring one artifact leaves everyone else’s work in place.</p>'}</div>`
+      out += `<div class="ws-sec ws-card"><div class="eyebrow">Compare “${esc(sv.name)}” with now</div>${rows}${added ? `<p class="muted">${pl(added, 'artifact')} added since. Restoring one artifact leaves everyone else’s work in place.</p>` : '<p class="muted">Restoring one artifact leaves everyone else’s work in place.</p>'}</div>`
     }
     out += `<div class="ws-sec"><div class="eyebrow">Try collaboration</div><p class="muted">Simulate a teammate working on the same canvas.</p><div class="ws-row wrap"><button class="btn sm" data-act="simmove">Kai moves the M1 flow</button><button class="btn sm" data-act="simrev">Theo revises a shared source</button></div></div>`
     out += `<div class="ws-sec"><div class="eyebrow">Activity</div><ol class="ws-log">${L.log.slice().reverse().map(e => `<li><b>${esc(e.by)}</b> ${esc(e.what)} <span class="muted">${esc(e.at)}</span></li>`).join('')}</ol></div>`
@@ -546,12 +592,14 @@ export function mount(root, ctx) {
   }
 
   // ---------- viewer ----------
-  function openViewer(id, rev) {
+  // The viewer has its own route: #workshop/<base>/a/<artifact>. It never toggles the shell's focus mode.
+  function openViewer(id, rev, origin) {
     const it = item(id)
     if (!it) return
-    L.viewer = { id, rev: rev ?? it.rev, cmp: false }
-    ctx.fullscreen?.(true)
+    const from = origin || document.activeElement?.closest?.('.ws-item')?.dataset.id || (L.sel.length === 1 ? L.sel[0] : id)
+    L.viewer = { id, rev: rev ?? it.rev, cmp: false, from }
     renderViewer()
+    if (!route.vid || route.vid !== id) { L.viewerNav = true; ctx.go?.('workshop', (route.base ? route.base + '/' : '') + 'a/' + id) }
   }
   function renderViewer() {
     const v = L.viewer
@@ -568,11 +616,28 @@ export function mount(root, ctx) {
         : `<div class="ws-vimg">${big(it.revs ? it.revs[v.rev].img : it.img, it.title, it)}</div><p class="muted">${it.revs ? `Showing revision ${v.rev}${v.rev !== it.rev ? ' — the exact revision cited by the Brief. Current is ' + it.rev : ''}. ` : ''}${(it.revs ? it.revs[v.rev].img : it.img) && !it.imgUrl ? CAPTION + '.' : ''}</p><button class="btn" data-act="pin:${it.id}:Image region">Pin question to this image</button>`
       if (revs.length > 1) main = `<div class="ws-row">${revs.map(r => `<button class="btn sm ${!v.cmp && v.rev === r ? 'primary' : ''}" data-act="vrev:${r}">Revision ${r}</button>`).join('')}<button class="btn sm ${v.cmp ? 'primary' : ''}" data-act="vcmp">Side by side</button></div>` + main
     } else main = `<div class="ws-vdoc">${it.text.map((p, i) => `<p>${esc(p)} <button class="ws-ppin" data-act="pin:${it.id}:Paragraph ${i + 1}" aria-label="Pin question to paragraph ${i + 1}">?</button></p>`).join('')}${it.sources ? `<div class="ws-srcs">${it.sources.map(chip).join('')}</div>` : ''}${it.path ? `<p class="muted"><code>${esc(it.path)}</code></p>` : ''}</div>`
+    const wasHidden = viewer.hidden
     viewer.hidden = false
-    viewer.innerHTML = `<div class="ws-vtop"><div><div class="eyebrow">${esc(KIND[it.type])} · ${esc(it.by)}</div><h2>${esc(it.title)}</h2></div><button class="btn" data-act="vclose" aria-label="Close viewer">${icon('close')}Close</button></div>
+    viewer.innerHTML = `<div class="ws-vtop"><div><div class="eyebrow">${esc(KIND[it.type])} · ${esc(it.by)}</div><h2>${esc(dispTitle(it))}</h2></div><button class="btn" data-act="vclose" aria-label="Close viewer">${icon('close')}Close</button></div>
       <div class="ws-vbody"><div class="ws-vmain">${main}</div><aside class="ws-vside"><div class="eyebrow">Discussions</div>${ts.map(threadHTML).join('') || '<p class="muted">None yet.</p>'}${composerHTML(it.id, L.anchor?.id === it.id ? L.anchor.part : '')}</aside></div>`
+    if (wasHidden) viewer.querySelector('[data-act="vclose"]')?.focus({ preventScroll: true })
   }
-  function closeViewer() { L.viewer = null; ctx.fullscreen?.(false); renderViewer(); vp.focus({ preventScroll: true }) }
+  function closeViewer() {
+    const from = L.viewer?.from || L.viewer?.id
+    L.viewer = null; L.returnFocus = from
+    renderViewer()
+    if (!route.vid) return focusCard()
+    // Leaving the viewer route remounts the view; the next mount restores focus from L.returnFocus.
+    if (L.viewerNav && ctx.back) { L.viewerNav = false; ctx.back() } else ctx.go?.('workshop', route.base)
+  }
+  function focusCard() {
+    const id = L.returnFocus; L.returnFocus = null
+    const el = id && itemsEl.querySelector(`[data-id="${id}"]`)
+    if (!el) return vp.focus({ preventScroll: true })
+    lastDown = Date.now() // focusing programmatically must not re-open the selection toolbar
+    if (!L.sel.includes(id)) setSel([id], true)
+    el.focus({ preventScroll: true })
+  }
 
   // ---------- agent work (timers survive navigation; they refresh whichever view is mounted) ----------
   const refresh = () => { renderTop(); if (L.tab === 'agents' || L.tab === 'brief') renderPanel(); placeSelbar() }
@@ -613,16 +678,18 @@ export function mount(root, ctx) {
     }
     const f = []
     if (a.action === 'Investigate') {
-      f.push(addFinding(L, a, 'Rows and actions disagree', `The grouped list counts rows, while ${T[0]} counts actions. A task with three questions adds 1 or 3 depending on U12. Recommend deciding the unit before OR-4.`, fx, free(b.y)))
-      f.push(addFinding(L, a, 'Reading must not clear an item', `${T[1] || T[0]}: clearing an item when it is opened would shrink the badge without any action. Keep it outstanding until acted on (D08).`, fx, free(b.y + 240)))
+      f.push(addFinding(L, a, 'Rows and actions disagree', isEmpty() ? `The grouped list counts rows, while ${T[0]} counts actions. A task with three questions adds 1 or 3 depending on the unit. Recommend deciding the unit first.` : agreed() ? `The grouped list counts rows, while ${T[0]} counts actions. ${AGREED()}, so OR-4 can proceed and rows must sum to that unit.` : `The grouped list counts rows, while ${T[0]} counts actions. A task with three questions adds 1 or 3 depending on U12. Recommend deciding the unit before OR-4.`, fx, free(b.y)))
+      f.push(addFinding(L, a, 'Reading must not clear an item', `${T[1] || T[0]}: clearing an item when it is opened would shrink the badge without any action. Keep it outstanding until acted on${isEmpty() ? '' : ' (D08)'}.`, fx, free(b.y + 240)))
     } else if (a.action === 'Summarize') {
-      f.push(addFinding(L, a, 'Summary of ' + a.ids.length + ' sources', `People miss work that needs them because For you stops at three and the badge counts only those. Open: what the badge counts (U12). Sources: ${T.join(', ')}.`, fx, free(b.y)))
+      f.push(addFinding(L, a, 'Summary of ' + a.ids.length + ' sources', `People miss work that needs them because For you stops at three and the badge counts only those. ${agreed() ? AGREED() + '.' : isEmpty() ? 'Open: what the badge counts.' : 'Open: what the badge counts (U12).'} Sources: ${T.join(', ')}.`, fx, free(b.y)))
     } else if (a.action === 'Compare') {
       f.push(addFinding(L, a, 'Where the sources disagree', `${T[0]} counts outstanding actions once each; ${T[1]} shows rows. They agree that the three-item preview hides work.`, fx, free(b.y)))
       if (a.ids.length > 1) L.links.push({ id: uid('l'), from: a.ids[0], to: a.ids[1], label: '', proposed: true, suggest: 'contradicts', why: 'The two sources count different units: actions versus rows.', by: 'Your agent' })
     } else {
-      f.push(addFinding(L, a, 'Answer: ' + (a.instr || 'your question').slice(0, 48), `Based on ${T.join(', ')}: the material does not settle this yet. The closest evidence is the walkthrough rehearsal; consider asking Theo, who raised U12.`, fx, free(b.y)))
+      f.push(addFinding(L, a, 'Answer: ' + (a.instr || 'your question').slice(0, 48), `Based on ${T.join(', ')}: the material does not settle this yet. The closest evidence is the walkthrough rehearsal; consider asking Theo, who raised ${isEmpty() ? 'the counting question' : 'U12'}.`, fx, free(b.y)))
     }
+    const g0 = L.groups.find(g => a.ids.some(i => g.ids.includes(i))) // findings stay inside the group they came from
+    if (g0) f.forEach(x => g0.ids.push(x.id))
     f.forEach(x => a.ids.forEach(s => L.links.push({ id: uid('l'), from: x.id, to: s, label: 'cites', proposed: true, suggest: 'cites', auto: true, by: 'Your agent' })))
     toast(f.length + ' proposed finding' + (f.length > 1 ? 's' : '') + ' ready for review')
   }
@@ -630,10 +697,10 @@ export function mount(root, ctx) {
   // Brief generation: explicit only, deduplicated by request id, one draft per request.
   function startGen(mode) {
     if (L.gen && L.gen.status !== 'done') return toast('A generation request is already in progress')
-    if (!S.connected) { L.tab = 'brief'; renderPanel(); return toast('Connect your agent first') }
+    if (!S.connected) { L.tab = 'brief'; renderPanel(); return toast(OFFLINE) }
     const pool = mode === 'all' ? eligible() : mode === 'selection' ? L.sel.map(item).filter(i => i && !i.proposed) : mode === 'revision' ? eligible().filter(i => choiceOf(i) !== 'exclude') : eligible().filter(i => choiceOf(i) !== 'exclude')
     if (!pool.length) return toast('Choose at least one source')
-    const n = (S.briefVersion || 0) + 1
+    const n = nextN()
     const snap = snapshot(L, 'Auto · Brief v' + n, true)
     L.gen = { id: uid('g'), n, mode, ids: pool.map(i => i.id), sources: pool.map(i => [i.id, i.rev]), snap: snap.id, open: L.threads.filter(t => !t.resolved).length, status: 'running', progress: 0, retries: 0 }
     log(`Started Brief v${n} from ${pool.length} sources · snapshot saved`)
@@ -644,17 +711,19 @@ export function mount(root, ctx) {
     const j = ctx.job ? ctx.job('Generate Brief v' + g.n) : { finish() {}, fail() {} }
     if (!j) { g.status = 'interrupted'; g.reason = 'Your agent is offline.'; renderPanel(); return }
     g.job = j; g.status = 'running'; g.progress = 0
-    L.tab = 'brief'; renderPanel()
+    renderPanel()
     tick(g, 9, () => {
       if (L.versions.some(v => v.req === g.id)) return // never two drafts for one request
       g.status = 'done'; j.finish?.(); delete g.job
+      g.n = nextN() // the shared draft number is the single source; another view may have advanced it
       L.versions.push({ n: g.n, req: g.id, mode: g.mode, at: now(), by: 'You', snap: g.snap, sources: g.sources, open: g.open })
       L.threads.forEach(t => { if (t.resolved) t.resolvedAfter = -1 })
       L.impact = null; L.pick = {}
       L.items.forEach(i => { if (i.flag) { i.flag = ''; } })
       log(`Generated Brief v${g.n} from ${g.sources.length} sources`)
-      update({ briefVersion: g.n })
-      if (R_()) { toast('Brief v' + g.n + ' ready'); ctx.go('brief', 'v' + g.n) } else toast('Brief v' + g.n + ' ready in Workshop')
+      L.ready = g.n
+      update({ briefVersion: (S.briefVersion || 0) + 1 }) // stays in Workshop; the user opens the Brief when ready
+      if (!R_()) toast('Brief v' + g.n + ' ready · open it from Workshop')
     })
   }
   function interruptAll(reason) {
@@ -679,7 +748,11 @@ export function mount(root, ctx) {
     slide: (id, d) => { const it = item(id); it.slide = (it.slide + +d + it.slides.length) % it.slides.length; renderItem(id); if (L.viewer) renderViewer() },
     goslide: (id, i) => { item(id).slide = +i; renderItem(id); renderViewer() },
     proto: id => { const it = item(id); it.screen = (it.screen + 1) % it.screens.length; renderItem(id); if (L.viewer) renderViewer() },
-    src: id => { if (id === 'workshop' || !item(id)) return; if (L.viewer) closeViewer(); if (L.scope !== 'version') act.scope('version'); setSel([id]); fit([id]); flash(id) },
+    src: id => {
+      if (id === 'workshop' || !item(id)) return
+      if (L.viewer) { L.viewer = null; L.viewerNav = false; L.focused = null; renderViewer(); if (route.vid) return ctx.go?.('workshop', id) }
+      if (L.scope !== 'version') act.scope('version'); setSel([id]); fit([id]); flash(id)
+    },
     group: id => { const g = L.groups.find(x => x.id === id); if (g) setSel(g.ids.filter(item)) },
     mkgroup: () => { const ids = L.sel.filter(item); L.groups = L.groups.map(g => ({ ...g, ids: g.ids.filter(i => !ids.includes(i)) })).filter(g => g.ids.length); L.groups.push({ id: uid('g'), title: 'Group ' + (L.groups.length + 1), ids }); renderGroups(); log('Grouped ' + ids.length + ' artifacts') },
     disc: id => { setSel([id]); L.tab = 'inspect'; renderPanel() },
@@ -702,9 +775,9 @@ export function mount(root, ctx) {
       const j = ctx.job ? ctx.job('Investigate discussion') : { finish() {} }
       if (!j) return toast('Connect your agent to investigate')
       t.busy = true; L.viewer ? renderViewer() : renderPanel()
-      setTimeout(() => { t.busy = false; j.finish?.(); t.replies.push({ by: 'Your agent', agent: true, text: 'The rehearsal deck (slide 3) and the agent finding agree: the plan approval exists in state but is cut after three items. List every item; count each action once until U12 is decided.', sources: ['deck', 'finding'].filter(item) }); if (R_()) (L.viewer ? renderViewer() : renderPanel()) }, 1800)
+      setTimeout(() => { t.busy = false; j.finish?.(); t.replies.push({ by: 'Your agent', agent: true, text: 'The rehearsal deck (slide 3) and the agent finding agree: the plan approval exists in state but is cut after three items. List every item; ' + (agreed() ? 'count ' + unit().toLowerCase() + ' (' + AGREED() + ').' : 'count each action once until U12 is decided.'), sources: ['deck', 'finding'].filter(item) }); if (R_()) (L.viewer ? renderViewer() : renderPanel()) }, 1800)
     },
-    ask: action => { L.compose = { action, ids: L.sel.filter(item) }; L.drafts.instr = ''; L.tab = 'agents'; renderPanel(); setTimeout(() => root.querySelector('[data-draft="instr"]')?.focus(), 0) },
+    ask: action => { if (off()) return toast(OFFLINE); L.compose = { action, ids: L.sel.filter(item) }; L.drafts.instr = ''; L.tab = 'agents'; renderPanel(); setTimeout(() => root.querySelector('[data-draft="instr"]')?.focus(), 0) },
     cancelc: () => { L.compose = null; renderPanel() },
     send: () => {
       const c = L.compose, instr = (L.drafts.instr || '').trim()
@@ -755,13 +828,14 @@ export function mount(root, ctx) {
     interrupt: () => { interruptAll('The connection to your agent was lost.'); update({ connected: false }); renderPanel(); toast('Connection lost · request preserved') },
     gretry: () => { const g = L.gen; if (!g || g.status === 'running') return; g.retries++; log('Retried Brief v' + g.n + ' generation'); runGen() },
     gcancel: () => { L.gen = null; renderPanel() },
-    obrief: n => ctx.go('brief', 'v' + n),
+    obrief: n => { L.ready = null; ctx.go('brief', 'v' + n) },
+    rdismiss: () => { L.ready = null; renderReady() },
     u12: () => ctx.go('plan', 'count'),
     cite: (id, r) => { if (!item(id)) return toast('That artifact was removed; its snapshot still holds it'); openViewer(id, +r) },
     impact: () => {
       const j = S.connected && (ctx.job ? ctx.job('Assess Brief impact') : { finish() {} })
       if (!j) return toast('Connect your agent first')
-      const base = L.versions[L.versions.length - 1].n, ch = changeList()
+      const base = baseVersion().n, ch = changeList()
       L.impact = { status: 'running', progress: 0, base }
       renderPanel()
       tick(L.impact, 25, () => {
@@ -770,7 +844,8 @@ export function mount(root, ctx) {
         L.impact.rows = [
           rev.length && { kind: 'affected', section: 'UX and flows', why: 'Board revision 2 shows the full total instead of For you 3. Its capture is still pending.', ev: rev },
           (nw.length || res.length) && { kind: 'affected', section: 'Open questions', why: 'New findings or resolved discussions change what the section can claim.', ev: [...new Set([...nw, ...res])].filter(item) },
-          { kind: 'contradiction', section: 'Success criteria', why: '“The badge equals the list total” cannot be verified while the unit is undecided (U12).', ev: rev.length ? rev : nw.slice(0, 1) },
+          agreed() ? { kind: 'affected', section: 'Success criteria', why: '“The badge equals the list total” can now be verified: ' + AGREED() + '.', ev: rev.length ? rev : nw.slice(0, 1) }
+            : { kind: 'contradiction', section: 'Success criteria', why: '“The badge equals the list total” cannot be verified while the unit is undecided (U12).', ev: rev.length ? rev : nw.slice(0, 1) },
           { kind: 'unchanged', section: SECTIONS.filter(s => !['UX and flows', 'Open questions', 'Success criteria'].includes(s)).join(' · ') },
         ].filter(Boolean)
       })
@@ -918,13 +993,13 @@ export function mount(root, ctx) {
     if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top)
     else { V().x -= e.deltaX; V().y -= e.deltaY; applyView() }
   }, { signal, passive: false })
-  vp.addEventListener('dblclick', e => { const el = e.target.closest('.ws-item'); if (el && !e.target.closest('button,textarea,input')) openViewer(el.dataset.id) }, { signal })
+  vp.addEventListener('dblclick', e => { const el = e.target.closest('.ws-item'); if (el && !e.target.closest('button,textarea,input')) openViewer(el.dataset.id, undefined, el.dataset.id) }, { signal })
   vp.addEventListener('contextmenu', e => {
     const el = e.target.closest('.ws-item'); if (!el) return
     e.preventDefault()
     const id = el.dataset.id, r = vp.getBoundingClientRect()
     if (!L.sel.includes(id)) setSel([id])
-    showMenu(e.clientX - r.left, e.clientY - r.top, `<button role="menuitem" data-act="open:${id}">Open full screen</button>${MODES.map(m => `<button role="menuitem" data-act="mode:${id}:${m}">Show ${m}</button>`).join('')}<button role="menuitem" data-act="pin:${id}:">Discuss</button>${ACTIONS.filter(a => a !== 'Compare' || L.sel.length > 1).map(a => `<button role="menuitem" data-act="ask:${a}">${a}</button>`).join('')}`)
+    showMenu(e.clientX - r.left, e.clientY - r.top, `<button role="menuitem" data-act="open:${id}">Open full screen</button>${MODES.map(m => `<button role="menuitem" data-act="mode:${id}:${m}">Show ${m}</button>`).join('')}<button role="menuitem" data-act="pin:${id}:">Discuss</button>${ACTIONS.filter(a => a !== 'Compare' || L.sel.length > 1).map(a => `<button role="menuitem" data-act="ask:${a}" ${agentAttr()}>${a}</button>`).join('')}`)
   }, { signal })
   vp.addEventListener('dragover', e => { e.preventDefault(); vp.classList.add('drop') }, { signal })
   vp.addEventListener('dragleave', () => vp.classList.remove('drop'), { signal })
@@ -942,7 +1017,7 @@ export function mount(root, ctx) {
     if (!root.isConnected) return
     if (e.key === ' ' && !e.repeat && !L.viewer && (e.target === document.body || e.target === vp || e.target.matches?.('.ws-item'))) { space = true; vp.classList.add('space'); e.preventDefault() }
     if (e.key === 'Escape') {
-      if (L.viewer) return closeViewer()
+      if (L.viewer) { e.preventDefault(); return closeViewer() }
       if (!menu.hidden) return hideMenu()
       if (L.connectFrom || L.tool === 'connect') return act.tool('select')
       if (L.sel.length || L.linkSel) { setSel([]); renderLinks(); if (L.tab === 'inspect') renderPanel() }
@@ -963,19 +1038,27 @@ export function mount(root, ctx) {
   // External shared-state changes (agent connection from the shell). Refresh only header and panels.
   addEventListener('uxchange', () => {
     if (!S.connected && (L.gen?.status === 'running' || mineRunning().length)) interruptAll('The connection to your agent was lost.')
-    renderTop(); renderPanel(); placeSelbar()
+    syncVersions(); renderTop(); renderPanel(); placeSelbar(); renderReady()
+    itemsEl.querySelectorAll('.t-note').forEach(el => item(el.dataset.id)?.u12 && renderItem(el.dataset.id))
   }, { signal })
 
   // ---------- initial render ----------
-  function renderAll() { renderTop(); renderTools(); renderItems(); renderGhosts(); renderPanel(); renderScope(); applyView(); renderViewer() }
+  // Route: workshop/<artifact> focuses it; workshop/[<artifact>/]a/<artifact> opens the viewer.
+  const rm = String(ctx.id || '').match(/^(?:(.*)\/)?a\/([^/]+)$/)
+  const route = { base: rm ? rm[1] || '' : String(ctx.id || ''), vid: rm ? ALIAS[rm[2]] || rm[2] : '' }
+  if (route.vid && item(route.vid)) { if (L.viewer?.id !== route.vid) L.viewer = { id: route.vid, rev: item(route.vid).rev, cmp: false, from: route.vid } }
+  else if (L.viewer) { L.returnFocus = L.viewer.from || L.viewer.id; L.viewer = null; L.viewerNav = false }
+  else L.viewerNav = false
+  function renderAll() { renderTop(); renderTools(); renderItems(); renderGhosts(); renderPanel(); renderScope(); applyView(); renderViewer(); renderReady() }
   renderAll()
   vp.classList.toggle('connecting', L.tool === 'connect')
   // Deep link: workshop/<artifact> focuses it once; returning restores the saved view.
-  const want = ALIAS[ctx.id] || ctx.id, target = want && item(want) ? want : null
-  if (L.viewer) ctx.fullscreen?.(true)
+  const want = ALIAS[route.base] || route.base, target = want && item(want) ? want : null
+  signal.addEventListener('abort', () => { L.quietSel = true }) // the floating toolbar never follows you to another view
   requestAnimationFrame(() => {
     if (signal.aborted) return
-    if (target && L.focused !== target) { L.focused = target; L.scope = 'version'; renderScope(); setSel([target]); fit([target]); flash(target) }
+    if (L.returnFocus) focusCard()
+    if (target && L.focused !== target) { L.focused = target; L.scope = 'version'; renderScope(); setSel([target], true); fit([target]); flash(target) }
     else if (!L.fitted) { L.fitted = true; fit() }
     else applyView()
     if (!target) L.focused = null

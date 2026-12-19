@@ -54,14 +54,48 @@ function createHelpers(ctx) {
   }
 }
 
-function getScope(id) {
-  if (id === 'v2.7.0') return 'v2.7.0'
+function getDates(state) {
+  const d = state?.dates || {}
+  return {
+    today: d.today || 'Sat 19 Dec 2026',
+    now: d.now || '19 Dec 10:42',
+    briefPublished: d.briefPublished || '18 Dec 11:40',
+    briefDraft: d.briefDraft || '',
+    baseline: d.baseline || '18 Dec',
+    release: d.release || '19 Dec 09:10',
+    hotfix: d.hotfix || '19 Dec 09:55',
+    rcFailed: d.rcFailed || '19 Dec 10:20',
+    candidate: d.candidate || 'Planned · 22 Dec',
+  }
+}
+
+function getScope(id, scenario) {
   if (id === 'v2.6.0') return 'v2.6.0'
+  if (id === 'v2.7.0' && scenario !== 'planning') return 'v2.7.0'
   return 'product'
 }
 
 function getChosenUnit(state) {
   return String(state?.[U12_STATE_KEY] || '')
+}
+
+function getAgreedLabel(state) {
+  const unit = getChosenUnit(state) || 'Each action once'
+  return `Agreed: ${unit} (You + Theo)`
+}
+
+function getBriefSummaryLabel(state) {
+  const pub = Number(state.published || 0)
+  const draft = Number(state.briefVersion || 0)
+  if (!pub && !draft) return 'No brief yet'
+  if (draft > pub && pub > 0) return `Published v${pub} · Working draft (v${draft})`
+  if (pub > 0) return `Published v${pub}`
+  return `Working draft (v${draft})`
+}
+
+function getBriefRouteId(state) {
+  const v = Number(state.briefVersion || state.published || 1)
+  return `v${v}`
 }
 
 function isBoardEmpty(state) {
@@ -82,6 +116,49 @@ function isConceptOnly(state) {
   )
 }
 
+function renderWordDiff(oldText, newText, esc) {
+  const a = String(oldText || '').trim().split(/\s+/).filter(Boolean)
+  const b = String(newText || '').trim().split(/\s+/).filter(Boolean)
+  if (!a.length && !b.length) return '<span class="muted">No changes.</span>'
+  const m = a.length
+  const n = b.length
+  const dp = Array.from({ length: m + 1 }, () => new Uint16Array(n + 1))
+  for (let i = m - 1; i >= 0; i--) {
+    for (let j = n - 1; j >= 0; j--) {
+      dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1])
+    }
+  }
+  const out = []
+  let i = 0
+  let j = 0
+  let changed = false
+  while (i < m && j < n) {
+    if (a[i] === b[j]) {
+      out.push(esc(a[i]))
+      i++
+      j++
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      out.push(`<del class="story-diff-del">${esc(a[i])}</del>`)
+      changed = true
+      i++
+    } else {
+      out.push(`<ins class="story-diff-add">${esc(b[j])}</ins>`)
+      changed = true
+      j++
+    }
+  }
+  while (i < m) {
+    out.push(`<del class="story-diff-del">${esc(a[i++])}</del>`)
+    changed = true
+  }
+  while (j < n) {
+    out.push(`<ins class="story-diff-add">${esc(b[j++])}</ins>`)
+    changed = true
+  }
+  if (!changed) return '<span class="muted">No wording differences from published text.</span>'
+  return out.join(' ')
+}
+
 function ensureLocal(local, state) {
   if (typeof local.navCollapsed !== 'boolean') local.navCollapsed = false
   if (typeof local.simulateMissing !== 'boolean') local.simulateMissing = false
@@ -89,6 +166,7 @@ function ensureLocal(local, state) {
   if (typeof local.ideaAgentNote !== 'string') local.ideaAgentNote = ''
   if (!local.accepted || typeof local.accepted !== 'object') local.accepted = {}
   if (!local.proposals || typeof local.proposals !== 'object') {
+    const d = getDates(state)
     local.proposals = {
       'product:progress': {
         author: 'Theo’s agent',
@@ -96,7 +174,7 @@ function ensureLocal(local, state) {
         sourcePage: 'tasks',
         sourceId: 'OR-4',
         text:
-          'Projected release v2.7.0 shipped OR-1 (#301) and OR-2 (#304), making all 15 actions reachable on the fixture. Six tasks are tracked: 2 live, 1 partly deployed (OR-3 is missing #306 in production), 1 blocked by U12 (OR-4; #311 fixture merged ahead of the decision), 1 in review (OR-5, #313), and 1 in progress (OR-6, no recorded run). Hotfix #309 cleared the 40% zoom overlap. Usability has not yet been measured.',
+          `v2.7.0 deployed ${d.release} with OR-1 (#301) and OR-2 (#304), making all 15 actions reachable on the fixture. Six tasks are tracked: 2 live, 1 partly deployed (OR-3 is missing #306 in production), 1 awaiting U12 (OR-4; #311 fixture merged ahead of the decision), 1 in review (OR-5, #313), and 1 in progress (OR-6, no recorded run). Hotfix #309 (${d.hotfix}) cleared the 40% zoom overlap. Usability has not yet been measured.`,
         open: false,
         comments: [
           {
@@ -111,7 +189,7 @@ function ensureLocal(local, state) {
         sourcePage: 'evolution',
         sourceId: 'v2.7.0',
         text:
-          'v2.7.0 (projected) shipped the complete grouped For-you list (#304) and Story/Workshop workspaces (#302), with #300 reverted by #310 to preserve D08. Two follow-ups remain open: reconciling missing #306 in production, reviewing the "Open brief" to "Plan review" label change (7d3f0b2), and deciding U12 for OR-4. Candidate v2.7.1-rc.1 failed its v2-team e2e check.',
+          `v2.7.0 deployed to production ${d.release} with the complete grouped For-you list (#304) and Story/Workshop workspaces (#302), with #300 reverted by #310 to preserve D08. Follow-ups remain open: reconciling missing #306 in production (release-note amendment ${d.candidate}), reviewing the “Open brief” to “Plan review” label change (7d3f0b2), and resolving U12 for OR-4. Candidate v2.7.1-rc.1 failed its v2-team e2e check (${d.rcFailed}).`,
         open: false,
         comments: [],
       },
@@ -121,16 +199,17 @@ function ensureLocal(local, state) {
 
 function buildVisualCatalog(state) {
   const planning = state.scenario === 'planning'
-  const chosenUnit = getChosenUnit(state)
+  const dates = getDates(state)
   return {
     forYou: {
       id: 'forYou',
       title: 'For you: complete grouped list',
       img: null,
       pendingText: 'Capture pending · run the v2-team e2e',
-      pendingDetail:
-        'No screenshot of the v2.7.0 For-you grouped dialog exists yet. Compare against the v2.6.0 baseline capture or inspect PR #304.',
-      alt: 'v2.7.0 grouped For-you dialog (capture pending)',
+      pendingDetail: planning
+        ? 'Planned grouped For-you dialog. Compare against the v2.6.0 baseline capture or inspect the board source in Workshop.'
+        : 'No screenshot of the v2.7.0 For-you grouped dialog exists yet. Compare against the v2.6.0 baseline capture or inspect PR #304.',
+      alt: 'Grouped For-you dialog (capture pending)',
       maturity: planning ? 'Prototype · Proposal' : 'Capture pending · v2.7.0',
       maturityTone: planning ? 'is-purple' : 'is-amber',
       isProposal: planning,
@@ -138,9 +217,9 @@ function buildVisualCatalog(state) {
         ? 'Planned grouped For-you dialog (Plan review, Questions by task, Task reviews, Suggested dependencies, Changes to your work) derived once from needsYou.'
         : 'Replaces the 3-item cap so all 15 actions on the fixture are reachable and a pending plan approval is never hidden behind questions (OR-1 #301, OR-2 #304).',
       compareImg: 'ab-epic-board',
-      compareLabel: 'Baseline · v2.6.0 (For you 3 cap · captured on the Checkout demo fixture)',
+      compareLabel: `Baseline · v2.6.0 (${dates.baseline} · For you 3 cap · captured on the Checkout demo fixture)`,
       currentLabel: planning
-        ? 'Planned · v2.7.0 (Capture pending · run the v2-team e2e)'
+        ? 'Planned · For you grouped list (Capture pending · run the v2-team e2e)'
         : 'v2.7.0 · Grouped For-you list (Capture pending · run the v2-team e2e)',
       sourcePage: planning ? 'workshop' : 'evolution',
       sourceId: planning ? 'board' : 'PR-304',
@@ -195,14 +274,13 @@ function buildVisualCatalog(state) {
     },
     zoomHotfix: {
       id: 'zoomHotfix',
-      title: 'Task map controls clear cards at 40% (hotfix #309)',
+      title: `Task map controls clear cards at 40% (hotfix #309 · ${dates.hotfix})`,
       img: 'ab-epic-board',
       alt: 'Epic board task map at 41 percent zoom with Arrange and zoom controls bottom-right, captured on the Checkout demo fixture',
       maturity: 'Hotfixed · #309',
       maturityTone: 'is-green',
       isProposal: false,
-      caption:
-        'Workspace tabs (#302) pushed the task map down so zoom controls overlapped the bottom card row at 40%. Hotfix #309 restored clearance in production. Captured on the Checkout demo fixture at 41%.',
+      caption: `Workspace tabs (#302) pushed the task map down so zoom controls overlapped the bottom card row at 40%. Hotfix #309 (${dates.hotfix}) restored clearance in production. Captured on the Checkout demo fixture at 41%.`,
       compareImg: 'ab-task-board',
       compareLabel: 'Task summary card · v2.6.0 (captured on the Checkout demo fixture)',
       currentLabel: 'Task map at 41% with controls bottom-right (captured on the Checkout demo fixture)',
@@ -219,23 +297,23 @@ function buildVisualCatalog(state) {
       img: null,
       pendingText: 'Capture pending · run the v2-team e2e',
       pendingDetail: state.agreed
-        ? `Confirmed unit: ${chosenUnit || 'Agreed in Plan map'}. Capture pending until OR-4 ships and v2-team e2e runs.`
+        ? `${getAgreedLabel(state)}. OR-4 is ready; capture pending until OR-4 ships and v2-team e2e runs.`
         : 'Planned behaviour only — OR-4 is blocked until You (Product) decide the counting unit and Theo (Engineering) confirms it.',
       alt: 'Proposed For-you badge count (capture pending)',
-      maturity: state.agreed ? 'Agreed · Ready for OR-4' : 'Open decision · U12',
+      maturity: state.agreed ? getAgreedLabel(state) : 'Open decision · U12',
       maturityTone: state.agreed ? 'is-green' : 'is-purple',
       isProposal: !state.agreed,
       caption: state.agreed
-        ? `Confirmed counting unit: ${chosenUnit || 'Agreed in Plan map'}. OR-4 is unblocked; the #311 count fixture is already merged in v2.7.1-rc.1.`
+        ? `${getAgreedLabel(state)}. OR-4 is ready for delivery; the #311 count fixture is already merged in v2.7.1-rc.1 (${dates.candidate}).`
         : 'The grouped list shows rows while the success criterion says actions. Options: Each action once (recommended), Each row once, or Blocking actions only (waits on M2 T2.1).',
       compareImg: 'ab-epic-board',
       compareLabel: 'Baseline · v2.6.0 (“For you 3” capped badge · captured on the Checkout demo fixture)',
       currentLabel: state.agreed
-        ? `Agreed · ${chosenUnit || 'U12 confirmed'} (Capture pending)`
+        ? `${getAgreedLabel(state)} (Capture pending)`
         : 'Proposal · U12 awaiting confirmation (Capture pending)',
       sourcePage: 'plan',
       sourceId: 'count',
-      sourceLabel: 'Decide U12 in Plan map',
+      sourceLabel: state.agreed ? 'View U12 in Plan map' : 'Decide U12 in Plan map',
       featurePage: 'tasks',
       featureId: 'OR-4',
       featureLabel: 'Open OR-4',
@@ -245,7 +323,7 @@ function buildVisualCatalog(state) {
       title: 'Epic board with “For you 3” cap',
       img: 'ab-epic-board',
       alt: 'v2.6.0 Epic board showing For you 3 badge, Needs you preview of 3 rows and Open brief button, captured on the Checkout demo fixture',
-      maturity: 'Baseline · v2.6.0',
+      maturity: `Baseline · v2.6.0 (${dates.baseline})`,
       maturityTone: '',
       isProposal: false,
       caption:
@@ -265,7 +343,7 @@ function buildVisualCatalog(state) {
       title: 'M0/M1 dual approval and Still OK',
       img: 'ab-still-ok',
       alt: 'Changed since approval diff and Still OK button, captured on the Checkout demo fixture',
-      maturity: 'Baseline · v2.6.0',
+      maturity: `Baseline · v2.6.0 (${dates.baseline})`,
       maturityTone: '',
       isProposal: false,
       caption:
@@ -285,9 +363,10 @@ function buildVisualCatalog(state) {
 
 function getDefaultPublishedText(scope, chapterId, state) {
   const planning = state.scenario === 'planning'
+  const dates = getDates(state)
   const chosenUnit = getChosenUnit(state)
   const u12Status = state.agreed
-    ? `U12 is confirmed (${chosenUnit || 'agreed in Plan map'}) and OR-4 is unblocked.`
+    ? `${getAgreedLabel(state)}. OR-4 is ready to proceed.`
     : chosenUnit
       ? `U12 has a proposed unit (“${chosenUnit}”); OR-4 stays blocked until Theo (Engineering) confirms it.`
       : 'U12 (what the For-you badge counts) is still open, keeping OR-4 blocked while independent work proceeds.'
@@ -299,15 +378,15 @@ function getDefaultPublishedText(scope, chapterId, state) {
     if (chapterId === 'walkthrough') {
       return planning
         ? 'The Planning pipeline increment replaces the 3-item cap in needsYou with one complete grouped For-you list, building on the verified M0/M1 approval and Still OK flow.'
-        : 'In v2.7.0 (projected), For you opens as a complete grouped list derived once from needs-you.ts so a pending plan approval is never hidden behind questions, alongside the verified M0/M1 Still OK approval flow.'
+        : `In v2.7.0 (deployed ${dates.release}), For you opens as a complete grouped list derived once from needs-you.ts so a pending plan approval is never hidden behind questions, alongside the verified M0/M1 Still OK approval flow.`
     }
     if (chapterId === 'brief') {
-      return 'Workshop owns the Brief — the versioned planning document where requirements, assumptions, source evidence (roadmap, board, finding), and open questions are reviewed. Story summarizes the agreed direction and links directly to the Brief without duplicating approvals.'
+      return `Workshop owns the Brief (${getBriefSummaryLabel(state)}) — the versioned planning document where requirements, assumptions, source evidence (roadmap, board, finding), and open questions are reviewed. Story summarizes the agreed direction and links directly to the Brief without duplicating approvals.`
     }
     if (chapterId === 'progress') {
       return planning
-        ? `Brief v${state.briefVersion || 1} is published and D07–D09 are agreed. ${u12Status} OR-1 is ready to start independently.`
-        : `Projected v2.7.0 shipped OR-1 (#301) and OR-2 (#304), making all 15 actions reachable on the fixture. OR-3 is partly deployed (#306 missing from production) and hotfix #309 cleared the 40% zoom overlap. ${u12Status} Usability has not yet been measured.`
+        ? `${getBriefSummaryLabel(state)} (${dates.briefPublished}) and D07–D09 are agreed. ${u12Status} OR-1 is ready to start independently.`
+        : `v2.7.0 deployed to production ${dates.release} with OR-1 (#301) and OR-2 (#304), making all 15 actions reachable on the fixture. OR-3 is partly deployed (#306 missing from production) and hotfix #309 (${dates.hotfix}) cleared the 40% zoom overlap. ${u12Status} Usability has not yet been measured.`
     }
   }
 
@@ -319,22 +398,24 @@ function getDefaultPublishedText(scope, chapterId, state) {
       return 'No screenshots of the v2.7.0 UI exist yet, so new-state steps display “Capture pending · run the v2-team e2e”. Compare them against the v2.6.0 baseline captures (captured on the Checkout demo fixture) and inspect the hotfix #309 clearance check below.'
     }
     if (chapterId === 'scope') {
-      return `In scope for v2.7.0: complete For-you list (OR-1 #301, OR-2 #304), open-at-object (OR-3 #305 shipped, #306 missing from production), Story and Workshop workspaces (#302), PPTX attachments (#307), and zoom hotfix (#309). Remaining open: ${u12Status} ${state.labelReviewed ? 'The “Open brief” to “Plan review” label change (7d3f0b2) has been reviewed.' : 'The “Open brief” to “Plan review” label change (7d3f0b2) still needs review.'} OR-6 has no recorded run and usability has not been measured.`
+      return `In scope for v2.7.0: complete For-you list (OR-1 #301, OR-2 #304), open-at-object (OR-3 #305 shipped, #306 missing from production), Story and Workshop workspaces (#302), PPTX attachments (#307), and zoom hotfix (#309). Status: ${u12Status} ${state.labelReviewed ? 'The “Open brief” to “Plan review” label change (7d3f0b2) has been reviewed.' : 'The “Open brief” to “Plan review” label change (7d3f0b2) still needs review.'} OR-6 has no recorded run and usability has not been measured.`
     }
     if (chapterId === 'progress') {
-      return `v2.7.0 is projected for ~22–23 Dec. Production lacks planned #306 and includes hotfix #309. Candidate v2.7.1-rc.1 (#311, #312) failed its v2-team e2e when a second peer joined, so preview stays on v2.7.0 while Lena owns readiness. ${u12Status}`
+      return `v2.7.0 deployed to production ${dates.release}; production lacks planned #306 and includes hotfix #309 (${dates.hotfix}). Candidate v2.7.1-rc.1 (#311, #312; ${dates.candidate}) failed its v2-team e2e (${dates.rcFailed}) when a second peer joined, so preview stays on v2.7.0 while Lena owns readiness. ${u12Status}`
     }
   }
 
   if (scope === 'v2.6.0') {
     if (chapterId === 'baseline') {
-      return 'Version v2.6.0 (2026-12-18; commits c116699, c87f176, 37a00c8) shipped the audit, M0 append-only history and authorship, and M1 Plan Contract dual approval. At 37a00c8, EpicBoard called needsYou with its default cap of 3 and jumped to the first item on badge click.'
+      return `Version v2.6.0 (${dates.baseline}; commits c116699, c87f176, 37a00c8) shipped the audit, M0 append-only history and authorship, and M1 Plan Contract dual approval. At 37a00c8, EpicBoard called needsYou with its default cap of 3 and jumped to the first item on badge click.`
     }
     if (chapterId === 'screens') {
-      return 'These baseline captures were taken on 2026-12-15 at f8a6fdc on the Checkout demo fixture (Dewi, Arif, Sari demo data) and serve as the comparison reference for v2.7.0.'
+      return 'These baseline captures were taken on 15 Dec at f8a6fdc on the Checkout demo fixture (Dewi, Arif, Sari demo data) and serve as the comparison reference for this increment.'
     }
     if (chapterId === 'progress') {
-      return 'v2.6.0 is the baseline for the Planning pipeline orientation increment. Switch to v2.7.0 or open Feature map to inspect what changed.'
+      return planning
+        ? 'v2.6.0 is the current production baseline while the Planning pipeline orientation increment is in planning.'
+        : `v2.6.0 is the baseline for the Planning pipeline orientation increment (superseded by v2.7.0 on ${dates.release}). Open Feature map to inspect what changed.`
     }
   }
 
@@ -352,7 +433,7 @@ function getChaptersForScope(scope) {
   }
   if (scope === 'v2.6.0') {
     return [
-      { id: 'baseline', label: 'Baseline summary', eyebrow: 'v2.6.0 · Dec 18' },
+      { id: 'baseline', label: 'Baseline summary', eyebrow: 'v2.6.0 · 18 Dec' },
       { id: 'screens', label: 'Baseline screens', eyebrow: 'Approved reference' },
       { id: 'progress', label: 'Progress', eyebrow: 'Release status' },
     ]
@@ -372,12 +453,13 @@ export function mount(root, ctx) {
   const local = ctx.local || {}
   ensureLocal(local, state)
 
-  let scope = getScope(ctx.id)
-  let observer = null
+  let scope = getScope(ctx.id, state.scenario)
   let lightboxVisualId = null
   let lightboxCompare = false
   let lastEmptyMode = isBoardEmpty(state)
   let lastConceptMode = isConceptOnly(state)
+  let lastConnected = Boolean(state.connected)
+  let scrollRaf = 0
 
   function propKey(chapterId) {
     return `${scope}:${chapterId}`
@@ -434,6 +516,7 @@ export function mount(root, ctx) {
     const prop = local.proposals[key]
     if (!prop || !prop.open) return ''
     const published = getPublished(chapterId)
+    const connected = Boolean(state.connected)
     const commentsHtml = (prop.comments || [])
       .map(
         (c) => `<div class="story-comment"><strong>${h.esc(c.author)}</strong>: ${h.esc(c.text)}</div>`
@@ -446,7 +529,10 @@ export function mount(root, ctx) {
           <span class="story-pill is-purple">${h.icon('agent')} Pending proposal · ${h.esc(prop.author)}</span>
           <div class="muted" style="font-size:12.5px;margin-top:4px;">Published text stays visible to all readers until you accept this replacement. Accepting changes only this section; Brief and Plan approvals stay untouched.</div>
         </div>
-        <button type="button" class="btn quiet story-btn-sm" data-action="toggle-proposal" data-chapter="${h.esc(chapterId)}">${h.icon('close')} Close review</button>
+      </div>
+      <div>
+        <span class="eyebrow">What changed</span>
+        <div class="story-diff-preview" data-proposal-diff="${h.esc(chapterId)}" style="margin-top:6px;">${renderWordDiff(published, prop.text, h.esc)}</div>
       </div>
       <div class="story-proposal-cols">
         <div class="story-proposal-pane">
@@ -458,9 +544,10 @@ export function mount(root, ctx) {
           <textarea class="story-textarea" aria-label="Edit proposed section text" data-proposal-input="${h.esc(chapterId)}">${h.esc(prop.text)}</textarea>
           <div class="story-visual-actions">
             <button type="button" class="btn primary story-btn-sm" data-action="accept-proposal" data-chapter="${h.esc(chapterId)}">${h.icon('check')} Accept for this section</button>
-            <button type="button" class="btn story-btn-sm" data-action="regen-proposal" data-chapter="${h.esc(chapterId)}">${h.icon('agent')} Regenerate</button>
+            <button type="button" class="btn story-btn-sm" data-action="regen-proposal" data-chapter="${h.esc(chapterId)}"${connected ? '' : ' disabled title="Connect your agent to use this"'}>${h.icon('agent')} Regenerate</button>
             <button type="button" class="btn quiet story-btn-sm" data-action="dismiss-proposal" data-chapter="${h.esc(chapterId)}">Keep published</button>
           </div>
+          ${!connected ? '<span class="ux-reason">Agent offline · connect your agent to regenerate, or edit and accept manually.</span>' : ''}
           <div data-proposal-notice="${h.esc(chapterId)}"></div>
         </div>
       </div>
@@ -477,11 +564,12 @@ export function mount(root, ctx) {
 
   function renderSectionTools(chapterId) {
     const prop = local.proposals[propKey(chapterId)]
+    const connected = Boolean(state.connected)
     if (prop) {
       return `<span class="story-pill is-purple">1 proposal pending</span>
-        <button type="button" class="btn story-btn-sm" data-action="toggle-proposal" data-chapter="${h.esc(chapterId)}">${prop.open ? 'Hide review' : 'Review proposal'}</button>`
+        <button type="button" class="btn story-btn-sm" data-action="toggle-proposal" data-chapter="${h.esc(chapterId)}">${prop.open ? `${h.icon('close')} Close review` : 'Review proposal'}</button>`
     }
-    return `<button type="button" class="btn quiet story-btn-sm" data-action="start-proposal" data-chapter="${h.esc(chapterId)}">${h.icon('agent')} Propose update</button>`
+    return `<button type="button" class="btn quiet story-btn-sm" data-action="start-proposal" data-chapter="${h.esc(chapterId)}"${connected ? '' : ' disabled title="Connect your agent to use this"'}>${h.icon('agent')} Propose update</button>`
   }
 
   function renderProgressItems() {
@@ -489,6 +577,7 @@ export function mount(root, ctx) {
     const agreed = Boolean(state.agreed)
     const labelReviewed = Boolean(state.labelReviewed)
     const chosenUnit = getChosenUnit(state)
+    const dates = getDates(state)
     const unitLabel = chosenUnit ? `Proposed: ${chosenUnit}` : 'Counting unit undecided'
 
     const items = []
@@ -500,10 +589,10 @@ export function mount(root, ctx) {
         pillText: 'Next action · Blocked',
         title: 'Decide U12: What does the For-you badge count? (OR-4)',
         desc: planning
-          ? `Brief v1 is published and D07–D09 are agreed, but U12 is open (${unitLabel}) and blocks OR-4. OR-1 can start independently.`
-          : `PR #311 merged the count fixture into v2.7.1-rc.1 ahead of U12, but OR-4 stays blocked until You (Product) decide the unit and Theo (Engineering) confirms it (${unitLabel}).`,
+          ? `${getBriefSummaryLabel(state)} (${dates.briefPublished}) and D07–D09 are agreed, but U12 is open (${unitLabel}) and blocks OR-4. OR-1 can start independently.`
+          : `PR #311 merged the count fixture into v2.7.1-rc.1 (${dates.candidate}) ahead of U12, but OR-4 stays blocked until You (Product) decide the unit and Theo (Engineering) confirms it (${unitLabel}).`,
         actions: [
-          { label: 'Decide in Plan map', page: 'plan', id: 'count', primary: true },
+          { label: 'Decide U12 in Plan map', page: 'plan', id: 'count', primary: true },
           { label: 'Inspect OR-4', page: 'tasks', id: 'OR-4' },
         ],
       })
@@ -511,12 +600,12 @@ export function mount(root, ctx) {
       items.push({
         next: true,
         pillClass: 'is-green',
-        pillText: 'Next action · Ready',
-        title: 'OR-4 is unblocked and ready for delivery',
-        desc: `U12 confirmed (${chosenUnit || 'agreed in Plan map'}). Theo can finalize the badge count rule and verify against the #311 fixture.`,
+        pillText: `Next action · ${getAgreedLabel(state)}`,
+        title: 'OR-4 is ready for delivery',
+        desc: `${getAgreedLabel(state)}. Theo can finalize the badge count rule and verify against the #311 fixture.`,
         actions: [
           { label: 'Open OR-4 in Task map', page: 'tasks', id: 'OR-4', primary: true },
-          { label: 'View Plan map', page: 'plan', id: 'count' },
+          { label: 'View U12 in Plan map', page: 'plan', id: 'count' },
         ],
       })
     }
@@ -539,9 +628,9 @@ export function mount(root, ctx) {
       items.push({
         next: false,
         pillClass: 'is-amber',
-        pillText: 'Partly deployed · v2.7.0',
-        title: 'Reconcile production deploy & failing v2.7.1-rc.1',
-        desc: 'OR-1 (#301) and OR-2 (#304) are live; OR-3 is missing #306 in production; hotfix #309 fixed the 40% zoom overlap; v2.7.1-rc.1 failed v2-team e2e (Lena owns readiness). OR-6 has no recorded run and usability is not yet measured.',
+        pillText: `Deployed ${dates.release} · Partly deployed`,
+        title: `Reconcile v2.7.0 production deploy & failing v2.7.1-rc.1 (${dates.candidate})`,
+        desc: `OR-1 (#301) and OR-2 (#304) are live; OR-3 is missing #306 in production (release-note amendment ${dates.candidate}); hotfix #309 (${dates.hotfix}) fixed the 40% zoom overlap; v2.7.1-rc.1 failed v2-team e2e (${dates.rcFailed}, Lena owns readiness). OR-6 has no recorded run and usability is not yet measured.`,
         actions: [
           { label: 'Open Evolution v2.7.0', page: 'evolution', id: 'v2.7.0' },
           { label: 'Check rc readiness', page: 'evolution', id: 'candidate' },
@@ -582,18 +671,40 @@ export function mount(root, ctx) {
       .join('')
   }
 
+  function renderPrototypeDisclosure() {
+    return `<details class="story-proto-disclosure">
+      <summary>Prototype</summary>
+      <div class="story-proto-body">
+        <span class="ux-reason">Test missing-capture resilience without leaving Story.</span>
+        <button type="button" class="btn story-btn-sm" data-action="toggle-missing" aria-pressed="${local.simulateMissing}">
+          ${local.simulateMissing ? 'Restore captures' : 'Simulate missing capture'}
+        </button>
+      </div>
+    </details>`
+  }
+
   function renderEmptyView() {
     const connected = Boolean(state.connected)
+    const hasIdea = Boolean(String(local.ideaDraft || '').trim())
     return `<div class="story-topbar">
       <div class="story-scope-group">
         <span class="story-scope-badge">Product Story · Empty board</span>
-        <span class="story-pill">${connected ? 'Agent connected' : 'Offline · Manual work ready'}</span>
+        <span class="story-pill">${connected ? 'Agent connected' : 'Agent offline · manual work available'}</span>
       </div>
       <div class="story-topbar-actions">
         <button type="button" class="btn story-btn-sm" data-action="go" data-page="workshop" data-id="">${h.icon('workshop')} Open Workshop</button>
       </div>
     </div>
     <div class="story-empty-wrap">
+      ${
+        !connected
+          ? `<div class="ux-offline">
+              ${h.icon('agent')}
+              <span>Agent offline · manual work available. Connect your agent to discuss ideas or draft a brief.</span>
+              <button type="button" class="btn primary story-btn-sm" data-action="connect-agent">Connect agent</button>
+            </div>`
+          : ''
+      }
       <header class="story-hero">
         <div class="story-hero-meta">
           <span class="eyebrow">Agent Board · Planning pipeline</span>
@@ -608,57 +719,62 @@ export function mount(root, ctx) {
           <span class="eyebrow">Path 1 · Start from an idea</span>
           <h2>Describe your idea</h2>
           <p>Write a few sentences about who this helps and what should change. You can refine it with a connected agent or save it manually right away.</p>
-          <textarea class="story-textarea" rows="4" placeholder="Example: Let every teammate who opens the Epic see and act on all pending items in For you without a 3-item cap…" aria-label="Describe your product idea" data-idea-input>${h.esc(local.ideaDraft)}</textarea>
+          <textarea class="story-textarea" rows="4" placeholder="Example: Let every teammate who opens an Epic see and act on all pending items in one list…" aria-label="Describe your product idea" data-idea-input>${h.esc(local.ideaDraft)}</textarea>
           <div class="story-visual-actions">
-            <button type="button" class="btn primary" data-action="save-idea">${h.icon('check')} Save idea &amp; start Story</button>
-            <button type="button" class="btn" data-action="discuss-idea">${h.icon('agent')} Discuss with agent</button>
+            <button type="button" class="btn" data-action="save-idea" data-save-idea${hasIdea ? '' : ' disabled title="Enter an idea above to save"'}>${h.icon('check')} Save idea &amp; start Story</button>
+            <button type="button" class="btn" data-action="discuss-idea"${connected ? '' : ' disabled title="Connect your agent to use this"'}>${h.icon('agent')} Discuss with agent</button>
           </div>
+          ${!hasIdea ? '<span class="ux-reason" data-save-reason>Enter a short description above to enable saving.</span>' : '<span class="ux-reason" data-save-reason hidden></span>'}
           <div data-idea-feedback>
-            ${
-              local.ideaAgentNote
-                ? `<div class="story-notice"><span>${h.esc(local.ideaAgentNote)}</span></div>`
-                : !connected
-                  ? `<div class="story-notice"><span>No agent connected. You can save your idea manually now, or connect an agent to explore it together.</span><button type="button" class="btn story-btn-sm" data-action="connect-agent">Connect agent</button></div>`
-                  : ''
-            }
+            ${local.ideaAgentNote ? `<div class="story-notice"><span>${h.esc(local.ideaAgentNote)}</span></div>` : ''}
           </div>
         </section>
 
         <section class="story-empty-card">
           <span class="eyebrow">Path 2 · Start from files</span>
           <h2>Bring existing materials</h2>
-          <p>Already have a roadmap doc, screenshot, or agent finding? Jump straight into Workshop to collect sources and generate Brief v1 without filling in the idea form.</p>
+          <p>Already have a roadmap doc, screenshot, or notes? Jump straight into Workshop to collect sources and generate your first Brief without filling in the idea form.</p>
           <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
-            <button type="button" class="btn primary" data-action="go" data-page="workshop" data-id="">${h.icon('workshop')} Open Workshop to add materials</button>
-            <button type="button" class="btn" data-action="load-starter-sources">${h.icon('plus')} Load Planning pipeline sources (roadmap, board, finding)</button>
+            <button type="button" class="btn${connected ? ' primary' : ''}" data-action="go" data-page="workshop" data-id="">${h.icon('workshop')} Open Workshop to add materials</button>
+            <button type="button" class="btn" data-action="load-starter-sources">${h.icon('plus')} Load sample Planning pipeline sources</button>
           </div>
-          <p class="muted" style="font-size:12.5px;">Workshop owns source collection and Brief generation. Story updates automatically once Brief v1 is drafted.</p>
+          <p class="muted" style="font-size:12.5px;">Workshop owns source collection and Brief generation. Story updates automatically once your first Brief is drafted.</p>
         </section>
       </div>
 
       <section>
         <div class="eyebrow" style="margin-bottom:10px;">What happens next</div>
         <div class="story-steps-strip">
-          <div class="story-step-item"><strong>1. Collect inputs</strong><span>Capture an idea on Story or arrange docs, captures, and agent findings in Workshop.</span></div>
-          <div class="story-step-item"><strong>2. Generate Brief v1</strong><span>Review the synthesis, pin open questions like U12, and publish inside Workshop.</span></div>
-          <div class="story-step-item"><strong>3. Agree on the plan</strong><span>Confirm D07–D09 and dual approvals in Plan map so independent tasks start safely.</span></div>
-          <div class="story-step-item"><strong>4. Deliver &amp; verify</strong><span>Track OR-1…OR-6, compare journeys in Feature map, and reconcile releases in Evolution.</span></div>
+          <div class="story-step-item"><strong>1. Collect inputs</strong><span>Capture an idea on Story or arrange docs, captures, and notes in Workshop.</span></div>
+          <div class="story-step-item"><strong>2. Generate Brief v1</strong><span>Review the synthesis, pin open questions, and publish inside Workshop.</span></div>
+          <div class="story-step-item"><strong>3. Agree on the plan</strong><span>Confirm key decisions and dual approvals in Plan map so independent tasks start safely.</span></div>
+          <div class="story-step-item"><strong>4. Deliver &amp; verify</strong><span>Track executable tasks, compare journeys in Feature map, and reconcile releases in Evolution.</span></div>
         </div>
       </section>
     </div>`
   }
 
   function renderConceptView() {
+    const connected = Boolean(state.connected)
     return `<div class="story-topbar">
       <div class="story-scope-group">
         <span class="story-scope-badge">Product Story · Concept</span>
         <span class="story-pill is-purple">Draft idea · No brief yet</span>
       </div>
       <div class="story-topbar-actions">
-        <button type="button" class="btn primary story-btn-sm" data-action="go" data-page="workshop" data-id="">${h.icon('workshop')} Continue in Workshop</button>
+        <button type="button" class="btn${connected ? ' primary' : ''} story-btn-sm" data-action="go" data-page="workshop" data-id="">${h.icon('workshop')} Continue in Workshop</button>
       </div>
     </div>
     <div class="story-empty-wrap">
+      ${
+        !connected
+          ? `<div class="ux-offline">
+              ${h.icon('agent')}
+              <span>Agent offline · manual work available.</span>
+              <button type="button" class="btn primary story-btn-sm" data-action="connect-agent">Connect agent</button>
+            </div>`
+          : ''
+      }
       <header class="story-hero">
         <div class="story-hero-meta">
           <span class="eyebrow">Agent Board · Planning pipeline</span>
@@ -667,16 +783,16 @@ export function mount(root, ctx) {
         <h1>Starting idea captured</h1>
         <p class="story-lead">${h.esc(state.idea)}</p>
         <div class="story-hero-actions">
-          <button type="button" class="btn primary" data-action="go" data-page="workshop" data-id="">${h.icon('workshop')} Add materials &amp; generate Brief v1</button>
+          <button type="button" class="btn${connected ? ' primary' : ''}" data-action="go" data-page="workshop" data-id="">${h.icon('workshop')} Add materials &amp; generate Brief v1</button>
           <button type="button" class="btn" data-action="edit-idea">Edit idea</button>
         </div>
       </header>
       <div class="story-callout">
         <div class="story-callout-copy">
           <strong>Next step: turn this idea into Brief v1</strong>
-          <p>Open Workshop to attach supporting roadmap docs, captures, or agent findings and generate your first versioned Brief. Story stays in sync as decisions and evidence arrive.</p>
+          <p>Open Workshop to attach supporting docs, captures, or notes and generate your first versioned Brief. Story stays in sync as decisions and evidence arrive.</p>
         </div>
-        <button type="button" class="btn" data-action="load-starter-sources">${h.icon('plus')} Add roadmap, board capture &amp; finding</button>
+        <button type="button" class="btn" data-action="load-starter-sources">${h.icon('plus')} Load sample sources in Workshop</button>
       </div>
     </div>`
   }
@@ -685,14 +801,17 @@ export function mount(root, ctx) {
     const chapters = getChaptersForScope(scope)
     const visuals = buildVisualCatalog(state)
     const planning = state.scenario === 'planning'
+    const connected = Boolean(state.connected)
+    const dates = getDates(state)
+    const briefRouteId = getBriefRouteId(state)
     const activeId = local.activeChapter?.[scope] || chapters[0].id
 
     const hero =
       scope === 'v2.7.0'
         ? {
-            eyebrow: planning ? 'Version Story · v2.7.0 (Planned)' : 'Version Story · v2.7.0 · ~Dec 22/23 (projected)',
-            pillClass: planning ? 'is-blue' : 'is-green',
-            pillText: planning ? 'In planning' : 'Production (projected)',
+            eyebrow: `Version Story · v2.7.0 · ${dates.release}`,
+            pillClass: 'is-green',
+            pillText: `Deployed · ${dates.release}`,
             title: 'For you: find and act on every pending item',
             lead: 'The For-you badge said “3” because needsYou stopped at three items, hiding a fourth or fifth item such as a pending plan approval. Version v2.7.0 opens For you as a complete grouped list alongside Story and Workshop.',
             primaryAction: { label: 'Open v2.7.0 in Evolution', page: 'evolution', id: 'v2.7.0', icon: 'evolution' },
@@ -700,24 +819,28 @@ export function mount(root, ctx) {
           }
         : scope === 'v2.6.0'
           ? {
-              eyebrow: 'Version Story · v2.6.0 · Dec 18',
+              eyebrow: `Version Story · v2.6.0 · ${dates.baseline}`,
               pillClass: '',
               pillText: 'Baseline release',
               title: 'Audit, M0 history and M1 dual approval',
               lead: 'Baseline v2.6.0 shipped append-only history and authorship (M0) plus the Plan Contract with dual product and engineering approval (M1). The For-you badge remained capped at 3.',
-              primaryAction: { label: 'Switch to v2.7.0', page: 'story', id: 'v2.7.0', icon: 'story' },
+              primaryAction: planning
+                ? { label: 'Decide U12 in Plan map', page: 'plan', id: 'count', icon: 'plan' }
+                : { label: 'Switch to v2.7.0', page: 'story', id: 'v2.7.0', icon: 'story' },
               secondaryAction: { label: 'Inspect baseline in Feature map', page: 'features', id: 'for-you', icon: 'features' },
             }
           : {
               eyebrow: 'Product Story · Agent Board',
               pillClass: planning ? 'is-blue' : 'is-green',
-              pillText: planning ? 'Planning · Brief v1' : 'Live · v2.7.0 (projected)',
+              pillText: planning ? `Planning · ${getBriefSummaryLabel(state)}` : `Deployed · v2.7.0 (${dates.release})`,
               title: 'Agents write, people decide',
               lead: 'Agent Board is a shared board where people and their coding agents turn an idea into an agreed plan, executable tasks and traceable delivery.',
               primaryAction: state.agreed
                 ? { label: 'Open OR-4 in Task map', page: 'tasks', id: 'OR-4', icon: 'tasks' }
                 : { label: 'Decide U12 in Plan map', page: 'plan', id: 'count', icon: 'plan' },
-              secondaryAction: { label: 'Read v2.7.0 Version Story', page: 'story', id: 'v2.7.0', icon: 'arrow' },
+              secondaryAction: planning
+                ? { label: `Open Brief (${getBriefSummaryLabel(state)})`, page: 'brief', id: briefRouteId, icon: 'brief' }
+                : { label: 'Read v2.7.0 Version Story', page: 'story', id: 'v2.7.0', icon: 'arrow' },
             }
 
     const chapterListItems = chapters
@@ -768,25 +891,27 @@ export function mount(root, ctx) {
             ${renderVisualCard(visuals.stillOk)}
           </div>`
         } else if (scope === 'product' && ch.id === 'brief') {
-          extra = `<div class="story-callout">
+          const pub = Number(state.published || 1)
+          const draft = Number(state.briefVersion || pub)
+          extra = `<div class="story-callout" data-brief-callout>
             <div class="story-callout-copy">
               <span class="eyebrow">Owned by Workshop</span>
-              <strong>Brief v${state.briefVersion || 1} · Planning pipeline — For you</strong>
+              <strong>${h.esc(getBriefSummaryLabel(state))} · Planning pipeline — For you</strong>
               <p>${
-                state.briefVersion >= 2
-                  ? 'Brief v1 is published and Brief v2 is a working draft adding the two-role badge criterion and the #309 zoom regression note.'
-                  : 'Brief v1 is published with the nine core sections, source snapshots (roadmap, board, finding), and open question U12.'
+                draft > pub
+                  ? `Published v${pub} (${dates.briefPublished}) is active while Working draft (v${draft}${dates.briefDraft ? ` · ${dates.briefDraft}` : ''}) adds the two-role badge criterion and the #309 zoom regression note.`
+                  : `Published v${pub} (${dates.briefPublished}) holds the nine core sections, source snapshots (roadmap, board, finding), and ${state.agreed ? getAgreedLabel(state) : 'open question U12'}.`
               } Accepting edits on Story never alters Brief or Plan approvals.</p>
             </div>
             <div class="story-progress-actions">
-              <button type="button" class="btn primary story-btn-sm" data-action="go" data-page="brief" data-id="v1">${h.icon('brief')} Open Brief in Workshop</button>
+              <button type="button" class="btn primary story-btn-sm" data-action="go" data-page="brief" data-id="${h.esc(briefRouteId)}">${h.icon('brief')} Open Brief</button>
               <button type="button" class="btn story-btn-sm" data-action="go" data-page="workshop" data-id="roadmap">${h.icon('workshop')} View roadmap source</button>
               <button type="button" class="btn quiet story-btn-sm" data-action="preview" data-page="workshop" data-id="finding">Preview agent finding</button>
             </div>
           </div>`
         } else if (scope === 'v2.7.0' && ch.id === 'walkthrough') {
           const steps = [
-            ['1. Full badge total', 'Agreed unit (U12)'],
+            ['1. Full badge total', state.agreed ? getAgreedLabel(state) : 'Agreed unit (U12)'],
             ['2. Grouped For-you list', 'PR #304 · 5 groups'],
             ['3. Open brief at Approvals', 'PR #305 · Plan review'],
           ]
@@ -825,9 +950,9 @@ export function mount(root, ctx) {
               <p>PR #305 shipped (Plan review opens Brief at Approvals), while PR #306 (confirm suggested links inside For you) is missing from production.</p>
             </div>
             <div class="story-pillar">
-              <span class="story-pill is-purple" style="width:fit-content;">Open · U12 &amp; verification</span>
-              <h3>Blocked &amp; unmeasured</h3>
-              <p>U12 blocks OR-4; OR-5 (#313) is in review; OR-6 has no recorded run; v2.7.1-rc.1 failed v2-team e2e; usability is not yet measured.</p>
+              <span class="story-pill ${state.agreed ? 'is-green' : 'is-purple'}" style="width:fit-content;">${state.agreed ? 'U12 agreed · Verification open' : 'Open · U12 &amp; verification'}</span>
+              <h3>${state.agreed ? 'OR-4 ready; verification open' : 'Blocked &amp; unmeasured'}</h3>
+              <p>${state.agreed ? `${h.esc(getAgreedLabel(state))} (OR-4 ready).` : 'U12 blocks OR-4;'} OR-5 (#313) is in review; OR-6 has no recorded run; v2.7.1-rc.1 (${h.esc(dates.candidate)}) failed v2-team e2e (${h.esc(dates.rcFailed)}); usability is not yet measured.</p>
             </div>
           </div>`
         } else if (scope === 'v2.6.0' && ch.id === 'screens') {
@@ -862,21 +987,21 @@ export function mount(root, ctx) {
       <div class="story-scope-group">
         <div class="story-scope-tabs" role="tablist" aria-label="Story scope">
           <button type="button" class="story-scope-tab" role="tab" aria-selected="${scope === 'product'}" data-action="set-scope" data-scope="product">Product Story</button>
-          <button type="button" class="story-scope-tab" role="tab" aria-selected="${scope === 'v2.7.0'}" data-action="set-scope" data-scope="v2.7.0">v2.7.0</button>
+          ${
+            !planning
+              ? `<button type="button" class="story-scope-tab" role="tab" aria-selected="${scope === 'v2.7.0'}" data-action="set-scope" data-scope="v2.7.0">v2.7.0</button>`
+              : ''
+          }
           <button type="button" class="story-scope-tab" role="tab" aria-selected="${scope === 'v2.6.0'}" data-action="set-scope" data-scope="v2.6.0">v2.6.0</button>
         </div>
-        ${
-          scope !== 'product'
-            ? `<button type="button" class="btn quiet story-btn-sm" data-action="set-scope" data-scope="product">${h.icon('back')} Product overview</button>`
-            : ''
-        }
       </div>
       <div class="story-topbar-actions">
-        <button type="button" class="btn quiet story-btn-sm" data-action="toggle-missing" aria-pressed="${local.simulateMissing}">
-          ${local.simulateMissing ? 'Restore captures' : 'Simulate missing capture'}
-        </button>
-        <button type="button" class="btn story-btn-sm" data-action="go" data-page="brief" data-id="v1">${h.icon('brief')} Brief</button>
-        <button type="button" class="btn story-btn-sm" data-action="go" data-page="evolution" data-id="v2.7.0">${h.icon('evolution')} Releases</button>
+        <button type="button" class="btn story-btn-sm" data-action="go" data-page="brief" data-id="${h.esc(briefRouteId)}">${h.icon('brief')} Brief</button>
+        ${
+          !planning
+            ? `<button type="button" class="btn story-btn-sm" data-action="go" data-page="evolution" data-id="v2.7.0">${h.icon('evolution')} Releases</button>`
+            : `<button type="button" class="btn story-btn-sm" data-action="go" data-page="evolution" data-id="v2.6.0">${h.icon('evolution')} Baseline · v2.6.0</button>`
+        }
       </div>
     </div>
 
@@ -891,16 +1016,32 @@ export function mount(root, ctx) {
         <ul class="story-chapter-list">${chapterListItems}</ul>
         <div class="story-rail-meta">
           <span class="eyebrow">Related workspaces</span>
-          <button type="button" class="story-rail-link" data-action="go" data-page="workshop" data-id="roadmap">${h.icon('workshop')} Workshop &amp; Brief</button>
+          <button type="button" class="story-rail-link" data-action="go" data-page="workshop" data-id="roadmap">${h.icon('workshop')} Workshop</button>
+          <button type="button" class="story-rail-link" data-action="go" data-page="brief" data-id="${h.esc(briefRouteId)}">${h.icon('brief')} Brief (${h.esc(briefRouteId)})</button>
           <button type="button" class="story-rail-link" data-action="go" data-page="plan" data-id="D07">${h.icon('plan')} Plan map · D07</button>
           <button type="button" class="story-rail-link" data-action="go" data-page="tasks" data-id="OR-4">${h.icon('tasks')} Task map · OR-4</button>
           <button type="button" class="story-rail-link" data-action="go" data-page="features" data-id="for-you">${h.icon('features')} Feature map</button>
-          <button type="button" class="story-rail-link" data-action="go" data-page="evolution" data-id="v2.7.0">${h.icon('evolution')} Evolution · v2.7.0</button>
+          ${
+            !planning
+              ? `<button type="button" class="story-rail-link" data-action="go" data-page="evolution" data-id="v2.7.0">${h.icon('evolution')} Evolution · v2.7.0</button>`
+              : `<button type="button" class="story-rail-link" data-action="go" data-page="evolution" data-id="v2.6.0">${h.icon('evolution')} Evolution · v2.6.0</button>`
+          }
+          ${renderPrototypeDisclosure()}
         </div>
       </aside>
 
-      <main class="story-article">
+      <article class="story-article">
         <nav class="story-mobile-chapters" aria-label="Jump to chapter">${mobileChapterButtons}</nav>
+
+        ${
+          !connected
+            ? `<div class="ux-offline">
+                ${h.icon('agent')}
+                <span>Agent offline · manual work available. Connect your agent to propose or regenerate section updates.</span>
+                <button type="button" class="btn primary story-btn-sm" data-action="connect-agent">Connect agent</button>
+              </div>`
+            : ''
+        }
 
         <header class="story-hero">
           <div class="story-hero-meta">
@@ -910,13 +1051,13 @@ export function mount(root, ctx) {
           <h1>${h.esc(hero.title)}</h1>
           <p class="story-lead">${h.esc(hero.lead)}</p>
           <div class="story-hero-actions">
-            <button type="button" class="btn primary" data-action="go" data-page="${h.esc(hero.primaryAction.page)}" data-id="${h.esc(hero.primaryAction.id)}">${h.icon(hero.primaryAction.icon)} ${h.esc(hero.primaryAction.label)}</button>
+            <button type="button" class="btn${connected ? ' primary' : ''}" data-action="go" data-page="${h.esc(hero.primaryAction.page)}" data-id="${h.esc(hero.primaryAction.id)}">${h.icon(hero.primaryAction.icon)} ${h.esc(hero.primaryAction.label)}</button>
             <button type="button" class="btn" data-action="go" data-page="${h.esc(hero.secondaryAction.page)}" data-id="${h.esc(hero.secondaryAction.id)}">${h.icon(hero.secondaryAction.icon)} ${h.esc(hero.secondaryAction.label)}</button>
           </div>
         </header>
 
         ${chapterSections}
-      </main>
+      </article>
     </div>
 
     <div class="story-lightbox" hidden role="dialog" aria-modal="true" aria-label="Visual evidence preview" data-lightbox>
@@ -988,33 +1129,37 @@ export function mount(root, ctx) {
 
   function updateChapterHighlight(activeId) {
     if (!local.activeChapter) local.activeChapter = {}
+    if (local.activeChapter[scope] === activeId) return
     local.activeChapter[scope] = activeId
     root.querySelectorAll('.story-chapter-btn[data-chapter]').forEach((btn) => {
       btn.classList.toggle('is-active', btn.dataset.chapter === activeId)
     })
   }
 
-  function setupScrollSpy() {
-    if (observer) {
-      observer.disconnect()
-      observer = null
+  function syncActiveChapterFromScroll() {
+    const sections = Array.from(root.querySelectorAll('[data-chapter-section]'))
+    if (!sections.length) return
+    const rootRect = typeof root.getBoundingClientRect === 'function' ? root.getBoundingClientRect() : { top: 0 }
+    const atBottom =
+      typeof root.scrollTop === 'number' &&
+      typeof root.clientHeight === 'number' &&
+      typeof root.scrollHeight === 'number' &&
+      root.scrollHeight > root.clientHeight + 20 &&
+      root.scrollTop + root.clientHeight >= root.scrollHeight - 24
+    if (atBottom) {
+      updateChapterHighlight(sections[sections.length - 1].dataset.chapterSection)
+      return
     }
-    const sections = root.querySelectorAll('[data-chapter-section]')
-    if (!sections.length || typeof IntersectionObserver === 'undefined') return
-
-    observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries
-          .filter((e) => e.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)
-        if (visible.length) {
-          updateChapterHighlight(visible[0].target.dataset.chapterSection)
-        }
-      },
-      { root, rootMargin: '-12% 0px -65% 0px', threshold: 0 }
-    )
-
-    sections.forEach((sec) => observer.observe(sec))
+    const anchor = rootRect.top + 120
+    let active = sections[0].dataset.chapterSection
+    for (const sec of sections) {
+      if (sec.getBoundingClientRect().top <= anchor) {
+        active = sec.dataset.chapterSection
+      } else {
+        break
+      }
+    }
+    updateChapterHighlight(active)
   }
 
   function updateSectionInPlace(chapterId) {
@@ -1045,30 +1190,41 @@ export function mount(root, ctx) {
       const vis = visuals[frame.dataset.visualFrame]
       if (vis) frame.innerHTML = renderVisualFrameHtml(vis)
     })
-    const btn = root.querySelector('[data-action="toggle-missing"]')
-    if (btn) {
+    root.querySelectorAll('[data-action="toggle-missing"]').forEach((btn) => {
       btn.setAttribute('aria-pressed', String(local.simulateMissing))
       btn.textContent = local.simulateMissing ? 'Restore captures' : 'Simulate missing capture'
-    }
+    })
     if (lightboxVisualId) renderLightbox()
   }
 
   function renderFull() {
+    scope = getScope(ctx.id, state.scenario)
     lastEmptyMode = isBoardEmpty(state)
     lastConceptMode = isConceptOnly(state)
+    lastConnected = Boolean(state.connected)
     if (lastEmptyMode) {
       root.innerHTML = renderEmptyView()
-      if (observer) observer.disconnect()
       return
     }
     if (lastConceptMode) {
       root.innerHTML = renderConceptView()
-      if (observer) observer.disconnect()
       return
     }
     root.innerHTML = renderNarrativeView()
-    setupScrollSpy()
+    syncActiveChapterFromScroll()
   }
+
+  root.addEventListener(
+    'scroll',
+    () => {
+      if (scrollRaf) return
+      scrollRaf = requestAnimationFrame(() => {
+        scrollRaf = 0
+        syncActiveChapterFromScroll()
+      })
+    },
+    { passive: true, signal }
+  )
 
   root.addEventListener(
     'error',
@@ -1095,10 +1251,23 @@ export function mount(root, ctx) {
       if (!t) return
       if (t.matches('[data-idea-input]')) {
         local.ideaDraft = t.value
+        const hasIdea = Boolean(t.value.trim())
+        const saveBtn = root.querySelector('[data-save-idea]')
+        if (saveBtn) {
+          saveBtn.disabled = !hasIdea
+          if (hasIdea) saveBtn.removeAttribute('title')
+          else saveBtn.setAttribute('title', 'Enter an idea above to save')
+        }
+        const reason = root.querySelector('[data-save-reason]')
+        if (reason) reason.hidden = hasIdea
       } else if (t.matches('[data-proposal-input]')) {
         const ch = t.dataset.proposalInput
         const prop = local.proposals[propKey(ch)]
-        if (prop) prop.text = t.value
+        if (prop) {
+          prop.text = t.value
+          const diffEl = root.querySelector(`[data-proposal-diff="${ch}"]`)
+          if (diffEl) diffEl.innerHTML = renderWordDiff(getPublished(ch), prop.text, h.esc)
+        }
       }
     },
     { signal }
@@ -1140,7 +1309,7 @@ export function mount(root, ctx) {
         return
       }
       const btn = e.target.closest('[data-action]')
-      if (!btn) return
+      if (!btn || btn.disabled) return
       const action = btn.dataset.action
 
       if (action === 'go') {
@@ -1222,6 +1391,7 @@ export function mount(root, ctx) {
       }
 
       if (action === 'start-proposal') {
+        if (!state.connected) return
         const ch = btn.dataset.chapter
         const k = propKey(ch)
         local.proposals[k] = {
@@ -1263,18 +1433,14 @@ export function mount(root, ctx) {
       }
 
       if (action === 'regen-proposal') {
+        if (!state.connected) return
         const ch = btn.dataset.chapter
         const k = propKey(ch)
         const prop = local.proposals[k]
         if (!prop) return
         const noticeEl = root.querySelector(`[data-proposal-notice="${ch}"]`)
         const task = h.job(`Draft Story update · ${ch}`)
-        if (!task) {
-          if (noticeEl) {
-            noticeEl.innerHTML = `<div class="story-notice"><span>No agent connected. Your draft edits are preserved.</span><button type="button" class="btn story-btn-sm" data-action="connect-agent">Connect agent</button></div>`
-          }
-          return
-        }
+        if (!task) return
         if (noticeEl) {
           noticeEl.innerHTML = `<span class="story-pill is-purple">Drafting alternative phrasing…</span>`
         }
@@ -1308,12 +1474,7 @@ export function mount(root, ctx) {
 
       if (action === 'save-idea') {
         const text = String(local.ideaDraft || '').trim()
-        if (!text) {
-          h.toast('Describe your idea in a sentence or two first.')
-          const inp = root.querySelector('[data-idea-input]')
-          if (inp) inp.focus()
-          return
-        }
+        if (!text) return
         h.update({ idea: text })
         h.toast('Idea saved as the starting point for Story.')
         renderFull()
@@ -1321,26 +1482,31 @@ export function mount(root, ctx) {
       }
 
       if (action === 'discuss-idea') {
+        if (!state.connected) return
         const fb = root.querySelector('[data-idea-feedback]')
         const task = h.job('Discuss starting idea')
-        if (!task) {
-          if (fb) {
-            fb.innerHTML = `<div class="story-notice"><span>Connect an agent to discuss your idea, or save it manually to continue offline.</span><button type="button" class="btn story-btn-sm" data-action="connect-agent">Connect agent</button></div>`
-          }
-          return
-        }
+        if (!task) return
         if (fb) fb.innerHTML = `<span class="story-pill is-purple">Agent reviewing your idea…</span>`
         setTimeout(() => {
           if (signal?.aborted) return
           task.finish()
           if (!local.ideaDraft.trim()) {
             local.ideaDraft =
-              'Make For you show every pending item in one grouped list so a teammate who opens the Planning pipeline Epic never misses a pending plan approval behind the 3-item cap.'
+              'Make For you show every pending item in one grouped list so a teammate who opens an Epic never misses a pending plan approval.'
             const inp = root.querySelector('[data-idea-input]')
-            if (inp) inp.value = local.ideaDraft
+            if (inp) {
+              inp.value = local.ideaDraft
+              const saveBtn = root.querySelector('[data-save-idea]')
+              if (saveBtn) {
+                saveBtn.disabled = false
+                saveBtn.removeAttribute('title')
+              }
+              const reason = root.querySelector('[data-save-reason]')
+              if (reason) reason.hidden = true
+            }
           }
           local.ideaAgentNote =
-            'Agent suggestion: Clarify what the For-you badge counts (U12: each action once vs each row once), then bring your roadmap doc and board capture into Workshop to draft Brief v1.'
+            'Agent suggestion: Clarify what the badge should count, then bring your roadmap doc and board capture into Workshop to draft your first Brief.'
           if (fb) fb.innerHTML = `<div class="story-notice"><span>${h.esc(local.ideaAgentNote)}</span></div>`
         }, 420)
         return
@@ -1367,22 +1533,14 @@ export function mount(root, ctx) {
     () => {
       const nowEmpty = isBoardEmpty(state)
       const nowConcept = isConceptOnly(state)
-      if (nowEmpty !== lastEmptyMode || nowConcept !== lastConceptMode) {
+      const nowConnected = Boolean(state.connected)
+      if (nowEmpty !== lastEmptyMode || nowConcept !== lastConceptMode || nowConnected !== lastConnected) {
         renderFull()
         return
       }
-      const progressList = root.querySelector('[data-progress-list]')
-      if (progressList) {
-        progressList.innerHTML = renderProgressItems()
-      }
-      if (!local.accepted[propKey('progress')]) {
-        const prose = root.querySelector('[data-published-text="progress"]')
-        if (prose) prose.textContent = getPublished('progress')
-      }
-      if (!local.accepted[propKey('scope')]) {
-        const prose = root.querySelector('[data-published-text="scope"]')
-        if (prose) prose.textContent = getPublished('scope')
-      }
+      const prevScroll = root.scrollTop
+      renderFull()
+      root.scrollTop = prevScroll
     },
     { signal }
   )
@@ -1391,7 +1549,7 @@ export function mount(root, ctx) {
     signal.addEventListener(
       'abort',
       () => {
-        if (observer) observer.disconnect()
+        if (scrollRaf) cancelAnimationFrame(scrollRaf)
       },
       { once: true }
     )

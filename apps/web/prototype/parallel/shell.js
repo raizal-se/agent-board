@@ -10,14 +10,18 @@ const scroll=new Map()
 const capture=key=>'../captures/'+key+'.png'
 const route=(p,k='')=>'#'+p+(k?'/'+encodeURIComponent(k):'')
 const btn=(cmd,symbol,title,text='')=>`<button type="button" data-shell="${cmd}" title="${esc(title)}" aria-label="${esc(title)}">${icon(symbol)}${text}</button>`
+const FOCUS_HINT='Press Esc to exit focus mode'
 function toast(message){
  $('toast').textContent=message
  clearTimeout(timer);timer=setTimeout(()=>$('toast').textContent='',3200)
 }
 function fullscreen(on){
+ const was=document.body.classList.contains('ux-full')
  document.body.classList.toggle('ux-full',!!on)
  $('ux-exit-full')?.remove()
- if(on){const b=document.createElement('button');b.id='ux-exit-full';b.type='button';b.dataset.shell='exitfull';b.innerHTML=icon('close')+'<span>Exit focus</span>';document.body.append(b)}
+ // Presentation draws its own "Exit (Esc)" control, so the shared pill would duplicate it.
+ if(on&&page!=='presentation'){const b=document.createElement('button');b.id='ux-exit-full';b.type='button';b.dataset.shell='exitfull';b.innerHTML=icon('close')+'<span>Exit focus</span>';document.body.append(b)}
+ if(was&&!on&&$('toast').textContent===FOCUS_HINT){clearTimeout(timer);$('toast').textContent=''}
 }
 function close(){
  if(dialog.open)dialog.close()
@@ -32,36 +36,58 @@ function go(p,k=''){
  }
  render()
 }
-function back(){if(trace().length)history.back();else go(page==='brief'?'workshop':'story')}
+const parent=p=>p==='brief'?'workshop':p==='story'?'':'story'
+function back(){if(trace().length)history.back();else if(parent(page))go(parent(page))}
 function update(patch){
  Object.assign(state,patch)
+ if('briefVersion' in patch)jobs.forEach(j=>{if(j.brief&&j.made==null&&state.briefVersion>j.start)j.made=state.briefVersion})
  chrome()
  window.dispatchEvent(new CustomEvent('uxchange',{detail:patch}))
 }
-function actions(){
- const a=[]
- if(state.scenario!=='empty' && !state.agreed)a.push(['plan','count','Decide what the For-you badge counts','Decision U12 · Holds up OR-4'])
- if(state.scenario==='delivery'&&!state.labelReviewed)a.push(['features','plan-review-label','Review the “Plan review” label change','Visual change · Unattributed commit 7d3f0b2'])
- if(state.briefVersion>state.published)a.push(['brief','count','Review Brief v'+state.briefVersion,'Review · Working draft'])
- return a
+// Story keeps Theo's agent's section proposals in its own local; until Story has mounted, use the seeded set.
+const SEEDED_PROPOSALS=['product:progress','v2.7.0:progress']
+function proposals(){
+ if(state.scenario!=='delivery')return []
+ const live=local.story?.proposals
+ return (live?Object.keys(live):SEEDED_PROPOSALS).map(k=>{
+  const [scope,section]=k.split(':'),author=live?.[k]?.author||'Theo’s agent'
+  return ['story',scope==='product'?'':scope,author+' · Story proposal',(scope==='product'?'Product Story':'Version Story '+scope)+' · '+section[0].toUpperCase()+section.slice(1)+' section']
+ })
 }
+const waitingOnTheo=()=>state.scenario!=='empty'&&!!state.expiry&&!state.agreed
+function groups(){
+ const g={Decisions:[],Reviews:[],Questions:[],'Agent requests':[]}
+ if(state.scenario!=='empty'&&!state.agreed&&!state.expiry)g.Decisions.push(['plan','count','Decide what the For-you badge counts','Decision U12 · You decide, Theo confirms · Holds up OR-4'])
+ if(state.briefVersion>state.published)g.Reviews.push(['brief','','Review the Brief working draft (v'+state.briefVersion+')','Published v'+state.published+' · Working draft (v'+state.briefVersion+')'])
+ if(state.scenario==='delivery'&&!state.labelReviewed)g.Reviews.push(['features','plan-review-label','Review the “Plan review” label change','Visual change · Unattributed commit 7d3f0b2'])
+ g['Agent requests'].push(...proposals())
+ return g
+}
+function actions(){return Object.values(groups()).flat()}
 function job(title){
  if(!state.connected){openAgents();return null}
- const j={title,page,id,status:'Working'}
+ const j={title,page,id,status:'Working',brief:/\bbrief\b/i.test(title),start:state.briefVersion,made:null}
  jobs.unshift(j);chrome()
  const change=status=>{if(j.status==='Working'){j.status=status;chrome();if(dialog.open&&dialog.dataset.mode==='agents')openAgents()}}
  return {finish:()=>change('Complete'),fail:()=>change('Needs attention')}
+}
+// Job titles from views may name a Brief version; derive it from state (rule 2) instead of trusting the text.
+function jobTitle(j){
+ if(!j.brief)return j.title
+ const made=j.made??(state.briefVersion>j.start?state.briefVersion:null)
+ const name=j.status==='Complete'&&made?'Brief working draft (v'+made+')':'next Brief draft'
+ return /\bBrief v\d+\b/i.test(j.title)?j.title.replace(/\bBrief v\d+\b/i,name):j.title
 }
 function chrome(){
  const count=actions().length,active=jobs.filter(j=>j.status==='Working').length
  document.body.classList.toggle('compact',collapsed)
  const navItem=p=>`<a href="${route(p)}" title="${label(p)}" aria-label="${label(p)}" ${page===p?'aria-current="page"':''}>${icon(p)}<span>${label(p)}</span></a>`
  rail.innerHTML=`<div class="ux-brand"><svg width="27" height="27" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="7" fill="#185845"/><path d="M7 19V9h5v10zm9-10h5v5h-5z" fill="#fff"/><circle cx="18.5" cy="18.5" r="2.5" fill="#bedd9e"/></svg><b>Agent Board</b>${btn('toggle','panel',collapsed?'Expand navigation':'Collapse navigation')}</div>
-  <div class="ux-rail-items">${navItem('story')}${navItem('workshop')}${page==='workshop'||page==='brief'?'<div class="ux-child">'+navItem('brief')+'</div>':''}
+  <div class="ux-rail-items">${navItem('story')}${navItem('workshop')}<div class="ux-child">${navItem('brief')}</div>
   ${['plan','tasks','features','evolution'].map(navItem).join('')}<hr>${navItem('presentation')}</div>
   <div class="ux-bottom">${btn('search','search','Search and commands','<span>Search</span><kbd>⌘ K</kbd>')}
   ${btn('scenario','more','Change sample scenario',`<span>Prototype · ${state.scenario}</span>`)}</div>`
- topbar.innerHTML=`${btn('mobile','menu','Navigation')}${trace().length?btn('back','back','Back to '+label(trace().at(-1).page)):''}
+ topbar.innerHTML=`${btn('mobile','menu','Navigation')}${backButton()}
  <button class="ux-title" data-shell="path" title="Navigation history">Planning pipeline ${icon('down')}</button>
  <span class="ux-crumb">${icon('right')}${label(page)}</span>
  <div class="ux-spacer"></div>
@@ -69,6 +95,12 @@ function chrome(){
  ${btn('agents','agent','Agents',`<span>Agents</span><i class="${state.connected?'online':''}"></i>${active?'<b>'+active+'</b>':''}`)}
  ${btn('full','expand','Focus workspace')}
  <button data-shell="team" class="ux-avatar" title="Team" aria-label="Team">Y</button>`
+}
+function backButton(){
+ const t=trace().at(-1)
+ if(t)return btn('back','back','Back to '+label(t.page)+(t.id?' · '+t.id:''))
+ if(parent(page))return btn('back','back','Back to '+label(parent(page)))
+ return `<button type="button" data-shell="back" title="No earlier page" aria-label="Back (no earlier page)" disabled>${icon('back')}</button>`
 }
 function panel(mode,title,body,wide=false){
  dialog.dataset.mode=mode
@@ -79,17 +111,22 @@ function panel(mode,title,body,wide=false){
 function row(p,key,title,sub){
  return `<a class="ux-row" href="${route(p,key)}">${icon(p)}<div><strong>${esc(title)}</strong><small>${esc(sub)}</small></div>${icon('right')}</a>`
 }
+const PR_NOTES={301:'Merged · live in production',304:'Merged · live in production',305:'Merged · live in production',306:'Merged · missing from the production v2.7.0 deploy',311:'Fixture merged ahead of U12',313:'In review'}
+const agreedText=()=>'Agreed: '+state.expiry+' (You + Theo)'
 function records(){
+ if(state.scenario==='empty')return [['brief','','Brief','No Brief yet · start from Workshop'],...state.sources.map(s=>['workshop',s.id,s.title,s.text])]
+ const delivery=state.scenario==='delivery'
  return [
  ['plan','D07','Decision D07 · One rule for list and preview','needsYou returns every item; the landing preview shows its first three.'],
- ['plan','count','U12 · What the For-you badge counts',state.agreed?'Agreed · '+state.expiry:'The counting unit still needs agreement.'],
+ ['plan','count','U12 · What the For-you badge counts',state.agreed?agreedText():waitingOnTheo()?'Proposed: '+state.expiry+' · waiting on Theo':'The counting unit still needs agreement.'],
  ...state.tasks.map(t=>['tasks',t.id,t.id+' · '+t.title,t.owner+' · '+(t.prs.map(n=>'PR #'+n).join(', ')||'No linked PR')]),
+ ...(delivery?state.tasks.flatMap(t=>t.prs.map(n=>['evolution','PR-'+n,'PR #'+n+' · '+t.id,t.title+' · '+(PR_NOTES[n]||'Linked PR')])):[]),
+ ...(delivery?[['evolution','PR-309','PR #309 · Hotfix','Zoom overlap fix · live in production, not in the plan'],['evolution','v2.7.0','Release v2.7.0 · Reconciliation','Planned vs deployed: #306 missing from production, unplanned hotfix #309']]:[]),
  ['features','for-you','Reach a pending action','Compare the capped preview with the complete For-you list.'],
  ['features','plan-review-label','Brief drawer label','Inspect the change from “Open brief” to “Plan review”.'],
  ['features','still-ok','Approve, change, Still OK','Re-approve a task after a change, with the diff.'],
- ['evolution','PR-304','PR #304','For you opens the complete grouped list · OR-2'],
- ['evolution','v2.7.0','Release v2.7.0','Orientation: the complete For-you list, Story and Workshop'],
- ['brief','count','Brief · Open questions','What does the For-you badge count?'],
+ ...(delivery?[['evolution','v2.7.0','Release v2.7.0','Orientation: the complete For-you list, Story and Workshop']]:[]),
+ ['brief','count','Brief · Open questions',state.agreed?'U12 '+agreedText():'What does the For-you badge count?'],
  ...state.sources.map(s=>['workshop',s.id,s.title,s.text])
  ]
 }
@@ -101,34 +138,40 @@ function preview(p,key='',wide=false){
  <div class="ux-between"><a href="${route(p,key)}" class="btn primary">Open in workspace</a>${btn('wide','expand','Toggle width')}</div>`,wide)
 }
 function inbox(){
- const tabs=['Needs action','Mentions','Following','Done']
- let items=actions()
- if(selectedTab==='Done')items=[...(state.agreed?[['plan','count','For-you badge unit','Agreed']]:[]),...(state.labelReviewed?[['features','plan-review-label','“Plan review” label','Reviewed']]:[]),...(state.published?[['brief','v1','Brief v'+state.published,'Published']]:[])]
- if(selectedTab==='Following')items=state.scenario==='delivery'?[['evolution','v2.7.0','Agent Board','Release v2.7.0']]:[]
- if(selectedTab==='Mentions')items=state.scenario==='empty'?[]:[['brief','count','Theo mentioned you','Does a task with three questions add one or three to your badge?']]
- panel('inbox','For you',`<div class="ux-tabs">${tabs.map(tab=>`<button aria-pressed="${selectedTab===tab}" data-shell="tab" data-tab="${tab}">${tab}</button>`).join('')}</div>
- ${items.map(r=>row(...r)).join('')||'<p class="muted">Nothing here right now.</p>'}`)
+ const g=groups()
+ const lists={
+  'Needs action':null,
+  Mentions:state.scenario==='empty'?[]:[['brief','count','Theo mentioned you',state.agreed?'U12 is agreed · '+agreedText():'Does a task with three questions add one or three to your badge?']],
+  Following:[...(waitingOnTheo()?[['plan','count','U12 · Following · waiting on Theo','You decided “'+state.expiry+'” · Theo (Engineering) confirms']]:[]),...(state.scenario==='delivery'?[['evolution','v2.7.0','Release v2.7.0','Deployed to production '+(state.dates?.release||'')+' · reconciliation open']]:[])],
+  Done:[...(state.agreed?[['plan','count','U12 · For-you badge unit',agreedText()]]:[]),...(state.labelReviewed?[['features','plan-review-label','“Plan review” label','Reviewed']]:[]),...(state.published?[['brief','v'+state.published,'Brief v'+state.published,'Published'+(state.dates?.briefPublished&&state.published===1?' · '+state.dates.briefPublished:'')]]:[])]
+ }
+ const count=t=>t==='Needs action'?actions().length:lists[t].length
+ const tabs=Object.keys(lists).map(tab=>`<button aria-pressed="${selectedTab===tab}" data-shell="tab" data-tab="${tab}">${tab}${count(tab)?' <span class="ux-tab-n">'+count(tab)+'</span>':''}</button>`).join('')
+ const body=selectedTab==='Needs action'
+  ?(actions().length?Object.entries(g).map(([name,items])=>`<section class="ux-group"><h3>${name} <span class="ux-tab-n">${items.length}</span></h3>${items.map(r=>row(...r)).join('')||'<p class="muted ux-none">Nothing waiting</p>'}</section>`).join(''):'<p class="muted">Nothing needs you right now.</p>')
+  :lists[selectedTab].map(r=>row(...r)).join('')||'<p class="muted">Nothing here right now.</p>'
+ panel('inbox','For you',`<div class="ux-tabs">${tabs}</div>${body}`)
 }
 function openAgents(){
  panel('agents','Agents',`<p class="eyebrow">Simulated connection</p>
- <div class="ux-between"><strong>${state.connected?'Your agent is available':'Agent disconnected'}</strong>
- <button class="btn primary" data-shell="connect">${state.connected?'Disconnect':'Connect agent'}</button></div>
+ <div class="ux-between"><strong>${state.connected?'Agent connected':'Agent offline · manual work available'}</strong>
+ <button type="button" class="btn${state.connected?'':' primary'}" data-shell="connect">${state.connected?'Disconnect':'Connect agent'}</button></div>
  <p class="muted">This prototype simulates agent responses. You can keep working manually.</p>
- <h3>My assignments</h3>${jobs.map(j=>row(j.page,j.id,j.title,j.status+' · '+label(j.page))).join('')||'<p>Select content in a workspace to give your agent a task.</p>'}
+ <h3>My assignments</h3>${jobs.map(j=>row(j.page,j.id,jobTitle(j),j.status+' · '+label(j.page))).join('')||'<p>Select content in a workspace to give your agent a task.</p>'}
  ${state.scenario==='empty'?'':'<h3>Team activity</h3>'+row('workshop','finding','Theo’s agent · Where the preview hides items','Workshop · Finding available')}`)
 }
 function search(){
  panel('search','Search and commands','<input aria-label="Search" placeholder="Find a workspace, decision, task or release…"><div class="ux-results"></div>')
  const input=dialog.querySelector('input')
  function filter(){
-  const matches=[...pages.map(p=>[p,'',label(p),'Workspace']),...records()].filter(r=>r.join(' ').toLowerCase().includes(input.value.toLowerCase().trim()))
+  const matches=[...pages.filter(p=>p!=='brief').map(p=>[p,'',label(p),'Workspace']),['brief','',label('brief'),'Workshop › Brief'],...records()].filter(r=>r.join(' ').toLowerCase().includes(input.value.toLowerCase().trim()))
   dialog.querySelector('.ux-results').innerHTML=matches.map(r=>row(...r)).join('')||'<p>No matches.</p>'
  }
  input.oninput=filter;input.onkeydown=e=>{if(e.key==='Enter')dialog.querySelector('a')?.click()}
  filter();input.focus()
 }
 function scenarios(){
- panel('scenario','Explore the prototype',`<p>Choose a sample starting point. Switching resets simulated edits in this tab.</p>${[['empty','Empty board','Start the Planning pipeline Epic from an idea or your own sources.'],['planning','Planning','Brief v1 is published. Decide what the For-you badge counts.'],['delivery','Delivery','Compare v2.6.0 with v2.7.0 in production (projected).']].map(([s,t,d])=>`<button class="ux-row" data-shell="reset" data-mode="${s}">${icon(state.scenario===s?'check':'arrow')}<div><strong>${t}</strong><small>${d}</small></div></button>`).join('')}`)
+ panel('scenario','Explore the prototype',`<p>Choose a sample starting point. Switching resets simulated edits in this tab.</p>${[['empty','Empty board','Start the Planning pipeline Epic from an idea or your own sources.'],['planning','Planning','Brief v1 is published. Decide what the For-you badge counts.'],['delivery','Delivery','Compare v2.6.0 with v2.7.0, deployed to production 19 Dec 09:10.']].map(([s,t,d])=>`<button class="ux-row" data-shell="reset" data-mode="${s}">${icon(state.scenario===s?'check':'arrow')}<div><strong>${t}</strong><small>${d}</small></div></button>`).join('')}`)
 }
 function command(cmd,el){
  switch(cmd){
@@ -142,7 +185,7 @@ function command(cmd,el){
  case 'path':panel('path','Planning pipeline',trace().map(t=>row(t.page,t.id,label(t.page),t.id||'Overview')).join('')+row('story','','Product Story','Agent Board')+row('story','v2.7.0','Version Story','v2.7.0'));break
  case 'search':search();break
  case 'agents':openAgents();break
- case 'connect':close();state.connected=!state.connected;render();toast(state.connected?'Agent connected · simulation':'Agent disconnected');break
+ case 'connect':close();state.connected=!state.connected;render();toast(state.connected?'Agent connected':'Agent offline · manual work available');break
  case 'scenario':scenarios();break
  case 'reset':close();state=sample(el.dataset.mode);jobs=[];local={};scroll.clear();history.replaceState({trace:[],key:crypto.randomUUID()},'','#story');render();break
  case 'inbox':selectedTab='Needs action';inbox();break
@@ -155,7 +198,7 @@ document.addEventListener('click',e=>{
  const el=e.target.closest('[data-shell]');if(el){command(el.dataset.shell,el);return}
  const a=e.target.closest('a[href^="#"]')
  if(a&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey){
-  const [p,k='']=a.hash.slice(1).split('/')
+  const [p,...r]=a.hash.slice(1).split('/'),k=r.join('/')
   if(pages.includes(p)){e.preventDefault();go(p,decodeURIComponent(k));return}
  }
  if(!rail.contains(e.target))document.body.classList.remove('nav-open')
@@ -175,7 +218,7 @@ async function render(){
  close();controller?.abort();fullscreen(false)
  controller=new AbortController()
  const {signal}=controller
- const [p,k='']=location.hash.slice(1).split('/')
+ const [p,...r]=location.hash.slice(1).split('/'),k=r.join('/')
  page=pages.includes(p)?p:'story'
  try{id=decodeURIComponent(k)}catch{id=''}
  chrome()
@@ -194,6 +237,7 @@ async function render(){
   const cleanup=module.mount(root,ctx)
   if(typeof cleanup==='function')signal.addEventListener('abort',cleanup,{once:true})
   if(scroll.has(key))root.scrollTop=scroll.get(key)
+  if(root.querySelector('main'))console.warn(`[shell] ${page} renders a nested <main>; #view is the only main landmark. Use <article> or <div>.`)
  }catch(error){
   console.error(error)
   root.innerHTML='<div style="padding:36px"><h2>'+label(pages.includes(p)?p:'story')+'</h2><p>This prototype view is unavailable.</p><button class="btn">Reload view</button></div>'

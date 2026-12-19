@@ -143,6 +143,13 @@
   background: #fdf1f2;
 }
 
+.ux-presentation .btn:disabled,
+.ux-presentation button:disabled {
+  opacity: 0.46;
+  cursor: not-allowed;
+  pointer-events: auto;
+}
+
 .ux-presentation .pres-btn-sm {
   min-height: 30px;
   padding: 4px 10px;
@@ -398,9 +405,78 @@
 .ux-presentation .pres-outline-tools {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 4px;
-  padding-top: 4px;
-  border-top: 1px solid var(--p-line);
+  padding-top: 0;
+  border-top: 1px solid transparent;
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transition: opacity 0.12s ease, max-height 0.14s ease, padding-top 0.12s ease;
+}
+
+.ux-presentation .pres-outline-item:hover .pres-outline-tools,
+.ux-presentation .pres-outline-item:focus-within .pres-outline-tools,
+.ux-presentation .pres-outline-item.menu-open .pres-outline-tools {
+  max-height: 80px;
+  opacity: 1;
+  padding-top: 6px;
+  border-top-color: var(--p-line);
+  overflow: visible;
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  .ux-presentation .pres-outline-item.selected .pres-outline-tools {
+    max-height: 80px;
+    opacity: 1;
+    padding-top: 6px;
+    border-top-color: var(--p-line);
+    overflow: visible;
+    pointer-events: auto;
+  }
+}
+
+.ux-presentation .pres-overflow-wrap {
+  position: relative;
+  margin-left: auto;
+}
+
+.ux-presentation .pres-overflow-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  min-width: 132px;
+  background: var(--p-surface);
+  border: 1px solid var(--p-line);
+  border-radius: 8px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.1);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 20;
+}
+
+.ux-presentation .pres-overflow-item {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 6px 8px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--p-ink);
+}
+
+.ux-presentation .pres-overflow-item:hover:not(:disabled) {
+  background: var(--p-wash);
+}
+
+.ux-presentation .pres-overflow-item.danger {
+  color: var(--red, #b43038);
 }
 
 .ux-presentation .pres-mini-btn {
@@ -647,6 +723,17 @@
   color: var(--p-slide-muted);
   background: var(--p-slide-card);
   border-top: 1px solid var(--p-slide-line);
+  font-family: Inter, system-ui, sans-serif;
+}
+
+.ux-presentation .pres-cover-neutral {
+  padding: 14px 16px;
+  border: 1px dashed var(--p-slide-line);
+  border-radius: 8px;
+  background: var(--p-slide-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   font-family: Inter, system-ui, sans-serif;
 }
 

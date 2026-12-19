@@ -4,9 +4,16 @@ This is the single source of truth for every view in `parallel/`. It replaces th
 
 Legend: **[real]** means it is backed by the repo (file, commit or doc). **[illustrative]** means it was invented for the prototype and must read as plausible, not claimed. Views may show illustrative items normally. They must never present an illustrative item as verified evidence.
 
-Date context: today is 2026-12-19. The real repo head on `build/v2` is `abd132e`.
+Date context: today is **Sat 19 Dec 2026** (18 Dec is a Friday, 17 Dec a Thursday). The real repo head on `build/v2` is `abd132e`. Every date in the prototype follows §0 and the timeline in §10.
 
 ---
+
+## 0. Shared state rules (every view follows these)
+
+1. **U12 status.** Read only `ctx.state.agreed` and `ctx.state.expiry` (the chosen unit). When `agreed` is true, every mention reads **"Agreed: <unit> (You + Theo)"**, and OR-4 is no longer blocked anywhere: contract text, cards, banners, statuses. When it is false, keep the open-question wording ("Blocked by U12").
+2. **Brief versions.** `ctx.state.briefVersion` is the latest draft number and `ctx.state.published` is the latest published number. Never hard-code v2/v3/v4; derive every label from these two. Show "Published v<published>", and "Working draft (v<briefVersion>)" when briefVersion > published. Brief generation in Workshop finishes with `ctx.update({briefVersion: state.briefVersion + 1})` and does not navigate.
+3. **Dates.** Today is Sat 19 Dec 2026 (18 Dec Friday, 17 Dec Thursday). Format: "19 Dec 10:42", 24h, no weekday unless it is correct. Brief v1 published 18 Dec; Brief v2 working draft 19 Dec. Anything after now is "Planned · 22 Dec", never "Deployed ✓" or "Live". Use the timeline in §10. `sample().dates` holds the shared strings.
+4. **Empty scenario.** Never mention ids that do not exist yet: U12, D07–D09, OR-1…OR-6, PR numbers, releases after v2.6.0.
 
 ## 1. Product
 
@@ -75,8 +82,8 @@ All three appear in planning and delivery. Empty has none.
 
 ## 5. Brief (9 sections)
 
-- **Brief v1** is published in planning. It is also the published version in delivery.
-- **Brief v2** is a working draft in delivery. Its differences from v1 are marked **(v2)**.
+- **Brief v1** was published on **Fri 18 Dec** ("18 Dec 11:40"). It is the published version in both planning and delivery.
+- **Brief v2** is a working draft in delivery, started **Sat 19 Dec** ("19 Dec 10:42"). Label it "Working draft (v2)", never "Brief v2" as if it were published. Its differences from v1 are marked **(v2)**.
 
 1. **Executive summary.** People who open the Planning pipeline Epic miss work that needs them, because For you shows at most three items and the badge counts only those. This increment makes For you a complete, grouped list, opens each item where it lives, and makes the badge count a unit we agree on.
 2. **Problem.**
@@ -259,10 +266,27 @@ Each journey step lists a screenshot. "Capture pending" means no screenshot exis
 | v2.4.0 | 2026-12-16 | Resizable cards, home page | `fa5dac0`, `05d42ff`, `0babf72` |
 | v2.5.0 | 2026-12-16 to 18 | Attachments, delivery status, storylines | `2fff5a2`, `c220ca8`, `e88f8c4`; merged at `71d7dfd` |
 | **v2.6.0 (baseline)** | 2026-12-18 | Audit, M0 history and authorship, M1 Plan Contract and dual approval | `c116699`, `c87f176`, `37a00c8` |
-| **v2.7.0 (current)** | ~2026-12-22/23 (projected) | Orientation: the complete For-you list, Story and Workshop | #300–#310 [illustrative] |
-| v2.7.1-rc.1 (candidate) | not released | #311, #312 | [illustrative] |
+| **v2.7.0 (current)** | 2026-12-19 (production deploy 19 Dec 09:10) | Orientation: the complete For-you list, Story and Workshop | #300–#310 [illustrative] |
+| v2.7.1-rc.1 (candidate) | Planned · 22 Dec (staging build failed 19 Dec 10:20) | #311, #312 | [illustrative] |
 
-- `abd132e` (2026-12-19) is the prototype commit on `build/v2`, not a release.
+- `abd132e` (2026-12-19) is the real prototype commit on `build/v2`, not a release.
+
+**Canonical timeline** [illustrative after 18 Dec]. Use these exact strings, in the "19 Dec 10:42" format (24h, no weekday):
+
+| When | Event |
+|---|---|
+| 17 Dec 16:30 | Walkthrough rehearsal: Engineering sees 3 of 15 actions (Workshop sources added) |
+| 18 Dec 11:40 | Brief v1 published |
+| 18 Dec 15:00 | D07–D09 agreed; v2.6.0 baseline notes |
+| 18 Dec 16:00 – 19 Dec 08:40 | #300–#310 merged to `build/v2`, then `main` |
+| 19 Dec 09:10 | v2.7.0 deployed to production (without #306) |
+| 19 Dec 09:55 | Hotfix #309 deployed to production |
+| 19 Dec 10:20 | v2.7.1-rc.1 staging build failed (v2-team e2e timeout) |
+| 19 Dec 10:42 | Snapshot "now"; Brief v2 working draft; release-note amendment proposed |
+| Planned · 22 Dec | v2.7.1 production deploy (only if the rc passes) |
+| Planned · 22 Dec | v2.6.0 → v2.7.0 release-note amendment published |
+
+Anything after 19 Dec 10:42 is **Planned · <date>**: never "Deployed ✓", "Live" or "Shipped". The 18 to 19 Dec delivery window is intentionally compressed for the prototype.
 - Deploys: production comes from `main` and staging/preview from `build/v2` (CF Pages, real setup). Deploy records are illustrative.
 - **Reconciliation example.**
   - Production v2.7.0 lacks the planned #306 and contains the unexpected #309.
@@ -302,8 +326,8 @@ Key facts:
 | Brief | none (v0) | v1 published | v1 published, v2 working draft |
 | Tasks | all "Not proposed" | as planning column; no PRs | as delivery column; PRs shown |
 | U12 | not raised | open, blocks OR-4 | still open, blocks OR-4 |
-| Releases | — | baseline v2.6.0 only | v2.6.0 → v2.7.0 in production (projected), rc failing |
-| Shell description | "Start the Planning pipeline Epic from an idea or your own sources." | "Brief v1 is published. Decide what the For-you badge counts." | "Compare v2.6.0 with v2.7.0 in production (projected)." |
+| Releases | — | baseline v2.6.0 only | v2.6.0 → v2.7.0 in production since 19 Dec 09:10; rc failing; v2.7.1 Planned · 22 Dec |
+| Shell description | "Start the Planning pipeline Epic from an idea or your own sources." | "Brief v1 is published. Decide what the For-you badge counts." | "Compare v2.6.0 with v2.7.0 in production." (shell.js still says "(projected)"; drop it in the next shell pass) |
 
 State keys in `sample.js` (existing names and types are kept):
 - `expiry` (string): the **chosen U12 counting unit**. It is empty until decided. Valid values are the option texts.
@@ -380,22 +404,29 @@ All were copied from `docs/demo/v2-0N-*.png`. They were captured on 2026-12-15 a
 
 ## 15. Illustrative items (invented; not claimed as real)
 
-- Release tags v2.2.0 through v2.7.1-rc.1 and their dates after 2026-12-18. The repo has no tags.
+- Release tags v2.2.0 through v2.7.1-rc.1, and every date after 18 Dec 2026 (see the §10 timeline). The repo has no tags.
 - All PR numbers #300–#313 and their states, owners and titles.
 - Commit `7d3f0b2`.
 - Deploy records: production v2.7.0, the missing #306, hotfix #309 and the failed rc.
 - Decision ids D07–D09 and uncertainty U12. The real U table ends at U11; real owner decisions are numbered 1–6.
 - Task ids OR-1…OR-6, their owners and statuses. The roadmap's real task contracts are T0.1–T6.1.
 - People: You, Theo, Kai, Ines, Lena.
-- The "15-action fixture" result, presented as a projected verification.
+- The "15-action fixture" result (#311 fixture run, 19 Dec).
 - The "mark as read" attempt (#300/#310). D08 itself follows the product vision.
 
 ### Added by view workers during the rewrite (also illustrative)
 - **Task map:** story points (3, OR-4 = 5), branch names (`theo/or-1-full-needs-you` …), merge SHAs (`301a9f2`, `304c8b1`, `305e1d4`, `306b4e9`, `311f7c0`), example path `tests/e2e/v2-team.spec.ts`, seeded whiteboard pins and notes.
 - **Feature map:** staging/production URLs (`staging.agent-board.example`, `agent-board.example`), comparison references (Chromium 131 · 1280×800 vs WebKit 18 · 390×844), ignore selector `[data-testid="sync-timestamp"]`, import file `v2-team-e2e-partial.json`.
-- **Brief:** snapshot "19 Dec, 10:42", v1 published 18 Dec, per-section reviewers (§4 Ines+Kai, §6 Lena, §7 Lena optional, §8 Theo), contradiction id CT1, question Q2 (dashboard button), seeded comments by Ines and Theo.
+- **Brief:** snapshot "19 Dec 10:42", v1 published "18 Dec 11:40", per-section reviewers (§4 Ines+Kai, §6 Lena, §7 Lena optional, §8 Theo), contradiction id CT1, question Q2 (dashboard button), seeded comments by Ines and Theo.
 - **Workshop:** artifact authors, rehearsal slide captions, discussion threads (Theo/Kai on the `items.slice(0, max)` cut; Ines on "Plan review"), Theo's two findings, board revision 2, roadmap out-of-scope note, timestamps.
-- **Plan map:** trade-off and effort lines per counting unit, "usability not measured" assumption, delivery-only risk on C3, D07–D09 agreed 18 Dec, "Extends T1.3" source lines.
-- **Evolution:** projected merge/deploy dates (Dec 20–23), PR titles/authors for #300–#313, v2.6.0 notes (Dec 18) and amendment (Dec 21), candidate change areas (For-you count #311, Agent queue #312, both Theo; Lena accepts the OR-6 risk), follow-up ids from OR-7, five change cards (completion states, @-mentions, mark-as-read added then reverted, workspaces, platform/API).
+- **Plan map:** trade-off and effort lines per counting unit, "usability not measured" assumption, delivery-only risk on C3, D07–D09 agreed 18 Dec 15:00, "Extends T1.3" source lines.
+- **Evolution:** merge/deploy dates (**superseded**: use the §10 timeline; v2.7.0 deployed 19 Dec 09:10, v2.7.1 Planned · 22 Dec), PR titles/authors for #300–#313, v2.6.0 notes (18 Dec) and amendment (proposed 19 Dec 10:42, Planned · 22 Dec), candidate change areas (For-you count #311, Agent queue #312, both Theo; Lena accepts the OR-6 risk), follow-up ids from OR-7, five change cards (completion states, @-mentions, mark-as-read added then reverted, workspaces, platform/API).
 - **Story:** two seeded section proposals by Theo's agent with a comment from Lena.
 - **Presentation:** speaker notes and Q&A prompts.
+
+### Added in the UX-eval fix round (also illustrative)
+
+- Evolution: exact merge times for #300–#312 within 18 Dec 16:00 – 19 Dec 08:40, except #311 at 19 Dec 10:00 and #312 at 19 Dec 10:05; commit `7d3f0b2` sits in the same window.
+- Evolution: staging deploys of v2.6.0 (14:40) and v2.7.0 (19 Dec 08:50).
+- For you counts pending agent proposals as actions, so the Delivery badge starts at 5 (3 actions + Theo's agent's 2 Story proposals).
+- Workshop artifact viewer route: `#workshop/<base>/a/<artifact>`.

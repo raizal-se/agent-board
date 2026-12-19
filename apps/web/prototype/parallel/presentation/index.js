@@ -8,12 +8,12 @@ const AUDIENCES = [
   {
     id: 'stakeholder',
     label: 'Stakeholder',
-    summary: 'Outcome, observed fixture result (usability not yet measured), trusted-team pilot risk (M3 / U1), and decision U12.',
+    summary: 'Outcome, observed fixture result (usability not yet measured), trusted-team pilot risk (M3 / U1), and U12 status.',
   },
   {
     id: 'product',
     label: 'Product',
-    summary: 'For-you journey before and after, unmet badge-count criterion, Plan review label diff, and decision U12.',
+    summary: 'For-you journey before and after, badge-count criterion, Plan review label diff, and U12 status.',
   },
   {
     id: 'engineering',
@@ -69,7 +69,7 @@ const REPLAY_SCENARIOS = {
       {
         capture: null,
         title: '1. Badge shows full total',
-        caption: 'needsYou derives the full list once (OR-1 / #301). Exact counting unit awaits U12 (OR-4).',
+        caption: 'needsYou derives the full list once (OR-1 / #301). Counting unit follows U12 (OR-4).',
       },
       {
         capture: null,
@@ -115,22 +115,22 @@ const REPLAY_SCENARIOS = {
       {
         capture: null,
         title: '2. v2.7.0 workspace tab: "Plan review"',
-        caption: 'Unmatched commit 7d3f0b2 renamed the label alongside #302; Brief v2 asks whether the dashboard button should match.',
+        caption: 'Unmatched commit 7d3f0b2 renamed the label alongside #302; the working draft asks whether the dashboard button should match.',
       },
     ],
   },
 }
 
 const CAPTURE_OPTIONS = [
-  { id: 'ab-epic-board', label: 'Epic board · For you 3 & 41% zoom (v2-01)' },
-  { id: 'ab-task-board', label: 'Task summary & approval slots (v2-02)' },
-  { id: 'ab-comment-pin', label: 'Pinned comment thread (v2-03)' },
-  { id: 'ab-change-card', label: 'Agent change card with diff (v2-04)' },
-  { id: 'ab-decision', label: 'Decision added to summary (v2-05)' },
-  { id: 'ab-approved', label: 'Task approved (v2-06)' },
-  { id: 'ab-still-ok', label: 'Changed since approval · Still OK (v2-07)' },
-  { id: 'ab-reapproved', label: 'Re-approved by both approvers (v2-08)' },
-  { id: '', label: 'Capture pending · run the v2-team e2e (v2.7.0)' },
+  { id: '', label: 'No Agent Board capture yet / capture pending' },
+  { id: 'ab-epic-board', label: 'Epic board · For you 3 & 41% zoom (Checkout demo)' },
+  { id: 'ab-task-board', label: 'Task summary & approval slots (Checkout demo)' },
+  { id: 'ab-comment-pin', label: 'Pinned comment thread (Checkout demo)' },
+  { id: 'ab-change-card', label: 'Agent change card with diff (Checkout demo)' },
+  { id: 'ab-decision', label: 'Decision added to summary (Checkout demo)' },
+  { id: 'ab-approved', label: 'Task approved (Checkout demo)' },
+  { id: 'ab-still-ok', label: 'Changed since approval · Still OK (Checkout demo)' },
+  { id: 'ab-reapproved', label: 'Re-approved by both approvers (Checkout demo)' },
 ]
 
 const BRAND_SWATCHES = {
@@ -138,17 +138,29 @@ const BRAND_SWATCHES = {
   secondary: ['#235dba', '#18734e', '#8e5507', '#7242ab', '#4c5750'],
 }
 
-function nowStamp() {
+function nowStamp(stateDates, useClock = false) {
+  if (!useClock && stateDates?.now) return stateDates.now
   const d = new Date()
   const hh = String(d.getHours()).padStart(2, '0')
   const mm = String(d.getMinutes()).padStart(2, '0')
-  return `Dec 19, ${hh}:${mm}`
+  return `19 Dec ${hh}:${mm}`
 }
 
 function fmtTimer(sec) {
   const m = Math.floor(sec / 60)
   const s = sec % 60
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`
+}
+
+function formatBriefStatus(briefVersion, published, dates) {
+  if (!published && !briefVersion) return 'No brief yet'
+  const pubPart = published > 0
+    ? `Published v${published}${dates.briefPublished ? ` (${dates.briefPublished})` : ''}`
+    : 'Not published'
+  if (briefVersion > published) {
+    return `${pubPart} · Working draft (v${briefVersion})${dates.briefDraft ? ` (${dates.briefDraft})` : ''}`
+  }
+  return pubPart
 }
 
 function readLiveFacts(state, simDelta) {
@@ -159,16 +171,34 @@ function readLiveFacts(state, simDelta) {
   const baseline = state?.baseline || 'v2.6.0'
   const release = state?.release || 'v2.7.0'
   const candidate = state?.candidate || 'v2.7.1-rc.1'
+  const briefVersion = Number(state?.briefVersion ?? (scenario === 'empty' ? 0 : scenario === 'delivery' ? 2 : 1))
+  const published = Number(state?.published ?? (scenario === 'empty' ? 0 : 1))
+  const dates = {
+    today: state?.dates?.today || 'Sat 19 Dec 2026',
+    now: state?.dates?.now || '19 Dec 10:42',
+    briefPublished: state?.dates?.briefPublished ?? (scenario === 'empty' ? '' : '18 Dec 11:40'),
+    briefDraft: state?.dates?.briefDraft ?? (scenario === 'delivery' ? '19 Dec 10:42' : ''),
+    baseline: state?.dates?.baseline || '18 Dec',
+    release: state?.dates?.release ?? (scenario === 'delivery' ? '19 Dec 09:10' : ''),
+    hotfix: state?.dates?.hotfix ?? (scenario === 'delivery' ? '19 Dec 09:55' : ''),
+    rcFailed: state?.dates?.rcFailed ?? (scenario === 'delivery' ? '19 Dec 10:20' : ''),
+    candidate: state?.dates?.candidate ?? (scenario === 'delivery' ? 'Planned · 22 Dec' : ''),
+  }
   const tasks = Array.isArray(state?.tasks) ? state.tasks : []
 
+  const unitLabel = countUnit || 'Each action once'
   const u12Status = agreed
-    ? `Confirmed: ${countUnit || 'Each action once'} (You + Theo)`
+    ? `Agreed: ${unitLabel} (You + Theo)`
     : countUnit
       ? `Proposed (${countUnit}) — awaiting Theo’s engineering confirmation`
       : 'Open — You (Product) to decide, Theo (Engineering) to confirm; blocks OR-4'
 
+  const openDecisionLine = agreed
+    ? `U12 · Agreed: ${unitLabel} (You + Theo)`
+    : 'Open decision: U12'
+
   const or4Status = agreed
-    ? 'Unblocked — badge counting unit agreed (U12 confirmed)'
+    ? `Ready — Agreed: ${unitLabel} (You + Theo)`
     : scenario === 'planning'
       ? 'Blocked by U12 — badge counting unit undecided'
       : 'Blocked by U12 — #311 count fixture merged in v2.7.1-rc.1 ahead of decision'
@@ -177,33 +207,44 @@ function readLiveFacts(state, simDelta) {
     ? 'Classified as expected (#302) — follow-up queued to align dashboard "Open brief" button'
     : 'Unreviewed — unmatched commit 7d3f0b2 renamed "Open brief" to "Plan review"'
 
+  const briefStatus = formatBriefStatus(briefVersion, published, dates)
+
   const taskSummary = scenario === 'empty'
-    ? '6 tasks not yet proposed'
+    ? 'No tasks proposed yet'
     : scenario === 'planning'
-      ? '6 tasks planned: OR-1 ready, OR-4 blocked by U12, OR-5 contract in review'
-      : '6 tasks: 2 live (OR-1, OR-2), 1 partly deployed (OR-3), 1 blocked (OR-4), 1 in review (OR-5), 1 in progress (OR-6)'
+      ? agreed
+        ? '6 tasks planned: OR-1 ready, OR-4 ready (U12 agreed), OR-5 contract in review'
+        : '6 tasks planned: OR-1 ready, OR-4 blocked by U12, OR-5 contract in review'
+      : agreed
+        ? '6 tasks: 2 live (OR-1, OR-2), 1 partly deployed (OR-3), 1 ready (OR-4), 1 in review (OR-5), 1 in progress (OR-6)'
+        : '6 tasks: 2 live (OR-1, OR-2), 1 partly deployed (OR-3), 1 blocked (OR-4), 1 in review (OR-5), 1 in progress (OR-6)'
 
   const shippedSummary = scenario === 'empty'
     ? 'Start the Planning pipeline Epic from an idea or your own sources'
     : scenario === 'planning'
-      ? `Brief v1 published; baseline ${baseline} live; decide U12 to unblock OR-4`
-      : `${release} in production (projected) vs ${baseline} baseline; ${candidate} staging failing`
+      ? `${briefStatus}; baseline ${baseline} (${dates.baseline}); ${agreed ? 'U12 agreed, OR-4 ready' : 'decide U12 to unblock OR-4'}`
+      : `${release} live (${dates.release}) vs ${baseline} (${dates.baseline}); ${candidate} staging failed (${dates.rcFailed}); v2.7.1 ${dates.candidate}`
 
   return {
     scenario,
     baseline,
     release,
     candidate,
+    briefVersion,
+    published,
+    briefStatus,
     agreed,
     countUnit,
     labelReviewed,
     u12Status,
+    openDecisionLine,
     or4Status,
     labelStatus,
     taskSummary,
     usabilityOutcome: 'Unknown (not yet measured)',
     taskCount: tasks.length || 6,
     shippedSummary,
+    dates,
   }
 }
 
@@ -234,10 +275,62 @@ function allocateMinutes(slides, totalMinutes) {
   return slides.map((s) => (s.hidden ? { ...s, minutes: 0 } : { ...s, minutes: raw[vi++] }))
 }
 
+function buildEmptySlides(audience, duration) {
+  const audLabel = AUDIENCES.find((a) => a.id === audience)?.label || 'Stakeholder'
+  const base = [
+    {
+      id: 's1',
+      layout: 'cover',
+      kicker: `${audLabel} starter · Empty Epic`,
+      title: 'Planning pipeline: start from an idea or your own sources',
+      subtitle: 'No brief, decisions, tasks, or releases exist yet. Add sources in Workshop or edit these slides manually.',
+      bullets: [
+        'Agent Board keeps one shared, signed record from idea to release.',
+        'Existing decks remain editable and presentable even while your agent is offline.',
+      ],
+      capture: null,
+      factKeys: ['shippedSummary'],
+      evidence: [
+        { label: 'Open Workshop', page: 'workshop', id: '' },
+        { label: 'Open Story', page: 'story', id: '' },
+      ],
+      notes: 'Use this starter outline to introduce the Epic before collecting sources.',
+    },
+    {
+      id: 's2',
+      layout: 'closing',
+      kicker: 'Next steps',
+      title: 'Collect sources and draft the first brief',
+      subtitle: 'Once sources are added and a brief is published, slides will link directly to live board evidence.',
+      bullets: [
+        '1. Describe the goal in Story or bring documents into Workshop.',
+        '2. Connect your agent to draft a brief, or write manually.',
+        '3. Return here to generate tailored Stakeholder, Product, and Engineering decks.',
+      ],
+      capture: null,
+      factKeys: ['briefStatus'],
+      evidence: [{ label: 'Open Workshop', page: 'workshop', id: '' }],
+      notes: 'No project IDs or releases are referenced yet because the Epic is empty.',
+    },
+  ]
+  return allocateMinutes(
+    base.map((s) => ({ ...s, locked: false, hidden: false, manualEdit: false })),
+    duration,
+  )
+}
+
 function buildAudienceSlides(audience, scope, purpose, duration, facts) {
-  const scopeLabel = SCOPES.find((s) => s.id === scope)?.label || 'Release v2.7.0'
+  if (facts.scenario === 'empty') {
+    return buildEmptySlides(audience, duration)
+  }
+
+  const scopeLabel = SCOPES.find((s) => s.id === scope)?.label || `Release ${facts.release}`
   const purposeLabel = PURPOSES.find((p) => p.id === purpose)?.label || 'Release demonstration'
   const isPlanning = facts.scenario === 'planning'
+  const briefRefId = facts.briefVersion > facts.published ? `v${facts.briefVersion}` : `v${facts.published || 1}`
+  const briefLinkLabel = facts.briefVersion > facts.published
+    ? `Working draft (v${facts.briefVersion})`
+    : `Published v${facts.published || 1}`
 
   const base = []
 
@@ -247,19 +340,26 @@ function buildAudienceSlides(audience, scope, purpose, duration, facts) {
         id: 's1',
         layout: 'cover',
         kicker: `Stakeholder briefing · ${purposeLabel}`,
-        title: `Planning pipeline ${facts.release}: every pending item reachable`,
+        title: isPlanning
+          ? 'Planning pipeline: every pending item reachable'
+          : `Planning pipeline ${facts.release}: every pending item reachable`,
         subtitle: 'A teammate who opens the Epic finds and acts on every item that needs them without help. Agents write, people decide.',
         bullets: [
           facts.shippedSummary,
           'Before: badge capped at 3 (Engineering saw 3 of 15 actions). After: 15 of 15 reachable on the fixture.',
-          `Usability outcome: ${facts.usabilityOutcome}. Open decision: U12.`,
+          `Usability outcome: ${facts.usabilityOutcome}. ${facts.openDecisionLine}.`,
         ],
-        capture: 'ab-epic-board',
-        factKeys: ['shippedSummary', 'u12Status'],
-        evidence: [
-          { label: `Release ${facts.release}`, page: 'evolution', id: facts.release },
-          { label: 'Epic story', page: 'story', id: facts.release },
-        ],
+        capture: null,
+        factKeys: ['shippedSummary', 'u12Status', 'openDecisionLine'],
+        evidence: isPlanning
+          ? [
+              { label: briefLinkLabel, page: 'brief', id: briefRefId },
+              { label: 'Epic story', page: 'story', id: '' },
+            ]
+          : [
+              { label: `Release ${facts.release}`, page: 'evolution', id: facts.release },
+              { label: 'Epic story', page: 'story', id: facts.release },
+            ],
         notes: 'Start with the first-visit problem: the For-you badge stopped at 3, hiding a pending plan approval. Emphasize that fixture reachability is verified, while usability is not yet measured.',
       },
       {
@@ -292,7 +392,7 @@ function buildAudienceSlides(audience, scope, purpose, duration, facts) {
           facts.taskSummary,
         ],
         capture: 'ab-approved',
-        factKeys: ['usabilityOutcome', 'taskSummary'],
+        factKeys: ['usabilityOutcome', 'taskSummary', 'or4Status'],
         evidence: [
           { label: 'For you feature', page: 'features', id: 'for-you' },
           { label: 'OR-6 Second role', page: 'tasks', id: 'OR-6' },
@@ -303,21 +403,23 @@ function buildAudienceSlides(audience, scope, purpose, duration, facts) {
         id: 's4',
         layout: 'timeline',
         kicker: 'Delivery & release milestones',
-        title: isPlanning ? 'Baseline v2.6.0 live; Planning pipeline queued' : 'v2.6.0 → projected v2.7.0 → failing v2.7.1-rc.1',
+        title: isPlanning
+          ? `Baseline ${facts.baseline} live (${facts.dates.baseline}); Planning pipeline queued`
+          : `${facts.baseline} → ${facts.release} live (${facts.dates.release}) → ${facts.candidate} failed`,
         subtitle: 'Same delivery ledger shared across Stakeholder, Product, and Engineering decks.',
         bullets: isPlanning
           ? [
-              `${facts.baseline} (Dec 18): M0 history/authorship and M1 Plan Contract dual approval.`,
-              'Brief v1 published. OR-1 is ready to start; OR-4 is blocked by U12.',
+              `${facts.baseline} (${facts.dates.baseline}): M0 history/authorship and M1 Plan Contract dual approval.`,
+              `${facts.briefStatus}. OR-1 is ready to start; OR-4: ${facts.or4Status}.`,
               'OR-5 task contract is in review; no PRs shipped for this increment yet.',
             ]
           : [
-              `${facts.baseline} (Dec 18): M0 history/authorship and M1 Plan Contract dual approval.`,
-              `${facts.release} (~Dec 22/23 projected): OR-1 (#301) and OR-2 (#304) live; #306 missing from prod (OR-3 partly deployed); #309 hotfixed 40% zoom overlap.`,
-              `${facts.candidate} (staging): #311/#312 failed v2-team e2e when a second peer joined. Lena owns readiness.`,
+              `${facts.baseline} (${facts.dates.baseline}): M0 history/authorship and M1 Plan Contract dual approval.`,
+              `${facts.release} (${facts.dates.release}): OR-1 (#301) and OR-2 (#304) live; #306 missing from prod (OR-3 partly deployed); #309 hotfix (${facts.dates.hotfix}).`,
+              `${facts.candidate} (${facts.dates.rcFailed}): v2-team e2e failed when a second peer joined. v2.7.1 production & release-note amendment: ${facts.dates.candidate}.`,
             ],
         capture: 'ab-reapproved',
-        factKeys: ['shippedSummary', 'or4Status'],
+        factKeys: ['shippedSummary', 'or4Status', 'briefStatus'],
         evidence: [
           { label: `Evolution ${facts.release}`, page: 'evolution', id: facts.release },
           { label: 'RC readiness', page: 'evolution', id: 'candidate' },
@@ -327,31 +429,37 @@ function buildAudienceSlides(audience, scope, purpose, duration, facts) {
       {
         id: 's5',
         layout: 'decisions',
-        kicker: 'Risks & decisions needed',
-        title: 'Decide U12 to unblock OR-4; note trusted-team pilot boundary',
+        kicker: 'Risks & decisions',
+        title: facts.agreed
+          ? 'U12 agreed — OR-4 can proceed; note trusted-team pilot boundary'
+          : 'Decide U12 to unblock OR-4; note trusted-team pilot boundary',
         subtitle: 'Independent work (OR-1, OR-2, OR-3, OR-5) progressed without waiting on the badge counting unit.',
         bullets: [
-          `Decision U12 (What does the For-you badge count?): ${facts.u12Status}.`,
+          `U12 (What does the For-you badge count?): ${facts.u12Status}.`,
           'Pilot risk: runs with a trusted team until M3 authorization lands (U7; U1 open; docs/audit/authorization.md recommends option (a)).',
           `Visual diff 7d3f0b2: ${facts.labelStatus}.`,
         ],
         capture: 'ab-decision',
         factKeys: ['u12Status', 'or4Status', 'labelStatus'],
         evidence: [
-          { label: 'Decide U12', page: 'plan', id: 'count' },
+          { label: facts.agreed ? 'U12 (Agreed)' : 'Decide U12', page: 'plan', id: 'count' },
           { label: 'OR-4 Task', page: 'tasks', id: 'OR-4' },
         ],
-        notes: 'Ask You (Product) and Theo (Engineering) to confirm "Each action once" (recommended) vs "Each row once" so OR-4 can proceed.',
+        notes: 'Confirm U12 status from live board state. Pilot remains trusted-team until M3.',
       },
       {
         id: 's6',
         layout: 'closing',
         kicker: 'Next steps',
-        title: 'Confirm U12, reconcile #306, and clear v2.7.1-rc.1',
+        title: facts.agreed
+          ? 'Ship OR-4, reconcile #306, and clear v2.7.1-rc.1'
+          : 'Confirm U12, reconcile #306, and clear v2.7.1-rc.1',
         subtitle: `${scopeLabel} · Grounded in Planning pipeline records.`,
         bullets: [
-          '1. Confirm U12 counting unit (You + Theo) to unblock OR-4.',
-          '2. Reconcile missing #306 in production and run the v2-team e2e for v2.7.0 captures.',
+          facts.agreed
+            ? `1. U12 ${facts.u12Status} — proceed with OR-4.`
+            : '1. Confirm U12 counting unit (You + Theo) to unblock OR-4.',
+          `2. Reconcile missing #306 in production (${facts.dates.candidate || 'Planned · 22 Dec'}) and run v2-team e2e for v2.7.0 captures.`,
           '3. Fix v2.7.1-rc.1 second-peer timeout and complete Lena’s OR-6 verification.',
         ],
         capture: 'ab-still-ok',
@@ -373,13 +481,13 @@ function buildAudienceSlides(audience, scope, purpose, duration, facts) {
         subtitle: 'Turning a capped 3-item preview into a complete, grouped list where every action opens where it lives.',
         bullets: [
           'Problem: For you stopped at 3 (needsYou max ?? 3), hiding 12 of 15 actions including a pending plan approval.',
-          'Brief v1 published (and Brief v2 working draft in delivery adding 2-role badge criterion and #309 note).',
-          `Open product decision: U12 — ${facts.u12Status}`,
+          `Brief status: ${facts.briefStatus}.`,
+          `U12: ${facts.u12Status}.`,
         ],
-        capture: 'ab-epic-board',
-        factKeys: ['shippedSummary', 'u12Status'],
+        capture: null,
+        factKeys: ['shippedSummary', 'u12Status', 'briefStatus'],
         evidence: [
-          { label: 'Brief · U12', page: 'brief', id: 'count' },
+          { label: briefLinkLabel, page: 'brief', id: briefRefId },
           { label: 'Workshop · Roadmap', page: 'workshop', id: 'roadmap' },
         ],
         notes: 'Anchor on the handoff pilot outcome: a teammate opens the Epic and acts on every item without help.',
@@ -401,7 +509,7 @@ function buildAudienceSlides(audience, scope, purpose, duration, facts) {
           { label: 'Compare For you', page: 'features', id: 'for-you' },
           { label: 'Inspect label diff', page: 'features', id: 'plan-review-label' },
         ],
-        notes: 'Note that DashboardPanel.tsx:149 still says "Open brief" in the working tree, which is why Brief v2 raises the alignment question.',
+        notes: 'Note that DashboardPanel.tsx:149 still says "Open brief" in the working tree, which is why the working draft raises the alignment question.',
       },
       {
         id: 's3',
@@ -425,8 +533,10 @@ function buildAudienceSlides(audience, scope, purpose, duration, facts) {
         id: 's4',
         layout: 'diagram',
         kicker: 'Capabilities, decisions & U12',
-        title: 'Decision needed: U12 — What does the For-you badge count?',
-        subtitle: 'Expand U12 below to compare the three options. Theo asked: "Does a task with three questions add one or three to your badge?"',
+        title: facts.agreed
+          ? `U12 ${facts.u12Status}`
+          : 'Decision needed: U12 — What does the For-you badge count?',
+        subtitle: 'Expand U12 below to inspect the three options. Theo asked: "Does a task with three questions add one or three to your badge?"',
         bullets: [
           'C1 (See everything) & C2 (Act where it lives) proceed via D07, D08, D09.',
           `C3 (Trust the number): ${facts.u12Status}.`,
@@ -444,38 +554,42 @@ function buildAudienceSlides(audience, scope, purpose, duration, facts) {
         id: 's5',
         layout: 'metrics',
         kicker: 'Success criteria check',
-        title: 'Unmet criterion: badge equals the list total in the agreed unit',
-        subtitle: '15-action reachability and Plan-review-first ordering pass on the fixture; the badge criterion waits on U12.',
+        title: facts.agreed
+          ? 'Badge unit agreed; usability still unmeasured'
+          : 'Unmet criterion: badge equals the list total in the agreed unit',
+        subtitle: '15-action reachability and Plan-review-first ordering pass on the fixture.',
         bullets: [
           'Passing on fixture: 15 of 15 actions reachable, Plan review listed first, keyboard Tab/Enter works.',
-          `Blocked by U12: badge equals list total (${facts.or4Status}).`,
+          `Badge criterion (OR-4): ${facts.or4Status}.`,
           `Not yet measured: usability (${facts.usabilityOutcome}) and OR-6 second-role check (no recorded run).`,
         ],
         capture: 'ab-task-board',
         factKeys: ['usabilityOutcome', 'or4Status'],
         evidence: [
-          { label: 'Brief v1/v2', page: 'brief', id: 'v1' },
+          { label: briefLinkLabel, page: 'brief', id: briefRefId },
           { label: 'OR-4 Badge count', page: 'tasks', id: 'OR-4' },
         ],
-        notes: 'Keep the unmet success criterion front and center: we cannot claim badge trust until U12 is confirmed and OR-4 ships.',
+        notes: 'Keep fixture pass separate from measured team usability.',
       },
       {
         id: 's6',
         layout: 'closing',
         kicker: 'Product sign-off',
-        title: 'Close U12 and resolve the "Open brief" dashboard label',
+        title: facts.agreed
+          ? 'U12 agreed; align the "Open brief" dashboard label'
+          : 'Close U12 and resolve the "Open brief" dashboard label',
         subtitle: `${scopeLabel} · All evidence linked back to Brief, Plan map, and Feature map.`,
         bullets: [
-          `1. Decide U12 counting unit (${facts.u12Status}).`,
-          `2. Confirm "Open brief" → "Plan review" alignment (${facts.labelStatus}).`,
+          `1. U12 counting unit: ${facts.u12Status}.`,
+          `2. "Open brief" → "Plan review" alignment: ${facts.labelStatus}.`,
         ],
         capture: 'ab-epic-board',
         factKeys: ['u12Status', 'labelStatus'],
         evidence: [
-          { label: 'Resolve U12', page: 'plan', id: 'count' },
+          { label: facts.agreed ? 'View U12' : 'Resolve U12', page: 'plan', id: 'count' },
           { label: 'Review label', page: 'features', id: 'plan-review-label' },
         ],
-        notes: 'Invite Product lead (You) to record the U12 choice in Plan map so Theo can confirm.',
+        notes: 'Close by reviewing any remaining open items in Plan map or Feature map.',
       },
     )
   } else {
@@ -490,10 +604,10 @@ function buildAudienceSlides(audience, scope, purpose, duration, facts) {
         bullets: [
           'D07: needsYou returns every item ({ max: Infinity }); landing preview takes the first three.',
           facts.taskSummary,
-          `Risks: ${facts.candidate} v2-team e2e timeout & OR-6 second-role suite has no recorded run.`,
+          `U12: ${facts.u12Status}. Risks: ${facts.candidate} v2-team e2e timeout & OR-6 gap.`,
         ],
-        capture: 'ab-change-card',
-        factKeys: ['shippedSummary', 'or4Status'],
+        capture: null,
+        factKeys: ['shippedSummary', 'or4Status', 'u12Status'],
         evidence: [
           { label: 'PR #304', page: 'evolution', id: 'PR-304' },
           { label: 'Workshop · Finding', page: 'workshop', id: 'finding' },
@@ -505,7 +619,7 @@ function buildAudienceSlides(audience, scope, purpose, duration, facts) {
         layout: 'diagram',
         kicker: 'D07 architecture & dependency path',
         title: 'One derivation in needs-you.ts drives OR-1 → OR-2 → OR-3',
-        subtitle: 'Zoom into the graph or expand U12 to trace how OR-4 stays isolated while OR-1–OR-3 shipped.',
+        subtitle: 'Zoom into the graph or expand U12 to trace OR-1 through OR-6.',
         bullets: [
           'OR-1 (Theo, #301): needsYou returns every action once; no second query.',
           'OR-2 (Kai, #304): badge opens grouped ForYou.tsx dialog (D09).',
@@ -527,13 +641,13 @@ function buildAudienceSlides(audience, scope, purpose, duration, facts) {
         subtitle: 'Includes the #300/#310 revert pair, missing #306 reconciliation, and production-only hotfix #309.',
         bullets: isPlanning
           ? [
-              `${facts.baseline} (Dec 18): M0 history/authorship and M1 dual approval (c116699, c87f176, 37a00c8).`,
-              'Planning scenario: no PRs opened yet; OR-1 ready for Theo, OR-4 blocked on U12.',
+              `${facts.baseline} (${facts.dates.baseline}): M0 history/authorship and M1 dual approval (c116699, c87f176, 37a00c8).`,
+              `Planning scenario: no PRs opened yet; OR-1 ready for Theo, OR-4: ${facts.or4Status}.`,
             ]
           : [
-              '#300 reverted by #310 (net zero — contradicted D08). #301 (OR-1) & #304 (OR-2) live in v2.7.0.',
-              'Reconciliation: production v2.7.0 lacks #306 (OR-3 partly deployed) and carries production-only hotfix #309 (40% zoom controls overlap).',
-              '#311 (OR-4 count fixture) & #312 (agent-board queue) merged in failing v2.7.1-rc.1; #313 (OR-5, Ines) open in review.',
+              `#300 reverted by #310 (net zero — contradicted D08). #301 (OR-1) & #304 (OR-2) live in ${facts.release} (${facts.dates.release}).`,
+              `Reconciliation: production ${facts.release} lacks #306 (OR-3 partly deployed) and carries hotfix #309 (${facts.dates.hotfix}).`,
+              `#311 (OR-4 fixture) & #312 merged in failing ${facts.candidate} (${facts.dates.rcFailed}); v2.7.1 deploy ${facts.dates.candidate}; #313 (OR-5, Ines) in review.`,
             ],
         capture: 'ab-change-card',
         factKeys: ['shippedSummary', 'or4Status'],
@@ -548,7 +662,7 @@ function buildAudienceSlides(audience, scope, purpose, duration, facts) {
         layout: 'comparison',
         kicker: 'Regression & unattributed visual diff',
         title: '40% zoom hotfix (#309) & unmatched commit 7d3f0b2',
-        subtitle: 'Workspace tabs (#302) pushed the task map down so zoom controls overlapped cards at 40% (hotfixed by #309).',
+        subtitle: `Workspace tabs (#302) pushed the task map down so zoom controls overlapped cards at 40% (hotfixed ${facts.dates.hotfix || '19 Dec 09:55'}).`,
         bullets: [
           'ab-epic-board shows baseline controls bottom-right at 41% zoom and the "Open brief" button.',
           `Unmatched commit 7d3f0b2 ("Rename brief button"): ${facts.labelStatus}.`,
@@ -570,7 +684,7 @@ function buildAudienceSlides(audience, scope, purpose, duration, facts) {
         subtitle: 'Replay verified Checkout demo captures or inspect the v2.7.0 For-you steps awaiting e2e capture.',
         bullets: [
           'M0/M1 Still OK e2e passes: append-only history, authorship, and Still OK re-approval.',
-          'For you: 15-action fixture (#311), Plan-review-first, and keyboard Tab/Enter pass; badge count blocked by U12; OR-6 has no recorded run.',
+          `For you: 15-action fixture (#311), Plan-review-first, and keyboard Tab/Enter pass; OR-4: ${facts.or4Status}; OR-6 has no recorded run.`,
         ],
         capture: 'ab-still-ok',
         factKeys: ['or4Status'],
@@ -585,9 +699,9 @@ function buildAudienceSlides(audience, scope, purpose, duration, facts) {
         layout: 'metrics',
         kicker: 'Technical risks & readiness gaps',
         title: 'Failing v2.7.1-rc.1 (v2-team e2e) and the OR-6 gap',
-        subtitle: 'Preview stays on v2.7.0 while Lena investigates the second-peer timeout on v2.7.1-rc.1.',
+        subtitle: `Preview stays on ${facts.release} while Lena investigates the second-peer timeout (${facts.dates.rcFailed || '19 Dec 10:20'}).`,
         bullets: [
-          'Staging rc failure: v2-team e2e timed out when a second peer joined (v2.7.1-rc.1).',
+          `Staging rc failure (${facts.dates.rcFailed || '19 Dec 10:20'}): v2-team e2e timed out when a second peer joined (${facts.candidate}).`,
           'OR-6 (Lena): second role (engineering) sees only its actions — no recorded run yet.',
           `Usability outcome: ${facts.usabilityOutcome}. Pilot remains trusted-team until M3 (U1 open).`,
         ],
@@ -597,7 +711,7 @@ function buildAudienceSlides(audience, scope, purpose, duration, facts) {
           { label: 'RC readiness', page: 'evolution', id: 'candidate' },
           { label: 'OR-6 Task', page: 'tasks', id: 'OR-6' },
         ],
-        notes: 'Close with the two concrete engineering unblocks: fix the second-peer e2e timeout and confirm U12 so OR-4 can land.',
+        notes: 'Close with the engineering unblocks: fix the second-peer e2e timeout and finish OR-4/OR-6.',
       },
     )
   }
@@ -613,11 +727,12 @@ function buildAudienceSlides(audience, scope, purpose, duration, facts) {
   )
 }
 
-function createDeckSnapshot(versionNum, audience, scope, purpose, duration, facts) {
+function createDeckSnapshot(versionNum, audience, scope, purpose, duration, facts, useClock = false) {
+  const stamp = nowStamp(facts.dates, useClock)
   return {
     id: `v${versionNum}`,
-    label: `v${versionNum} · ${nowStamp()}`,
-    createdAt: nowStamp(),
+    label: `v${versionNum} · ${stamp}`,
+    createdAt: stamp,
     audience,
     scope,
     purpose,
@@ -661,6 +776,14 @@ function computeDrift(deck, liveFacts) {
     })
   }
   return drifted
+}
+
+function refreshBadgeText(deck, drift, liveFacts) {
+  if (!drift.length) return 'Snapshot up to date'
+  if (!deck.snapshotFacts.agreed && liveFacts.agreed) {
+    return 'Source changed · U12 agreed → Refresh'
+  }
+  return `Source changed · ${drift.length} slide${drift.length === 1 ? '' : 's'} → Refresh`
 }
 
 function buildPptxSequence(deck) {
@@ -722,6 +845,12 @@ function buildPptxSequence(deck) {
 
 function answerBoardQuestion(question, facts) {
   const q = question.toLowerCase()
+  if (facts.scenario === 'empty') {
+    return {
+      text: 'This Epic is empty. Add sources in Workshop or describe the goal in Story to populate board evidence.',
+      evidence: { label: 'Open Workshop', page: 'workshop', id: '' },
+    }
+  }
   if (q.includes('usab') || q.includes('metric') || q.includes('measur') || q.includes('lift') || q.includes('outcome')) {
     return {
       text: `Usability outcome is ${facts.usabilityOutcome}. All 15 actions are reachable on the fixture (projected verification), but team usability has not been measured yet and OR-6 second-role testing has no recorded run.`,
@@ -730,19 +859,19 @@ function answerBoardQuestion(question, facts) {
   }
   if (q.includes('311') || q.includes('or-4') || q.includes('u12') || q.includes('count') || q.includes('block')) {
     return {
-      text: `U12 ("What does the For-you badge count?") status: ${facts.u12Status}. OR-4 status: ${facts.or4Status}. Theo merged the #311 count fixture in v2.7.1-rc.1 ahead of the decision, so OR-4 stays blocked until Product decides and Engineering confirms.`,
+      text: `U12 ("What does the For-you badge count?"): ${facts.u12Status}. OR-4: ${facts.or4Status}.`,
       evidence: { label: 'Inspect U12', page: 'plan', id: 'count' },
     }
   }
   if (q.includes('306') || q.includes('or-3') || q.includes('reconcil') || q.includes('309') || q.includes('zoom')) {
     return {
-      text: `Production ${facts.release} lacks #306 (confirm suggested links inside For you) and contains production-only hotfix #309 (restoring task-map zoom controls at 40%). As a result, OR-3 is marked partly deployed.`,
+      text: `Production ${facts.release} (${facts.dates.release}) lacks #306 (confirm suggested links inside For you) and contains hotfix #309 (${facts.dates.hotfix}, restoring task-map zoom controls at 40%). OR-3 is partly deployed; amendment ${facts.dates.candidate}.`,
       evidence: { label: `Release ${facts.release}`, page: 'evolution', id: facts.release },
     }
   }
   if (q.includes('rc') || q.includes('2.7.1') || q.includes('fail') || q.includes('e2e') || q.includes('lena')) {
     return {
-      text: `Staging build of ${facts.candidate} failed because the v2-team e2e timed out when a second peer joined. Preview stays on ${facts.release}, and Lena owns release readiness.`,
+      text: `Staging build of ${facts.candidate} failed (${facts.dates.rcFailed}) because v2-team e2e timed out when a second peer joined. Preview stays on ${facts.release}; v2.7.1 production is ${facts.dates.candidate}. Lena owns readiness.`,
       evidence: { label: 'RC readiness', page: 'evolution', id: 'candidate' },
     }
   }
@@ -753,7 +882,7 @@ function answerBoardQuestion(question, facts) {
     }
   }
   return {
-    text: `From Planning pipeline records: ${facts.shippedSummary}. ${facts.taskSummary}. Usability remains ${facts.usabilityOutcome}; U12 is ${facts.u12Status}.`,
+    text: `From Planning pipeline records: ${facts.shippedSummary}. ${facts.taskSummary}. Usability remains ${facts.usabilityOutcome}; U12: ${facts.u12Status}.`,
     evidence: { label: `Release ${facts.release}`, page: 'evolution', id: facts.release },
   }
 }
@@ -777,22 +906,24 @@ export function mount(root, ctx) {
   const setFullscreen = ctx.fullscreen || (() => {})
 
   const local = ctx.local
-  if (!local._init) {
-    const initialFacts = readLiveFacts(ctx.state, null)
-    const initAudience = AUDIENCES.some((a) => a.id === ctx.id) ? ctx.id : 'stakeholder'
-    const initScope = initialFacts.scenario === 'planning' ? 'planning' : 'release-v270'
-    const initPurpose = initialFacts.scenario === 'planning' ? 'planning-proposal' : 'release-demo'
-    const deck = createDeckSnapshot(1, initAudience, initScope, initPurpose, 10, initialFacts)
+  const initLive = readLiveFacts(ctx.state, local.simSourceDelta || null)
+
+  if (!local._init || local.lastScenario !== initLive.scenario) {
+    const initAudience = AUDIENCES.some((a) => a.id === ctx.id) ? ctx.id : (local.audience || 'stakeholder')
+    const initScope = initLive.scenario === 'planning' ? 'planning' : 'release-v270'
+    const initPurpose = initLive.scenario === 'planning' ? 'planning-proposal' : 'release-demo'
+    const deck = createDeckSnapshot(1, initAudience, initScope, initPurpose, local.duration || 10, initLive, false)
     Object.assign(local, {
       _init: true,
       audience: initAudience,
       scope: initScope,
       purpose: initPurpose,
-      duration: 10,
+      duration: local.duration || 10,
       mode: ctx.id === 'present' ? 'present' : 'studio',
       overviewOpen: false,
       drawer: null,
-      brand: {
+      openMenuSlideId: null,
+      brand: local.brand || {
         logo: 'monogram',
         primary: '#185845',
         secondary: '#235dba',
@@ -818,7 +949,7 @@ export function mount(root, ctx) {
       simSourceDelta: null,
       refreshSelections: {},
       preserveManualEdits: true,
-      lastScenario: initialFacts.scenario,
+      lastScenario: initLive.scenario,
     })
   } else if (AUDIENCES.some((a) => a.id === ctx.id) && local.audience !== ctx.id) {
     local.audience = ctx.id
@@ -878,7 +1009,7 @@ export function mount(root, ctx) {
     setFullscreen(false)
   })
 
-  function renderCaptureOrPending(captureId, altText, pendingDetail = 'No screenshot exists yet for v2.7.0 UI.') {
+  function renderCaptureOrPending(captureId, altText, pendingDetail = 'No Agent Board capture yet · run the v2-team e2e.') {
     if (!captureId) {
       return `<div class="pres-capture-pending" role="img" aria-label="Capture pending">
         <span class="pres-pill warn">Capture pending</span>
@@ -930,7 +1061,11 @@ export function mount(root, ctx) {
         <div class="pres-cover-card">
           <div class="eyebrow">Key facts in this snapshot</div>
           ${bulletsHtml}
-          ${renderCaptureOrPending(slide.capture, slide.title)}
+          <div class="pres-cover-neutral">
+            <span class="eyebrow">Cover visual</span>
+            <strong style="font-size:13px;">No Agent Board capture yet</strong>
+            <span class="muted" style="font-size:12px;">Neutral cover used so another product’s demo screenshot is never shown as Agent Board cover evidence.</span>
+          </div>
         </div>
       </div>`
     }
@@ -981,8 +1116,8 @@ export function mount(root, ctx) {
                 .join('')}
             </select>
             <div style="display:flex;gap:6px;">
-              <button type="button" class="btn pres-btn-sm" data-action="replay-step" data-step="${Math.max(0, stepIdx - 1)}" ${stepIdx === 0 ? 'disabled' : ''}>Prev</button>
-              <button type="button" class="btn pres-btn-sm" data-action="replay-step" data-step="${Math.min(scenario.steps.length - 1, stepIdx + 1)}" ${stepIdx === scenario.steps.length - 1 ? 'disabled' : ''}>Next</button>
+              <button type="button" class="btn pres-btn-sm" data-action="replay-step" data-step="${Math.max(0, stepIdx - 1)}" ${stepIdx === 0 ? 'disabled title="Already at first step"' : ''}>Prev</button>
+              <button type="button" class="btn pres-btn-sm" data-action="replay-step" data-step="${Math.min(scenario.steps.length - 1, stepIdx + 1)}" ${stepIdx === scenario.steps.length - 1 ? 'disabled title="Already at last step"' : ''}>Next</button>
             </div>
           </div>
           ${
@@ -1022,8 +1157,8 @@ export function mount(root, ctx) {
       return `<div class="pres-compare-toolbar">
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
           <span class="eyebrow">Interactive decision & dependency map</span>
-          <button type="button" class="btn pres-btn-sm" data-action="diagram-zoom" data-zoom="1" ${z === 1 ? 'disabled' : ''}>100%</button>
-          <button type="button" class="btn pres-btn-sm" data-action="diagram-zoom" data-zoom="1.25" ${z > 1 ? 'disabled' : ''}>Zoom 125%</button>
+          <button type="button" class="btn pres-btn-sm" data-action="diagram-zoom" data-zoom="1" ${z === 1 ? 'disabled title="Already at 100%"' : ''}>100%</button>
+          <button type="button" class="btn pres-btn-sm" data-action="diagram-zoom" data-zoom="1.25" ${z > 1 ? 'disabled title="Already zoomed to 125%"' : ''}>Zoom 125%</button>
           <button type="button" class="btn pres-btn-sm" data-action="diagram-expand">${local.diagramExpanded ? 'Collapse U12 options' : 'Expand U12 branch'}</button>
         </div>
         <button type="button" class="btn pres-btn-sm" data-action="go-evidence" data-page="plan" data-id="D07">Open Plan map</button>
@@ -1038,10 +1173,10 @@ export function mount(root, ctx) {
           <div class="pres-node active">
             <span class="pres-pill info">OR-1 → OR-2 → OR-3</span>
             <div class="pres-node-title">Core list & object jump</div>
-            <div class="pres-node-desc">OR-1 (#301) and OR-2 (#304) live in v2.7.0. OR-3 (#305 live, #306 missing from prod) is partly deployed. OR-5 (#313) in review.</div>
+            <div class="pres-node-desc">OR-1 (#301) and OR-2 (#304) live in ${esc(facts.release)}. OR-3 (#305 live, #306 missing from prod) is partly deployed. OR-5 (#313) in review.</div>
           </div>
           <div class="pres-node ${facts.agreed ? 'confirmed' : 'blocked'}">
-            <span class="pres-pill ${facts.agreed ? 'ok' : 'danger'}">${facts.agreed ? 'Unblocked' : 'Blocked by U12'}</span>
+            <span class="pres-pill ${facts.agreed ? 'ok' : 'danger'}">${facts.agreed ? 'Ready · U12 agreed' : 'Blocked by U12'}</span>
             <div class="pres-node-title">OR-4 & OR-6 · Trust the number</div>
             <div class="pres-node-desc">${esc(facts.or4Status)}.</div>
             ${
@@ -1065,7 +1200,7 @@ export function mount(root, ctx) {
         <div class="pres-metric-card">
           <span class="pres-pill ok">Fixture · Projected</span>
           <div class="pres-metric-val">15 / 15</div>
-          <p class="muted" style="font-size:12px;">All 15 grouped actions reachable on the fixture (up from 3 of 15 in v2.6.0).</p>
+          <p class="muted" style="font-size:12px;">All 15 grouped actions reachable on the fixture (up from 3 of 15 in ${esc(facts.baseline)}).</p>
         </div>
         <div class="pres-metric-card">
           <span class="pres-pill warn">Usability · Measured</span>
@@ -1084,24 +1219,24 @@ export function mount(root, ctx) {
     if (slide.layout === 'timeline') {
       return `<div class="pres-timeline">
         <div class="pres-tl-item">
-          <span class="eyebrow">Dec 18 · ${esc(facts.baseline)}</span>
+          <span class="eyebrow">${esc(facts.dates.baseline)} · ${esc(facts.baseline)}</span>
           <strong>Baseline (M0 + M1)</strong>
           <p class="muted" style="font-size:12px;">History, authorship, and dual-approval Plan Contract (37a00c8). Badge capped at 3.</p>
         </div>
         <div class="pres-tl-item secondary">
-          <span class="eyebrow">~Dec 22/23 · ${esc(facts.release)}</span>
-          <strong>Orientation (projected)</strong>
-          <p class="muted" style="font-size:12px;">#301 (OR-1), #304 (OR-2), #305 (OR-3) live. #300 reverted by #310 (D08). #309 hotfixed 40% zoom.</p>
+          <span class="eyebrow">${esc(facts.dates.release || '19 Dec 09:10')} · ${esc(facts.release)}</span>
+          <strong>Orientation live</strong>
+          <p class="muted" style="font-size:12px;">#301 (OR-1), #304 (OR-2), #305 (OR-3) live. #300 reverted by #310 (D08). #309 hotfix (${esc(facts.dates.hotfix || '19 Dec 09:55')}).</p>
         </div>
         <div class="pres-tl-item amber">
           <span class="eyebrow">Reconciliation · #306</span>
           <strong>OR-3 partly deployed</strong>
-          <p class="muted" style="font-size:12px;">#306 (confirm suggested links in list) is merged but missing from production v2.7.0.</p>
+          <p class="muted" style="font-size:12px;">#306 (confirm suggested links in list) is merged but missing from production ${esc(facts.release)}. Amendment ${esc(facts.dates.candidate || 'Planned · 22 Dec')}.</p>
         </div>
         <div class="pres-tl-item amber">
-          <span class="eyebrow">Candidate · ${esc(facts.candidate)}</span>
-          <strong>Staging rc failing</strong>
-          <p class="muted" style="font-size:12px;">#311 (OR-4 fixture) & #312 timed out on v2-team e2e when a second peer joined. Lena owns readiness.</p>
+          <span class="eyebrow">${esc(facts.dates.rcFailed || '19 Dec 10:20')} · ${esc(facts.candidate)}</span>
+          <strong>Staging rc failed</strong>
+          <p class="muted" style="font-size:12px;">v2-team e2e timed out when a second peer joined. v2.7.1 production: ${esc(facts.dates.candidate || 'Planned · 22 Dec')}. Lena owns readiness.</p>
         </div>
       </div>
       ${bulletsHtml}`
@@ -1110,7 +1245,7 @@ export function mount(root, ctx) {
     if (slide.layout === 'decisions') {
       return `<div class="pres-compare-grid">
         <div class="pres-compare-card ${facts.agreed ? 'highlight' : ''}">
-          <span class="pres-pill ${facts.agreed ? 'ok' : 'danger'}">${facts.agreed ? 'Confirmed' : 'Decision needed · U12'}</span>
+          <span class="pres-pill ${facts.agreed ? 'ok' : 'danger'}">${facts.agreed ? 'Agreed · U12' : 'Decision needed · U12'}</span>
           <strong>What does the For-you badge count?</strong>
           <p style="font-size:13px;color:var(--p-slide-muted);line-height:1.45;">${esc(facts.u12Status)}.</p>
           <div><button type="button" class="btn pres-btn-sm" data-action="go-evidence" data-page="plan" data-id="count">Open U12 in Plan map</button></div>
@@ -1210,7 +1345,7 @@ export function mount(root, ctx) {
               !drift.length
                 ? `<div class="pres-card">
                     <strong>All slides match current board evidence</strong>
-                    <p class="muted" style="font-size:13px;">Use "Simulate source change" above (or confirm U12 in Plan map / classify the Plan review label in Feature map) to test selective refresh without disturbing the live audience deck.</p>
+                    <p class="muted" style="font-size:13px;">Use "Simulate source change" above (or agree U12 in Plan map / classify the Plan review label in Feature map) to test selective refresh without disturbing the live audience deck.</p>
                   </div>`
                 : `<label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:550;">
                     <input type="checkbox" data-action="toggle-preserve-edits" ${local.preserveManualEdits ? 'checked' : ''}>
@@ -1222,7 +1357,7 @@ export function mount(root, ctx) {
                       return `<div class="pres-diff-item">
                         <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
                           <label style="display:flex;align-items:center;gap:8px;font-weight:600;font-size:13px;">
-                            <input type="checkbox" data-action="toggle-refresh-slide" data-slide-id="${esc(d.slideId)}" ${checked ? 'checked' : ''} ${d.locked ? 'disabled' : ''}>
+                            <input type="checkbox" data-action="toggle-refresh-slide" data-slide-id="${esc(d.slideId)}" ${checked ? 'checked' : ''} ${d.locked ? 'disabled title="Slide is locked"' : ''}>
                             ${esc(d.slideTitle)}
                           </label>
                           <div style="display:flex;gap:5px;">
@@ -1389,6 +1524,8 @@ export function mount(root, ctx) {
     const connected = Boolean(ctx.state?.connected)
     const isEmpty = liveFacts.scenario === 'empty'
     const totalMin = deck.slides.reduce((sum, s) => sum + (s.hidden ? 0 : s.minutes || 0), 0)
+    const offlineAttr = connected ? '' : 'disabled title="Connect your agent to use this"'
+    const badgeLabel = refreshBadgeText(deck, drift, liveFacts)
 
     return `
       <header class="pres-topbar">
@@ -1402,7 +1539,7 @@ export function mount(root, ctx) {
                 .join('')}
             </select>
             <button type="button" class="pres-pill ${drift.length ? 'warn' : 'ok'}" data-action="open-drawer" data-drawer="refresh">
-              ${drift.length ? `${drift.length} slide${drift.length === 1 ? '' : 's'} have newer evidence` : 'Snapshot up to date'}
+              ${esc(badgeLabel)}
             </button>
           </div>
         </div>
@@ -1410,33 +1547,28 @@ export function mount(root, ctx) {
           <button type="button" class="btn" data-action="open-drawer" data-drawer="branding">Branding</button>
           <button type="button" class="btn" data-action="open-drawer" data-drawer="export">Export .pptx</button>
           <button type="button" class="btn" data-action="enter-presenter">Dual-screen presenter</button>
-          <button type="button" class="btn primary" data-action="enter-present">Present full screen</button>
+          <button type="button" class="btn ${connected ? 'primary' : ''}" data-action="enter-present">Present full screen</button>
         </div>
       </header>
 
       ${
-        isEmpty
-          ? `<div class="pres-banner empty-banner">
-              <div class="pres-banner-text">
-                <strong>Empty Epic — Start the Planning pipeline Epic from an idea or your own sources</strong>
-                <span class="muted">No sources, brief, or tasks are proposed yet and no agent is connected. You can still edit this preview deck manually, or start in Workshop.</span>
+        !connected
+          ? `<div class="ux-offline pres-banner">
+              ${icon('agent')}
+              <div class="pres-banner-text" style="flex:1;">
+                <strong>Agent offline · manual work available</strong>
+                <span class="ux-reason">${
+                  isEmpty
+                    ? 'Start the Planning pipeline Epic from an idea or your own sources. Edit slides manually or connect your agent.'
+                    : 'Existing deck remains editable, presentable, and exportable offline. Connect your agent to propose outlines or refine slides.'
+                }</span>
               </div>
               <div class="pres-banner-actions">
-                <button type="button" class="btn pres-btn-sm" data-action="go-evidence" data-page="workshop" data-id="">Open Workshop</button>
+                ${isEmpty ? '<button type="button" class="btn pres-btn-sm" data-action="go-evidence" data-page="workshop" data-id="">Open Workshop</button>' : ''}
                 <button type="button" class="btn pres-btn-sm primary" data-action="connect-agent">Connect agent</button>
               </div>
             </div>`
-          : !connected
-            ? `<div class="pres-banner">
-                <div class="pres-banner-text">
-                  <strong>Agent disconnected — existing deck remains fully usable</strong>
-                  <span class="muted">You can edit slides, present full screen, and preview PowerPoint export offline. Connect an agent to propose new outlines or answer presenter Q&A.</span>
-                </div>
-                <div class="pres-banner-actions">
-                  <button type="button" class="btn pres-btn-sm primary" data-action="connect-agent">Connect agent</button>
-                </div>
-              </div>`
-            : ''
+          : ''
       }
 
       <section class="pres-config" aria-label="Deck configuration">
@@ -1452,7 +1584,9 @@ export function mount(root, ctx) {
         <div class="pres-field">
           <span class="pres-field-label">Scope</span>
           <select class="pres-select" aria-label="Scope" data-action="set-scope">
-            ${SCOPES.map((s) => `<option value="${s.id}" ${local.scope === s.id ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}
+            ${(isEmpty ? [{ id: 'product', label: 'Agent Board · Planning pipeline' }] : SCOPES)
+              .map((s) => `<option value="${s.id}" ${local.scope === s.id ? 'selected' : ''}>${esc(s.label)}</option>`)
+              .join('')}
           </select>
         </div>
 
@@ -1479,10 +1613,14 @@ export function mount(root, ctx) {
         </div>
 
         <div class="pres-config-right">
-          <button type="button" class="btn pres-btn-sm" data-action="simulate-source-change">
-            ${local.simSourceDelta ? 'Reset source update' : 'Simulate source change'}
-          </button>
-          <button type="button" class="btn pres-btn-sm" data-action="propose-outline">Propose outline</button>
+          ${
+            !isEmpty
+              ? `<button type="button" class="btn pres-btn-sm" data-action="simulate-source-change">
+                  ${local.simSourceDelta ? 'Reset source update' : 'Simulate source change'}
+                </button>`
+              : ''
+          }
+          <button type="button" class="btn pres-btn-sm" data-action="propose-outline" ${offlineAttr}>Propose outline</button>
         </div>
       </section>
 
@@ -1500,7 +1638,8 @@ export function mount(root, ctx) {
               .map((s, idx) => {
                 const isStale = drift.some((d) => d.slideId === s.id)
                 const isSelected = s.id === slide.id
-                return `<div class="pres-outline-item ${isSelected ? 'selected' : ''} ${s.hidden ? 'is-hidden' : ''}" data-action="select-slide" data-slide-id="${esc(s.id)}">
+                const menuOpen = local.openMenuSlideId === s.id
+                return `<div class="pres-outline-item ${isSelected ? 'selected' : ''} ${s.hidden ? 'is-hidden' : ''} ${menuOpen ? 'menu-open' : ''}" data-action="select-slide" data-slide-id="${esc(s.id)}">
                   <div class="pres-outline-top">
                     <span class="pres-outline-num">${idx + 1}.</span>
                     <span class="pres-outline-title">${esc(s.title)}</span>
@@ -1512,35 +1651,40 @@ export function mount(root, ctx) {
                     ${s.manualEdit ? '<span class="pres-tag edited">Edited</span>' : ''}
                     ${isStale ? '<span class="pres-tag stale">Newer evidence</span>' : ''}
                   </div>
-                  ${
-                    isSelected
-                      ? `<div class="pres-outline-tools">
-                          <button type="button" class="pres-mini-btn" data-action="move-slide" data-dir="-1" data-slide-id="${esc(s.id)}" ${idx === 0 ? 'disabled' : ''}>Up</button>
-                          <button type="button" class="pres-mini-btn" data-action="move-slide" data-dir="1" data-slide-id="${esc(s.id)}" ${idx === deck.slides.length - 1 ? 'disabled' : ''}>Down</button>
-                          <button type="button" class="pres-mini-btn" data-action="dup-slide" data-slide-id="${esc(s.id)}">Duplicate</button>
-                          <button type="button" class="pres-mini-btn ${s.hidden ? 'active' : ''}" data-action="toggle-hide" data-slide-id="${esc(s.id)}">${s.hidden ? 'Show' : 'Hide'}</button>
-                          <button type="button" class="pres-mini-btn ${s.locked ? 'active' : ''}" data-action="toggle-lock" data-slide-id="${esc(s.id)}">${s.locked ? 'Unlock' : 'Lock'}</button>
-                          <button type="button" class="pres-mini-btn" data-action="remove-slide" data-slide-id="${esc(s.id)}" ${deck.slides.length <= 1 ? 'disabled' : ''}>Remove</button>
-                        </div>`
-                      : ''
-                  }
+                  <div class="pres-outline-tools">
+                    <button type="button" class="pres-mini-btn" data-action="move-slide" data-dir="-1" data-slide-id="${esc(s.id)}" ${idx === 0 ? 'disabled title="Already first slide"' : ''}>Up</button>
+                    <button type="button" class="pres-mini-btn" data-action="move-slide" data-dir="1" data-slide-id="${esc(s.id)}" ${idx === deck.slides.length - 1 ? 'disabled title="Already last slide"' : ''}>Down</button>
+                    <button type="button" class="pres-mini-btn ${s.hidden ? 'active' : ''}" data-action="toggle-hide" data-slide-id="${esc(s.id)}">${s.hidden ? 'Show' : 'Hide'}</button>
+                    <div class="pres-overflow-wrap">
+                      <button type="button" class="pres-mini-btn" data-action="toggle-slide-menu" data-slide-id="${esc(s.id)}" aria-haspopup="menu" aria-expanded="${menuOpen ? 'true' : 'false'}" aria-label="More slide actions">More</button>
+                      ${
+                        menuOpen
+                          ? `<div class="pres-overflow-menu" role="menu">
+                              <button type="button" class="pres-overflow-item" role="menuitem" data-action="dup-slide" data-slide-id="${esc(s.id)}">Duplicate</button>
+                              <button type="button" class="pres-overflow-item" role="menuitem" data-action="toggle-lock" data-slide-id="${esc(s.id)}">${s.locked ? 'Unlock' : 'Lock'}</button>
+                              <button type="button" class="pres-overflow-item danger" role="menuitem" data-action="remove-slide" data-slide-id="${esc(s.id)}" ${deck.slides.length <= 1 ? 'disabled title="Keep at least one slide"' : ''}>Remove</button>
+                            </div>`
+                          : ''
+                      }
+                    </div>
+                  </div>
                 </div>`
               })
               .join('')}
           </div>
         </aside>
 
-        <main class="pres-workspace">
+        <div class="pres-workspace">
           <div class="pres-stage-shell">
             <div class="pres-stage-bar">
               <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
                 <span class="eyebrow">Audience slide preview</span>
-                <span class="muted" style="font-size:12px;">${esc(AUDIENCES.find((a) => a.id === deck.audience)?.summary || '')}</span>
+                <span class="muted" style="font-size:12px;">${esc(isEmpty ? 'Starter outline — add sources in Workshop to populate live evidence.' : (AUDIENCES.find((a) => a.id === deck.audience)?.summary || ''))}</span>
               </div>
               <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                <button type="button" class="btn pres-btn-sm" data-action="ai-refine" data-kind="simplify">Simplify</button>
-                <button type="button" class="btn pres-btn-sm" data-action="ai-refine" data-kind="expand">Expand</button>
-                <button type="button" class="btn pres-btn-sm" data-action="ai-refine" data-kind="regen">Regenerate slide</button>
+                <button type="button" class="btn pres-btn-sm" data-action="ai-refine" data-kind="simplify" ${offlineAttr}>Simplify</button>
+                <button type="button" class="btn pres-btn-sm" data-action="ai-refine" data-kind="expand" ${offlineAttr}>Expand</button>
+                <button type="button" class="btn pres-btn-sm" data-action="ai-refine" data-kind="regen" ${offlineAttr}>Regenerate slide</button>
               </div>
             </div>
             ${renderSlideStage(slide, deck, { isAudienceView: false })}
@@ -1565,7 +1709,7 @@ export function mount(root, ctx) {
               </div>
               <div class="pres-field">
                 <label class="pres-field-label">Replace capture visual</label>
-                <select class="pres-select" data-action="replace-capture">
+                <select class="pres-select" data-action="replace-capture" ${slide.layout === 'cover' ? 'disabled title="Cover uses a neutral layout until Agent Board captures exist"' : ''}>
                   ${CAPTURE_OPTIONS.map((c) => `<option value="${c.id}" ${(slide.capture || '') === c.id ? 'selected' : ''}>${esc(c.label)}</option>`).join('')}
                 </select>
               </div>
@@ -1583,7 +1727,7 @@ export function mount(root, ctx) {
               <p class="muted" style="font-size:12px;">Notes appear only in your private Presenter window and are excluded from the audience display and PowerPoint (.pptx) export.</p>
             </section>
           </div>
-        </main>
+        </div>
       </div>
       ${renderDrawer(deck, drift)}
     `
@@ -1610,9 +1754,9 @@ export function mount(root, ctx) {
       }
       <div class="pres-present-bar" role="toolbar" aria-label="Presentation controls">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="btn" data-action="nav-slide" data-dir="-1" ${idx === 0 ? 'disabled' : ''}>${icon('left')} Prev</button>
+          <button type="button" class="btn" data-action="nav-slide" data-dir="-1" ${idx === 0 ? 'disabled title="First slide"' : ''}>${icon('left')} Prev</button>
           <span style="font-size:13px;font-weight:600;">${idx + 1} / ${visible.length}</span>
-          <button type="button" class="btn" data-action="nav-slide" data-dir="1" ${idx >= visible.length - 1 ? 'disabled' : ''}>Next ${icon('right')}</button>
+          <button type="button" class="btn" data-action="nav-slide" data-dir="1" ${idx >= visible.length - 1 ? 'disabled title="Last slide"' : ''}>Next ${icon('right')}</button>
           <button type="button" class="btn" data-action="toggle-overview">${local.overviewOpen ? 'Back to slide' : 'Overview (G)'}</button>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -1630,11 +1774,12 @@ export function mount(root, ctx) {
     </div>`
   }
 
-  function renderPresenterConsole(deck, slide, drift) {
+  function renderPresenterConsole(deck, slide, drift, liveFacts) {
     const visible = getVisibleSlides(deck)
     const idx = Math.max(0, visible.findIndex((s) => s.id === slide.id))
     const nextSlide = visible[idx + 1] || null
     const connected = Boolean(ctx.state?.connected)
+    const badgeLabel = refreshBadgeText(deck, drift, liveFacts)
 
     return `<div class="pres-dual-shell">
       <div class="pres-dual-top">
@@ -1643,14 +1788,14 @@ export function mount(root, ctx) {
           <span class="pres-pill ok">Snapshot ${esc(deck.label)} · Audience display locked stable</span>
           ${
             drift.length
-              ? `<button type="button" class="pres-pill warn" data-action="open-drawer" data-drawer="refresh">${drift.length} newer board update${drift.length === 1 ? '' : 's'} (preview)</button>`
+              ? `<button type="button" class="pres-pill warn" data-action="open-drawer" data-drawer="refresh">${esc(badgeLabel)}</button>`
               : ''
           }
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <button type="button" class="btn" data-action="simulate-source-change">${local.simSourceDelta ? 'Reset source change' : 'Simulate source change'}</button>
           <button type="button" class="btn" data-action="enter-present">Single-screen audience view</button>
-          <button type="button" class="btn primary" data-action="exit-present">Exit to studio</button>
+          <button type="button" class="btn primary" data-action="exit-present">Exit (Esc)</button>
         </div>
       </div>
 
@@ -1663,9 +1808,9 @@ export function mount(root, ctx) {
           ${renderSlideStage(slide, deck, { isAudienceView: true, showInk: true })}
           <div class="pres-present-bar">
             <div style="display:flex;align-items:center;gap:8px;">
-              <button type="button" class="btn" data-action="nav-slide" data-dir="-1" ${idx === 0 ? 'disabled' : ''}>Prev</button>
+              <button type="button" class="btn" data-action="nav-slide" data-dir="-1" ${idx === 0 ? 'disabled title="First slide"' : ''}>Prev</button>
               <span style="font-size:13px;font-weight:600;">Slide ${idx + 1} / ${visible.length}</span>
-              <button type="button" class="btn" data-action="nav-slide" data-dir="1" ${idx >= visible.length - 1 ? 'disabled' : ''}>Next</button>
+              <button type="button" class="btn" data-action="nav-slide" data-dir="1" ${idx >= visible.length - 1 ? 'disabled title="Last slide"' : ''}>Next</button>
             </div>
             <div style="display:flex;align-items:center;gap:8px;">
               <button type="button" class="btn ${local.pointerOn ? 'primary' : ''}" data-action="toggle-pointer">Pointer</button>
@@ -1719,7 +1864,7 @@ export function mount(root, ctx) {
             </div>
             ${
               !connected
-                ? `<div style="font-size:12px;color:#d6b984;">Agent disconnected. Slides and notes remain usable offline. <button type="button" class="btn" style="margin-left:6px;" data-action="connect-agent">Connect</button></div>`
+                ? `<div style="font-size:12px;color:#d6b984;">Agent offline · manual work available. <button type="button" class="btn primary" style="margin-left:6px;" data-action="connect-agent">Connect agent</button></div>`
                 : ''
             }
             <div class="pres-qa-log">
@@ -1741,8 +1886,8 @@ export function mount(root, ctx) {
               }
             </div>
             <form data-action="qa-submit" style="display:flex;gap:6px;">
-              <input type="text" class="pres-input" name="q" placeholder="Ask board evidence privately..." autocomplete="off">
-              <button type="submit" class="btn">Ask</button>
+              <input type="text" class="pres-input" name="q" placeholder="Ask board evidence privately..." autocomplete="off" ${connected ? '' : 'disabled title="Connect your agent to use this"'}>
+              <button type="submit" class="btn" ${connected ? '' : 'disabled title="Connect your agent to use this"'}>Ask</button>
             </form>
           </div>
         </aside>
@@ -1763,7 +1908,7 @@ export function mount(root, ctx) {
       root.innerHTML = renderPresent(deck, slide)
     } else if (local.mode === 'presenter') {
       setFullscreen(true)
-      root.innerHTML = renderPresenterConsole(deck, slide, drift)
+      root.innerHTML = renderPresenterConsole(deck, slide, drift, liveFacts)
     } else {
       setFullscreen(false)
       root.innerHTML = renderStudio(deck, slide, drift, liveFacts)
@@ -1780,10 +1925,12 @@ export function mount(root, ctx) {
       local.purpose,
       local.duration,
       liveFacts,
+      true,
     )
     local.versions.push(nextDeck)
     local.activeVersionIndex = local.versions.length - 1
     local.selectedSlideId = nextDeck.slides[0].id
+    local.openMenuSlideId = null
     if (announce) toast(announce)
     render()
   }
@@ -1887,7 +2034,7 @@ export function mount(root, ctx) {
       }
       if (action === 'replace-capture') {
         const slide = getSelectedSlide()
-        if (slide) {
+        if (slide && slide.layout !== 'cover') {
           slide.capture = target.value || null
           slide.manualEdit = true
           render()
@@ -1916,22 +2063,16 @@ export function mount(root, ctx) {
       const form = e.target.closest('form[data-action="qa-submit"]')
       if (!form) return
       e.preventDefault()
+      if (!ctx.state?.connected) return
       const input = form.querySelector('input[name="q"]')
       const q = (input?.value || '').trim()
       if (!q) return
       const liveFacts = readLiveFacts(ctx.state, local.simSourceDelta)
       local.qaMessages.push({ role: 'user', text: q })
       const job = ctx.job ? ctx.job('Answer presenter question privately') : null
-      if (!ctx.state?.connected) {
-        local.qaMessages.push({
-          role: 'agent',
-          text: 'Agent is disconnected. Reconnect to query live board evidence; existing slides remain usable.',
-        })
-      } else {
-        const ans = answerBoardQuestion(q, liveFacts)
-        local.qaMessages.push({ role: 'agent', text: ans.text, evidence: ans.evidence })
-        job?.finish?.()
-      }
+      const ans = answerBoardQuestion(q, liveFacts)
+      local.qaMessages.push({ role: 'agent', text: ans.text, evidence: ans.evidence })
+      job?.finish?.()
       render()
     },
     { signal: ctx.signal },
@@ -1941,8 +2082,18 @@ export function mount(root, ctx) {
     'click',
     (e) => {
       const el = e.target.closest('[data-action]')
-      if (!el) return
+      if (!el) {
+        if (local.openMenuSlideId) {
+          local.openMenuSlideId = null
+          render()
+        }
+        return
+      }
       const action = el.dataset.action
+
+      if (action !== 'toggle-slide-menu' && !el.closest('.pres-overflow-menu') && local.openMenuSlideId) {
+        local.openMenuSlideId = null
+      }
 
       if (action === 'close-drawer-backdrop') {
         if (e.target === el) {
@@ -1978,17 +2129,21 @@ export function mount(root, ctx) {
         return
       }
       if (action === 'propose-outline') {
+        if (!ctx.state?.connected) return
         const job = ctx.job ? ctx.job(`Propose ${local.audience} storyboard (${local.duration}m)`) : null
-        if (!ctx.state?.connected) {
-          toast('Agent disconnected — connect an agent to propose a fresh outline, or edit slides manually.')
-          return
-        }
         job?.finish?.()
         rebuildDeckForConfig(`Proposed ${local.audience} storyboard fitted to ${local.duration} min`)
         return
       }
       if (action === 'connect-agent') {
         ctx.connect?.()
+        return
+      }
+      if (action === 'toggle-slide-menu') {
+        e.stopPropagation()
+        const sid = el.dataset.slideId
+        local.openMenuSlideId = local.openMenuSlideId === sid ? null : sid
+        render()
         return
       }
       if (action === 'select-slide') {
@@ -2022,6 +2177,7 @@ export function mount(root, ctx) {
           deck.slides.splice(idx + 1, 0, copy)
           deck.slides = allocateMinutes(deck.slides, deck.duration)
           local.selectedSlideId = copy.id
+          local.openMenuSlideId = null
           render()
         }
         return
@@ -2046,6 +2202,7 @@ export function mount(root, ctx) {
         const s = deck.slides.find((x) => x.id === el.dataset.slideId)
         if (s) {
           s.locked = !s.locked
+          local.openMenuSlideId = null
           toast(s.locked ? 'Slide locked against automatic refresh.' : 'Slide unlocked.')
           render()
         }
@@ -2059,6 +2216,7 @@ export function mount(root, ctx) {
           deck.slides.splice(idx, 1)
           deck.slides = allocateMinutes(deck.slides, deck.duration)
           local.selectedSlideId = deck.slides[Math.max(0, idx - 1)].id
+          local.openMenuSlideId = null
           toast('Slide removed from storyboard.')
           render()
         }
@@ -2066,6 +2224,7 @@ export function mount(root, ctx) {
       }
       if (action === 'add-slide') {
         const deck = getDeck()
+        const isEmpty = deck.snapshotFacts.scenario === 'empty'
         const newSlide = {
           id: `s${Date.now().toString(36)}`,
           layout: 'closing',
@@ -2073,9 +2232,11 @@ export function mount(root, ctx) {
           title: 'Additional discussion point',
           subtitle: 'Grounded in Planning pipeline evidence.',
           bullets: ['Add key takeaway or supporting observation here.'],
-          capture: 'ab-epic-board',
+          capture: null,
           factKeys: [],
-          evidence: [{ label: `Release ${deck.snapshotFacts.release}`, page: 'evolution', id: deck.snapshotFacts.release }],
+          evidence: isEmpty
+            ? [{ label: 'Open Workshop', page: 'workshop', id: '' }]
+            : [{ label: `Release ${deck.snapshotFacts.release}`, page: 'evolution', id: deck.snapshotFacts.release }],
           notes: '',
           locked: false,
           hidden: false,
@@ -2088,10 +2249,7 @@ export function mount(root, ctx) {
         return
       }
       if (action === 'ai-refine') {
-        if (!ctx.state?.connected) {
-          toast('Agent disconnected — edit text directly or connect an agent.')
-          return
-        }
+        if (!ctx.state?.connected) return
         const slide = getSelectedSlide()
         if (!slide) return
         const kind = el.dataset.kind
@@ -2102,7 +2260,9 @@ export function mount(root, ctx) {
         } else if (kind === 'expand') {
           slide.bullets = [
             ...slide.bullets,
-            'Evidence note: usability remains unknown (not yet measured) and OR-6 has no recorded run.',
+            getDeck().snapshotFacts.scenario === 'empty'
+              ? 'Add sources in Workshop before generating a full evidence deck.'
+              : 'Evidence note: usability remains unknown (not yet measured) and OR-6 has no recorded run.',
           ]
           toast('Expanded slide with supporting board evidence.')
         } else {
@@ -2150,7 +2310,6 @@ export function mount(root, ctx) {
         return
       }
       if (action === 'go-evidence') {
-        // Navigating away preserves exact slide, mode, and replay step in ctx.local
         setFullscreen(false)
         ctx.go(el.dataset.page, el.dataset.id || '')
         return
@@ -2256,11 +2415,12 @@ export function mount(root, ctx) {
           }
         })
 
+        const stamp = nowStamp(liveFacts.dates, true)
         const nextVer = {
           ...deck,
           id: `v${local.versions.length + 1}`,
-          label: `v${local.versions.length + 1} · ${nowStamp()}`,
-          createdAt: nowStamp(),
+          label: `v${local.versions.length + 1} · ${stamp}`,
+          createdAt: stamp,
           snapshotFacts: { ...liveFacts },
           slides: nextSlides,
         }
@@ -2357,7 +2517,10 @@ export function mount(root, ctx) {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
 
       if (e.key === 'Escape') {
-        if (local.drawer) {
+        if (local.openMenuSlideId) {
+          local.openMenuSlideId = null
+          render()
+        } else if (local.drawer) {
           local.drawer = null
           render()
         } else if (local.overviewOpen) {
@@ -2401,17 +2564,16 @@ export function mount(root, ctx) {
       if (liveFacts.scenario !== local.lastScenario) {
         local.lastScenario = liveFacts.scenario
         if (local.mode === 'studio') {
-          render()
+          rebuildDeckForConfig('')
           return
         }
       }
       // Never auto-mutate slides during active presentation; only update status pill
-      const drift = computeDrift(getDeck(), liveFacts)
+      const deck = getDeck()
+      const drift = computeDrift(deck, liveFacts)
       const pill = root.querySelector('[data-drawer="refresh"]')
       if (pill) {
-        pill.textContent = drift.length
-          ? `${drift.length} slide${drift.length === 1 ? '' : 's'} have newer evidence`
-          : 'Snapshot up to date'
+        pill.textContent = refreshBadgeText(deck, drift, liveFacts)
         pill.className = `pres-pill ${drift.length ? 'warn' : 'ok'}`
       }
     },

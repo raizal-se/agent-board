@@ -1,6 +1,6 @@
 // Agent Board dogfoods itself: the Planning pipeline Epic and its "For you" orientation increment.
 // CASE.md is the fact sheet behind every value here. Items marked illustrative there (PR numbers,
-// release tags, deploys, dates after 19 Dec 2026) are a projection, not repository history.
+// release tags, deploys, dates after 18 Dec 2026) are a projection, not repository history.
 export const pages=['story','workshop','brief','plan','tasks','features','evolution','presentation']
 export const names=['Story','Workshop','Brief','Plan map','Task map','Feature map','Evolution','Presentation']
 export const label=p=>names[pages.indexOf(p)]
@@ -24,6 +24,9 @@ export function sample(scenario='delivery'){
  return {scenario,connected:!empty,idea:'',
   sources:empty?[]:SOURCES.map(s=>({...s})),
   briefVersion:empty?0:delivery?2:1,published:empty?0:1,
+  // Shared date strings (CASE.md §0 rule 3, §10 timeline). Today is Sat 19 Dec 2026; later dates are Planned.
+  dates:{today:'Sat 19 Dec 2026',now:'19 Dec 10:42',briefPublished:empty?'':'18 Dec 11:40',briefDraft:delivery?'19 Dec 10:42':'',
+   baseline:'18 Dec',release:delivery?'19 Dec 09:10':'',hotfix:delivery?'19 Dec 09:55':'',rcFailed:delivery?'19 Dec 10:20':'',candidate:delivery?'Planned · 22 Dec':''},
   // expiry: the chosen For-you badge counting unit (U12), '' until proposed. agreed: U12 confirmed by Product and Engineering.
   expiry:'',agreed:false,
   // labelReviewed: someone classified the "Open brief" → "Plan review" label change (feature plan-review-label).

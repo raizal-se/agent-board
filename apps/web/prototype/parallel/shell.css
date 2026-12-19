@@ -77,7 +77,7 @@ body.compact #rail .ux-child a::before{content:"";position:absolute;left:4px;top
 #dialog .ux-panel-body h3{margin:22px 0 8px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;font-weight:650;color:var(--muted)}
 #dialog .ux-panel-body img{display:block;max-width:100%;height:auto;margin:0 0 14px;border:1px solid var(--line);border-radius:8px}
 #dialog .ux-tabs{display:flex;gap:2px;margin:0 0 12px;padding:3px;border-radius:8px;background:var(--wash);border:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
-#dialog .ux-tabs button{flex:1 0 auto;min-height:30px;padding:0 10px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--muted);font-size:12.5px;font-weight:600;white-space:nowrap}
+#dialog .ux-tabs button{flex:1 1 auto;min-height:30px;padding:0 7px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--muted);font-size:12.5px;font-weight:600;white-space:nowrap}
 #dialog .ux-tabs button:hover{color:var(--ink)}
 #dialog .ux-tabs button[aria-pressed="true"]{background:var(--paper);border-color:var(--line);color:var(--ink)}
 #dialog .ux-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;margin:0 0 6px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink);text-align:left;text-decoration:none}
@@ -139,5 +139,30 @@ body.compact #rail .ux-child a::before{content:"";position:absolute;left:4px;top
  #top>[data-shell="full"]{display:none}
 }
 @media (prefers-reduced-motion:reduce){#rail,body.nav-open #rail{transition:none}}
-#ux-exit-full{position:fixed;top:12px;right:12px;z-index:60;display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:6px 12px;background:#fff;border:1px solid var(--line);border-radius:999px;font-size:13px;font-weight:550;box-shadow:0 2px 10px #0002}
+#ux-exit-full{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);z-index:60;display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:6px 12px;background:#fff;border:1px solid var(--line);border-radius:999px;font-size:13px;font-weight:550;box-shadow:0 2px 10px #0002}
 #ux-exit-full svg{width:16px;height:16px}
+
+body.ux-full #toast{bottom:70px}
+#ux-exit-full:hover{border-color:#c5c8c0;background:var(--wash)}
+
+/* ---------- For you groups ---------- */
+#dialog .ux-tab-n{display:inline-grid;place-items:center;min-width:18px;height:18px;margin-left:4px;padding:0 5px;border-radius:9px;background:var(--wash);border:1px solid var(--line);color:var(--muted);font-size:11px;font-weight:700;line-height:1;letter-spacing:0;text-transform:none;vertical-align:1px}
+#dialog .ux-tabs button[aria-pressed="true"] .ux-tab-n{background:var(--accent);border-color:var(--accent);color:#fff}
+#dialog .ux-group{margin:0 0 6px}
+#dialog .ux-group h3{display:flex;align-items:center;gap:2px;margin:16px 0 8px}
+#dialog .ux-group:first-of-type h3{margin-top:4px}
+#dialog .ux-none{margin:0 0 4px;font-size:12.5px}
+
+/* ---------- Shared: disabled controls (rule 9) ---------- */
+#top>button:disabled{opacity:.35;cursor:not-allowed;background:transparent;border-color:transparent}
+:where(button,.btn,a.btn,[role="button"]):is(:disabled,[aria-disabled="true"]){opacity:.45;cursor:not-allowed;box-shadow:none}
+.btn.primary:is(:disabled,[aria-disabled="true"]){background:#a9b5af;border-color:#a9b5af;color:#fff;opacity:1}
+:where(input,select,textarea):disabled{cursor:not-allowed;background:var(--wash);color:var(--muted)}
+.ux-reason{font-size:12px;line-height:1.4;color:var(--muted)}
+
+/* ---------- Shared: offline banner (rule 4, beige, never purple) ---------- */
+.ux-offline{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:10px 14px;border:1px solid #e6d3ab;border-radius:8px;background:#fbf4e6;color:#5c4210;font-size:13px;line-height:1.45}
+.ux-offline svg{flex:none;color:var(--amber)}
+.ux-offline b,.ux-offline strong{color:#4a350c;font-weight:650}
+.ux-offline>:is(span,p,div):not(:has(button)){flex:1 1 220px;min-width:0;margin:0}
+.ux-offline .btn{margin-left:auto}

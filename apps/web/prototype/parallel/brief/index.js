@@ -61,10 +61,10 @@ const CANNED = {
   s9: { note: 'Every section cites at least one passage. Only the agent finding carries verified code facts with line references.' },
 }
 const NODE_NOTES = {
-  n1: 'From the Epic board screenshot: “The badge reads For you 3 and Needs you lists three rows.” Captured on the Checkout demo fixture.',
-  n2: 'Supported by the agent finding: “derive the full list once and count each action.” No screenshot of the v2.7.0 UI exists yet.',
+  n1: 'From the Epic board screenshot: “The badge reads For you 3 and Needs you lists three rows.” Agent Board epic board, shown with demo data.',
+  n2: 'Supported by the agent finding: “derive the full list once and count each action.” No Agent Board capture of the new list exists yet.',
   n3: 'From the roadmap: an engineer “cannot tell whether a plan approval also needs attention.” Plan review is listed first.',
-  n4: 'Suggested links are confirmed or rejected inside the list. No screenshot exists yet.',
+  n4: 'Suggested links are confirmed or rejected inside the list. No Agent Board capture yet.',
 }
 const EXTRA = [
   ['Business rules', 'An item stays in For you until it is acted on; opening it does not clear it (D08). The badge opens the full list (D09).'],
@@ -74,7 +74,8 @@ const EXTRA = [
 const STATUS = { reviewed: ['Reviewed', 'ok'], pending: ['Review pending', 'wait'], reopened: ['Review reopened', 'warn'] }
 
 const clone = o => JSON.parse(JSON.stringify(o))
-const now = () => new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+const now = () => new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })
+const plural = (n, w, ws = w + 's') => `${n} ${n === 1 ? w : ws}`
 let seq = 0
 const uid = p => p + Date.now().toString(36) + (seq++)
 
@@ -111,18 +112,60 @@ export function mount(root, ctx) {
   signal.addEventListener('abort', () => timers.forEach(clearTimeout), { once: true })
 
   // Local session state, reset when the scenario changes.
+  const D = S.dates || {}
+  const SNAP = D.now || '19 Dec 10:42'
+  const stamp = () => (D.now || '19 Dec 10:42').replace(/\d\d:\d\d$/, '') + now()
+  const pub = () => S.published || 0
+  const bv = () => S.briefVersion || 0
+  // Number the working draft will get when published (rule 2: never hard-coded).
+  const draftNo = () => Math.max(bv(), pub() + 1)
+  const isNewDraft = () => bv() > pub()
   const key = 'ab:' + S.scenario + ':' + (S.briefVersion > 0 ? 'b' : 'e')
   if (L.key !== key) {
     for (const k of Object.keys(L)) delete L[k]
+    const kind = S.published > 0 ? (S.briefVersion >= 2 ? 'delivery' : 'planning') : 'fresh'
     Object.assign(L, {
-      key, draft: S.briefVersion > 0 ? buildDoc(S.published > 0 ? (S.briefVersion >= 2 ? 'delivery' : 'planning') : 'fresh') : null,
-      versions: {}, mode: 'draft', view: 0, sel: { sec: 's1' }, navCollapsed: false, changedOnly: false,
+      key, draft: S.briefVersion > 0 ? buildDoc(kind) : null, bv: kind === 'delivery' ? 2 : 1,
+      versions: {}, drafts: {}, pubs: S.published > 0 ? Array.from({ length: S.published }, (_, i) => i + 1) : [], mode: 'draft', view: 0, viewKind: 'pub', cmpBase: null, sel: { sec: 's1' }, navCollapsed: false, changedOnly: true,
       ai: {}, pending: [], jobs: {}, dialog: null, ack: false, plan: 'none', editing: null, dirty: {}, compose: null,
       saved: '', route: null, sheet: false,
     })
   }
-  const pub = () => S.published || 0
-  const versionDoc = n => L.versions[n] || (n >= 1 ? (L.versions[n] = { ...buildDoc('v1'), publishedAt: '18 Dec', outstanding: [] }) : null)
+  const versionDoc = n => L.versions[n] || (n >= 1 ? (L.versions[n] = { ...buildDoc('v1'), publishedAt: D.briefPublished || '18 Dec 11:40', outstanding: [] }) : null)
+  const viewDoc = (k, n) => k === 'draft' ? L.drafts[n] : versionDoc(n)
+  const unitText = () => { const u = String(S.expiry || ''); return u ? u[0].toLowerCase() + u.slice(1) : '' }
+  const agreedNow = () => !!(S.agreed && S.expiry)
+  // Workshop generation bumps state.briefVersion without navigating. Catch up here: keep the previous
+  // draft as a read-only, comparable version and regenerate the working draft from the snapshot.
+  function syncVersion() {
+    if (!L.draft) return false
+    let changed = false
+    while (L.bv < bv()) {
+      if (L.bv > pub()) L.drafts[L.bv] = { ...clone(L.draft), savedAt: stamp() }
+      L.bv++
+      const d = clone(L.draft)
+      d.sections.forEach(s => { s.proposals = s.proposals.filter(p => p.status === 'open'); s.edited = '' })
+      if (agreedNow()) {
+        const s6 = d.sections.find(s => s.id === 's6'), from = 'in the agreed unit.'
+        if (s6?.text.includes(from)) {
+          s6.text = s6.text.replace(from, `counted as ${unitText()} (U12, agreed by You and Theo).`)
+          s6.reviewers.forEach(r => { if (r.status === 'reviewed') r.status = 'reopened' })
+          s6.edited = 'Regenerated from the Workshop snapshot'
+        }
+      }
+      d.history.push({ sec: 's1', who: 'Theo’s agent', what: `Generated working draft v${L.bv} from the Workshop snapshot`, at: now() })
+      L.draft = d
+      L.cmpBase = null
+      changed = true
+    }
+    if (L.bv > bv()) L.bv = bv()
+    return changed
+  }
+  syncVersion()
+  // Published version numbers (a regenerated draft may skip a number, e.g. v1 then v3).
+  const pubs = () => { const l = (L.pubs || []).filter(v => v <= pub()); if (pub() && !l.includes(pub())) l.push(pub()); return l.sort((a, b) => b - a) }
+  // Every read-only version, newest first: earlier drafts and published versions.
+  const allVersions = () => Object.keys(L.drafts).map(Number).filter(v => !pubs().includes(v)).map(n => ({ k: 'draft', n })).concat(pubs().map(n => ({ k: 'pub', n }))).sort((a, b) => b.n - a.n)
   const sec = id => L.draft?.sections.find(s => s.id === id)
   const person = w => `<span class="bf-av" title="${esc(w)} · ${esc(PEOPLE[w] || 'Agent')}">${esc(w[0])}</span>`
   const statusOf = s => {
@@ -132,7 +175,7 @@ export function mount(root, ctx) {
     if (req.length ? req.some(r => r.status !== 'reviewed') : !s.reviewers.some(r => r.status === 'reviewed')) return 'pending'
     return 'reviewed'
   }
-  const itemOpen = it => !(it.resolved || (it.id === 'U12' && S.agreed))
+  const itemOpen = it => !(it.resolved || ((it.id === 'U12' || it.id === 'CT1') && S.agreed))
   const runningFor = id => Object.values(L.jobs).some(j => j.args?.sec === id)
 
   // Route handling: only re-focus when the route changes, so returning keeps scroll and selection.
@@ -140,17 +183,18 @@ export function mount(root, ctx) {
   if (L.route !== routeKey) {
     L.route = routeKey
     const m = /^v(\d+)$/i.exec(ctx.id)
-    if (m && +m[1] <= pub()) { L.mode = 'version'; L.view = +m[1] }
+    if (m && pubs().includes(+m[1])) { L.mode = 'version'; L.view = +m[1]; L.viewKind = 'pub' }
+    else if (m && L.drafts[+m[1]]) { L.mode = 'version'; L.view = +m[1]; L.viewKind = 'draft' }
     else if (ctx.id) L.mode = 'draft'
     if (ctx.id === 'count') { L.sel = { sec: 's8', item: 'U12' }; L.focus = 's8' }
   }
 
-  const pendingHTML = () => '<span class="bf-pending">Capture pending · run the v2-team e2e</span>'
+  const pendingHTML = () => '<span class="bf-pending">No Agent Board capture yet</span>'
 
   // ---------- Skeleton (rendered once) ----------
   root.innerHTML = `<div class="bf${L.navCollapsed ? ' nav-min' : ''}">
     <header class="bf-head"></header>
-    <div class="bf-grid"><nav class="bf-nav" aria-label="Brief chapters"></nav><main class="bf-doc"></main><aside class="bf-side" aria-label="Section details"></aside></div>
+    <div class="bf-grid"><nav class="bf-nav" aria-label="Brief chapters"></nav><article class="bf-doc" aria-label="Brief"></article><aside class="bf-side" aria-label="Section details"></aside></div>
     <div class="bf-float" role="toolbar" aria-label="Selection actions" hidden></div>
     <div class="bf-modal" hidden></div></div>`
   const $ = s => root.querySelector(s)
@@ -164,27 +208,32 @@ export function mount(root, ctx) {
     return { reviewed: ss.filter(s => statusOf(s) === 'reviewed').length, total: ss.length, open: ss.filter(s => statusOf(s) !== 'reviewed') }
   }
   function renderHead() {
-    const c = counts(), n = pub()
+    const c = counts(), n = pub(), dn = draftNo()
     const pct = Math.round(c.reviewed / c.total * 100)
-    const tabs = [`<button role="tab" aria-selected="${L.mode === 'draft'}" data-act="mode" data-mode="draft">Working draft</button>`]
-    for (let v = 1; v <= n; v++) tabs.push(`<button role="tab" aria-selected="${L.mode === 'version' && L.view === v}" data-act="mode" data-mode="version" data-v="${v}">v${v}</button>`)
-    tabs.push(`<button role="tab" aria-selected="${L.mode === 'compare'}" data-act="mode" data-mode="compare"${n ? '' : ' disabled title="Nothing published yet"'}>Compare</button>`)
+    const reading = L.mode !== 'draft'
+    const tab = (on, attrs, label) => `<button role="tab" aria-selected="${on}" ${attrs}>${label}</button>`
+    const tabs = [tab(L.mode === 'draft', 'data-act="mode" data-mode="draft"', isNewDraft() ? `Working draft · v${bv()}` : 'Working draft')]
+    allVersions().forEach(({ k, n: v }) => tabs.push(tab(L.mode === 'version' && L.viewKind === k && L.view === v, `data-act="mode" data-mode="version" data-k="${k}" data-v="${v}"`, `v${v} · ${k === 'draft' ? 'earlier draft' : 'published'}`)))
+    tabs.push(tab(L.mode === 'compare', `data-act="mode" data-mode="compare"${cmpBases().length ? '' : ' disabled title="Nothing to compare yet: no published version or earlier draft"'}`, 'Compare'))
+    const out = outstanding(), reviews = out.filter(o => o.kind === 'review').length, items = out.length - reviews
+    const reason = out.length ? [reviews ? plural(reviews, 'required review') + ' pending' : '', items ? plural(items, 'open item') : ''].filter(Boolean).join(' · ') : ''
+    const status = isNewDraft() ? `Working draft (v${bv()})${n ? ` · Published v${n}` : ' · not published yet'}` : `Published v${n} · edits go into the next draft (v${dn})`
     el.head.innerHTML = `<div class="bf-title">
         <div class="eyebrow">Planning pipeline · Workshop · Brief</div>
         <h1>For you: find and act on every pending item</h1>
-        <p class="muted">Working draft for <b>v${n + 1}</b>${n ? ` · based on published v${n}` : ' · not published yet'} · from the Workshop snapshot of 19 Dec, 10:42 (${S.sources?.length || 3} sources) <span class="bf-saved">${L.saved ? 'Saved ' + esc(L.saved) : 'All changes saved'}</span></p>
+        <p class="muted">${status} · from the Workshop snapshot of ${esc(SNAP)} (${plural(S.sources?.length || 3, 'source')}) <span class="bf-saved">${L.saved ? 'Saved ' + esc(L.saved) : 'All changes saved'}</span></p>
       </div>
       <div class="bf-head-side">
         <span class="bf-conn"></span>
-        <button class="btn primary" data-act="publish-open">${icon('check')}Publish v${n + 1}</button>
+        <span class="bf-pub-wrap"><button class="btn${out.length ? '' : ' primary'}" data-act="publish-open"${reason ? ` title="${esc(reason)}. You can still publish by acknowledging them."` : ''}>${icon('check')}Publish v${dn}…</button>${reason ? `<span class="bf-pub-why ux-reason">${esc(reason)}</span>` : ''}</span>
       </div>
       <div class="bf-bar">
         <div class="bf-tabs" role="tablist" aria-label="Versions">${tabs.join('')}</div>
-        <div class="bf-progress" title="Reviewing acknowledges understanding; it does not approve execution">
-          <span><b>${c.reviewed}</b> of ${c.total} sections reviewed</span>
+        ${reading ? '' : `<div class="bf-progress" title="Reviewing acknowledges understanding; it does not approve execution">
+          <span><b>${c.reviewed}</b> of ${plural(c.total, 'section')} reviewed</span>
           <span class="bf-meter" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></span>
         </div>
-        <button class="btn" data-act="next-open"${c.open.length ? '' : ' disabled'}>${icon('down')}Next unresolved${c.open.length ? ` · ${c.open.length}` : ''}</button>
+        <button class="btn" data-act="next-open"${c.open.length ? '' : ' disabled title="Every section is reviewed"'}>${icon('down')}Next unresolved${c.open.length ? ` · ${c.open.length}` : ''}</button>`}
       </div>`
     renderConn()
   }
@@ -194,13 +243,18 @@ export function mount(root, ctx) {
     const running = Object.keys(L.jobs).length, waiting = L.pending.length
     box.innerHTML = (S.connected
       ? `<span class="bf-pill ok">${icon('agent')}Agent connected${running ? ` · ${running} working` : ''}</span>`
-      : `<span class="bf-pill off">${icon('agent')}No agent · manual work available</span><button class="btn quiet" data-act="connect">Connect</button>`)
-      + (waiting ? `<span class="bf-pill wait">${waiting} request${waiting > 1 ? 's' : ''} waiting</span>${S.connected ? '<button class="btn" data-act="resume">Resume</button>' : ''}` : '')
+      : `<span class="ux-offline bf-off">${icon('agent')}<span>Agent offline · manual work available</span><button class="btn primary" data-act="connect">Connect agent</button></span>`)
+      + (waiting ? `<span class="bf-pill wait">${plural(waiting, 'request')} waiting</span>${S.connected ? '<button class="btn" data-act="resume">Resume</button>' : ''}` : '')
   }
+  // Bases the working draft can be compared with: earlier drafts first, then published versions.
+  function cmpBases() { return allVersions() }
+  // Agent-only controls (rule 4): disabled offline with a reason; manual controls stay enabled.
+  const OFF_TITLE = 'Connect your agent to use this'
+  const agentAttr = () => S.connected ? '' : ` disabled title="${OFF_TITLE}"`
 
   // ---------- Chapter navigation ----------
   function renderNav() {
-    const doc = L.mode === 'version' ? versionDoc(L.view) : L.draft
+    const doc = (L.mode === 'version' && viewDoc(L.viewKind, L.view)) || L.draft
     el.nav.innerHTML = `<div class="bf-nav-head"><span class="eyebrow">Chapters</span><button class="btn quiet bf-icon" data-act="nav-toggle" aria-label="${L.navCollapsed ? 'Expand' : 'Collapse'} chapters" aria-expanded="${!L.navCollapsed}">${icon(L.navCollapsed ? 'right' : 'left')}</button></div>
       <ol>${doc.sections.map(s => {
         const st = L.mode === 'version' ? 'reviewed' : statusOf(s)
@@ -212,15 +266,18 @@ export function mount(root, ctx) {
 
   // ---------- Document ----------
   function renderDoc() {
-    if (L.mode === 'compare' && pub()) return renderCompare()
-    if (L.mode === 'version' && L.view) return renderVersion()
+    if (L.mode === 'compare' && cmpBases().length) return renderCompare()
+    if (L.mode === 'version' && viewDoc(L.viewKind, L.view)) return renderVersion()
     L.mode = 'draft'
     el.doc.innerHTML = L.draft.sections.map(s => sectionHTML(s, false)).join('')
   }
   function renderVersion() {
-    const v = versionDoc(L.view)
+    const v = viewDoc(L.viewKind, L.view), isDraft = L.viewKind === 'draft'
     const out = v.outstanding || []
-    el.doc.innerHTML = `<div class="bf-banner info">${icon('brief')}<div><b>Published v${L.view} · immutable</b><span>Published ${esc(v.publishedAt)}. Sources and the Workshop snapshot are preserved with this version.${out.length ? ` ${out.length} outstanding item${out.length > 1 ? 's were' : ' was'} acknowledged and carried into planning.` : ''}</span></div><button class="btn" data-act="mode" data-mode="draft">Open working draft</button>${L.view === pub() ? '<button class="btn" data-act="mode" data-mode="compare">Compare with draft</button>' : ''}</div>
+    const head = isDraft
+      ? `<b>Earlier draft v${L.view} · read-only</b><span>Kept when Workshop generated v${bv()} (${esc(v.savedAt)}). It was never published; compare it with the working draft to see what the regeneration changed.</span>`
+      : `<b>Published v${L.view} · immutable</b><span>Published ${esc(v.publishedAt)}. Sources and the Workshop snapshot are preserved with this version.${out.length ? ` ${plural(out.length, 'outstanding item')} ${out.length > 1 ? 'were' : 'was'} acknowledged and carried into planning.` : ''}</span>`
+    el.doc.innerHTML = `<div class="bf-banner info">${icon('brief')}<div>${head}</div><button class="btn" data-act="mode" data-mode="draft">Open working draft</button><button class="btn" data-act="mode" data-mode="compare" data-k="${L.viewKind}" data-v="${L.view}">Compare with working draft</button></div>
       ${out.length ? `<div class="bf-carried"><span class="eyebrow">Outstanding at publication</span><ul>${out.map(o => `<li class="k-${o.kind}">${esc(o.text)}</li>`).join('')}</ul></div>` : ''}
       ${v.sections.map(s => sectionHTML(s, true, v)).join('')}`
   }
@@ -254,7 +311,7 @@ export function mount(root, ctx) {
         <button class="btn" data-act="edit" data-sec="${s.id}">Edit</button>
         <button class="btn" data-act="compose" data-kind="suggest" data-sec="${s.id}">Suggest</button>
         <button class="btn" data-act="compose" data-kind="discuss" data-sec="${s.id}">Discuss${s.discussion.length ? ` · ${s.discussion.length}` : ''}</button>
-        <button class="btn" data-act="ask" data-sec="${s.id}">${icon('agent')}Ask agent</button>
+        <button class="btn" data-act="ask" data-sec="${s.id}"${agentAttr()}>${icon('agent')}Ask agent</button>
         <button class="btn quiet" data-act="details" data-sec="${s.id}">Details</button>
         ${s.edited ? `<span class="bf-attr muted">${esc(s.edited)}</span>` : ''}
       </footer>`}
@@ -265,38 +322,43 @@ export function mount(root, ctx) {
     const t = S.sources?.find(x => x.id === src)?.title || src
     return `<button class="bf-src" data-act="source" data-src="${src}" data-sec="${secId || ''}" title="${esc(t)}"><b>${SRC_LABEL[q] || 'Source'}</b> “${esc(text)}”</button>`
   }
+  // U12 agreement (rule 1) overrides the undecided flow step everywhere it is shown.
+  const effNode = n => n.id === 'n5' && agreedNow() ? { ...n, title: `Badge counts ${unitText()}`, state: 'agreed', note: `Agreed: ${unitText()} (You + Theo)` } : n
   function flowHTML(doc, ro) {
-    const node = n => {
+    const node = n0 => {
+      const n = effNode(n0)
       const sel = !ro && L.sel.node === n.id
       const inner = n.cap === PENDING ? pendingHTML()
         : n.cap ? `<img src="${cap(n.cap)}" alt="${esc(n.title)} screenshot" loading="lazy">`
         : `<span class="bf-blank" aria-hidden="true">${n.state === 'open' ? '?' : icon('brief')}</span>`
-      const tag = n.state === 'open' ? '<span class="bf-chip warn">Undecided</span>' : n.state === 'proposed' ? '<span class="bf-chip prop">Proposed</span>' : ''
+      const tag = n.state === 'open' ? '<span class="bf-chip warn">Undecided</span>' : n.state === 'proposed' ? '<span class="bf-chip prop">Proposed</span>' : n.state === 'agreed' ? '<span class="bf-chip ok">Agreed</span>' : ''
       return `<button class="bf-node s-${n.state}${sel ? ' sel' : ''}" data-act="${ro ? 'noop' : 'node'}" data-node="${n.id}" aria-pressed="${sel}">
         ${n.edge ? `<span class="bf-edge">${esc(n.edge)}</span>` : ''}<span class="bf-shot">${inner}</span><span class="bf-node-t">${esc(n.title)}</span>${n.note ? `<span class="bf-node-n">${esc(n.note)}</span>` : ''}${tag}</button>`
     }
     const head = doc.flow.filter(n => !n.edge), branches = doc.flow.filter(n => n.edge)
     return `<figure class="bf-flow" aria-label="Illustrated flow">
       <div class="bf-flow-row">${head.map(node).join('<span class="bf-arrow" aria-hidden="true"></span>')}<span class="bf-arrow" aria-hidden="true"></span><div class="bf-branches">${branches.map(node).join('')}</div></div>
-      <figcaption class="muted">${ro ? 'Flow at publication.' : 'Select a step to inspect its source, mark a screenshot region or challenge it.'} Screenshots captured on the Checkout demo fixture before M1; the new steps have no capture yet.</figcaption></figure>`
+      <figcaption class="muted">${ro ? 'Flow at publication.' : 'Select a step to inspect its source, mark a screenshot region or challenge it.'} Steps without an Agent Board capture say so.${agreedNow() ? ` <span class="bf-agreed-inline">${icon('check')}U12 agreed: ${esc(unitText())} (You + Theo). <button class="bf-link" data-act="to-plan">Open the decision in Plan map →</button></span>` : ''}</figcaption></figure>`
   }
   function itemsHTML(doc, ro) {
     if (!doc.items.length) return '<p class="muted bf-none">No open questions or contradictions were recorded.</p>'
     return `<div class="bf-items">${doc.items.map(it => {
       const open = ro ? !it.resolved : itemOpen(it)
+      const agreed = agreedNow()
       const unit = it.id === 'U12' && S.expiry
-        ? (S.agreed ? `<p class="bf-agreed">${icon('check')}Agreed in Plan map: ${esc(S.expiry)} · confirmed by Theo</p>` : `<p class="bf-proposed">Proposed in Plan map: ${esc(S.expiry)} · awaiting Theo’s confirmation</p>`)
+        ? (S.agreed ? `<p class="bf-agreed">${icon('check')}Agreed: ${esc(unitText())} (You + Theo) <button class="bf-link" data-act="to-plan">Open the decision in Plan map →</button></p>` : `<p class="bf-proposed">Proposed in Plan map: ${esc(S.expiry)} · awaiting Theo’s confirmation</p>`)
+        : it.id === 'CT1' && agreed ? `<p class="bf-agreed">${icon('check')}Resolved by U12: the badge and the list both count ${esc(unitText())}.</p>`
         : it.id === 'Q2' && S.labelReviewed ? `<p class="bf-agreed">${icon('check')}Label change classified as expected (#302). Follow-up: rename the dashboard button.</p>` : ''
       return `<div class="bf-item k-${it.kind}${open ? '' : ' done'}${!ro && L.sel.item === it.id ? ' sel' : ''}" data-item="${it.id}">
-        <div class="bf-item-h"><span class="bf-chip ${open ? (it.kind === 'question' ? 'warn' : 'bad') : 'ok'}">${it.id} · ${it.kind === 'question' ? 'Open question' : 'Contradiction'}${open ? '' : ' · resolved'}</span>${it.id === 'U12' ? '<span class="bf-pin">Pinned · blocks OR-4</span>' : ''}<span class="muted">${esc(it.by)}</span></div>
-        <h3>${esc(it.title)}</h3><p>${esc(it.detail)}</p>
+        <div class="bf-item-h"><span class="bf-chip ${open ? (it.kind === 'question' ? 'warn' : 'bad') : 'ok'}">${it.id} · ${it.kind === 'question' ? 'Open question' : 'Contradiction'}${open ? '' : ' · resolved'}</span>${it.id === 'U12' ? (agreed ? '<span class="bf-pin ok">OR-4 can start</span>' : '<span class="bf-pin">Pinned · blocks OR-4</span>') : ''}<span class="muted">${esc(it.by)}</span></div>
+        <h3>${esc(it.title)}</h3><p>${esc(agreed && it.id === 'U12' ? it.detail.replace('It blocks OR-4.', 'It no longer blocks OR-4.') : it.detail)}</p>
         ${unit}
         <div class="bf-item-src">${it.src.map(q => srcChip(q, 's8')).join('')}</div>
         ${ro ? '' : `<div class="bf-item-acts">
-          ${it.id === 'U12' ? `<button class="btn${open ? ' primary' : ''}" data-act="to-plan">${icon('plan')}${pub() ? 'Open U12 in Plan map' : 'Propose Plan map branch'}</button><button class="btn quiet" data-act="preview" data-page="tasks" data-id="OR-4">${icon('expand')}OR-4</button>` : ''}
-          ${it.id === 'Q2' ? `<button class="btn" data-act="preview" data-page="features" data-id="plan-review-label">${icon('expand')}Inspect label change</button>` : ''}
+          ${it.id === 'U12' ? `<button class="btn" data-act="to-plan">${icon('plan')}${pub() ? 'Open U12 in Plan map' : 'Propose Plan map branch'}</button><button class="btn quiet" data-act="preview" data-page="tasks" data-id="OR-4">${icon('right')}OR-4</button>` : ''}
+          ${it.id === 'Q2' ? `<button class="btn" data-act="preview" data-page="features" data-id="plan-review-label">${icon('right')}Inspect label change</button>` : ''}
           <button class="btn" data-act="compose" data-kind="discuss" data-sec="s8" data-quote="${esc(it.id + ': ' + it.title)}">Discuss</button>
-          ${it.kind === 'contradiction' ? `<button class="btn quiet" data-act="resolve" data-item="${it.id}">${open ? 'Mark resolved' : 'Reopen'}</button>` : ''}
+          ${it.kind === 'contradiction' && !(agreed && it.id === 'CT1') ? `<button class="btn quiet" data-act="resolve" data-item="${it.id}">${open ? 'Mark resolved' : 'Reopen'}</button>` : ''}
           ${open && it.id === 'U12' ? '<span class="muted">Carried into planning when published</span>' : ''}</div>`}
       </div>`
     }).join('')}</div>`
@@ -338,7 +400,10 @@ export function mount(root, ctx) {
     return out.replace(/<\/ins><ins>/g, '').replace(/<\/del><del>/g, '')
   }
   function renderCompare() {
-    const n = pub(), base = versionDoc(n), cur = L.draft
+    const bases = cmpBases()
+    if (!L.cmpBase || !bases.some(x => x.k === L.cmpBase.k && x.n === L.cmpBase.n)) L.cmpBase = bases[0]
+    const { k: bk, n } = L.cmpBase, base = viewDoc(bk, n), cur = L.draft
+    const baseLabel = bk === 'draft' ? `Earlier draft v${n}` : `Published v${n}`
     const rows = [], stats = { changed: 0, added: 0, removed: 0, src: 0, nodes: 0, items: 0 }
     const ids = [...new Set([...base.sections.map(s => s.title), ...cur.sections.map(s => s.title)])]
     for (const title of ids) {
@@ -367,20 +432,23 @@ export function mount(root, ctx) {
       rows.push(`<article class="bf-sec bf-cmp k-${kind}"><header class="bf-sec-head"><span class="bf-num">${String((b || a).n).padStart(2, '0')}</span><h2>${esc(title)}</h2><span class="bf-chip ${kind === 'same' ? '' : kind === 'removed' ? 'bad' : 'prop'}">${{ same: 'Unchanged', changed: 'Changed', added: 'Added', removed: 'Removed' }[kind]}</span></header>${parts.join('') || `<p class="muted">${esc(bt)}</p>`}</article>`)
     }
     const ai = L.ai, running = Object.values(L.jobs).some(j => j.kind === 'explain' || j.kind === 'effects')
+    const diff = stats.changed + stats.added + stats.removed
+    const curLabel = isNewDraft() ? `working draft v${bv()}` : 'working draft'
     el.doc.innerHTML = `<div class="bf-cmp-head">
-        <div><span class="eyebrow">Published v${n} → working draft</span><h2>${stats.changed + stats.added + stats.removed} sections differ</h2>
-        <p class="muted">${stats.changed} changed · ${stats.added} added · ${stats.removed} removed · ${stats.src} source references · ${stats.nodes} diagram steps · ${stats.items} questions. Compared on this device; no agent needed.</p></div>
+        <div><label class="bf-cmp-base"><span class="eyebrow">Compare</span><select data-in="cmp-base" aria-label="Compare the working draft with">${bases.map(x => `<option value="${x.k}:${x.n}"${x.k === bk && x.n === n ? ' selected' : ''}>${x.k === 'draft' ? `Earlier draft v${x.n}` : `Published v${x.n}`}</option>`).join('')}</select><span class="eyebrow">→ ${esc(curLabel)}</span></label>
+        <h2>${diff ? `${plural(diff, 'section')} ${diff === 1 ? 'differs' : 'differ'}` : 'No sections differ'}</h2>
+        <p class="muted">${stats.changed} changed · ${stats.added} added · ${stats.removed} removed · ${plural(stats.src, 'source reference')} · ${plural(stats.nodes, 'diagram step')} · ${plural(stats.items, 'question')}. Compared on this device; no agent needed.</p></div>
         <label class="bf-toggle"><input type="checkbox" data-act="changed-only"${L.changedOnly ? ' checked' : ''}> Changed sections only</label>
       </div>
       <div class="bf-ai">
-        <div class="bf-ai-h">${icon('agent')}<b>Agent explanation</b>${S.connected ? '' : '<span class="muted">Connect an agent to explain changes and investigate effects. The comparison above works without one.</span>'}</div>
-        <div class="bf-ai-acts"><button class="btn" data-act="explain"${ai.explain ? ' disabled' : ''}>Explain what changed and why</button><button class="btn" data-act="effects"${ai.effects ? ' disabled' : ''}>Investigate effects on plan, tasks and features</button>${S.connected ? '' : '<button class="btn quiet" data-act="connect">Connect agent</button>'}${running ? '<span class="bf-working">Working…</span>' : ''}</div>
-        ${ai.explain ? `<p class="bf-ai-text">${stats.changed + stats.added + stats.removed ? `The draft adds a second-role criterion, the question whether the dashboard button should also say “Plan review”, and a regression note: workspace tabs pushed the task map down until hotfix #309. The criterion follows OR-6; the question follows the “Open brief” to “Plan review” label change. Scope and U12 are unchanged since v${n}.` : `Nothing changed since v${n}. U12 is still open.`}</p>` : ''}
+        <div class="bf-ai-h">${icon('agent')}<b>Agent explanation</b>${S.connected ? '' : '<span class="muted">Connect your agent to explain changes and investigate effects. The comparison works without one.</span>'}</div>
+        <div class="bf-ai-acts"><button class="btn" data-act="explain"${ai.explain ? ' disabled title="Already explained"' : agentAttr()}>Explain what changed and why</button><button class="btn" data-act="effects"${ai.effects ? ' disabled title="Already investigated"' : agentAttr()}>Investigate effects on plan, tasks and features</button>${S.connected ? '' : '<button class="btn primary" data-act="connect">Connect agent</button>'}${running ? '<span class="bf-working">Working…</span>' : ''}</div>
+        ${ai.explain ? `<p class="bf-ai-text">${bk === 'draft' ? (diff ? `Workshop regenerated the draft from the same snapshot. ${agreedNow() ? `§6 now names the agreed unit (${esc(unitText())}); its reviews reopened.` : 'Only regenerated wording changed.'}` : `Regenerating changed nothing since earlier draft v${n}.`) : diff ? `The draft adds a second-role criterion, the question whether the dashboard button should also say “Plan review”, and a regression note: workspace tabs pushed the task map down until hotfix #309. The criterion follows OR-6; the question follows the “Open brief” to “Plan review” label change. Scope is unchanged since v${n}. ${agreedNow() ? `U12 is agreed: ${esc(unitText())} (You + Theo).` : 'U12 is still open.'}` : `Nothing changed since v${n}. ${agreedNow() ? `U12 is agreed: ${esc(unitText())} (You + Theo).` : 'U12 is still open.'}`}</p>` : ''}
         ${ai.effects ? `<ul class="bf-findings">${[
-          ['plan', 'count', 'U12 · What does the For-you badge count?', 'The two-role criterion needs the agreed unit for each role. It still blocks OR-4.'],
+          ['plan', 'count', 'U12 · What does the For-you badge count?', agreedNow() ? `The two-role criterion uses the agreed unit (${unitText()}) for each role. OR-4 can start.` : 'The two-role criterion needs the agreed unit for each role. It still blocks OR-4.'],
           ['tasks', 'OR-6', 'OR-6 · Second role sees only its actions', 'The new criterion matches its check, which has no recorded run yet.'],
           ['features', 'plan-review-label', '“Plan review” label', 'The dashboard button question links to this visual change.'],
-        ].map(([p, id, t, d]) => `<li><span class="bf-chip prop">Finding for review</span><div><b>${esc(t)}</b><span>${esc(d)}</span></div><button class="btn quiet" data-act="preview" data-page="${p}" data-id="${id}">${icon('expand')}Preview</button></li>`).join('')}</ul><p class="muted">Potential effects are findings for review, not changes. Nothing in the plan was modified.</p>` : ''}
+        ].map(([p, id, t, d]) => `<li><span class="bf-chip prop">Finding for review</span><div><b>${esc(t)}</b><span>${esc(d)}</span></div><button class="btn quiet" data-act="preview" data-page="${p}" data-id="${id}">${icon('right')}Preview</button></li>`).join('')}</ul><p class="muted">Potential effects are findings for review, not changes. Nothing in the plan was modified.</p>` : ''}
       </div>${rows.join('') || '<p class="muted">No differences.</p>'}`
   }
 
@@ -388,33 +456,34 @@ export function mount(root, ctx) {
   function renderSide() {
     if (L.mode !== 'draft') {
       el.side.innerHTML = L.mode === 'compare'
-        ? `<div class="bf-side-in"><span class="eyebrow">Comparison</span><h3>Published v${pub()} and the working draft</h3><p class="muted">Text, diagrams, questions and source references are compared locally. Published versions stay immutable.</p><button class="btn" data-act="mode" data-mode="draft">Back to working draft</button></div>`
-        : `<div class="bf-side-in"><span class="eyebrow">Published version</span><h3>v${L.view} is read-only</h3><p class="muted">Edits go into the working draft until the next publication.</p></div>`
+        ? `<div class="bf-side-in"><span class="eyebrow">Comparison</span><h3>${L.cmpBase?.k === 'draft' ? `Earlier draft v${L.cmpBase.n}` : `Published v${L.cmpBase?.n || pub()}`} and the working draft</h3><p class="muted">Text, diagrams, questions and source references are compared locally. Published versions stay immutable.</p><button class="btn" data-act="mode" data-mode="draft">Open working draft</button></div>`
+        : `<div class="bf-side-in"><span class="eyebrow">${L.viewKind === 'draft' ? 'Earlier draft' : 'Published version'}</span><h3>v${L.view} is read-only</h3><p class="muted">Edits go into the working draft until the next publication.</p></div>`
       return
     }
     const s = sec(L.sel.sec) || L.draft.sections[0]
-    const node = L.sel.node && L.draft.flow.find(n => n.id === L.sel.node)
+    const node = L.sel.node && L.draft.flow.find(n => n.id === L.sel.node) && effNode(L.draft.flow.find(n => n.id === L.sel.node))
     let html = `<button class="btn quiet bf-icon bf-sheet-close" data-act="sheet-close" aria-label="Close details">${icon('close')}</button>`
     if (node) {
       const r = L.sel.region
       html += `<span class="eyebrow">§4 · Flow step</span><h3>${esc(node.title)}</h3>
         ${node.cap === PENDING ? `<div class="bf-region-pending">${pendingHTML()}</div>` : node.cap ? `<div class="bf-region" data-act="region" title="Click to mark a region"><img src="${cap(node.cap)}" alt="${esc(node.title)} screenshot">${r ? `<span class="bf-mark" style="left:${r.x}%;top:${r.y}%"></span>` : ''}</div><p class="muted bf-small">${r ? 'Region marked. Discuss it or ask an agent about it.' : 'Click the screenshot to mark a region.'}</p>` : ''}
-        <div class="bf-block"><span class="eyebrow">Source</span>${srcChip(node.src, 's4')}<p class="bf-small">${esc(NODE_NOTES[node.id] || 'Raised from the agent finding. No screenshot exists yet.')}</p></div>
-        <div class="bf-row"><button class="btn" data-act="challenge" data-node="${node.id}">${icon('agent')}Challenge</button><button class="btn" data-act="compose" data-kind="discuss" data-sec="s4" data-quote="${esc((r ? 'Region on ' : 'Step ') + '“' + node.title + '”')}">Discuss</button><button class="btn quiet" data-act="node-clear">Section details</button></div>`
+        <div class="bf-block"><span class="eyebrow">Source</span>${srcChip(node.src, 's4')}<p class="bf-small">${esc(node.state === 'agreed' ? `Agreed: ${unitText()} (You + Theo) in U12.` : NODE_NOTES[node.id] || 'Raised from the agent finding. No Agent Board capture yet.')}</p>${node.state === 'agreed' ? '<button class="bf-link" data-act="to-plan">Open the decision in Plan map →</button>' : ''}</div>
+        <div class="bf-row"><button class="btn" data-act="challenge" data-node="${node.id}"${agentAttr()}>${icon('agent')}Challenge</button><button class="btn" data-act="compose" data-kind="discuss" data-sec="s4" data-quote="${esc((r ? 'Region on ' : 'Step ') + '“' + node.title + '”')}">Discuss</button><button class="btn quiet" data-act="node-clear">Section details</button></div>`
       html += notesHTML(s)
     } else {
       const st = statusOf(s)
       const sug = SUGGEST[s.id]
       html += `<span class="eyebrow">§${s.n} · ${STATUS[st][0]}</span><h3>${esc(s.title)}</h3>
         <div class="bf-block"><div class="bf-block-h"><span class="eyebrow">Reviewers</span></div>
-        <ul class="bf-rev-list">${s.reviewers.map(r => `<li>${person(r.who)}<span><b>${esc(r.who)}</b> <span class="muted">${esc(PEOPLE[r.who])}</span><br><span class="bf-st r-${r.status}">${{ reviewed: 'Reviewed', pending: 'Pending', reopened: 'Reopened by an edit' }[r.status]}</span></span>
+        <ul class="bf-rev-list">${s.reviewers.map(r => `<li>${person(r.who)}<span class="bf-rev-who"><b>${esc(r.who)}</b><span class="muted">${esc(PEOPLE[r.who])}</span><span class="bf-st r-${r.status}">${{ reviewed: 'Reviewed', pending: 'Pending', reopened: 'Reopened by an edit' }[r.status]}</span></span>
           <button class="bf-req${r.required ? ' on' : ''}" data-act="rev-req" data-sec="${s.id}" data-who="${r.who}" aria-pressed="${r.required}" title="Toggle required">${r.required ? 'Required' : 'Optional'}</button>
-          ${r.status !== 'reviewed' ? (r.who === ME ? `<button class="btn quiet" data-act="review-me" data-sec="${s.id}">Review</button>` : `<button class="btn quiet" data-act="review-sim" data-sec="${s.id}" data-who="${r.who}" title="Prototype only: simulate this reviewer">Simulate</button>`) : ''}
+          ${r.status !== 'reviewed' && r.who === ME ? `<button class="btn quiet" data-act="review-me" data-sec="${s.id}">Review</button>` : ''}
           <button class="btn quiet bf-icon" data-act="rev-remove" data-sec="${s.id}" data-who="${r.who}" aria-label="Remove ${esc(r.who)}">${icon('close')}</button></li>`).join('') || '<li class="muted">No reviewers yet.</li>'}</ul>
         ${sug && !s.reviewers.some(r => r.who === sug) ? `<div class="bf-suggest">${icon('agent')}<span>Agent suggests <b>${sug}</b> (${PEOPLE[sug]}) for this section.</span><button class="btn" data-act="rev-add" data-sec="${s.id}" data-who="${sug}">Add</button></div>` : ''}
         <label class="bf-more">Request more expertise <select data-in="rev-add" data-sec="${s.id}"><option value="">Choose a person…</option>${Object.keys(PEOPLE).filter(p => !s.reviewers.some(r => r.who === p)).map(p => `<option value="${p}">${p} · ${PEOPLE[p]}</option>`).join('')}</select></label>
         <p class="muted bf-small">Everyone can read, comment and suggest changes regardless of assignment.</p></div>
-        <div class="bf-block"><span class="eyebrow">Sources</span>${s.sources.map(q => srcChip(q, s.id)).join('') || '<p class="muted">No source passages linked.</p>'}<p class="muted bf-small">Workshop snapshot · 19 Dec, 10:42 · preserved with every published version.</p></div>
+        ${protoHTML(s)}
+        <div class="bf-block"><span class="eyebrow">Sources</span>${s.sources.map(q => srcChip(q, s.id)).join('') || '<p class="muted">No source passages linked.</p>'}<p class="muted bf-small">Workshop snapshot · ${esc(SNAP)} · preserved with every published version.</p></div>
         <div class="bf-block"><span class="eyebrow">Discussion</span>${s.discussion.map(d => `<div class="bf-msg">${person(d.who)}<div><b>${esc(d.who)}</b> <span class="muted">${esc(d.at)}</span>${d.quote ? `<blockquote>${esc(d.quote)}</blockquote>` : ''}<p>${esc(d.text)}</p></div></div>`).join('') || '<p class="muted">No discussion yet.</p>'}
         <button class="btn" data-act="compose" data-kind="discuss" data-sec="${s.id}">Add comment</button></div>`
       html += notesHTML(s)
@@ -423,6 +492,12 @@ export function mount(root, ctx) {
     html += `<div class="bf-block"><span class="eyebrow">History</span>${hist.map(h => `<p class="bf-hist"><b>${esc(h.who)}</b> ${esc(h.what)} <span class="muted">${esc(h.at)}</span></p>`).join('') || '<p class="muted">No edits since generation.</p>'}</div>`
     el.side.innerHTML = `<div class="bf-side-in">${html}</div>`
     el.wrap.classList.toggle('sheet', !!L.sheet)
+  }
+  // Prototype-only controls live in a muted disclosure, away from product actions.
+  function protoHTML(s) {
+    const others = s.reviewers.filter(r => r.who !== ME && r.status !== 'reviewed')
+    if (!others.length) return ''
+    return `<details class="bf-proto"><summary>Prototype</summary><p class="muted bf-small">Simulate a teammate’s review to see how status changes.</p>${others.map(r => `<button class="btn quiet" data-act="review-sim" data-sec="${s.id}" data-who="${r.who}">Simulate review by ${esc(r.who)}</button>`).join('')}</details>`
   }
   function notesHTML(s) {
     return s.notes.length ? `<div class="bf-block"><span class="eyebrow">Agent findings</span>${s.notes.slice(-3).reverse().map(n => `<p class="bf-note">${icon('agent')}<span>${esc(n.text)} <span class="muted">${esc(n.at)}</span></span></p>`).join('')}</div>` : ''
@@ -438,7 +513,7 @@ export function mount(root, ctx) {
   function renderModal() {
     if (!L.dialog) { el.modal.hidden = true; el.modal.innerHTML = ''; return }
     el.modal.hidden = false
-    const n = pub()
+    const n = pub(), dn = draftNo()
     if (L.dialog === 'publish') {
       const ss = L.draft.sections, out = outstanding()
       const optional = []
@@ -446,26 +521,26 @@ export function mount(root, ctx) {
       const srcs = new Set(ss.flatMap(s => s.sources)).size, visuals = L.draft.flow.filter(x => x.cap).length
       const written = ss.filter(s => s.text.trim()).length
       const group = (k, label) => { const g = out.filter(o => o.kind === k); return `<div class="bf-pub-g"><div class="bf-pub-gh"><b>${label}</b><span class="bf-chip ${g.length ? (k === 'contradiction' ? 'bad' : 'warn') : 'ok'}">${g.length || 'None'}</span></div>${g.map(o => `<div class="bf-pub-i"><span>${esc(o.text)}</span><button class="btn quiet" data-act="inspect" data-sec="${o.sec}">Inspect</button></div>`).join('')}</div>` }
-      el.modal.innerHTML = `<div class="bf-dialog" role="dialog" aria-modal="true" aria-label="Publish Brief v${n + 1}">
-        <header><div><span class="eyebrow">Publish</span><h2>Publish Brief v${n + 1}</h2><p class="muted">Publishing records the team’s current understanding as an immutable version. It does not approve execution or change the Plan map.</p></div><button class="btn quiet bf-icon" data-act="modal-close" aria-label="Close">${icon('close')}</button></header>
+      el.modal.innerHTML = `<div class="bf-dialog" role="dialog" aria-modal="true" aria-label="Publish Brief v${dn}">
+        <header><div><span class="eyebrow">Publish</span><h2>Publish Brief v${dn}</h2><p class="muted">Publishing records the team’s current understanding as an immutable version. It does not approve execution or change the Plan map.</p></div><button class="btn quiet bf-icon" data-act="modal-close" aria-label="Close">${icon('close')}</button></header>
         <div class="bf-pub-stats"><div><b>${written}/${ss.length}</b><span>sections written</span></div><div><b>${srcs}</b><span>source passages</span></div><div><b>${visuals}</b><span>screenshots</span></div><div><b>${ss.filter(s => statusOf(s) === 'reviewed').length}/${ss.length}</b><span>sections reviewed</span></div></div>
         ${group('review', 'Required reviews outstanding')}${group('question', 'Unresolved questions')}${group('contradiction', 'Contradictions')}
         ${optional.length ? `<p class="muted bf-small">Optional reviews pending: ${optional.map(esc).join('; ')}. These do not block.</p>` : ''}
-        ${out.length ? `<label class="bf-ack"><input type="checkbox" data-act="ack"${L.ack ? ' checked' : ''}><span>I acknowledge ${out.length} outstanding item${out.length > 1 ? 's' : ''}. ${out.length > 1 ? 'They' : 'It'} will be preserved with v${n + 1} and carried into planning.</span></label>` : '<p class="bf-ok">' + icon('check') + 'No outstanding items.</p>'}
-        <footer><button class="btn" data-act="modal-close">Keep editing</button><button class="btn primary" data-act="publish"${out.length && !L.ack ? ' disabled' : ''}>Publish v${n + 1}</button></footer></div>`
+        ${out.length ? `<label class="bf-ack"><input type="checkbox" data-act="ack"${L.ack ? ' checked' : ''}><span>I acknowledge ${out.length} outstanding item${out.length > 1 ? 's' : ''}. ${out.length > 1 ? 'They' : 'It'} will be preserved with v${dn} and carried into planning.</span></label>` : '<p class="bf-ok">' + icon('check') + 'No outstanding items.</p>'}
+        <footer>${out.length ? `<span class="ux-reason bf-pub-reason"${L.ack ? ' hidden' : ''}>Acknowledge the outstanding items to publish.</span>` : ''}<button class="btn" data-act="modal-close">Keep editing</button><button class="btn primary" data-act="publish"${out.length && !L.ack ? ' disabled title="Acknowledge the outstanding items first"' : ''}>Publish v${dn}</button></footer></div>`
     } else {
       const v = versionDoc(n), out = v?.outstanding || []
       el.modal.innerHTML = `<div class="bf-dialog" role="dialog" aria-modal="true" aria-label="Brief v${n} published">
-        <header><div><span class="eyebrow">Published · ${esc(v?.publishedAt || '')}</span><h2>Brief v${n} is published</h2><p class="muted">Edits now accumulate in the v${n + 1} working draft. Review status, sources and the Workshop snapshot are preserved with v${n}.</p></div><button class="btn quiet bf-icon" data-act="modal-close" aria-label="Close">${icon('close')}</button></header>
+        <header><div><span class="eyebrow">Published · ${esc(v?.publishedAt || '')}</span><h2>Brief v${n} is published</h2><p class="muted">Edits now accumulate in the next working draft (v${n + 1}). Review status, sources and the Workshop snapshot are preserved with v${n}.</p></div><button class="btn quiet bf-icon" data-act="modal-close" aria-label="Close">${icon('close')}</button></header>
         ${out.length ? `<div class="bf-carried"><span class="eyebrow">Carried into planning</span><ul>${out.map(o => `<li class="k-${o.kind}">${esc(o.text)}</li>`).join('')}</ul></div>` : ''}
         <h3>Move into the Plan map</h3>
         <div class="bf-plan-opts">
           <div class="bf-plan-opt"><b>Start manually</b><p class="muted">Open an empty map and add outcomes and decisions yourself.</p><button class="btn" data-act="plan-manual">Start manually</button></div>
           <div class="bf-plan-opt"><b>Generate Plan map</b><p class="muted">An agent proposes outcomes, requirements, decisions and open questions, each linked to its Brief section.</p>
-            ${L.plan === 'ready' ? '' : L.plan === 'running' ? `<span class="bf-working">${icon('agent')}Generating proposal…</span>` : `<button class="btn primary" data-act="plan-generate">${icon('agent')}Generate</button>${S.connected ? '' : '<p class="muted bf-small">No agent connected. Your request will wait until you connect.</p>'}`}</div>
+            ${L.plan === 'ready' ? '' : L.plan === 'running' ? `<span class="bf-working">${icon('agent')}Generating proposal…</span>` : S.connected ? `<button class="btn primary" data-act="plan-generate">${icon('agent')}Generate</button>` : `<div class="bf-row"><button class="btn" data-act="plan-generate"${agentAttr()}>${icon('agent')}Generate</button><button class="btn primary" data-act="connect">Connect agent</button></div><p class="ux-reason">Connect your agent to use this. Starting manually works without one.</p>`}</div>
         </div>
         ${L.plan === 'ready' ? `<div class="bf-proposal"><span class="bf-chip prop">Proposed · not applied</span><h3>Branch: Trust the number (C3) · U12</h3>
-          <p>From §8 U12, §6 and §4. Blocks OR-4 only; OR-1, OR-2, OR-3 and OR-5 stay available. Unrelated branches and manual layout stay in place.</p>
+          <p>From §8 U12, §6 and §4. ${agreedNow() ? `U12 is agreed: ${esc(unitText())} (You + Theo), so OR-4 can start.` : 'Blocks OR-4 only; OR-1, OR-2, OR-3 and OR-5 stay available.'} Unrelated branches and manual layout stay in place.</p>
           <div class="bf-evidence"><span class="eyebrow">Evidence attached</span>${srcChip('f3', 's8')}${srcChip('r2', 's8')}<span class="bf-src static"><b>Brief</b> §8 U12 · §4 flow step “Badge total”</span></div>
           <button class="btn primary" data-act="plan-open">${icon('plan')}Open proposed branch in Plan map</button></div>` : ''}
         <p class="muted bf-small">Publishing alone never changes the map or approves work.</p></div>`
@@ -487,10 +562,12 @@ export function mount(root, ctx) {
     el.nav.querySelectorAll('[data-act="jump"]').forEach(b => b.classList.toggle('on', b.dataset.sec === id))
     if (prev !== id || extra.node !== undefined) renderSide()
   }
+  const headH = () => window.getComputedStyle(el.head).position === 'sticky' ? el.head.offsetHeight : 0
   function scrollTo(id, smooth = true) {
+    spyLock = Date.now() + 700
     const a = el.doc.querySelector(`.bf-sec[data-sec="${id}"]`)
     if (!a) return
-    const top = a.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop - 16
+    const top = a.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop - 16 - headH()
     root.scrollTo({ top, behavior: smooth ? 'smooth' : 'auto' })
     a.focus({ preventScroll: true })
   }
@@ -531,7 +608,11 @@ export function mount(root, ctx) {
     j.h?.finish?.()
     const { kind, args } = j
     if (kind === 'ask' || kind === 'challenge') {
-      const s = sec(args.sec), c = CANNED[args.sec] || { note: 'No issues found in the linked sources.' }
+      const s = sec(args.sec)
+      let c = CANNED[args.sec] || { note: 'No issues found in the linked sources.' }
+      if (agreedNow() && (args.sec === 's4' || args.sec === 's6')) c = args.sec === 's4'
+        ? { ...c, to: `The landing preview still shows the first three. The badge counts ${unitText()}, as agreed in U12 (You + Theo).`, node: '', note: `Matches U12, agreed: ${unitText()} (You + Theo).` }
+        : { ...c, note: `This criterion can now be checked: U12 is agreed (${unitText()}).` }
       if (!s) return
       if (kind === 'challenge' && args.node !== 'n5') {
         s.notes.push({ text: NODE_NOTES[args.node] + ' No revision proposed.', at: now() })
@@ -554,13 +635,13 @@ export function mount(root, ctx) {
 
   // ---------- Empty state ----------
   function renderEmpty() {
-    el.head.innerHTML = `<div class="bf-title"><div class="eyebrow">Workshop · Brief</div><h1>No Brief yet</h1><p class="muted">Start the Planning pipeline Epic from an idea or your own sources.</p></div>`
+    el.head.innerHTML = `<div class="bf-title"><div class="eyebrow">Planning pipeline · Workshop · Brief</div><h1>No Brief yet</h1><p class="muted">Start the Planning pipeline Epic from an idea or your own sources.</p></div>`
     el.nav.remove(); el.side.remove()
     el.doc.innerHTML = `<div class="bf-empty">
       <div class="bf-empty-art" aria-hidden="true">${TITLES.map((t, i) => `<span style="--w:${60 + ((i * 37) % 35)}%"><i>${i + 1}</i></span>`).join('')}</div>
       <div><h2>Collect sources first</h2><p>Workshop turns the sources you choose, such as the handoff pilot roadmap or an Epic board screenshot, into a first draft with nine sections: summary, problem, outcome, illustrated flows, scope, success criteria, assumptions, open questions and source references.</p>
-      <div class="bf-row"><button class="btn primary" data-act="go-workshop">${icon('workshop')}Open Workshop</button><button class="btn" data-act="go-story">${icon('story')}Back to Story</button></div>
-      <p class="muted bf-small">${S.connected ? 'An agent is connected and can draft once sources exist.' : 'No agent connected. You can still collect sources manually.'}</p></div></div>`
+      <div class="bf-row"><button class="btn primary" data-act="go-workshop">${icon('workshop')}Open Workshop</button></div>
+      <p class="muted bf-small">${S.connected ? 'Agent connected. It can draft once sources exist.' : 'Agent offline · manual work available. You can still collect sources.'}</p></div></div>`
     root.addEventListener('click', e => {
       const b = e.target.closest('[data-act]')
       if (b?.dataset.act === 'go-workshop') ctx.go('workshop')
@@ -581,7 +662,9 @@ export function mount(root, ctx) {
     const a = b.dataset.act, id = b.dataset.sec, s = id && sec(id)
     switch (a) {
       case 'mode': {
-        L.mode = b.dataset.mode; if (b.dataset.v) L.view = +b.dataset.v
+        L.mode = b.dataset.mode
+        if (L.mode === 'version') { L.view = +b.dataset.v; L.viewKind = b.dataset.k || 'pub' }
+        else if (L.mode === 'compare' && b.dataset.v) L.cmpBase = { k: b.dataset.k || 'pub', n: +b.dataset.v }
         L.editing = null; refreshAll(); root.scrollTo({ top: 0 }); break
       }
       case 'jump': if (L.mode === 'draft') select(id); scrollTo(id); break
@@ -628,7 +711,7 @@ export function mount(root, ctx) {
         else { cs.discussion.push({ who: ME, text, quote: c.quote, at: now() }) }
         L.compose = null; refreshSection(cs.id); renderSide(); toast(c.kind === 'suggest' ? 'Suggestion added for review.' : 'Comment added.'); break
       }
-      case 'ask': select(id); if (agent('ask', { sec: id, quote: b.dataset.quote || '' }, `Investigate “${s.title}”`)) refreshSection(id); break
+      case 'ask': if (!S.connected) break; select(id); if (agent('ask', { sec: id, quote: b.dataset.quote || '' }, `Investigate “${s.title}”`)) refreshSection(id); break
       case 'node': {
         select('s4', { node: b.dataset.node, region: null })
         el.doc.querySelectorAll('.bf-node').forEach(x => { x.classList.toggle('sel', x === b); x.setAttribute('aria-pressed', x === b) })
@@ -641,6 +724,7 @@ export function mount(root, ctx) {
         renderSide(); break
       }
       case 'challenge': {
+        if (!S.connected) break
         const n = L.draft.flow.find(x => x.id === b.dataset.node)
         if (agent('challenge', { sec: 's4', node: n.id }, `Challenge flow step “${n.title}”`)) { refreshSection('s4'); toast('Agent is checking this step against its sources.') }
         break
@@ -679,24 +763,32 @@ export function mount(root, ctx) {
       }
       case 'changed-only': L.changedOnly = b.checked; renderDoc(); break
       case 'explain': case 'effects':
+        if (!S.connected) break
         if (agent(a, {}, a === 'explain' ? 'Explain Brief changes' : 'Investigate effects of Brief changes')) renderDoc(); break
       case 'preview': ctx.preview ? ctx.preview(b.dataset.page, b.dataset.id) : ctx.go(b.dataset.page, b.dataset.id); break
       case 'publish-open': L.dialog = 'publish'; L.ack = false; L.editing = null; renderModal(); break
       case 'modal-close': L.dialog = null; renderModal(); break
-      case 'ack': L.ack = b.checked; el.modal.querySelector('[data-act="publish"]').disabled = !L.ack; break
+      case 'ack': {
+        L.ack = b.checked
+        const pb = el.modal.querySelector('[data-act="publish"]'); pb.disabled = !L.ack; if (L.ack) pb.removeAttribute('title'); else pb.title = 'Acknowledge the outstanding items first'
+        const why = el.modal.querySelector('.bf-pub-reason'); if (why) why.hidden = L.ack
+        break
+      }
       case 'inspect': L.dialog = null; renderModal(); if (L.mode !== 'draft') { L.mode = 'draft'; refreshAll() } select(id); scrollTo(id); break
       case 'publish': {
         const out = outstanding()
         if (out.length && !L.ack) break
-        const n = pub() + 1
-        L.versions[n] = { ...clone(L.draft), publishedAt: new Date().toLocaleDateString([], { day: 'numeric', month: 'short' }) + ', ' + now(), outstanding: out }
+        const n = draftNo()
+        L.versions[n] = { ...clone(L.draft), publishedAt: stamp(), outstanding: out }
+        delete L.drafts[n]
+        L.pubs = [...pubs(), n]; L.bv = n; L.cmpBase = null
         L.draft.history.push({ sec: 's1', who: ME, what: `Published v${n}${out.length ? ` with ${out.length} acknowledged item${out.length > 1 ? 's' : ''}` : ''}`, at: now() })
         L.dialog = 'published'; L.plan = 'none'
-        ctx.update?.({ published: n })
+        ctx.update?.({ published: n, briefVersion: n })
         refreshAll(); renderModal(); toast(`Brief v${n} published.`); break
       }
       case 'plan-manual': L.dialog = null; ctx.go('plan', ''); break
-      case 'plan-generate': if (agent('plan', {}, 'Generate Plan map from Brief v' + pub())) { L.plan = 'running'; renderModal() } else renderModal(); break
+      case 'plan-generate': if (!S.connected) break; if (agent('plan', {}, 'Generate Plan map from Brief v' + pub())) { L.plan = 'running'; renderModal() } else renderModal(); break
       case 'plan-open': L.dialog = null; ctx.go('plan', 'count'); break
       case 'go-workshop': ctx.go('workshop'); break
     }
@@ -730,6 +822,7 @@ export function mount(root, ctx) {
   function onChange(e) {
     const t = e.target
     if (t.dataset?.in === 'rev-add') addReviewer(sec(t.dataset.sec), t.value)
+    if (t.dataset?.in === 'cmp-base') { const [k, n] = t.value.split(':'); L.cmpBase = { k, n: +n }; L.ai = {}; renderDoc(); renderSide() }
   }
 
   // Floating toolbar for text selections.
@@ -745,7 +838,7 @@ export function mount(root, ctx) {
     const id = p.dataset.sec
     L.floatSel = { sec: id, quote }
     el.float.innerHTML = `<span class="muted">“${esc(quote.length > 28 ? quote.slice(0, 28) + '…' : quote)}”</span>
-      <button data-fl="edit">Edit</button><button data-fl="suggest">Suggest</button><button data-fl="discuss">Discuss</button><button data-fl="ask">${icon('agent')}Ask agent</button><button data-fl="sources">Sources</button>`
+      <button data-fl="edit">Edit</button><button data-fl="suggest">Suggest</button><button data-fl="discuss">Discuss</button><button data-fl="ask"${agentAttr()}>${icon('agent')}Ask agent</button><button data-fl="sources">Sources</button>`
     el.float.hidden = false
     const w = el.float.offsetWidth
     el.float.style.left = Math.max(8, Math.min(rr.width - w - 8, r.left - rr.left + r.width / 2 - w / 2)) + 'px'
@@ -760,7 +853,7 @@ export function mount(root, ctx) {
     const act = b.dataset.fl
     if (act === 'edit') { L.editing = id; refreshSection(id); select(id); const ta = el.doc.querySelector(`textarea[data-in="edit"][data-sec="${id}"]`); if (ta) { ta.focus(); const i = ta.value.indexOf(quote); if (i >= 0) ta.setSelectionRange(i, i + quote.length) } }
     else if (act === 'suggest' || act === 'discuss') { L.compose = { sec: id, kind: act, quote, text: act === 'suggest' ? quote : '' }; L.editing = null; refreshSection(id); select(id); el.doc.querySelector('.bf-compose textarea')?.focus() }
-    else if (act === 'ask') { select(id); if (agent('ask', { sec: id, quote }, `Investigate selection in “${s.title}”`)) refreshSection(id) }
+    else if (act === 'ask') { if (!S.connected) return; select(id); if (agent('ask', { sec: id, quote }, `Investigate selection in “${s.title}”`)) refreshSection(id) }
     else if (act === 'sources') { select(id); L.sheet = true; renderSide(); el.wrap.classList.add('sheet'); el.side.querySelector('.bf-src')?.focus() }
   }
 
@@ -782,16 +875,16 @@ export function mount(root, ctx) {
   }
 
   // Scroll spy: only toggles a class on the nav, no re-render.
-  let spy = 0
+  let spy = 0, spyLock = 0
   function onScroll() {
-    if (spy) return
+    if (spy || Date.now() < spyLock || L.mode !== 'draft' || L.editing || L.compose) return
     spy = requestAnimationFrame(() => {
       spy = 0
       if (L.mode === 'compare') return
-      const top = root.getBoundingClientRect().top + 120
+      const top = root.getBoundingClientRect().top + headH() + 140
       let cur = null
       for (const a of el.doc.querySelectorAll('.bf-sec[data-sec]')) { if (a.getBoundingClientRect().top <= top) cur = a.dataset.sec; else break }
-      if (cur) el.nav.querySelectorAll('[data-act="jump"]').forEach(b => b.classList.toggle('here', b.dataset.sec === cur))
+      if (cur && cur !== L.sel.sec) select(cur)
     })
   }
   signal.addEventListener('abort', () => spy && cancelAnimationFrame(spy), { once: true })
@@ -811,7 +904,21 @@ export function mount(root, ctx) {
     if (img?.tagName === 'IMG') img.replaceWith(Object.assign(document.createElement('span'), { className: 'bf-missing', textContent: 'Screenshot unavailable' }))
   }, { signal, capture: true })
   // External updates (connection, agreement) patch only what depends on them.
-  window.addEventListener('uxchange', () => { renderConn(); if (L.mode === 'draft' && S.agreed && L.editing !== 's8') refreshSection('s8') }, { signal })
+  // Connection and agreement change which controls are enabled, so those (rare) changes refresh once.
+  let seen = { c: !!S.connected, a: agreedNow(), u: S.expiry }
+  window.addEventListener('uxchange', () => {
+    const next = { c: !!S.connected, a: agreedNow(), u: S.expiry }
+    const regen = syncVersion()
+    if (regen || next.c !== seen.c || next.a !== seen.a || next.u !== seen.u) { seen = next; if (!L.editing && !L.compose) { refreshAll(); renderModal() } else renderHead() }
+    else renderHead()
+  }, { signal })
+
+  // Sticky header height feeds the side panel's sticky offset.
+  if (typeof ResizeObserver === 'function') {
+    const ro = new ResizeObserver(() => el.wrap.style.setProperty('--headh', window.getComputedStyle(el.head).position === 'sticky' ? el.head.offsetHeight + 'px' : '0px'))
+    ro.observe(el.head)
+    signal.addEventListener('abort', () => ro.disconnect(), { once: true })
+  }
 
   // ---------- Initial render ----------
   refreshAll()

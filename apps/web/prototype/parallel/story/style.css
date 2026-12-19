@@ -8,6 +8,71 @@
   box-sizing: border-box;
 }
 
+.ux-story button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ux-story .btn.primary:disabled {
+  background: var(--wash);
+  color: var(--muted);
+  border-color: var(--line);
+}
+
+.ux-story .story-proto-disclosure {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.ux-story .story-proto-disclosure summary {
+  cursor: pointer;
+  list-style: none;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.ux-story .story-proto-disclosure summary::-webkit-details-marker {
+  display: none;
+}
+
+.ux-story .story-proto-body {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ux-story .story-diff-preview {
+  padding: 10px 12px;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.ux-story .story-diff-add {
+  background: rgba(24, 115, 78, 0.14);
+  color: var(--green);
+  text-decoration: none;
+  padding: 0 2px;
+  border-radius: 3px;
+}
+
+.ux-story .story-diff-del {
+  background: rgba(180, 48, 56, 0.12);
+  color: var(--red);
+  text-decoration: line-through;
+  padding: 0 2px;
+  border-radius: 3px;
+}
+
 /* Scope & Version Sticky Bar */
 .ux-story .story-topbar {
   position: sticky;
