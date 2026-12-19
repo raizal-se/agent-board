@@ -30,7 +30,7 @@
 .ux-plan .node[data-status=Agreed]{--tone:var(--green)}
 .ux-plan .node[data-status=Partial]{--tone:var(--blue)}
 .ux-plan .node[data-status=Open]{--tone:var(--red)}
-.ux-plan .node[data-status="In review"],.ux-plan .node[data-status="Change proposed"],.ux-plan .node[data-status="Reopen requested"]{--tone:var(--amber)}
+.ux-plan .node[data-status="Decided by You · waiting on Theo"],.ux-plan .node[data-status="Change proposed"],.ux-plan .node[data-status="Reopen requested"]{--tone:var(--amber)}
 .ux-plan .node.focused{box-shadow:0 0 0 2px var(--accent),0 8px 24px rgba(32,34,31,.12);z-index:2}
 .ux-plan .node.dim{opacity:.32}
 .ux-plan .node:has(.more){z-index:3}
@@ -153,6 +153,16 @@
 .ux-plan .panel .body .actbar{margin:14px -22px 16px;bottom:0}
 .ux-plan :is(.btn,button,summary,.pick,select,input,textarea,[tabindex]):focus-visible{outline:2px solid var(--focus,#3b82f6);outline-offset:2px}
 .ux-plan [aria-pressed="true"]{box-shadow:inset 0 0 0 1px currentColor}
+.ux-plan .panel[hidden]{display:none}
+.ux-plan .stage{overflow:hidden;overflow:clip}
+.ux-plan .node .top{flex-wrap:wrap;row-gap:4px}
+.ux-plan .node.needs-me{border-color:var(--accent,#2f6b4f);box-shadow:0 0 0 2px var(--accent,#2f6b4f),0 8px 22px rgba(32,34,31,.12)}
+.ux-plan .node .needs{display:flex;align-items:center;gap:4px;margin:-2px 0 8px;padding:4px 8px;border-radius:6px;background:var(--accent,#2f6b4f);color:#fff;font-size:12px;font-weight:600}
+.ux-plan .node .needs svg{width:12px;height:12px}
+.ux-plan .node .waits{margin:-2px 0 8px;font-size:12px;font-weight:600;color:var(--muted)}
+.ux-plan .needs-btn svg{width:14px;height:14px}
+.ux-plan .reason{display:block;margin-top:12px}
+.ux-plan .reason .muted{font-weight:400}
 @media (pointer:coarse){
   .ux-plan :is(.btn,.linkish,summary,select,.pick,.node .title){min-height:40px}
   .ux-plan :is(.btn,.linkish){min-width:40px}

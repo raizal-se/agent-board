@@ -70,7 +70,8 @@ const FALLBACK_PHASES = [{id:'P1',title:'One complete list',result:'Every action
   {id:'P2',title:'Act where it lives',result:'Each item opens its object, and a missing approver can be invited.'},
   {id:'P3',title:'A number you can trust',result:'The badge shows the agreed unit for each role.'}]
 const SOURCE_LABEL = {roadmap:'Roadmap', board:'Board capture', finding:'Agent finding'}
-const TONE = {Agreed:'green',Partial:'blue',Open:'red','In review':'amber','Change proposed':'amber','Reopen requested':'amber'}
+const WAITING = 'Decided by You · waiting on Theo' // the one name for U12 between You deciding and Theo confirming
+const TONE = {Agreed:'green',Partial:'blue',Open:'red',[WAITING]:'amber','Change proposed':'amber','Reopen requested':'amber'}
 
 export function mount(root, ctx) {
   const {local:l, state:s, esc:e, icon, signal} = ctx
@@ -127,7 +128,7 @@ export function mount(root, ctx) {
   root.innerHTML = `<div class="planner">
     <header class="hd"><div><div class="eyebrow" data-brief-label>Agent Board · Planning pipeline · ${briefLabel()}</div><h1>Plan map</h1>
       <p class="muted sub">${e(s.epic?.increment || 'For you: find and act on every pending item')}</p></div>
-      <div class="hd-actions">${btn('issues', '', '', 'aria-pressed="false"')}${btn('proposal', '', 'primary')}</div></header>
+      <div class="hd-actions">${btn('needs', '', 'primary needs-btn', 'hidden')}${btn('issues', '', '', 'aria-pressed="false"')}${btn('proposal', '', 'primary')}</div></header>
     <div class="stage dots" tabindex="0" aria-label="Plan canvas. Drag cards to arrange, drag empty space to pan, wheel or pinch to zoom, F to fit.">
       <div class="world"><svg class="edges" width="${WORLD.width}" height="${WORLD.height}" aria-hidden="true"></svg></div>
       <div class="tools" role="toolbar" aria-label="Canvas">
@@ -149,13 +150,13 @@ export function mount(root, ctx) {
   const own = k => {
     if (k === 'count') {
       if (l.pending && s.agreed) return 'Change proposed'
-      return s.agreed ? 'Agreed' : unit() ? 'In review' : 'Open'
+      return s.agreed ? 'Agreed' : unit() ? WAITING : 'Open'
     }
     return l.reopen[k]?.sent ? 'Reopen requested' : 'Agreed'
   }
   const agreedCount = k => desc(k).filter(c => own(c) === 'Agreed').length
   const status = k => desc(k).length && agreedCount(k) < desc(k).length && own(k) === 'Agreed' ? 'Partial' : own(k)
-  const selectable = k => !!NODES[k].tasks && own(k) !== 'Open' && own(k) !== 'In review'
+  const selectable = k => !!NODES[k].tasks && own(k) !== 'Open' && own(k) !== WAITING
   const held = n => n === 4 && !s.agreed
   const issues = () => [
     {node:'count', kind:l.kind, text:'What does the For-you badge count? Each action, each row, or blocking actions only.', blocks:s.agreed ? [] : [4], open:!s.agreed},
@@ -167,9 +168,15 @@ export function mount(root, ctx) {
   const now = () => s.dates?.now || '19 Dec 10:42' // shared timeline string from sample.js (CASE.md §10)
   const record = (who, text, why = '') => l.history.unshift({who, when:now(), text, why})
   const agreedText = () => 'Agreed: ' + e(unit()) + ' (You + Theo)'
-  const kindOf = k => k === 'count' && s.agreed ? 'Decision · U12' : NODES[k].kind
+  const kindOf = k => k === 'count' && (s.agreed || unit()) ? 'Decision · U12' : NODES[k].kind
   const offline = () => !s.connected
   const viewer = () => s.viewer || 'You'
+  // Who must act on an item next ('' when nobody). Only U12 waits on a person.
+  const actor = k => k !== 'count' ? '' : l.pending && s.agreed ? 'Theo' : s.agreed ? (l.revising ? 'You' : '') : unit() ? 'Theo' : 'You'
+  const needsMe = k => actor(k) === viewer()
+  const NEXT_STEP = {You:'Decide', Theo:'Confirm'}
+  const needsLabel = k => (l.pending && s.agreed ? 'Review change to ' : l.revising ? 'Submit change to ' : NEXT_STEP[actor(k)] + ' ') + (k === 'count' ? 'U12' : NODES[k].title)
+  const order = () => [...KEYS].sort((a, b) => needsMe(b) - needsMe(a))
   const OFFLINE_TITLE = 'title="Connect your agent to use this"'
   const offlineNote = () => `<div class="ux-offline">${icon('agent')}<span><b>Agent offline · manual work available</b> Agent actions need a connected agent.</span>${btn('connect', 'Connect agent', 'primary')}</div>`
   const taskList = ns => ns.map(oid).join(', ')
@@ -179,7 +186,7 @@ export function mount(root, ctx) {
     const n = NODES[k], st = status(k), d = desc(k)
     const nodeIssues = openIssues().filter(i => i.node === k), treeOpen = openIssues().filter(i => i.node === k || d.includes(i.node)).length
     const [dec, src, cap] = n.counts
-    const text = k === 'count' && unit() ? (s.agreed ? agreedText() : 'Proposed · ' + e(unit())) : n.text
+    const text = k === 'count' && unit() ? (s.agreed ? agreedText() : 'Unit: ' + e(unit()) + '. Theo confirms next.') : n.text
     const meta = [dec && dec + ' decision' + (dec === 1 ? '' : 's'), treeOpen && treeOpen + ' open', src + ' source' + (src === 1 ? '' : 's'), cap && cap + ' capture'].filter(Boolean).join(' · ')
     const flag = (k === 'count' && l.pending && s.agreed ? '<p class="flag amber">Proposed change · OR-4 continues while impact is reviewed</p>'
       : nodeIssues.map(i => `<p class="flag ${i.blocks.length ? 'red' : 'amber'}"><b>${e(i.kind)}</b> · ${i.blocks.length ? 'Blocks ' + taskList(i.blocks) : 'Non-blocking'}</p>`).join(''))
@@ -195,17 +202,20 @@ export function mount(root, ctx) {
     const more = l.expanded[k] ? `<div class="more">${pic(n.pic, n.title)}
       <p>${n.why}</p>${d.length ? `<p class="muted">${d.map(c => NODES[c].title + ' · ' + status(c)).join('<br>')}</p>` : ''}
       <div class="row">${btn('open', 'Details', '', `data-k="${k}"`)}${btn('full', 'Full width ' + icon('expand'), 'quiet', `data-k="${k}"`)}</div></div>` : ''
-    return `<div class="top"><span class="eyebrow">${kindOf(k)}</span><span class="chip" data-tone="${TONE[st] || 'blue'}">${st}${st === 'Partial' ? ' · ' + agreedCount(k) + '/' + d.length : ''}</span></div>
+    const needs = needsMe(k) ? `<p class="needs">${icon('right')} Needs you · ${needsLabel(k)}</p>` : actor(k) ? `<p class="waits">Waiting on ${actor(k)}</p>` : ''
+    return `${needs}<div class="top"><span class="eyebrow">${kindOf(k)}</span><span class="chip" data-tone="${TONE[st] || 'blue'}">${st}${st === 'Partial' ? ' · ' + agreedCount(k) + '/' + d.length : ''}</span></div>
       <button type="button" class="title" data-action="open" data-k="${k}" title="Open details">${n.title}</button>
       <p class="text">${text}</p><p class="meta">${meta}</p>${flag}${more}
       <div class="foot">${foot}<span class="foot-actions">${btn('expand', l.expanded[k] ? 'Less' : 'More', 'quiet', `data-k="${k}" aria-expanded="${!!l.expanded[k]}" aria-label="${l.expanded[k] ? 'Show less' : 'Show more'} on ${e(n.title)}"`)}${btn('open', 'Details ' + icon('right'), 'quiet', `data-k="${k}" aria-label="Details for ${e(n.title)}"`)}</span></div>`
   }
   function paint() { keepFocus(world, paintCards) }
   function paintCards() {
-    for (const k of KEYS) {
+    for (const k of order()) {
       const el = card(k)
       el.dataset.status = status(k)
+      el.classList.toggle('needs-me', needsMe(k))
       el.innerHTML = cardHTML(k)
+      world.append(el) // DOM (and Tab) order: items that need the viewer first
     }
     l.selected = l.selected.filter(selectable)
     mark()
@@ -223,7 +233,11 @@ export function mount(root, ctx) {
     const issuesBtn = $('[data-action=issues]')
     issuesBtn.innerHTML = `${l.filter ? 'Show all' : 'Open issues'} <b class="count">${openIssues().length}</b>`
     issuesBtn.setAttribute('aria-pressed', String(!!l.filter))
-    $('[data-action=proposal]').textContent = `Propose tasks (${l.selected.length})`
+    const prop = $('[data-action=proposal]'), need = order().find(needsMe), nb = $('[data-action=needs]')
+    prop.textContent = `Propose tasks (${l.selected.length})`
+    prop.classList.toggle('primary', !need)
+    nb.hidden = !need
+    if (need) { nb.dataset.k = need; nb.innerHTML = `Needs you · ${needsLabel(need)} ${icon('arrow')}` }
     $('[data-action=undo-layout]').hidden = !l.undoLayout
   }
   function lines() {
@@ -256,7 +270,22 @@ export function mount(root, ctx) {
     const w = Math.max(...KEYS.map(k => pos(k)[0] + W)) - x, h = Math.max(...KEYS.map(k => pos(k)[1] + (card(k).offsetHeight || 150))) - y
     const z = Math.max(.8, Math.min(1.1, (W2 - 40) / w, (H2 - 90) / h))
     l.view = {x:Math.max(20, (W2 - w * z) / 2) - x * z, y:Math.max(20, (H2 - 56 - h * z) / 2) - y * z, z}
+    // When the whole map does not fit, slide it so the items needing the viewer are in view
+    for (const k of KEYS.filter(needsMe)) reveal(k, false)
     transform()
+  }
+  // Pan (no zoom change) so card k is fully inside the stage, clear of the bottom toolbar
+  function reveal(k, apply = true) {
+    if (!l.view || !stage.clientWidth) return
+    const {z} = l.view, [x, y] = pos(k), w = W * z, h = (card(k).offsetHeight || 150) * z
+    const pad = 16, bottom = stage.clientHeight - ($('.tools')?.offsetHeight || 40) - 28
+    let sx = l.view.x + x * z, sy = l.view.y + y * z
+    if (sx + w > stage.clientWidth - pad) l.view.x -= sx + w - (stage.clientWidth - pad)
+    if (sy + h > bottom) l.view.y -= sy + h - bottom
+    sx = l.view.x + x * z; sy = l.view.y + y * z
+    if (sx < pad) l.view.x += pad - sx
+    if (sy < pad) l.view.y += pad - sy
+    if (apply) transform()
   }
   function zoom(f, cx = stage.clientWidth / 2, cy = stage.clientHeight / 2) {
     const v = l.view, z = Math.min(2, Math.max(.25, v.z * f))
@@ -314,6 +343,13 @@ export function mount(root, ctx) {
     const r = stage.getBoundingClientRect()
     zoom(Math.exp(-ev.deltaY * (ev.ctrlKey ? .01 : .002)), ev.clientX - r.left, ev.clientY - r.top)
   }, {signal, passive:false})
+  const unscroll = () => { if (stage.scrollTop || stage.scrollLeft) { stage.scrollTop = 0; stage.scrollLeft = 0 } }
+  stage.addEventListener('scroll', unscroll, {signal})
+  stage.addEventListener('focusin', ev => {
+    unscroll()
+    const el = ev.target.closest('[data-node]')
+    if (el) reveal(el.dataset.node)
+  }, {signal})
   stage.addEventListener('dblclick', ev => {
     const el = ev.target.closest('[data-node]')
     if (el && !ev.target.closest('button,input,label')) show(el.dataset.node, true)
@@ -333,7 +369,10 @@ export function mount(root, ctx) {
   // Brief section route (brief/index.js): <draft|vN>/<section>; 'count' also selects U12 in §8
   function briefRoute(k) { return NODES[k].brief === 'count' ? 'count' : (hasDraft() ? 'draft' : 'v' + s.published) + '/criteria' }
   const body = () => panel.querySelector('.body')
+  let opener = null
   function show(k, full = false) {
+    const a = document.activeElement
+    if (a && root.contains(a) && !panel.contains(a)) opener = {el:a, key:focusKey(a)}
     l.panel = k
     l.full = full
     if (NODES[k]) l.focus = k
@@ -342,7 +381,15 @@ export function mount(root, ctx) {
     panel.querySelector('h2')?.focus({preventScroll:true})
     syncHash()
   }
-  function close() { l.panel = ''; l.full = false; drawPanel(); stage.focus({preventScroll:true}); syncHash() }
+  function close() {
+    const k = l.panel
+    l.panel = ''; l.full = false; drawPanel(); syncHash()
+    // Back to the control that opened the panel; if it is gone or hidden now, the item's card title
+    const usable = el => el && el.isConnected && !el.disabled && !el.closest('[hidden]') && el.getClientRects().length
+    const back = [opener?.el, opener?.key && root.querySelector(opener.key), NODES[k] && card(k).querySelector('.title')].find(usable)
+    opener = null
+    ;(back || stage).focus({preventScroll:true})
+  }
   // Keep the address on the selected item without adding history entries (Back still leaves the Plan map)
   function syncHash() {
     const k = NODES[l.panel] ? l.panel : ''
@@ -434,7 +481,7 @@ export function mount(root, ctx) {
     return `<div class="options">${OPTIONS.map((o, i) => `<label class="option ${l.choice === o.title ? 'chosen' : ''}">
       ${editable ? `<input type="radio" name="count-option" data-option="${i}" aria-labelledby="pl-opt${i}-t" aria-describedby="pl-opt${i}-d pl-opt${i}-p" ${l.choice === o.title ? 'checked' : ''}>` : ''}
       <span${editable ? ` id="pl-opt${i}-p"` : ''}>${pic(o.pic)}</span><b${editable ? ` id="pl-opt${i}-t"` : ''}>${o.title}</b><span${editable ? ` id="pl-opt${i}-d"` : ''}>${o.body}</span>
-      <span class="muted">${o.trade}</span><span class="tags"><span>${o.effort}</span>${o.rec ? '<span class="rec">Recommended by agent</span>' : ''}${unit() === o.title ? `<span>${s.agreed ? 'Agreed' : 'Proposed'}</span>` : ''}</span></label>`).join('')}</div>`
+      <span class="muted">${o.trade}</span><span class="tags"><span>${o.effort}</span>${o.rec ? '<span class="rec">Recommended by agent</span>' : ''}${unit() === o.title ? `<span>${s.agreed ? 'Agreed' : 'Decided by You'}</span>` : ''}</span></label>`).join('')}</div>`
   }
   function impacts() {
     return [['OR-1 · Derive the full action list once', 'Unaffected', 'Continue normally. The list is the same in every unit.'],
@@ -482,21 +529,20 @@ export function mount(root, ctx) {
     let head
     if (s.agreed) head = `<div class="notice green"><b>${agreedText()}</b><p>OR-4 can proceed.</p>${l.revising || l.pending ? '' : viewer() === 'You' ? btn('revise', 'Propose revision') : '<span class="ux-reason">Only You (Product) can propose a revision</span>'}</div>
       <details><summary>Rejected alternatives (${OPTIONS.filter(o => o.title !== unit()).length})</summary>${OPTIONS.filter(o => o.title !== unit()).map(o => `<div class="rejected"><b>${o.title}</b><p class="muted">${o.trade}</p></div>`).join('')}</details>`
-    else head = `<div class="notice red"><b>OR-4 blocked · ${unit() ? 'Awaiting Theo’s confirmation' : 'Needs a counting unit'}</b>
+    else head = `<div class="notice red"><b>OR-4 blocked · ${unit() ? WAITING : 'Needs a counting unit'}</b>
       <p>Only OR-4 needs this answer. OR-1, OR-2, OR-3 and OR-5 proceed. OR-6 waits on OR-3 and OR-4.</p></div>`
     const opts = editable && !l.pending ? `<h3>${s.agreed ? 'Proposed revision' : 'Compare counting units'}</h3>${optionCards(true)}` : ''
+    const reasonField = editable && !l.pending ? `<label class="reason">${s.agreed ? 'New evidence' : 'Reason'} <span class="muted">(optional)</span><textarea data-draft="why" placeholder="${s.agreed ? 'What changed since the agreement?' : 'Why this unit? Left empty, the history says “No reason given”.'}">${e(l.drafts.why || '')}</textarea></label>` : ''
     const form = editable && !l.pending ? `<div class="grid2"><label>Classify uncertainty<select data-field="kind">${KINDS.map(t => `<option ${l.kind === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
-      <label>Affects<input value="OR-4 only" readonly></label></div>
-      <label>${s.agreed ? 'New evidence' : 'Reason'}<textarea data-draft="why" placeholder="${s.agreed ? 'What changed since the agreement?' : 'Why this unit?'}">${e(l.drafts.why || '')}</textarea></label>
-      ` : ''
-    const review = !s.agreed && unit() ? `<div class="impact"><h3>Engineering confirmation · Theo</h3><b>${e(unit())}</b><p>${e(l.reason || 'The badge must match the list total.')}</p>
-      <p class="muted">${l.requested ? 'Waiting on Theo · requested ' + e(l.requested) : 'Request Theo’s confirmation with the button at the bottom of this panel.'}</p></div>` : ''
-    const change = l.pending && s.agreed ? `<div class="impact"><h3>Proposed change · not yet agreed</h3><b>${e(l.pending.option)}</b><p>${e(l.pending.reason || 'No reason given.')}</p>
+      <label>Affects<input value="OR-4 only" readonly></label></div>` : ''
+    const review = !s.agreed && unit() ? `<div class="impact"><h3>Engineering confirmation · Theo</h3><b>${e(unit())}</b><p>${l.reason ? e(l.reason) : '<span class="muted">No reason given</span>'}</p>
+      <p class="muted">${l.requested ? 'Waiting on Theo · requested ' + e(l.requested) : 'Request Theo’s confirmation with the button below.'}</p></div>` : ''
+    const change = l.pending && s.agreed ? `<div class="impact"><h3>Proposed change · not yet agreed</h3><b>${e(l.pending.option)}</b><p>${l.pending.reason ? e(l.pending.reason) : '<span class="muted">No reason given</span>'}</p>
       <p class="muted">The current agreement stays in force until a person confirms impact.</p>
       <table><thead><tr><th>Work</th><th>Impact</th><th>Then</th></tr></thead><tbody>${impacts().map(([w, i, t]) => `<tr><td>${w}</td><td><span class="chip" data-tone="${/Unaffected/.test(i) ? 'green' : /conflict/.test(i) ? 'red' : 'amber'}">${i}</span></td><td>${t}</td></tr>`).join('')}</tbody></table>
       </div>` : ''
-    return `<p class="status-line"><span class="chip" data-tone="${TONE[status('count')]}">${status('count')}</span> <b>${e(s.agreed ? 'Decision' : issue.kind)}</b> <span class="muted">${s.agreed ? agreedText() : unit() ? (l.requested ? 'Decided by You (Product) → waiting on Theo (Engineering)' : 'Decided by You (Product) → needs Theo (Engineering)') : 'Needs: You (Product) → Theo (Engineering)'}</span></p>
-      ${head}${review}${change}${opts}${countFooter()}${form}
+    return `<p class="status-line"><span class="chip" data-tone="${TONE[status('count')]}">${status('count')}</span> <b>${e(s.agreed || unit() ? 'Decision' : issue.kind)}</b> <span class="muted">${s.agreed ? agreedText() : unit() ? (l.requested ? 'Requested ' + e(l.requested) : 'Theo (Engineering) confirms next') : 'Needs: You (Product) → Theo (Engineering)'}</span></p>
+      ${head}${review}${change}${opts}${reasonField}${countFooter()}${form}
       <details ${l.analysis || l.investigating ? 'open' : ''} data-toggle="agent"><summary>Investigate impact with agent</summary>
       <p class="muted">Your agent receives U12, D07, this discussion, OR-4 and OR-6.</p>
       <textarea data-draft="instructions" aria-label="Agent instructions">${e(l.drafts.instructions ?? 'Trace dependencies and recommend a counting unit.')}</textarea>
@@ -569,6 +615,7 @@ export function mount(root, ctx) {
   const actions = {
     expand: k => { l.expanded[k] = !l.expanded[k]; l.focus = k; paint() },
     open: k => show(k),
+    needs: k => show(k),
     full: k => show(k, true),
     trace: k => { l.filter = false; show(k); center(k) },
     close,
@@ -599,12 +646,12 @@ export function mount(root, ctx) {
     'link-reject': () => { l.link = 'rejected'; record('You · Product', 'Rejected suggested link: OR-5 before OR-6.'); refresh() },
     'link-undo': () => { l.link = ''; refresh() },
     propose: () => {
-      l.reason = (l.drafts.why || '').trim() || 'The badge must match the list total.'
-      record('You · Product', 'Decided U12: ' + l.choice, l.kind + ' · ' + l.reason)
+      l.reason = (l.drafts.why || '').trim()
+      record('You · Product', WAITING + ' · U12: ' + l.choice, l.kind + ' · ' + (l.reason || 'No reason given'))
       l.requested = ''
       l.focusNext = viewer() === 'You' ? 'request' : 'agree'
       ctx.update({[UNIT_KEY]:l.choice, agreed:false})
-      ctx.toast(viewer() === 'Theo' ? 'Decided · Confirm as Engineering at the bottom of the panel' : 'Decided · Next: Request confirmation from Theo at the bottom of the panel')
+      ctx.toast(viewer() === 'Theo' ? WAITING + ' · Confirm as Engineering below' : WAITING + ' · Next: Request confirmation from Theo')
     },
     request: () => {
       const again = !!l.requested
@@ -613,7 +660,7 @@ export function mount(root, ctx) {
       drawPanel(); ctx.toast(again ? 'Theo reminded' : 'Theo notified · U12 is in Theo’s For you')
     },
     agree: () => {
-      record('Theo · Engineering', 'Confirmed U12: ' + unit(), 'Rejected: ' + OPTIONS.filter(o => o.title !== unit()).map(o => o.title).join(', '))
+      record('Theo · Engineering', 'Agreed U12: ' + unit() + ' (You + Theo)', 'Rejected: ' + OPTIONS.filter(o => o.title !== unit()).map(o => o.title).join(', '))
       l.drafts.why = ''; l.requested = ''
       ctx.update({agreed:true})
       ctx.toast('Agreed: ' + unit() + ' (You + Theo) · OR-4 can proceed')
@@ -625,13 +672,13 @@ export function mount(root, ctx) {
       if (l.choice === unit()) return ctx.toast('Choose a different unit to propose a change')
       l.pending = {option:l.choice, reason:(l.drafts.why || '').trim()}
       l.revising = false; l.drafts.why = ''
-      record('You · Product', 'Proposed change: ' + l.pending.option, l.pending.reason)
+      record('You · Product', 'Proposed change: ' + l.pending.option, l.pending.reason || 'No reason given')
       l.focusNext = 'block'; refresh(); ctx.toast('Change proposed · Current agreement stays in force. Theo reviews it at the bottom of the panel')
     },
     block: () => {
       const p = l.pending
       l.pending = null; l.reason = p.reason
-      record('Theo · Engineering', 'Confirmed conflict. Reopened U12 and blocked OR-4 only.', p.reason)
+      record('Theo · Engineering', 'Confirmed conflict. Reopened U12 and blocked OR-4 only.', p.reason || 'No reason given')
       ctx.update({agreed:false, [UNIT_KEY]:p.option})
       ctx.toast('OR-4 blocked · Other branches keep their agreement')
     },
@@ -701,7 +748,8 @@ export function mount(root, ctx) {
   window.addEventListener('uxchange', ev => {
     const d = ev.detail || {}
     if (UNIT_KEY in d || 'agreed' in d || 'tasks' in d) { l.choice = unit() || l.choice; refresh() }
-    else if ('connected' in d || 'viewer' in d) drawPanel()
+    else if ('viewer' in d) refresh()
+    else if ('connected' in d) drawPanel()
     if ('briefVersion' in d || 'published' in d) { const el = $('[data-brief-label]'); if (el) el.textContent = 'Agent Board · Planning pipeline · ' + briefLabel(); if (NODES[l.panel]) drawPanel() }
   }, {signal})
 
