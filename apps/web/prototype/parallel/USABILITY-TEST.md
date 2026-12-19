@@ -107,3 +107,13 @@ An earlier round-2 run was discarded: the browser had cached round-1 code. The s
   - The word-level diff in §9 interleaves old and new text until it can't be read; it should show whole sentences as removed or added.
 - **T4:** the prerequisite row "OR-1 … D07 + U12 wait" makes it unclear whether OR-1 is done.
 - **T5:** "What's live" needs a second view, and release history is full of jargon ("production-only hotfix", "unmatched entry", "Original delta only"). Story's "Releases" button and Evolution's "Releases" tab duplicate each other.
+
+### Round 3 fixes (build r3, not yet re-tested)
+
+- For you names whose list it is ("For You · Product lead"), with a "Viewing as" switch at the top of the panel.
+- U12: "Request confirmation from Theo" shows "Waiting on Theo · requested …" and notifies Theo. The simulate button is now a small "Prototype: act as Theo" link.
+- Workshop: a result card appears after generating, with "Open Brief v3" and "Compare with Published v1" (`#brief/compare`).
+- Brief: "Compare versions" is a button, and changes show as whole sentences marked Added, Removed or Changed.
+- Task page: each prerequisite has its own status (✓ OR-1 done, ✓ D07 agreed, U12 waiting).
+- Evolution: a "Live in production / Next" line at the top, with jargon replaced by plain words.
+- Story: "Releases" renamed to "Open release history in Evolution".

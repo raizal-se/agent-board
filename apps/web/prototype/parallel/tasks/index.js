@@ -544,27 +544,65 @@ export function mount(root, ctx) {
   }
 
   const edges = () => {
+    const or1Done = isDone(1) || d07Ready()
+    const or2Done = isDone(2) || delivered || d07Ready()
     const or3Done = isDone(3)
     const or4Done = isDone(4)
     const list = [
-      { from: 1, to: 2, label: 'D07 rule', ok: d07Ready(), kind: 'auto' },
-      { from: 1, to: 4, label: 'D07 + U12', ok: d07Ready() && !!s.agreed, kind: 'human' },
-      { from: 2, to: 3, label: 'Full list', ok: delivered || d07Ready(), kind: 'auto' },
-      { from: 2, to: 5, label: 'Full list', ok: delivered || d07Ready(), kind: 'auto' },
-      { from: 3, to: 6, label: 'OR-3 live', ok: or3Done, kind: 'auto', partial: delivered && !or3Done },
-      { from: 4, to: 6, label: s.agreed ? 'OR-4 live' : 'U12 + OR-4', ok: !!s.agreed && or4Done, kind: 'human' }
+      { from: 1, to: 2, label: or1Done ? 'OR-1 done ✓' : 'OR-1 waiting', ok: or1Done, kind: 'auto' },
+      {
+        from: 1,
+        to: 4,
+        label: or1Done ? 'OR-1 done ✓' : 'OR-1 waiting',
+        pills: [
+          { text: or1Done ? '✓ OR-1 done' : 'OR-1 waiting', tone: or1Done ? 'green' : 'amber' },
+          { text: s.agreed ? '✓ U12 agreed' : 'U12 waiting', tone: s.agreed ? 'green' : 'amber' }
+        ],
+        ok: or1Done && !!s.agreed,
+        kind: 'human'
+      },
+      { from: 2, to: 3, label: or2Done ? 'OR-2 done ✓' : 'OR-2 waiting', ok: or2Done, kind: 'auto' },
+      { from: 2, to: 5, label: or2Done ? 'OR-2 done ✓' : 'OR-2 waiting', ok: or2Done, kind: 'auto' },
+      { from: 3, to: 6, label: or3Done ? 'OR-3 live ✓' : (delivered ? 'OR-3 partial' : 'OR-3 waiting'), ok: or3Done, kind: 'auto', partial: delivered && !or3Done },
+      { from: 4, to: 6, label: or4Done ? 'OR-4 live ✓' : 'OR-4 waiting', ok: !!s.agreed && or4Done, kind: 'human' }
     ]
     if (l.suggestedLink !== 'rejected') {
       list.push({
         from: 5,
         to: 6,
-        label: l.suggestedLink === 'confirmed' ? 'Invite flow' : 'Suggested · invite',
+        label: l.suggestedLink === 'confirmed' ? (isDone(5) ? 'OR-5 done ✓' : 'OR-5 waiting') : 'Suggested · invite ?',
         ok: l.suggestedLink === 'confirmed' && isDone(5),
         suggested: l.suggestedLink === 'suggested',
         kind: 'suggested'
       })
     }
     return list
+  }
+
+  const prerequisitesFor = (n) => {
+    const taskStatusChip = (id) => {
+      if (isDone(id)) return { text: `✓ OR-${id} done${delivered ? ' (live)' : ''}`, tone: 'green' }
+      const st = status(id)
+      if (st === 'Partly deployed') return { text: `OR-${id} partly deployed`, tone: 'amber' }
+      if (st.startsWith('Blocked')) return { text: `OR-${id} blocked`, tone: 'red' }
+      return { text: `OR-${id} ${st.toLowerCase()}`, tone: 'amber' }
+    }
+    const items = []
+    for (const ed of edges().filter((edge) => edge.to === n)) {
+      if (ed.suggested) {
+        items.push({ act: 'open:' + ed.from, label: `OR-${ed.from} · ${task(ed.from).title}`, text: 'Suggested · invite flow', tone: 'purple' })
+      } else {
+        const chip = taskStatusChip(ed.from)
+        items.push({ act: 'open:' + ed.from, label: `OR-${ed.from} · ${task(ed.from).title}`, ...chip })
+      }
+    }
+    if (n === 2 || n === 4) {
+      items.push({ act: 'go:plan:D07', label: 'Decision D07 · Single derivation', text: d07Ready() ? '✓ D07 agreed' : 'D07 waiting on confirmation', tone: d07Ready() ? 'green' : 'amber' })
+    }
+    if (n === 4 || n === 6) {
+      items.push({ act: 'go:plan:count', label: 'U12 · For-you badge counting unit', text: s.agreed ? `✓ U12 agreed (${u12Unit()})` : 'U12 waiting on decision', tone: s.agreed ? 'green' : 'amber' })
+    }
+    return items
   }
 
   const unlocksCount = (n) => edges().filter((ed) => ed.from === n && !ed.suggested).length
@@ -868,7 +906,7 @@ export function mount(root, ctx) {
       const pFrom = phaseOf(ed.from)
       const pTo = phaseOf(ed.to)
       const tone = ed.suggested ? 'purple' : ed.ok ? 'green' : ed.partial ? 'blue' : 'amber'
-      const badge = `${ed.label} ${ed.suggested ? '?' : ed.ok ? '✓' : ed.partial ? '· partial' : '· wait'}`
+      const badge = ed.label
       const bw = Math.min(126, Math.max(84, Math.round(badge.length * 6.1 + 16)))
       let d, lx, ly
 
@@ -910,11 +948,24 @@ export function mount(root, ctx) {
         ly = placeInGutter('g-' + gutterIdx, Math.round(targetY))
       }
 
+      const pillSvg = ed.pills
+        ? (() => {
+            const widths = ed.pills.map((p) => Math.max(88, Math.round(p.text.length * 6.3 + 18)))
+            const totalW = widths.reduce((sum, w) => sum + w, 0) + 8 * (widths.length - 1)
+            let curX = lx - totalW / 2
+            return ed.pills.map((p, idx) => {
+              const w = widths[idx]
+              const cx = curX + w / 2
+              curX += w + 8
+              return `<rect x="${cx - w / 2}" y="${ly - 11}" width="${w}" height="22" rx="6" fill="#fff" stroke="var(--${p.tone})" stroke-width="1.2" /><text x="${cx}" y="${ly + 3.5}" text-anchor="middle" fill="var(--${p.tone})" font-size="10.5" font-weight="600">${e(p.text)}</text>`
+            }).join('')
+          })()
+        : `<rect x="${lx - bw / 2}" y="${ly - 11}" width="${bw}" height="22" rx="6" fill="#fff" stroke="currentColor" stroke-width="1.2" /><text x="${lx}" y="${ly + 3.5}" text-anchor="middle" fill="currentColor" font-size="10.5" font-weight="600">${e(badge)}</text>`
+
       return `
         <g data-edge="${ed.from} ${ed.to}" style="color:var(--${tone})">
           <path d="${d}" fill="none" stroke="currentColor" stroke-width="2" ${ed.suggested ? 'stroke-dasharray="5 4"' : ''} />
-          <rect x="${lx - bw / 2}" y="${ly - 11}" width="${bw}" height="22" rx="6" fill="#fff" stroke="currentColor" stroke-width="1.2" />
-          <text x="${lx}" y="${ly + 3.5}" text-anchor="middle" fill="currentColor" font-size="10.5" font-weight="600">${e(badge)}</text>
+          ${pillSvg}
         </g>`
     }).join('')
   }
@@ -1375,11 +1426,16 @@ export function mount(root, ctx) {
           <div class="tm-dep-grid">
             <div>
               <strong>Prerequisites</strong>
-              ${upstream.length ? upstream.map((ed) => `<div class="tm-mini-row">${btn('open:' + ed.from, `OR-${ed.from} · ${e(task(ed.from).title)}`, 'quiet')}<span class="tm-chip" style="--tone:var(--${ed.suggested ? 'purple' : ed.ok ? 'green' : 'amber'})">${e(ed.label)} ${ed.suggested ? '?' : ed.ok ? '✓' : 'wait'}</span></div>`).join('') : '<p class="muted">No upstream task prerequisites.</p>'}
+              ${(() => {
+                const prereqs = prerequisitesFor(n)
+                return prereqs.length
+                  ? `<div class="tm-stack">${prereqs.map((pr) => `<div class="tm-mini-row">${btn(pr.act, e(pr.label), 'quiet')}<span class="tm-chip" style="--tone:var(--${pr.tone})">${e(pr.text)}</span></div>`).join('')}</div>`
+                  : '<p class="muted">No upstream prerequisites.</p>'
+              })()}
             </div>
             <div>
               <strong>Unlocks</strong>
-              ${downstream.length ? downstream.map((ed) => `<div class="tm-mini-row">${btn('open:' + ed.to, `OR-${ed.to} · ${e(task(ed.to).title)}`, 'quiet')}<span class="tm-chip" style="--tone:var(--${ed.suggested ? 'purple' : ed.ok ? 'green' : 'amber'})">${e(ed.label)}</span></div>`).join('') : '<p class="muted">No downstream tasks depend on this task.</p>'}
+              ${downstream.length ? `<div class="tm-stack">${downstream.map((ed) => `<div class="tm-mini-row">${btn('open:' + ed.to, `OR-${ed.to} · ${e(task(ed.to).title)}`, 'quiet')}<span class="tm-chip" style="--tone:var(--${ed.suggested ? 'purple' : ed.ok ? 'green' : 'amber'})">${e(ed.pills ? (ed.ok ? '✓ Ready' : 'Waiting on U12') : ed.label)}</span></div>`).join('')}</div>` : '<p class="muted">No downstream tasks depend on this task.</p>'}
             </div>
           </div>
         </section>`

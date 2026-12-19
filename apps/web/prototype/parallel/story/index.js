@@ -999,8 +999,8 @@ export function mount(root, ctx) {
         <button type="button" class="btn story-btn-sm" data-action="go" data-page="brief" data-id="${h.esc(briefRouteId)}">${h.icon('brief')} Brief</button>
         ${
           !planning
-            ? `<button type="button" class="btn story-btn-sm" data-action="go" data-page="evolution" data-id="v2.7.0">${h.icon('evolution')} Releases</button>`
-            : `<button type="button" class="btn story-btn-sm" data-action="go" data-page="evolution" data-id="v2.6.0">${h.icon('evolution')} Baseline · v2.6.0</button>`
+            ? `<button type="button" class="btn story-btn-sm" data-action="go" data-page="evolution" data-id="v2.7.0">${h.icon('evolution')} Open release history in Evolution</button>`
+            : `<button type="button" class="btn story-btn-sm" data-action="go" data-page="evolution" data-id="v2.6.0">${h.icon('evolution')} Baseline v2.6.0 in Evolution</button>`
         }
       </div>
     </div>

@@ -337,3 +337,10 @@
 .ux-evolution .ev-hstatus{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .ux-evolution .ev-hstatus:empty{display:none}
 .ux-evolution .ev-refpair[data-preview]{cursor:default}
+.ux-evolution .ev-answer:empty{display:none}
+.ux-evolution .ev-answer{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:12px;padding:10px 14px;border:1px solid var(--line);border-radius:9px;background:white;font-size:14px}
+.ux-evolution .ev-answer p{margin:0;display:inline-flex;gap:8px;align-items:center}
+.ux-evolution .ev-answer svg{flex:none;width:16px;height:16px}
+.ux-evolution .ev-answer-live svg{color:var(--green,#2f7d4f)}
+.ux-evolution .ev-answer-next svg{color:var(--muted)}
+.ux-evolution .ev-envtip[title]{text-decoration:underline dotted;text-underline-offset:3px;cursor:help}

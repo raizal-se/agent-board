@@ -179,9 +179,24 @@ body.ux-full #toast{bottom:70px}
 #dialog .ux-face{display:inline-grid;place-items:center;flex:none;width:28px;height:28px;border-radius:50%;background:var(--accent);color:#fff;font-size:12.5px;font-weight:700}
 #dialog .ux-person[aria-pressed="true"]{border-color:var(--accent);background:#f1f6f3}
 #dialog .ux-person[aria-pressed="true"]>svg:last-child{color:var(--accent)}
-#dialog .ux-viewing{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 12px;margin:0 0 12px;padding:8px 10px;border:1px solid #e6d3ab;border-radius:8px;background:#fbf4e6;color:#5c4210;font-size:13px}
-#dialog .ux-viewing>span{display:flex;align-items:center;gap:9px;min-width:0}
-#dialog .ux-viewing .ux-face{background:var(--amber)}
-#dialog .ux-viewing b{color:#4a350c}
+#dialog .ux-viewing{position:relative;margin:0 0 12px}
+#dialog .ux-viewing summary{display:flex;align-items:center;gap:9px;min-height:40px;padding:5px 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);font-size:13px;color:var(--muted);cursor:pointer;list-style:none}
+#dialog .ux-viewing summary::-webkit-details-marker{display:none}
+#dialog .ux-viewing summary>span:not(.ux-face){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#dialog .ux-viewing summary b{color:var(--ink)}
+#dialog .ux-viewing summary:hover{border-color:#c5c8c0;background:var(--wash)}
+#dialog .ux-viewing[open] summary>svg{transform:rotate(180deg)}
+#dialog .ux-viewing.is-other summary{border-color:#e6d3ab;background:#fbf4e6;color:#5c4210}
+#dialog .ux-viewing.is-other summary b{color:#4a350c}
+#dialog .ux-viewing.is-other summary .ux-face{background:var(--amber)}
+#dialog .ux-people{display:flex;flex-direction:column;gap:2px;margin-top:4px;padding:4px;border:1px solid var(--line);border-radius:8px;background:var(--paper);box-shadow:0 8px 24px rgba(32,34,31,.1)}
+#dialog .ux-people button{display:grid;grid-template-columns:auto minmax(0,1fr) auto 18px;align-items:center;gap:9px;min-height:40px;padding:4px 8px;border:0;border-radius:6px;background:transparent;text-align:left;font-size:13px;color:var(--muted)}
+#dialog .ux-people button b{color:var(--ink);font-weight:650}
+#dialog .ux-people button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#dialog .ux-people button small{font-size:12px;font-variant-numeric:tabular-nums}
+#dialog .ux-people button:hover{background:var(--wash)}
+#dialog .ux-people button[aria-checked="true"]{background:#f1f6f3}
+#dialog .ux-people button[aria-checked="true"] svg{color:var(--accent)}
+#dialog .ux-people .ux-face{width:24px;height:24px;font-size:11.5px}
 @media (max-width:760px){#top .ux-as-role{display:none}}
 @media (max-width:480px){#top .ux-as{padding-left:4px;border:0;background:transparent}#top .ux-as>span{display:none}}

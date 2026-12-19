@@ -141,7 +141,7 @@ function chrome(){
  <button class="ux-title" data-shell="path" title="Navigation history">Planning pipeline ${icon('down')}</button>
  <span class="ux-crumb">${icon('right')}${label(page)}</span>
  <div class="ux-spacer"></div>
- ${btn('inbox','inbox','For you · '+count,`<span>For you</span>${count?'<b>'+count+'</b>':''}`)}
+ ${btn('inbox','inbox','For '+viewer()+' · '+roleOf(viewer())+' · '+count+' need'+(count===1?'s':'')+' action',`<span>For you</span>${count?'<b>'+count+'</b>':''}`)}
  ${btn('agents','agent','Agents',`<span>Agents</span><i class="${state.connected?'online':''}"></i>${active?'<b>'+active+'</b>':''}`)}
  ${btn('full','expand','Focus workspace')}
  ${viewer()==='You'?'':`<span class="ux-as" title="Viewing as ${esc(viewer())} · ${esc(roleOf(viewer()))}"><span>Viewing as <b class="ux-as-name">${esc(viewer())}</b><span class="ux-as-role"> · ${esc(roleOf(viewer()))}</span></span><button type="button" data-shell="viewer" data-name="You" title="Back to viewing as You" aria-label="Back to viewing as You">${icon('close')}<span>You</span></button></span>`}
@@ -197,8 +197,10 @@ function inbox(){
  const body=selectedTab==='Needs action'
   ?(actions().length?shown.map(([name,items])=>`<section class="ux-group"><h3>${name} <span class="ux-tab-n">${items.length}</span></h3>${items.map(r=>row(...r)).join('')||'<p class="muted ux-none">Nothing waiting</p>'}</section>`).join(''):'<p class="muted">Nothing needs '+(who==='You'?'you':esc(who))+' right now.</p>')
   :lists[selectedTab].map(r=>row(...r)).join('')||'<p class="muted">Nothing here right now.</p>'
- const as=who==='You'?'':`<div class="ux-viewing"><span>${avatar(who)}<span>Showing what needs <b>${esc(who)}</b> · ${esc(roleOf(who))}</span></span><button type="button" class="btn" data-shell="viewer" data-name="You">View as You</button></div>`
- panel('inbox',who==='You'?'For you':'For '+who,`${as}<div class="ux-tabs">${tabs}</div>${body}`)
+ const people=(state.people||[]).map(p=>{const on=p.name===who,c=Object.values(forYou(p.name).groups).flat().length
+  return `<button type="button" role="menuitemradio" aria-checked="${on}" data-shell="viewer" data-name="${esc(p.name)}">${avatar(p.name)}<span><b>${esc(p.name)}</b> · ${esc(p.role)}</span><small>${c||'—'}</small>${on?icon('check'):''}</button>`}).join('')
+ const as=`<details class="ux-viewing${who==='You'?'':' is-other'}"><summary title="Switch whose work For you shows">${avatar(who)}<span>Viewing as: <b>${esc(who)}</b> · ${esc(roleOf(who))}</span>${icon('down')}</summary><div class="ux-people" role="menu" aria-label="View as">${people}</div></details>`
+ panel('inbox','For '+who+' · '+roleOf(who),`${as}<div class="ux-tabs">${tabs}</div>${body}`)
 }
 const avatar=(name,cls='')=>`<span class="ux-face${cls}" aria-hidden="true">${esc(name[0])}</span>`
 function team(){
@@ -226,7 +228,7 @@ function search(){
  filter();input.focus()
 }
 function scenarios(){
- panel('scenario','Explore the prototype',`<p>Choose a sample starting point. Switching resets simulated edits in this tab.</p><p class="ux-reason">Prototype build r2</p>${[['empty','Empty board','Start the Planning pipeline Epic from an idea or your own sources.'],['planning','Planning','Brief v1 is published. Decide what the For-you badge counts.'],['delivery','Delivery','Compare v2.6.0 with v2.7.0, deployed to production 19 Dec 09:10.']].map(([s,t,d])=>`<button class="ux-row" data-shell="reset" data-mode="${s}">${icon(state.scenario===s?'check':'arrow')}<div><strong>${t}</strong><small>${d}</small></div></button>`).join('')}`)
+ panel('scenario','Explore the prototype',`<p>Choose a sample starting point. Switching resets simulated edits in this tab.</p><p class="ux-reason">Prototype build r3</p>${[['empty','Empty board','Start the Planning pipeline Epic from an idea or your own sources.'],['planning','Planning','Brief v1 is published. Decide what the For-you badge counts.'],['delivery','Delivery','Compare v2.6.0 with v2.7.0, deployed to production 19 Dec 09:10.']].map(([s,t,d])=>`<button class="ux-row" data-shell="reset" data-mode="${s}">${icon(state.scenario===s?'check':'arrow')}<div><strong>${t}</strong><small>${d}</small></div></button>`).join('')}`)
 }
 function command(cmd,el){
  switch(cmd){

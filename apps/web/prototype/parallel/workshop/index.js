@@ -345,7 +345,7 @@ export function mount(root, ctx) {
     if (!banner.hidden) banner.innerHTML = `<span class="ws-dot purple"></span><div><b>Your agent proposes a new arrangement</b><span class="muted">Group ${Object.keys(p.moves).length} artifacts as “${esc(p.title)}”. Nothing moves until you accept.</span></div><button class="btn" data-act="lay:reject">Keep layout</button><button class="btn primary" data-act="lay:accept">Accept arrangement</button>`
   }
   function renderReady() {
-    const el = $('.ws-ready'), n = L.ready
+    const el = $('.ws-ready'), n = L.tab === 'brief' && L.result === L.ready ? null : L.ready
     el.hidden = !n
     if (n) el.innerHTML = `<span>${esc(vLabel(n))} is ready. You stayed in Workshop.</span><button class="btn sm primary" data-act="obrief:${n}">Open Brief v${n}</button><button class="btn quiet sm" data-act="rdismiss" aria-label="Dismiss">${icon('close')}</button>`
   }
@@ -522,6 +522,14 @@ export function mount(root, ctx) {
     L.threads.filter(t => t.resolved && t.resolvedAfter === last.n).forEach(t => out.push({ id: t.target, kind: 'Resolved', text: t.text }))
     return out
   }
+  // After a generation the panel shows the result, not another generate button; v<n+1> sits behind "Generate again".
+  function resultHTML(v) {
+    const base = pub()
+    return `<div class="ws-sec ws-card green ws-result" role="status"><div class="eyebrow">Brief generated</div>
+      <p class="ws-result-h">✓ Brief ${esc(vLabel(v.n).replace(/^Working draft/, 'working draft'))} created from ${pl(v.sources.length, 'source')} · ${esc(v.at)}</p>
+      <div class="ws-row wrap"><button class="btn primary" data-act="obrief:${v.n}">Open Brief v${v.n}</button>${base && base < v.n ? `<button class="btn" data-act="ocmp:${v.n}">Compare with Published v${base}</button>` : ''}</div>
+      <p class="muted">Changed sources since then? <button class="ws-link" data-act="genagain">Generate again</button> to choose sources for Brief v${nextN()}.</p></div>`
+  }
   // One clear step: the suggested selection is the primary; the alternatives are secondary links.
   function genChoice(items, why) {
     const k = items.filter(i => choiceOf(i) !== 'exclude').length, nSel = L.sel.filter(i => item(i) && !item(i).proposed).length, nN = nextN()
@@ -550,7 +558,9 @@ export function mount(root, ctx) {
       <p class="muted">Nothing is reassessed automatically.</p><button class="btn" data-act="impact" ${agentAttr()}>Assess impact on the Brief</button></div>`
     const canStart = S.connected && !(g && g.status !== 'done')
     const why = (n, empty = 'Add material first') => !S.connected ? `disabled title="${OFFLINE}"` : !canStart ? 'disabled title="A generation is already running"' : !n ? `disabled title="${empty}"` : ''
-    out += `<div class="ws-sec"><div class="eyebrow">Sources for Brief v${nN}</div><p class="muted">Your agent suggests a selection. Adjust anything before generating.</p>
+    const res = L.result && !L.genAgain && L.versions.find(v => v.n === L.result)
+    if (res) out += resultHTML(res)
+    else out += `<div class="ws-sec"><div class="eyebrow">Sources for Brief v${nN}</div><p class="muted">Your agent suggests a selection. Adjust anything before generating.</p>
       <div class="ws-srclist">${items.map(it => { const [s, why] = suggestion(it), c = choiceOf(it); return `<div class="ws-srow"><button class="ws-link" data-act="src:${it.id}">${esc(titleOf(it.id))}</button><span class="muted">${esc(why)}${c !== s ? ' · changed by you' : ''}</span>
         <span class="ws-seg xs" role="group" aria-label="Use ${esc(it.title)}">${['include', 'review', 'exclude'].map(k => `<button data-act="pick:${it.id}:${k}" aria-pressed="${c === k}" class="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</span></div>` }).join('') || '<p class="muted">Add material first.</p>'}</div>
       ${prop ? `<p class="muted">${pl(prop, 'proposed finding')} ${prop === 1 ? 'is' : 'are'} not eligible until accepted.</p>` : ''}
@@ -731,7 +741,7 @@ export function mount(root, ctx) {
       L.impact = null; L.pick = {}
       L.items.forEach(i => { if (i.flag) { i.flag = ''; } })
       log(`Generated Brief v${g.n} from ${g.sources.length} sources`)
-      L.ready = g.n
+      L.ready = g.n; L.result = g.n; L.genAgain = false
       update({ briefVersion: (S.briefVersion || 0) + 1, briefSources: g.sources.length }) // stays in Workshop; the user opens the Brief when ready
       if (!R_()) toast('Brief v' + g.n + ' ready · open it from Workshop')
     })
@@ -747,7 +757,7 @@ export function mount(root, ctx) {
   const act = {
     scope: v => { L.scope = v; renderScope() },
     tool: v => { L.tool = v; L.connectFrom = null; renderTools(); itemsEl.querySelectorAll('.from').forEach(e => e.classList.remove('from')); vp.classList.toggle('connecting', v === 'connect') },
-    tab: v => { L.tab = v; renderPanel(); if (innerWidth < 860) $('.ws-side').scrollIntoView({ behavior: 'smooth', block: 'start' }) },
+    tab: v => { L.tab = v; renderPanel(); renderReady(); if (innerWidth < 860) $('.ws-side').scrollIntoView({ behavior: 'smooth', block: 'start' }) },
     connect: () => { ctx.connect ? ctx.connect() : update({ connected: true }) },
     zoom: v => (v === 'in' ? zoomAt(1.2) : v === 'out' ? zoomAt(1 / 1.2) : v === 'sel' ? fit(L.sel) : fit()),
     mode: (id, m) => { const it = item(id); if (!it) return; it.mode = m; renderItem(id); renderLinks(); renderGroups(); placeSelbar(); if (L.tab === 'inspect' && L.sel.includes(id)) renderPanel() },
@@ -839,6 +849,8 @@ export function mount(root, ctx) {
     gretry: () => { const g = L.gen; if (!g || g.status === 'running') return; g.retries++; log('Retried Brief v' + g.n + ' generation'); runGen() },
     gcancel: () => { L.gen = null; renderPanel() },
     obrief: n => { L.ready = null; ctx.go('brief', 'v' + n) },
+    ocmp: () => { L.ready = null; ctx.go('brief', 'compare') }, // Brief opens the working draft; 'compare' lets it open Compare (default base: latest published)
+    genagain: () => { L.genAgain = true; renderPanel(); $('[data-act="gen:suggested"]')?.focus() },
     rdismiss: () => { L.ready = null; renderReady() },
     u12: () => ctx.go('plan', 'count'),
     cite: (id, r) => { if (!item(id)) return toast('That artifact was removed; its snapshot still holds it'); openViewer(id, +r) },

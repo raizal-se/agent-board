@@ -192,6 +192,7 @@ export function mount(root, ctx) {
     const m = /^v(\d+)$/i.exec(ctx.id)
     if (m && pubs().includes(+m[1])) { L.mode = 'version'; L.view = +m[1]; L.viewKind = 'pub' }
     else if (m && L.drafts[+m[1]]) { L.mode = 'version'; L.view = +m[1]; L.viewKind = 'draft' }
+    else if (/^compare/i.test(ctx.id || '') && pubs().length) { L.mode = 'compare'; L.cmpBase = { k: 'pub', n: pubs()[0] } } // Workshop's "what changed" hint
     else if (ctx.id) L.mode = 'draft'
     if (ctx.id === 'count') { L.sel = { sec: 's8', item: 'U12' }; L.focus = 's8' }
   }
@@ -221,7 +222,8 @@ export function mount(root, ctx) {
     const tab = (on, attrs, label) => `<button role="tab" aria-selected="${on}" ${attrs}>${label}</button>`
     const tabs = [tab(L.mode === 'draft', 'data-act="mode" data-mode="draft"', isNewDraft() ? `Working draft · v${bv()}` : 'Working draft')]
     allVersions().forEach(({ k, n: v }) => tabs.push(tab(L.mode === 'version' && L.viewKind === k && L.view === v, `data-act="mode" data-mode="version" data-k="${k}" data-v="${v}"`, `v${v} · ${k === 'draft' ? 'earlier draft' : 'published'}`)))
-    tabs.push(tab(L.mode === 'compare', `data-act="mode" data-mode="compare"${cmpBases().length ? '' : ' disabled title="Nothing to compare yet: no published version or earlier draft"'}`, 'Compare'))
+    const canCmp = cmpBases().length
+    const cmpBtn = `<button class="btn bf-cmp-btn${L.mode === 'compare' ? ' on' : ''}" data-act="mode" data-mode="compare"${canCmp ? '' : ' disabled title="Nothing to compare yet: no published version or earlier draft"'} aria-pressed="${L.mode === 'compare'}">Compare versions</button>${canCmp ? '' : '<span class="ux-reason">Nothing to compare until a version is published</span>'}`
     const out = outstanding(), reviews = out.filter(o => o.kind === 'review').length, items = out.length - reviews
     const reason = out.length ? [reviews ? plural(reviews, 'required review') + ' pending' : '', items ? plural(items, 'open item') : ''].filter(Boolean).join(' · ') : ''
     const status = isNewDraft() ? `Working draft (v${bv()})${n ? ` · Published v${n}` : ' · not published yet'}` : `Published v${n} · edits go into the next draft (v${dn})`
@@ -235,7 +237,7 @@ export function mount(root, ctx) {
         <span class="bf-pub-wrap"><button class="btn${out.length ? '' : ' primary'}" data-act="publish-open"${reason ? ` title="${esc(reason)}. You can still publish by acknowledging them."` : ''}>${icon('check')}Publish v${dn}…</button>${reason ? `<span class="bf-pub-why ux-reason">${esc(reason)}</span>` : ''}</span>
       </div>
       <div class="bf-bar">
-        <div class="bf-tabs" role="tablist" aria-label="Versions">${tabs.join('')}</div>
+        <div class="bf-tabs" role="tablist" aria-label="Versions">${tabs.join('')}</div>${cmpBtn}
         ${reading ? '' : `<div class="bf-progress" title="Reviewing acknowledges understanding; it does not approve execution">
           <span><b>${c.reviewed}</b> of ${plural(c.total, 'section')} reviewed${isNewDraft() ? ` in v${bv()}` : ''}</span>
           <span class="bf-meter" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></span>
@@ -395,17 +397,50 @@ export function mount(root, ctx) {
   }
 
   // ---------- Compare ----------
-  function wordDiff(a, b) {
-    const A = a.split(/(\s+)/), B = b.split(/(\s+)/), n = A.length, m = B.length
-    const d = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1))
+  // Longest-common-subsequence diff over tokens: [['=', x] | ['-', x] | ['+', x]].
+  function lcsOps(A, B) {
+    const n = A.length, m = B.length, d = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1))
     for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) d[i][j] = A[i] === B[j] ? d[i + 1][j + 1] + 1 : Math.max(d[i + 1][j], d[i][j + 1])
-    let i = 0, j = 0, out = ''
+    const ops = []
+    let i = 0, j = 0
     while (i < n || j < m) {
-      if (i < n && j < m && A[i] === B[j]) { out += esc(A[i]); i++; j++ }
-      else if (j < m && (i >= n || d[i][j + 1] >= d[i + 1][j])) { out += `<ins>${esc(B[j])}</ins>`; j++ }
-      else { out += `<del>${esc(A[i])}</del>`; i++ }
+      if (i < n && j < m && A[i] === B[j]) { ops.push(['=', A[i]]); i++; j++ }
+      else if (j < m && (i >= n || d[i][j + 1] >= d[i + 1][j])) ops.push(['+', B[j++]])
+      else ops.push(['-', A[i++]])
     }
-    return out.replace(/<\/ins><ins>/g, '').replace(/<\/del><del>/g, '')
+    return ops
+  }
+  // Word-level diff of one sentence; `changed` counts changed words so callers can fall back to whole sentences.
+  function wordDiff(a, b) {
+    const ops = lcsOps(a.split(/(\s+)/), b.split(/(\s+)/))
+    const changed = ops.filter(([o, t]) => o !== '=' && t.trim()).length
+    const html = ops.map(([o, t]) => o === '=' ? esc(t) : o === '+' ? `<ins>${esc(t)}</ins>` : `<del>${esc(t)}</del>`).join('').replace(/<\/ins><ins>/g, '').replace(/<\/del><del>/g, '')
+    return { html, changed, words: Math.max(a.split(/\s+/).length, b.split(/\s+/).length) }
+  }
+  const sentences = t => (t.match(/[^.!?]+(?:[.!?]+(?=\s|$)["”’)]*|$)/g) || [t]).map(x => x.trim()).filter(Boolean)
+  // Sentence-level diff: removed sentences struck through on their own line, added ones highlighted on their own line.
+  // A sentence that changes by only a few words keeps an inline word diff.
+  function textDiff(a, b) {
+    const ops = lcsOps(sentences(a), sentences(b)), out = []
+    let same = [], dels = [], adds = []
+    const flushSame = () => { if (same.length) out.push(`<p class="bf-sd same">${esc(same.join(' '))}</p>`); same = [] }
+    const flushRun = () => {
+      const k = Math.min(dels.length, adds.length)
+      for (let i = 0; i < Math.max(dels.length, adds.length); i++) {
+        const w = i < k ? wordDiff(dels[i], adds[i]) : null
+        if (w && w.changed <= 6 && w.changed <= w.words * 0.35) out.push(`<p class="bf-sd chg"><span class="bf-sd-k">Changed</span>${w.html}</p>`)
+        else {
+          if (i < dels.length) out.push(`<p class="bf-sd del"><span class="bf-sd-k">Removed</span><del>${esc(dels[i])}</del></p>`)
+          if (i < adds.length) out.push(`<p class="bf-sd add"><span class="bf-sd-k">Added</span><ins>${esc(adds[i])}</ins></p>`)
+        }
+      }
+      dels = []; adds = []
+    }
+    for (const [o, t] of ops) {
+      if (o === '=') { flushRun(); same.push(t) } else { flushSame(); (o === '-' ? dels : adds).push(t) }
+    }
+    flushRun(); flushSame()
+    return out.join('')
   }
   function renderCompare() {
     const bases = cmpBases()
@@ -420,7 +455,7 @@ export function mount(root, ctx) {
       let kind = 'same'
       if (!a) { kind = 'added'; stats.added++ } else if (!b) { kind = 'removed'; stats.removed++ }
       const at = a?.text || '', bt = b?.text || ''
-      if (at !== bt) parts.push(`<p class="bf-cmp-text">${wordDiff(at, bt)}</p>`)
+      if (at !== bt) parts.push(`<div class="bf-cmp-text">${textDiff(at, bt)}</div>`)
       const as = a?.sources || [], bs = b?.sources || []
       const addS = bs.filter(q => !as.includes(q)), remS = as.filter(q => !bs.includes(q))
       if (addS.length || remS.length) { stats.src += addS.length + remS.length; parts.push(`<div class="bf-cmp-list"><span class="eyebrow">Source references</span>${addS.map(q => `<span class="plus">+ ${esc(QUOTES[q][1])}</span>`).join('')}${remS.map(q => `<span class="minus">− ${esc(QUOTES[q][1])}</span>`).join('')}</div>`) }

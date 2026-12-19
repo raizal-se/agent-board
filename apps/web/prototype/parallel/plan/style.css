@@ -143,9 +143,10 @@
 .ux-plan .actbar{position:sticky;bottom:0;z-index:2;margin:16px -22px -40px;padding:10px 22px 14px;background:var(--paper);border-top:1px solid var(--line);box-shadow:0 -6px 16px rgba(32,34,31,.06)}
 .ux-plan .actbar .next{margin:0 0 6px;font-size:12px;font-weight:600;color:var(--muted)}
 .ux-plan .actbar .row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0}
-.ux-plan .actbar .shortcut{flex-basis:100%;font-size:11px;color:var(--muted)}
+.ux-plan .actbar .btn.linkish{margin-left:auto;min-height:0;padding:2px 0;border:0;background:none;box-shadow:none;font-size:12px;font-weight:500;color:var(--muted);text-decoration:underline;text-underline-offset:2px}
+.ux-plan .actbar .btn.linkish:hover{color:var(--ink)}
 .ux-plan .options{gap:8px}
-.ux-plan .option .pending{aspect-ratio:auto;min-height:44px;padding:6px}
+.ux-plan .option .pending{aspect-ratio:auto;min-height:44px;padding:6px 24px}
 @media (max-width:760px){
   .ux-plan .hd{padding:14px 16px 12px}
   .ux-plan .hd h1{font-size:26px}

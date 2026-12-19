@@ -431,9 +431,15 @@ export function mount(root, ctx) {
       row = product(btn('submit-revision', 'Submit proposed change', 'primary', l.choice && l.choice !== unit() ? '' : 'disabled title="Choose a different unit first"') + btn('cancel-revision', 'Keep agreement', 'quiet') + (l.choice && l.choice !== unit() ? '' : reason('Choose a different unit first')), 'Submit proposed change')
     } else if (s.agreed) return ''
     else if (unit()) {
-      next = `Next · Theo (Engineering) confirms “${e(unit())}”`
-      row = eng('agree', 'Confirm as Engineering', 'Simulate Theo confirming', 'reject', 'Reject proposal', 'Simulate Theo rejecting')
-        + (you && l.choice && l.choice !== unit() ? btn('propose', 'Update proposal as Product', 'quiet') : '')
+      const actAs = btn('agree', 'Prototype: act as Theo', 'linkish small', 'title="Simulate Theo confirming"')
+      if (you) {
+        next = l.requested ? `Waiting on Theo · requested ${e(l.requested)}` : `Next · ask Theo (Engineering) to confirm “${e(unit())}”`
+        row = (l.requested ? btn('request', 'Remind Theo', 'quiet') : btn('request', 'Request confirmation from Theo', 'primary'))
+          + (l.choice && l.choice !== unit() ? btn('propose', 'Update proposal as Product', 'quiet') : '') + actAs
+      } else {
+        next = `Next · Theo (Engineering) confirms “${e(unit())}”`
+        row = eng('agree', 'Confirm as Engineering', '', 'reject', 'Reject proposal', '')
+      }
     } else {
       next = 'Next · You (Product) choose a unit and decide'
       row = product(l.choice ? btn('propose', 'Decide as Product', 'primary') : btn('propose', 'Decide as Product', 'primary', 'disabled title="Choose a counting unit first"') + reason('Choose a counting unit above first'), 'Decide as Product')
@@ -454,12 +460,12 @@ export function mount(root, ctx) {
       <label>${s.agreed ? 'New evidence' : 'Reason'}<textarea data-draft="why" placeholder="${s.agreed ? 'What changed since the agreement?' : 'Why this unit?'}">${e(l.drafts.why || '')}</textarea></label>
       ` : ''
     const review = !s.agreed && unit() ? `<div class="impact"><h3>Engineering confirmation · Theo</h3><b>${e(unit())}</b><p>${e(l.reason || 'The badge must match the list total.')}</p>
-      <p class="muted">Theo confirms with the button at the bottom of this panel.</p></div>` : ''
+      <p class="muted">${l.requested ? 'Waiting on Theo · requested ' + e(l.requested) : 'Request Theo’s confirmation with the button at the bottom of this panel.'}</p></div>` : ''
     const change = l.pending && s.agreed ? `<div class="impact"><h3>Proposed change · not yet agreed</h3><b>${e(l.pending.option)}</b><p>${e(l.pending.reason || 'No reason given.')}</p>
       <p class="muted">The current agreement stays in force until a person confirms impact.</p>
       <table><thead><tr><th>Work</th><th>Impact</th><th>Then</th></tr></thead><tbody>${impacts().map(([w, i, t]) => `<tr><td>${w}</td><td><span class="chip" data-tone="${/Unaffected/.test(i) ? 'green' : /conflict/.test(i) ? 'red' : 'amber'}">${i}</span></td><td>${t}</td></tr>`).join('')}</tbody></table>
       </div>` : ''
-    return `<p class="status-line"><span class="chip" data-tone="${TONE[status('count')]}">${status('count')}</span> <b>${e(s.agreed ? 'Decision' : issue.kind)}</b> <span class="muted">${s.agreed ? agreedText() : unit() ? 'Decided by You (Product) → needs Theo (Engineering)' : 'Needs: You (Product) → Theo (Engineering)'}</span></p>
+    return `<p class="status-line"><span class="chip" data-tone="${TONE[status('count')]}">${status('count')}</span> <b>${e(s.agreed ? 'Decision' : issue.kind)}</b> <span class="muted">${s.agreed ? agreedText() : unit() ? (l.requested ? 'Decided by You (Product) → waiting on Theo (Engineering)' : 'Decided by You (Product) → needs Theo (Engineering)') : 'Needs: You (Product) → Theo (Engineering)'}</span></p>
       ${head}${review}${change}${form}
       <details ${l.analysis || l.investigating ? 'open' : ''} data-toggle="agent"><summary>Investigate impact with agent</summary>
       <p class="muted">Your agent receives U12, D07, this discussion, OR-4 and OR-6.</p>
@@ -565,13 +571,20 @@ export function mount(root, ctx) {
     propose: () => {
       l.reason = (l.drafts.why || '').trim() || 'The badge must match the list total.'
       record('You · Product', 'Decided U12: ' + l.choice, l.kind + ' · ' + l.reason)
-      l.focusNext = 'agree'
+      l.requested = ''
+      l.focusNext = viewer() === 'You' ? 'request' : 'agree'
       ctx.update({[UNIT_KEY]:l.choice, agreed:false})
-      ctx.toast(viewer() === 'Theo' ? 'Decided · Confirm as Engineering at the bottom of the panel' : 'Decided · Next: Theo confirms. Use “Simulate Theo confirming” at the bottom of the panel')
+      ctx.toast(viewer() === 'Theo' ? 'Decided · Confirm as Engineering at the bottom of the panel' : 'Decided · Next: Request confirmation from Theo at the bottom of the panel')
+    },
+    request: () => {
+      const again = !!l.requested
+      l.requested = now()
+      record('You · Product', (again ? 'Reminded' : 'Asked') + ' Theo to confirm U12: ' + unit())
+      drawPanel(); ctx.toast(again ? 'Theo reminded' : 'Theo notified · U12 is in Theo’s For you')
     },
     agree: () => {
       record('Theo · Engineering', 'Confirmed U12: ' + unit(), 'Rejected: ' + OPTIONS.filter(o => o.title !== unit()).map(o => o.title).join(', '))
-      l.drafts.why = ''
+      l.drafts.why = ''; l.requested = ''
       ctx.update({agreed:true})
       ctx.toast('Agreed: ' + unit() + ' (You + Theo) · OR-4 can proceed')
     },
