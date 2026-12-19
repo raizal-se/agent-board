@@ -166,3 +166,22 @@ body.ux-full #toast{bottom:70px}
 .ux-offline b,.ux-offline strong{color:#4a350c;font-weight:650}
 .ux-offline>:is(span,p,div):not(:has(button)){flex:1 1 220px;min-width:0;margin:0}
 .ux-offline .btn{margin-left:auto}
+
+/* ---------- View as (state.viewer) ---------- */
+#top .ux-as{display:inline-flex;align-items:center;gap:4px;flex:0 1 auto;min-width:0;height:34px;padding:0 4px 0 12px;border:1px solid #e6d3ab;border-radius:999px;background:#fbf4e6;color:#5c4210;font-size:12.5px;font-weight:550;white-space:nowrap}
+#top .ux-as>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#top .ux-as b.ux-as-name{all:unset;font-weight:700;color:#4a350c}
+#top .ux-as button{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 9px 0 6px;border:1px solid #e6d3ab;border-radius:999px;background:var(--paper);color:#5c4210;font-size:12px;font-weight:600}
+#top .ux-as button:hover{border-color:#cfb57f}
+#top .ux-as button svg{width:13px;height:13px}
+#top .ux-avatar.is-other{background:var(--amber);border-color:var(--amber)}
+#top .ux-avatar.is-other:hover{background:#73450a;border-color:#73450a}
+#dialog .ux-face{display:inline-grid;place-items:center;flex:none;width:28px;height:28px;border-radius:50%;background:var(--accent);color:#fff;font-size:12.5px;font-weight:700}
+#dialog .ux-person[aria-pressed="true"]{border-color:var(--accent);background:#f1f6f3}
+#dialog .ux-person[aria-pressed="true"]>svg:last-child{color:var(--accent)}
+#dialog .ux-viewing{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 12px;margin:0 0 12px;padding:8px 10px;border:1px solid #e6d3ab;border-radius:8px;background:#fbf4e6;color:#5c4210;font-size:13px}
+#dialog .ux-viewing>span{display:flex;align-items:center;gap:9px;min-width:0}
+#dialog .ux-viewing .ux-face{background:var(--amber)}
+#dialog .ux-viewing b{color:#4a350c}
+@media (max-width:760px){#top .ux-as-role{display:none}}
+@media (max-width:480px){#top .ux-as{padding-left:4px;border:0;background:transparent}#top .ux-as>span{display:none}}

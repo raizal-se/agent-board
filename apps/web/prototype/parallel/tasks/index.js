@@ -431,14 +431,25 @@ export function mount(root, ctx) {
   const phaseOf = (n) => PHASES.findIndex((p) => p.tasks.includes(n))
   const delivered = s.scenario === 'delivery'
   const d07Ready = () => delivered || !!l.d07Done
-  const owner = (n) => (l.taken[n] ? 'You' : task(n).owner)
+  const viewer = () => s.viewer || 'You'
+  const owner = (n) => l.taken[n] || task(n).owner
+  const isMine = (n) => owner(n) === viewer()
+  const takeControl = (n) => {
+    if (isMine(n)) {
+      if (l.taken[n] === viewer()) return btn('take:' + n, 'Assigned to you ✓', '', 'title="Click to return to original owner"')
+      return `<span class="tm-assigned-badge">Assigned to you</span>`
+    }
+    return btn('take:' + n, 'Take task')
+  }
   const u12Unit = () => s.expiry || s.question?.recommended || 'Each action once'
   const u12AgreedText = () => `Agreed: ${u12Unit()} (You + Theo)`
   const specRef = (n) => (n === 4 && s.agreed ? `Uses U12: ${u12Unit()}` : SPECS[n].ref)
   const specDod = (n) => (n === 4 && s.agreed ? `Implement agreed badge unit (${u12Unit()}) and pass 2-role count check.` : SPECS[n].dod)
   const specOutcomeNote = (n) => (n === 4 && s.agreed ? `${u12AgreedText()}. PR #311 count fixture is in v2.7.1-rc.1; ready to wire the badge counting rule.` : SPECS[n].outcomeNote)
   const specWhiteboardNote = (n) => (n === 4 && s.agreed ? `${u12AgreedText()}. Wire the confirmed unit on top of PR #311’s 15-action fixture.` : SPECS[n].whiteboardNote)
-  const actionableTasks = () => ids.filter((n) => ['Ready to start', 'In progress', 'Partly deployed'].includes(status(n)))
+  const isDone = (n) => ['Live in production', 'Done'].includes(status(n))
+  const depsMet = (n) => edges().filter((ed) => ed.to === n && !ed.suggested).every((ed) => ed.ok)
+  const actionableTasks = () => ids.filter((n) => !l.deferred[n] && !isDone(n) && depsMet(n) && ['Ready to start', 'In progress', 'Partly deployed', 'In review'].includes(status(n)))
   const offlineTitle = 'Connect your agent to use this'
   const offlineBanner = () => !s.connected
     ? `<div class="ux-offline">${icon('agent')}<span><strong>Agent offline · manual work available</strong> — Connect your agent to delegate or ask for investigation.</span>${btn('connect-agent', 'Connect agent', 'primary')}</div>`
@@ -493,7 +504,9 @@ export function mount(root, ctx) {
       return d07Ready() ? `${u12AgreedText()} · Ready to wire badge` : `${u12AgreedText()} · Waiting on OR-1`
     }
     if (n === 5) return delivered ? 'PR #313 open in review · Optional in P2' : 'Task contract in review (no PR yet)'
-    if (n === 6) return delivered ? 'v2-team e2e timed out on v2.7.1-rc.1 · No recorded run' : (d07Ready() ? 'Fixture prep ready · E2E waits on OR-4 & U12' : 'Waiting on OR-3 and OR-4')
+    if (n === 6) return delivered
+      ? `Waiting on OR-3 (#306 missing from prod) & OR-4 (${s.agreed ? 'not yet live' : 'blocked by U12'}) · v2-team e2e timed out on rc.1`
+      : 'Waiting on OR-3 and OR-4'
     return ''
   }
 
@@ -521,7 +534,7 @@ export function mount(root, ctx) {
     const filterOk =
       l.filter === 'All' ||
       l.filter === bucket ||
-      (l.filter === 'Mine' && owner(n) === 'You')
+      (l.filter === 'Mine' && isMine(n))
     const fieldsOk = fieldsOf(n).every((val, i) => !l.fields[i] || l.fields[i] === val)
     return filterOk && fieldsOk
   }
@@ -531,20 +544,22 @@ export function mount(root, ctx) {
   }
 
   const edges = () => {
+    const or3Done = isDone(3)
+    const or4Done = isDone(4)
     const list = [
       { from: 1, to: 2, label: 'D07 rule', ok: d07Ready(), kind: 'auto' },
       { from: 1, to: 4, label: 'D07 + U12', ok: d07Ready() && !!s.agreed, kind: 'human' },
       { from: 2, to: 3, label: 'Full list', ok: delivered || d07Ready(), kind: 'auto' },
       { from: 2, to: 5, label: 'Full list', ok: delivered || d07Ready(), kind: 'auto' },
-      { from: 3, to: 6, label: 'Open object', ok: false, kind: 'auto', partial: delivered },
-      { from: 4, to: 6, label: 'U12 unit', ok: !!s.agreed, kind: 'human' }
+      { from: 3, to: 6, label: 'OR-3 live', ok: or3Done, kind: 'auto', partial: delivered && !or3Done },
+      { from: 4, to: 6, label: s.agreed ? 'OR-4 live' : 'U12 + OR-4', ok: !!s.agreed && or4Done, kind: 'human' }
     ]
     if (l.suggestedLink !== 'rejected') {
       list.push({
         from: 5,
         to: 6,
         label: l.suggestedLink === 'confirmed' ? 'Invite flow' : 'Suggested · invite',
-        ok: l.suggestedLink === 'confirmed' && delivered,
+        ok: l.suggestedLink === 'confirmed' && isDone(5),
         suggested: l.suggestedLink === 'suggested',
         kind: 'suggested'
       })
@@ -917,7 +932,7 @@ export function mount(root, ctx) {
         const msg = l.filter === 'Blocked'
           ? 'Nothing blocked — all tasks have their prerequisites met.'
           : l.filter === 'Mine'
-            ? 'No tasks assigned to You yet — use Take task on any card or in Parallel work to claim one.'
+            ? `No tasks assigned to ${viewer()} yet — use Take task on any card or in Parallel work to claim one.`
             : `No tasks match “${l.filter}”.`
         filterNotice.innerHTML = `<span>${e(msg)}</span>${btn('reset', 'Show all', 'quiet')}`
       }
@@ -948,7 +963,8 @@ export function mount(root, ctx) {
     if (bar) {
       if (l.selected.length) {
         const first = l.selected[0]
-        const canDelegate = l.selected.every((n) => ['Ready to start', 'In progress', 'Partly deployed'].includes(status(n)))
+        const actionable = actionableTasks()
+        const canDelegate = l.selected.every((n) => actionable.includes(n))
         bar.innerHTML = `
           <div class="tm-row">
             <strong>${l.selected.map((n) => 'OR-' + n).join(', ')}</strong>
@@ -1088,8 +1104,8 @@ export function mount(root, ctx) {
           ${btn('close-panel', icon('close'), 'quiet', 'aria-label="Close panel"')}
         </div>
         <div class="tm-panel-body">
-          <p class="muted">Tasks whose prerequisites hold can start concurrently, even across different phases.</p>
-          ${!delivered && !d07Ready() ? `<div class="tm-callout"><strong>Unlock downstream work:</strong> Confirming the D07 single-derivation contract in OR-1 unblocks OR-2 (P1), OR-3 (P2), and OR-6 fixture prep (P3)${s.agreed ? '' : ' while OR-4 stays blocked on U12'}.<div class="tm-row">${btn('d07-agree', 'Confirm D07 derivation (OR-1)', s.connected ? 'primary' : '')}</div></div>` : ''}
+          <p class="muted">Only tasks whose prerequisites are all done appear here. ${!isDone(6) && !depsMet(6) ? `OR-6 waits on OR-3 (${status(3).toLowerCase()}) and OR-4 (${status(4).toLowerCase()}).` : ''}</p>
+          ${!delivered && !d07Ready() ? `<div class="tm-callout"><strong>Unlock downstream work:</strong> Confirming the D07 single-derivation contract in OR-1 unblocks OR-2 (P1) and OR-3/OR-5 (P2)${s.agreed ? '' : ' while OR-4 stays blocked on U12'}.<div class="tm-row">${btn('d07-agree', 'Confirm D07 derivation (OR-1)', s.connected ? 'primary' : '')}</div></div>` : ''}
           ${ready.length ? `
             <div class="tm-row tm-between">
               <strong>${ready.length} actionable now</strong>
@@ -1102,17 +1118,18 @@ export function mount(root, ctx) {
                     <strong>OR-${n} · ${e(task(n).title)}</strong>
                     <span class="eyebrow">${PHASES[phaseOf(n)].code}</span>
                   </div>
-                  <p class="muted">${e(condition(n))} · Unlocks ${unlocksCount(n)} downstream ${unlocksCount(n) === 1 ? 'task' : 'tasks'}</p>
+                  <p class="muted">${e(owner(n))} · ${e(condition(n))} · Unlocks ${unlocksCount(n)} downstream ${unlocksCount(n) === 1 ? 'task' : 'tasks'}</p>
                   <div class="tm-row">
                     ${btn('locate:' + n, 'Locate on map', 'quiet')}
-                    ${btn('take:' + n, l.taken[n] ? 'Assigned to you ✓' : 'Take task')}
+                    ${takeControl(n)}
                     ${btn('open:' + n, 'Open', 'quiet')}
                   </div>
                 </div>`).join('')}
-            </div>` : '<p class="muted">No tasks are currently ready to start. Resolve U12 in Plan map or inspect active reviews.</p>'}
+            </div>` : '<p class="muted">No tasks currently have all dependencies met. Resolve U12 in Plan map or finish upstream tasks.</p>'}
         </div>`
     } else if (spec === 'delegate') {
-      const targets = l.selected.filter((n) => ['Ready to start', 'In progress', 'Partly deployed'].includes(status(n)))
+      const actionable = actionableTasks()
+      const targets = l.selected.filter((n) => actionable.includes(n))
       if (!targets.length) { closePanel(); return }
       const overlaps = conflictsFor(targets)
       const draftNote = l.drafts.delegate || ''
@@ -1127,9 +1144,11 @@ export function mount(root, ctx) {
             <strong class="eyebrow">Included tasks (${targets.length})</strong>
             ${targets.map((n) => {
               const own = owner(n)
-              const runner = own === 'You'
-                ? 'Owner: You · Runs on Your agent'
-                : `Owner: ${own} · Runs on Your agent on ${own}’s behalf (proposal sent to ${own})`
+              const v = viewer()
+              const agentOwner = v === 'You' ? 'Your agent' : `${v}’s agent`
+              const runner = own === v
+                ? `Owner: ${own} (you) · Runs on ${agentOwner}`
+                : `Owner: ${own} · Runs on ${agentOwner} on ${own}’s behalf (proposal sent to ${own})`
               return `<div class="tm-mini-row"><span><strong>OR-${n}</strong> · ${e(task(n).title)}</span><span class="muted">${e(runner)}</span></div>`
             }).join('')}
           </div>
@@ -1255,7 +1274,7 @@ export function mount(root, ctx) {
           <div class="tm-row tm-between">
             <h1>${e(task(n).title)}</h1>
             <div class="tm-row">
-              ${btn('take:' + n, l.taken[n] ? 'Assigned to you ✓' : 'Take task')}
+              ${takeControl(n)}
               ${btn('follow:' + n, l.following[n] ? 'Following ✓' : 'Follow', 'quiet')}
             </div>
           </div>
@@ -1334,6 +1353,23 @@ export function mount(root, ctx) {
           <p class="muted tm-note-line">${e(specOutcomeNote(n))}</p>
         </section>
         <section class="tm-card-section">
+          <span class="eyebrow">Parallel work</span>
+          <h2>Can run alongside (${actionableTasks().filter((id) => id !== n).length})</h2>
+          ${(() => {
+            const alongside = actionableTasks().filter((id) => id !== n)
+            if (!alongside.length) return '<p class="muted">No other tasks currently have all prerequisites met.</p>'
+            return `<p class="muted">These tasks have all dependencies done and can run in parallel right now${!isDone(6) && !depsMet(6) && n !== 6 ? ` (OR-6 waits on OR-3 and OR-4)` : ''}:</p>
+              <div class="tm-stack">${alongside.map((id) => `
+                <div class="tm-mini-row">
+                  <div class="tm-row">
+                    ${btn('open:' + id, `OR-${id} · ${e(task(id).title)}`, 'quiet')}
+                    ${tag(status(id))}
+                  </div>
+                  <span class="muted">${e(owner(id))} · ${PHASES[phaseOf(id)].code}</span>
+                </div>`).join('')}</div>`
+          })()}
+        </section>
+        <section class="tm-card-section">
           <span class="eyebrow">Dependencies &amp; lineage</span>
           <h2>Upstream &amp; downstream</h2>
           <div class="tm-dep-grid">
@@ -1408,7 +1444,9 @@ export function mount(root, ctx) {
     } else if (tab === 'Execution') {
       const run = l.runs[n]
       const own = owner(n)
-      const runnerNote = own === 'You' ? 'Runs on Your agent.' : `Runs on Your agent on ${own}’s behalf (proposal sent to ${own} for review).`
+      const v = viewer()
+      const agentOwner = v === 'You' ? 'Your agent' : `${v}’s agent`
+      const runnerNote = own === v ? `Runs on ${agentOwner}.` : `Runs on ${agentOwner} on ${own}’s behalf (proposal sent to ${own} for review).`
       main.innerHTML = `
         <section class="tm-card-section">
           <div class="tm-row tm-between">
@@ -1727,7 +1765,7 @@ export function mount(root, ctx) {
       } else if (act === 'close-panel') {
         closePanel()
       } else if (act === 'select-ready') {
-        l.selected = ids.filter((n) => ['Ready to start', 'In progress', 'Partly deployed'].includes(status(n)))
+        l.selected = actionableTasks()
         applyFiltersAndSelection()
         openPanel('delegate')
       } else if (act.startsWith('locate:')) {
@@ -1746,9 +1784,16 @@ export function mount(root, ctx) {
         }
       } else if (act.startsWith('take:')) {
         const n = Number(act.split(':')[1])
-        l.taken[n] = !l.taken[n]
-        addHistory(n, 'You', l.taken[n] ? `Claimed ownership of OR-${n}.` : `Returned ownership of OR-${n} to ${task(n).owner}.`)
-        ctx.toast(l.taken[n] ? `You own OR-${n}` : `Returned OR-${n} to ${task(n).owner}`)
+        const v = viewer()
+        if (l.taken[n] === v) {
+          delete l.taken[n]
+          addHistory(n, v, `Returned ownership of OR-${n} to ${task(n).owner}.`)
+          ctx.toast(`Returned OR-${n} to ${task(n).owner}`)
+        } else if (owner(n) !== v) {
+          l.taken[n] = v
+          addHistory(n, v, `Claimed ownership of OR-${n}.`)
+          ctx.toast(`Assigned OR-${n} to ${v}`)
+        }
         if (current) renderTaskWorkspace(current)
         else { refreshMap(); if (l.panel) openPanel(l.panel) }
       } else if (act.startsWith('follow:')) {
@@ -1773,7 +1818,8 @@ export function mount(root, ctx) {
       } else if (act === 'connect-agent') {
         ctx.connect()
       } else if (act === 'run-delegate') {
-        const targets = l.selected.filter((n) => ['Ready to start', 'In progress', 'Partly deployed'].includes(status(n)))
+        const actionable = actionableTasks()
+        const targets = l.selected.filter((n) => actionable.includes(n))
         if (targets.length) startDelegation(targets)
       } else if (act.startsWith('delegate-single:')) {
         startDelegation([Number(act.split(':')[1])])

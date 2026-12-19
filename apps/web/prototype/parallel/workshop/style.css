@@ -297,3 +297,9 @@
 .ux-workshop .ws-selbar .btn:disabled{opacity:.45;cursor:not-allowed;background:transparent}
 .ux-workshop .ws-selbar .ws-sbconnect{background:#ffffff26;color:#fff}
 .ux-workshop .ws-sec>.ux-offline{margin:0}
+.ux-workshop .ws-gen{display:grid;gap:6px}
+.ux-workshop .ws-gen>.btn{justify-self:start}
+.ux-workshop .ws-gen p{margin:0;font-size:12.5px}
+.ux-workshop .ws-genalt{font-size:12.5px;line-height:1.7}
+.ux-workshop .ws-genalt .ws-link{text-decoration:underline;font-weight:600}
+.ux-workshop .ws-genalt .ws-link:disabled{color:var(--muted,#7c817a);text-decoration:none;cursor:not-allowed;opacity:.7}

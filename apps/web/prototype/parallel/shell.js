@@ -55,14 +55,64 @@ function proposals(){
  })
 }
 const waitingOnTheo=()=>state.scenario!=='empty'&&!!state.expiry&&!state.agreed
-function groups(){
- const g={Decisions:[],Reviews:[],Questions:[],'Agent requests':[]}
- if(state.scenario!=='empty'&&!state.agreed&&!state.expiry)g.Decisions.push(['plan','count','Decide what the For-you badge counts','Decision U12 · You decide, Theo confirms · Holds up OR-4'])
- if(state.briefVersion>state.published)g.Reviews.push(['brief','','Review the Brief working draft (v'+state.briefVersion+')','Published v'+state.published+' · Working draft (v'+state.briefVersion+')'])
- if(state.scenario==='delivery'&&!state.labelReviewed)g.Reviews.push(['features','plan-review-label','Review the “Plan review” label change','Visual change · Unattributed commit 7d3f0b2'])
- g['Agent requests'].push(...proposals())
- return g
+const viewer=()=>state.viewer||'You'
+const roleOf=name=>(state.people||[]).find(p=>p.name===name)?.role||''
+// Brief sections each person reviews (mirrors brief/index.js REVIEWERS, CASE.md §5).
+const BRIEF_REVIEWS={You:[1,2,3,5,8],Theo:[1,2,5,6,7,8],Ines:[3,4],Kai:[4],Lena:[6,7,9]}
+function taskStatus(tid){
+ const t=state.tasks.find(t=>t.id===tid)
+ if(!t)return ''
+ return tid==='OR-4'&&state.agreed?'Ready to start':t.status
 }
+// For you per viewer (CASE.md §0 rule 5). Every list is computed from shared state so it agrees with Task map and Evolution.
+function forYou(who=viewer()){
+ const g={Decisions:[],Reviews:[],Tasks:[],Questions:[],'Agent requests':[]},following=[],done=[],mentions=[]
+ const o={groups:g,following,done,mentions}
+ if(state.scenario==='empty')return o
+ const delivery=state.scenario==='delivery',agreed='Agreed: '+state.expiry+' (You + Theo)'
+ const draft=state.briefVersion>state.published
+ const task=(tid,sub)=>['tasks',tid,tid+' · '+(state.tasks.find(t=>t.id===tid)?.title||''),sub]
+ if(draft&&BRIEF_REVIEWS[who]){const n=BRIEF_REVIEWS[who].length;g.Reviews.push(['brief','','Review the Brief working draft (v'+state.briefVersion+')',n+' section'+(n>1?'s':'')+' assigned to you · Published v'+state.published+' · Working draft (v'+state.briefVersion+')'])}
+ if(who==='You'){
+  if(!state.agreed&&!state.expiry)g.Decisions.push(['plan','count','Decide what the For-you badge counts','Decision U12 · You decide, then Theo confirms · Holds up OR-4'])
+  if(waitingOnTheo())following.push(['plan','count','U12 · waiting on Theo','You decided “'+state.expiry+'” · Theo (Engineering) confirms'])
+  if(delivery&&!state.labelReviewed)g.Reviews.push(['features','plan-review-label','Review the “Plan review” label change','Visual change · Unattributed commit 7d3f0b2'])
+  g['Agent requests'].push(...proposals().map(r=>[r[0],r[1],r[2],r[3]+' · accept or keep published']))
+  if(delivery)following.push(['evolution','v2.7.0','Release v2.7.0','Deployed to production '+(state.dates?.release||'')+' · reconciliation open'])
+  mentions.push(['brief','count','Theo mentioned you',state.agreed?'U12 is agreed · '+agreed:'Does a task with three questions add one or three to your badge?'])
+  if(state.agreed)done.push(['plan','count','U12 · For-you badge unit',agreed])
+  if(state.labelReviewed)done.push(['features','plan-review-label','“Plan review” label','Reviewed'])
+  if(state.published)done.push(['brief','v'+state.published,'Brief v'+state.published,'Published'+(state.dates?.briefPublished&&state.published===1?' · '+state.dates.briefPublished:'')])
+ }
+ if(who==='Theo'){
+  if(waitingOnTheo())g.Decisions.push(['plan','count','Confirm what the For-you badge counts','Decision U12 · You proposed “'+state.expiry+'” · confirm as Engineering · Holds up OR-4'])
+  else if(!state.agreed)following.push(['plan','count','U12 · waiting on You','Product decides the unit first, then you confirm'])
+  g.Reviews.push(delivery?['evolution','PR-313','Review PR #313 · OR-5','Invite a missing approver · Ines · open, in review']:task('OR-5','Task contract in review · Ines'))
+  if(state.agreed)g.Tasks.push(task('OR-4','Ready to start · '+agreed+(delivery?' · #311 already merged':'')))
+  else following.push(task('OR-4','Blocked by U12'))
+  if(!delivery)g.Tasks.push(task('OR-1','Ready to start · first task in P1'))
+  following.push(...proposals().map(r=>[r[0],r[1],'Your agent · Story proposal',r[3]+' · waiting on You']))
+  if(state.agreed)done.push(['plan','count','U12 · confirmed',agreed])
+  if(delivery)done.push(task('OR-1','Live in production · #301'))
+ }
+ if(who==='Kai'){
+  if(delivery){
+   g.Tasks.push(task('OR-3','Partly deployed · #306 merged but missing from production v2.7.0 · get it deployed'))
+   done.push(task('OR-2','Live in production · #304'))
+  }else following.push(task('OR-2','Waiting on OR-1 (Theo)'),task('OR-3','Waiting on OR-2'))
+ }
+ if(who==='Ines'){
+  following.push(delivery?['evolution','PR-313','PR #313 · OR-5 in review','Invite a missing approver · waiting on Theo']:task('OR-5','Task contract in review · waiting on Theo'))
+ }
+ if(who==='Lena'){
+  if(delivery){
+   g.Decisions.push(['evolution','candidate','Re-run or hold v2.7.1-rc.1','Staging build failed '+(state.dates?.rcFailed||'')+' · v2-team e2e timeout · you own readiness'])
+   g.Tasks.push(task('OR-6','In progress · no recorded run yet'))
+  }else following.push(task('OR-6',taskStatus('OR-6')||'Waiting on OR-4'))
+ }
+ return o
+}
+function groups(){return forYou().groups}
 function actions(){return Object.values(groups()).flat()}
 function job(title){
  if(!state.connected){openAgents();return null}
@@ -94,7 +144,8 @@ function chrome(){
  ${btn('inbox','inbox','For you · '+count,`<span>For you</span>${count?'<b>'+count+'</b>':''}`)}
  ${btn('agents','agent','Agents',`<span>Agents</span><i class="${state.connected?'online':''}"></i>${active?'<b>'+active+'</b>':''}`)}
  ${btn('full','expand','Focus workspace')}
- <button data-shell="team" class="ux-avatar" title="Team" aria-label="Team">Y</button>`
+ ${viewer()==='You'?'':`<span class="ux-as" title="Viewing as ${esc(viewer())} · ${esc(roleOf(viewer()))}"><span>Viewing as <b class="ux-as-name">${esc(viewer())}</b><span class="ux-as-role"> · ${esc(roleOf(viewer()))}</span></span><button type="button" data-shell="viewer" data-name="You" title="Back to viewing as You" aria-label="Back to viewing as You">${icon('close')}<span>You</span></button></span>`}
+ <button type="button" data-shell="team" class="ux-avatar${viewer()==='You'?'':' is-other'}" title="Project team · viewing as ${esc(viewer())}" aria-label="Project team · viewing as ${esc(viewer())}">${esc(viewer()[0])}</button>`
 }
 function backButton(){
  const t=trace().at(-1)
@@ -138,19 +189,23 @@ function preview(p,key='',wide=false){
  <div class="ux-between"><a href="${route(p,key)}" class="btn primary">Open in workspace</a>${btn('wide','expand','Toggle width')}</div>`,wide)
 }
 function inbox(){
- const g=groups()
- const lists={
-  'Needs action':null,
-  Mentions:state.scenario==='empty'?[]:[['brief','count','Theo mentioned you',state.agreed?'U12 is agreed · '+agreedText():'Does a task with three questions add one or three to your badge?']],
-  Following:[...(waitingOnTheo()?[['plan','count','U12 · Following · waiting on Theo','You decided “'+state.expiry+'” · Theo (Engineering) confirms']]:[]),...(state.scenario==='delivery'?[['evolution','v2.7.0','Release v2.7.0','Deployed to production '+(state.dates?.release||'')+' · reconciliation open']]:[])],
-  Done:[...(state.agreed?[['plan','count','U12 · For-you badge unit',agreedText()]]:[]),...(state.labelReviewed?[['features','plan-review-label','“Plan review” label','Reviewed']]:[]),...(state.published?[['brief','v'+state.published,'Brief v'+state.published,'Published'+(state.dates?.briefPublished&&state.published===1?' · '+state.dates.briefPublished:'')]]:[])]
- }
+ const f=forYou(),who=viewer()
+ const lists={'Needs action':null,Mentions:f.mentions,Following:f.following,Done:f.done}
  const count=t=>t==='Needs action'?actions().length:lists[t].length
  const tabs=Object.keys(lists).map(tab=>`<button aria-pressed="${selectedTab===tab}" data-shell="tab" data-tab="${tab}">${tab}${count(tab)?' <span class="ux-tab-n">'+count(tab)+'</span>':''}</button>`).join('')
+ const shown=Object.entries(f.groups).filter(([n,items])=>items.length||n!=='Tasks')
  const body=selectedTab==='Needs action'
-  ?(actions().length?Object.entries(g).map(([name,items])=>`<section class="ux-group"><h3>${name} <span class="ux-tab-n">${items.length}</span></h3>${items.map(r=>row(...r)).join('')||'<p class="muted ux-none">Nothing waiting</p>'}</section>`).join(''):'<p class="muted">Nothing needs you right now.</p>')
+  ?(actions().length?shown.map(([name,items])=>`<section class="ux-group"><h3>${name} <span class="ux-tab-n">${items.length}</span></h3>${items.map(r=>row(...r)).join('')||'<p class="muted ux-none">Nothing waiting</p>'}</section>`).join(''):'<p class="muted">Nothing needs '+(who==='You'?'you':esc(who))+' right now.</p>')
   :lists[selectedTab].map(r=>row(...r)).join('')||'<p class="muted">Nothing here right now.</p>'
- panel('inbox','For you',`<div class="ux-tabs">${tabs}</div>${body}`)
+ const as=who==='You'?'':`<div class="ux-viewing"><span>${avatar(who)}<span>Showing what needs <b>${esc(who)}</b> · ${esc(roleOf(who))}</span></span><button type="button" class="btn" data-shell="viewer" data-name="You">View as You</button></div>`
+ panel('inbox',who==='You'?'For you':'For '+who,`${as}<div class="ux-tabs">${tabs}</div>${body}`)
+}
+const avatar=(name,cls='')=>`<span class="ux-face${cls}" aria-hidden="true">${esc(name[0])}</span>`
+function team(){
+ const who=viewer()
+ panel('team','Project team',`<p class="eyebrow">View as</p><p class="muted">Switch whose work the app shows. For you, Mine filters and badges follow the person you pick.</p>
+ ${(state.people||[]).map(p=>{const on=p.name===who,n=forYou(p.name);const c=Object.values(n.groups).flat().length
+  return `<button type="button" class="ux-row ux-person" data-shell="viewer" data-name="${esc(p.name)}" aria-pressed="${on}">${avatar(p.name)}<div><strong>${esc(p.name)}${on?' · viewing now':''}</strong><small>${esc(p.role)} · ${c?c+' item'+(c>1?'s':'')+' need'+(c>1?'':'s')+' '+(p.name==='You'?'you':'them'):'nothing waiting'}</small></div>${on?icon('check'):''}</button>`}).join('')}`)
 }
 function openAgents(){
  panel('agents','Agents',`<p class="eyebrow">Simulated connection</p>
@@ -190,7 +245,11 @@ function command(cmd,el){
  case 'reset':close();state=sample(el.dataset.mode);jobs=[];local={};scroll.clear();history.replaceState({trace:[],key:crypto.randomUUID()},'','#story');render();break
  case 'inbox':selectedTab='Needs action';inbox();break
  case 'tab':selectedTab=el.dataset.tab;inbox();break
- case 'team':panel('team','Project team','<p class="eyebrow">Sample collaborators</p>'+['You · Product lead','Theo · Engineering','Kai · Engineering','Ines · Product design','Lena · QA and release'].map(name=>'<p>'+name+'</p>').join(''));break
+ case 'team':team();break
+ case 'viewer':{const name=el.dataset.name;if(name===viewer()){if(dialog.dataset.mode==='team')close();break}
+  const mode=dialog.open?dialog.dataset.mode:'';update({viewer:name})
+  if(mode==='inbox'){selectedTab='Needs action';inbox()}else close()
+  toast(name==='You'?'Viewing as You again':'Viewing as '+name+' · '+roleOf(name)+'. For you and Mine now show '+name+'’s work.');break}
  }
 }
 document.addEventListener('click',e=>{

@@ -22,6 +22,8 @@ const TASKS=[
 export function sample(scenario='delivery'){
  const empty=scenario==='empty',delivery=scenario==='delivery'
  return {scenario,connected:!empty,idea:'',
+  // viewer: whose work the app shows (CASE.md §0 rule 5). Views read (state.viewer || 'You').
+  viewer:'You',
   sources:empty?[]:SOURCES.map(s=>({...s})),
   briefVersion:empty?0:delivery?2:1,published:empty?0:1,
   // Shared date strings (CASE.md §0 rule 3, §10 timeline). Today is Sat 19 Dec 2026; later dates are Planned.

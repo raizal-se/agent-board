@@ -140,6 +140,12 @@
 .ux-plan .pick input{accent-color:var(--blue);cursor:pointer}
 .ux-plan summary::marker{content:'▸ '}
 .ux-plan details[open]>summary::marker{content:'▾ '}
+.ux-plan .actbar{position:sticky;bottom:0;z-index:2;margin:16px -22px -40px;padding:10px 22px 14px;background:var(--paper);border-top:1px solid var(--line);box-shadow:0 -6px 16px rgba(32,34,31,.06)}
+.ux-plan .actbar .next{margin:0 0 6px;font-size:12px;font-weight:600;color:var(--muted)}
+.ux-plan .actbar .row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0}
+.ux-plan .actbar .shortcut{flex-basis:100%;font-size:11px;color:var(--muted)}
+.ux-plan .options{gap:8px}
+.ux-plan .option .pending{aspect-ratio:auto;min-height:44px;padding:6px}
 @media (max-width:760px){
   .ux-plan .hd{padding:14px 16px 12px}
   .ux-plan .hd h1{font-size:26px}
@@ -149,6 +155,7 @@
   .ux-plan .panel{grid-column:1/-1;width:auto;align-self:end;max-height:78%;z-index:4;border-left:0;border-top:1px solid var(--line);border-radius:14px 14px 0 0;box-shadow:0 -10px 30px rgba(32,34,31,.14)}
   .ux-plan .planner.wide .panel{max-height:100%;height:100%;border-radius:0}
   .ux-plan .panel .body{padding:14px 16px 32px}
+  .ux-plan .actbar{margin:16px -16px -32px;padding:10px 16px 14px}
   .ux-plan .grid2{grid-template-columns:1fr}
 }
 @media (prefers-reduced-motion:reduce){.ux-plan .node{transition:none}}

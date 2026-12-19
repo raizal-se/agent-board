@@ -2,7 +2,6 @@
 // Owns only this folder. All handlers are delegated on root or bound with ctx.signal.
 
 const PEOPLE = { You: 'Product lead', Theo: 'Engineering', Kai: 'Engineering', Ines: 'Product design', Lena: 'QA and release' }
-const ME = 'You'
 const TITLES = ['Executive summary', 'Problem and motivation', 'Intended outcome', 'User experience and illustrated flows', 'Scope and exclusions', 'Success criteria', 'Assumptions and uncertainties', 'Open questions and contradictions', 'Source references']
 // Passages from the three Workshop sources (CASE.md §4). Finding passages keep code fact / recommendation / unverified apart.
 const QUOTES = {
@@ -120,6 +119,12 @@ export function mount(root, ctx) {
   // Number the working draft will get when published (rule 2: never hard-coded).
   const draftNo = () => Math.max(bv(), pub() + 1)
   const isNewDraft = () => bv() > pub()
+  // The person the app is used as (shell sets state.viewer; 'You' until it does).
+  const viewer = () => S.viewer || 'You'
+  // Sources the draft was generated from: Workshop's selection (state.briefSources) when present, else every Workshop source.
+  const srcCount = () => { const b = S.briefSources; return Array.isArray(b) ? b.length : typeof b === 'number' ? b : (S.sources?.length || 3) }
+  const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
+  const srcWords = () => { const n = srcCount(); return (WORDS[n] || String(n)) + (n === 1 ? ' source' : ' sources') }
   const key = 'ab:' + S.scenario + ':' + (S.briefVersion > 0 ? 'b' : 'e')
   if (L.key !== key) {
     for (const k of Object.keys(L)) delete L[k]
@@ -144,16 +149,18 @@ export function mount(root, ctx) {
       if (L.bv > pub()) L.drafts[L.bv] = { ...clone(L.draft), savedAt: stamp() }
       L.bv++
       const d = clone(L.draft)
-      d.sections.forEach(s => { s.proposals = s.proposals.filter(p => p.status === 'open'); s.edited = '' })
+      // Review progress belongs to one draft: a regenerated draft starts at 0 reviewed.
+      d.sections.forEach(s => { s.proposals = s.proposals.filter(p => p.status === 'open'); s.edited = ''; s.reviewers.forEach(r => { r.status = 'pending' }) })
+      const s9 = d.sections.find(s => s.id === 's9')
+      if (s9) s9.text = s9.text.replace(/snapshot of [a-z0-9]+ sources?:?/, `snapshot of ${srcWords()}${srcCount() === 3 ? ':' : '.'}`).replace(/^(Generated from the Workshop snapshot of [^.:]+\.) .*?(Each section)/, '$1 $2')
       if (agreedNow()) {
         const s6 = d.sections.find(s => s.id === 's6'), from = 'in the agreed unit.'
         if (s6?.text.includes(from)) {
           s6.text = s6.text.replace(from, `counted as ${unitText()} (U12, agreed by You and Theo).`)
-          s6.reviewers.forEach(r => { if (r.status === 'reviewed') r.status = 'reopened' })
           s6.edited = 'Regenerated from the Workshop snapshot'
         }
       }
-      d.history.push({ sec: 's1', who: 'Theo’s agent', what: `Generated working draft v${L.bv} from the Workshop snapshot`, at: now() })
+      d.history.push({ sec: 's1', who: 'Theo’s agent', what: `Generated working draft v${L.bv} from ${srcWords()} in the Workshop snapshot; reviews start again for this draft`, at: now() })
       L.draft = d
       L.cmpBase = null
       changed = true
@@ -221,7 +228,7 @@ export function mount(root, ctx) {
     el.head.innerHTML = `<div class="bf-title">
         <div class="eyebrow">Planning pipeline · Workshop · Brief</div>
         <h1>For you: find and act on every pending item</h1>
-        <p class="muted">${status} · from the Workshop snapshot of ${esc(SNAP)} (${plural(S.sources?.length || 3, 'source')}) <span class="bf-saved">${L.saved ? 'Saved ' + esc(L.saved) : 'All changes saved'}</span></p>
+        <p class="muted">${status} · generated from ${plural(srcCount(), 'Workshop source')} (snapshot ${esc(SNAP)}) <span class="bf-saved">${L.saved ? 'Saved ' + esc(L.saved) : 'All changes saved'}</span></p>
       </div>
       <div class="bf-head-side">
         <span class="bf-conn"></span>
@@ -230,7 +237,7 @@ export function mount(root, ctx) {
       <div class="bf-bar">
         <div class="bf-tabs" role="tablist" aria-label="Versions">${tabs.join('')}</div>
         ${reading ? '' : `<div class="bf-progress" title="Reviewing acknowledges understanding; it does not approve execution">
-          <span><b>${c.reviewed}</b> of ${plural(c.total, 'section')} reviewed</span>
+          <span><b>${c.reviewed}</b> of ${plural(c.total, 'section')} reviewed${isNewDraft() ? ` in v${bv()}` : ''}</span>
           <span class="bf-meter" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></span>
         </div>
         <button class="btn" data-act="next-open"${c.open.length ? '' : ' disabled title="Every section is reviewed"'}>${icon('down')}Next unresolved${c.open.length ? ` · ${c.open.length}` : ''}</button>`}
@@ -246,8 +253,9 @@ export function mount(root, ctx) {
       : `<span class="ux-offline bf-off">${icon('agent')}<span>Agent offline · manual work available</span><button class="btn primary" data-act="connect">Connect agent</button></span>`)
       + (waiting ? `<span class="bf-pill wait">${plural(waiting, 'request')} waiting</span>${S.connected ? '<button class="btn" data-act="resume">Resume</button>' : ''}` : '')
   }
-  // Bases the working draft can be compared with: earlier drafts first, then published versions.
+  // Bases the working draft can be compared with, newest first. The default is the latest published version.
   function cmpBases() { return allVersions() }
+  const latestPub = () => cmpBases().find(x => x.k === 'pub')
   // Agent-only controls (rule 4): disabled offline with a reason; manual controls stay enabled.
   const OFF_TITLE = 'Connect your agent to use this'
   const agentAttr = () => S.connected ? '' : ` disabled title="${OFF_TITLE}"`
@@ -287,9 +295,9 @@ export function mount(root, ctx) {
     const sel = !ro && L.sel.sec === s.id
     const reopened = !ro && s.reviewers.filter(r => r.status === 'reopened')
     const editing = !ro && L.editing === s.id
-    const isMine = !ro && s.reviewers.find(r => r.who === ME && r.status !== 'reviewed')
+    const isMine = !ro && s.reviewers.find(r => r.who === viewer() && r.status !== 'reviewed')
     let body = editing
-      ? `<div class="bf-edit"><textarea data-in="edit" data-sec="${s.id}" rows="5" aria-label="Edit ${esc(s.title)}">${esc(s.text)}</textarea><div class="bf-edit-bar"><span class="muted">Editing directly as ${ME} · saved continuously</span><button class="btn primary" data-act="edit-done" data-sec="${s.id}">Done</button></div></div>`
+      ? `<div class="bf-edit"><textarea data-in="edit" data-sec="${s.id}" rows="5" aria-label="Edit ${esc(s.title)}">${esc(s.text)}</textarea><div class="bf-edit-bar"><span class="muted">Editing directly as ${viewer()} · saved continuously</span><button class="btn primary" data-act="edit-done" data-sec="${s.id}">Done</button></div></div>`
       : `<p class="bf-text" data-sec="${s.id}">${s.text ? esc(s.text) : '<span class="muted">Not written yet. Edit directly or ask an agent to draft it.</span>'}</p>`
     if (s.id === 's4' && doc.flow.length) body += flowHTML(doc, ro)
     if (s.id === 's8') body += itemsHTML(doc, ro)
@@ -383,7 +391,7 @@ export function mount(root, ctx) {
     const suggest = c.kind === 'suggest'
     return `<div class="bf-compose">${c.quote ? `<blockquote>${esc(c.quote)}</blockquote>` : ''}
       <textarea data-in="compose" rows="3" aria-label="${suggest ? 'Suggested text' : 'Comment'}" placeholder="${suggest ? 'Write the replacement text. Reviewers decide what enters the draft.' : 'Add to the discussion on this section…'}">${esc(c.text || '')}</textarea>
-      <div class="bf-edit-bar"><span class="muted">${suggest ? 'Suggestion' : 'Comment'} as ${ME} · anyone can ${suggest ? 'suggest' : 'comment'} regardless of assignment</span><button class="btn quiet" data-act="compose-cancel">Cancel</button><button class="btn primary" data-act="compose-send">${suggest ? 'Suggest change' : 'Comment'}</button></div></div>`
+      <div class="bf-edit-bar"><span class="muted">${suggest ? 'Suggestion' : 'Comment'} as ${viewer()} · anyone can ${suggest ? 'suggest' : 'comment'} regardless of assignment</span><button class="btn quiet" data-act="compose-cancel">Cancel</button><button class="btn primary" data-act="compose-send">${suggest ? 'Suggest change' : 'Comment'}</button></div></div>`
   }
 
   // ---------- Compare ----------
@@ -401,7 +409,7 @@ export function mount(root, ctx) {
   }
   function renderCompare() {
     const bases = cmpBases()
-    if (!L.cmpBase || !bases.some(x => x.k === L.cmpBase.k && x.n === L.cmpBase.n)) L.cmpBase = bases[0]
+    if (!L.cmpBase || !bases.some(x => x.k === L.cmpBase.k && x.n === L.cmpBase.n)) L.cmpBase = latestPub() || bases[0]
     const { k: bk, n } = L.cmpBase, base = viewDoc(bk, n), cur = L.draft
     const baseLabel = bk === 'draft' ? `Earlier draft v${n}` : `Published v${n}`
     const rows = [], stats = { changed: 0, added: 0, removed: 0, src: 0, nodes: 0, items: 0 }
@@ -433,10 +441,11 @@ export function mount(root, ctx) {
     }
     const ai = L.ai, running = Object.values(L.jobs).some(j => j.kind === 'explain' || j.kind === 'effects')
     const diff = stats.changed + stats.added + stats.removed
-    const curLabel = isNewDraft() ? `working draft v${bv()}` : 'working draft'
+    const curLabel = isNewDraft() ? `working draft v${bv()}` : 'working draft', lp = latestPub()
     el.doc.innerHTML = `<div class="bf-cmp-head">
-        <div><label class="bf-cmp-base"><span class="eyebrow">Compare</span><select data-in="cmp-base" aria-label="Compare the working draft with">${bases.map(x => `<option value="${x.k}:${x.n}"${x.k === bk && x.n === n ? ' selected' : ''}>${x.k === 'draft' ? `Earlier draft v${x.n}` : `Published v${x.n}`}</option>`).join('')}</select><span class="eyebrow">→ ${esc(curLabel)}</span></label>
-        <h2>${diff ? `${plural(diff, 'section')} ${diff === 1 ? 'differs' : 'differ'}` : 'No sections differ'}</h2>
+        <div><label class="bf-cmp-base"><span>Compare ${esc(curLabel.replace('working draft v', 'working draft (v').replace(/(\d+)$/, '$1)'))} with:</span><select data-in="cmp-base" aria-label="Compare the working draft with">${bases.map(x => `<option value="${x.k}:${x.n}"${x.k === bk && x.n === n ? ' selected' : ''}>${x.k === 'draft' ? `Earlier draft v${x.n}` : `Published v${x.n}`}</option>`).join('')}</select></label>
+        <h2>${diff ? `${plural(diff, 'section')} ${diff === 1 ? 'differs' : 'differ'}` : `No differences: ${esc(baseLabel)} and the ${esc(curLabel)} are identical`}</h2>
+        ${!diff && lp && (lp.k !== bk || lp.n !== n) ? `<p><button class="btn primary" data-act="mode" data-mode="compare" data-k="pub" data-v="${lp.n}">Compare with Published v${lp.n}</button></p>` : ''}
         <p class="muted">${stats.changed} changed · ${stats.added} added · ${stats.removed} removed · ${plural(stats.src, 'source reference')} · ${plural(stats.nodes, 'diagram step')} · ${plural(stats.items, 'question')}. Compared on this device; no agent needed.</p></div>
         <label class="bf-toggle"><input type="checkbox" data-act="changed-only"${L.changedOnly ? ' checked' : ''}> Changed sections only</label>
       </div>
@@ -477,7 +486,7 @@ export function mount(root, ctx) {
         <div class="bf-block"><div class="bf-block-h"><span class="eyebrow">Reviewers</span></div>
         <ul class="bf-rev-list">${s.reviewers.map(r => `<li>${person(r.who)}<span class="bf-rev-who"><b>${esc(r.who)}</b><span class="muted">${esc(PEOPLE[r.who])}</span><span class="bf-st r-${r.status}">${{ reviewed: 'Reviewed', pending: 'Pending', reopened: 'Reopened by an edit' }[r.status]}</span></span>
           <button class="bf-req${r.required ? ' on' : ''}" data-act="rev-req" data-sec="${s.id}" data-who="${r.who}" aria-pressed="${r.required}" title="Toggle required">${r.required ? 'Required' : 'Optional'}</button>
-          ${r.status !== 'reviewed' && r.who === ME ? `<button class="btn quiet" data-act="review-me" data-sec="${s.id}">Review</button>` : ''}
+          ${r.status !== 'reviewed' && r.who === viewer() ? `<button class="btn quiet" data-act="review-me" data-sec="${s.id}">Review</button>` : ''}
           <button class="btn quiet bf-icon" data-act="rev-remove" data-sec="${s.id}" data-who="${r.who}" aria-label="Remove ${esc(r.who)}">${icon('close')}</button></li>`).join('') || '<li class="muted">No reviewers yet.</li>'}</ul>
         ${sug && !s.reviewers.some(r => r.who === sug) ? `<div class="bf-suggest">${icon('agent')}<span>Agent suggests <b>${sug}</b> (${PEOPLE[sug]}) for this section.</span><button class="btn" data-act="rev-add" data-sec="${s.id}" data-who="${sug}">Add</button></div>` : ''}
         <label class="bf-more">Request more expertise <select data-in="rev-add" data-sec="${s.id}"><option value="">Choose a person…</option>${Object.keys(PEOPLE).filter(p => !s.reviewers.some(r => r.who === p)).map(p => `<option value="${p}">${p} · ${PEOPLE[p]}</option>`).join('')}</select></label>
@@ -495,7 +504,7 @@ export function mount(root, ctx) {
   }
   // Prototype-only controls live in a muted disclosure, away from product actions.
   function protoHTML(s) {
-    const others = s.reviewers.filter(r => r.who !== ME && r.status !== 'reviewed')
+    const others = s.reviewers.filter(r => r.who !== viewer() && r.status !== 'reviewed')
     if (!others.length) return ''
     return `<details class="bf-proto"><summary>Prototype</summary><p class="muted bf-small">Simulate a teammate’s review to see how status changes.</p>${others.map(r => `<button class="btn quiet" data-act="review-sim" data-sec="${s.id}" data-who="${r.who}">Simulate review by ${esc(r.who)}</button>`).join('')}</details>`
   }
@@ -571,7 +580,7 @@ export function mount(root, ctx) {
     root.scrollTo({ top, behavior: smooth ? 'smooth' : 'auto' })
     a.focus({ preventScroll: true })
   }
-  function history(secId, what) { L.draft.history.push({ sec: secId, who: ME, what, at: now() }) }
+  function history(secId, what) { L.draft.history.push({ sec: secId, who: viewer(), what, at: now() }) }
   function reopen(s, why) {
     const names = []
     s.reviewers.forEach(r => { if (r.status === 'reviewed') { r.status = 'reopened'; names.push(r.who) } })
@@ -618,7 +627,7 @@ export function mount(root, ctx) {
         s.notes.push({ text: NODE_NOTES[args.node] + ' No revision proposed.', at: now() })
       } else {
         s.notes.push({ text: c.note + (args.quote ? ` (about “${args.quote.slice(0, 60)}”)` : ''), at: now() })
-        if (c.to && !s.proposals.some(p => p.status === 'open' && p.to === c.to)) s.proposals.push({ id: uid('p'), from: s.text.includes(c.from) ? c.from : '', to: c.to, node: c.node, by: 'Agent · requested by ' + ME, at: now(), why: 'Grounded in ' + ({ roadmap: 'the roadmap', board: 'the Epic board screenshot', finding: 'the agent finding' }[QUOTES[s.sources.at(-1)]?.[0]] || 'the sources') + '.', status: 'open' })
+        if (c.to && !s.proposals.some(p => p.status === 'open' && p.to === c.to)) s.proposals.push({ id: uid('p'), from: s.text.includes(c.from) ? c.from : '', to: c.to, node: c.node, by: 'Agent · requested by ' + viewer(), at: now(), why: 'Grounded in ' + ({ roadmap: 'the roadmap', board: 'the Epic board screenshot', finding: 'the agent finding' }[QUOTES[s.sources.at(-1)]?.[0]] || 'the sources') + '.', status: 'open' })
       }
       if (L.mode === 'draft') { refreshSection(s.id); if (L.sel.sec === s.id) renderSide() }
       toast(`Agent finished “${s.title}”. ${c.to && kind === 'ask' || args.node === 'n5' ? 'Review the proposed revision.' : 'See findings.'}`)
@@ -680,13 +689,13 @@ export function mount(root, ctx) {
       case 'add-menu': L.addMenu = !L.addMenu; renderNav(); break
       case 'add-section': {
         const ex = EXTRA.find(x => x[0] === b.dataset.t)
-        const ss = L.draft.sections, ns = { id: uid('x'), n: 0, title: ex[0], text: ex[1], sources: ['f2'], reviewers: [{ who: 'Theo', required: true, status: 'pending' }], discussion: [], proposals: [], notes: [], edited: 'Added by ' + ME + ' at ' + now(), extra: true }
+        const ss = L.draft.sections, ns = { id: uid('x'), n: 0, title: ex[0], text: ex[1], sources: ['f2'], reviewers: [{ who: 'Theo', required: true, status: 'pending' }], discussion: [], proposals: [], notes: [], edited: 'Added by ' + viewer() + ' at ' + now(), extra: true }
         ss.splice(ss.length - 2, 0, ns); ss.forEach((x, i) => { x.n = i + 1 })
         history(ns.id, 'Added the section'); L.addMenu = false; L.saved = now()
         renderHead(); renderNav(); renderDoc(); select(ns.id); scrollTo(ns.id); toast(`Added “${ex[0]}” to the working draft.`); break
       }
       case 'review-me': case 'review-sim': {
-        const who = a === 'review-me' ? ME : b.dataset.who
+        const who = a === 'review-me' ? viewer() : b.dataset.who
         const r = s.reviewers.find(x => x.who === who); if (!r) break
         r.status = 'reviewed'; L.draft.history.push({ sec: id, who, what: 'Reviewed the section', at: now() })
         refreshSection(id); renderHead(); renderNav(); renderSide(); toast(`${who} reviewed “${s.title}”.`); break
@@ -707,8 +716,8 @@ export function mount(root, ctx) {
       case 'compose-send': {
         const c = L.compose, cs = c && sec(c.sec), text = (c?.text || '').trim()
         if (!cs || !text) { toast('Write something first.'); break }
-        if (c.kind === 'suggest') { cs.proposals.push({ id: uid('p'), from: c.quote && cs.text.includes(c.quote) ? c.quote : '', to: text, by: ME + ' (suggestion)', at: now(), status: 'open' }); history(cs.id, 'Suggested a change') }
-        else { cs.discussion.push({ who: ME, text, quote: c.quote, at: now() }) }
+        if (c.kind === 'suggest') { cs.proposals.push({ id: uid('p'), from: c.quote && cs.text.includes(c.quote) ? c.quote : '', to: text, by: viewer() + ' (suggestion)', at: now(), status: 'open' }); history(cs.id, 'Suggested a change') }
+        else { cs.discussion.push({ who: viewer(), text, quote: c.quote, at: now() }) }
         L.compose = null; refreshSection(cs.id); renderSide(); toast(c.kind === 'suggest' ? 'Suggestion added for review.' : 'Comment added.'); break
       }
       case 'ask': if (!S.connected) break; select(id); if (agent('ask', { sec: id, quote: b.dataset.quote || '' }, `Investigate “${s.title}”`)) refreshSection(id); break
@@ -737,7 +746,7 @@ export function mount(root, ctx) {
         if (p.node) { const n5 = L.draft.flow.find(x => x.id === 'n5'); if (n5) Object.assign(n5, { title: p.node, state: 'proposed', note: 'Awaiting your decision · U12' }) }
         p.status = 'accepted'; L.modify = null
         history(id, `Accepted ${ta ? 'a modified ' : ''}proposal from ${p.by.split(' ')[0]}`)
-        reopen(s, `${ME} accepted a proposal`)
+        reopen(s, `${viewer()} accepted a proposal`)
         refreshSection(id); renderHead(); renderNav(); renderSide(); break
       }
       case 'prop-dismiss': { const p = s.proposals.find(x => x.id === b.dataset.prop); p.status = 'dismissed'; history(id, 'Dismissed a proposal'); refreshSection(id); renderSide(); toast('Proposal dismissed. It stays in the history.'); break }
@@ -782,7 +791,7 @@ export function mount(root, ctx) {
         L.versions[n] = { ...clone(L.draft), publishedAt: stamp(), outstanding: out }
         delete L.drafts[n]
         L.pubs = [...pubs(), n]; L.bv = n; L.cmpBase = null
-        L.draft.history.push({ sec: 's1', who: ME, what: `Published v${n}${out.length ? ` with ${out.length} acknowledged item${out.length > 1 ? 's' : ''}` : ''}`, at: now() })
+        L.draft.history.push({ sec: 's1', who: viewer(), what: `Published v${n}${out.length ? ` with ${out.length} acknowledged item${out.length > 1 ? 's' : ''}` : ''}`, at: now() })
         L.dialog = 'published'; L.plan = 'none'
         ctx.update?.({ published: n, briefVersion: n })
         refreshAll(); renderModal(); toast(`Brief v${n} published.`); break
@@ -807,7 +816,7 @@ export function mount(root, ctx) {
       if (!L.dirty[s.id]) {
         L.dirty[s.id] = true
         history(s.id, 'Edited the text directly')
-        const names = reopen(s, `${ME} edited this section`)
+        const names = reopen(s, `${viewer()} edited this section`)
         // Patch only the header, nav and progress; keep the textarea and caret intact.
         const art = t.closest('.bf-sec'), chip = art.querySelector('.bf-chip')
         const st = statusOf(s); chip.className = 'bf-chip ' + STATUS[st][1]; chip.textContent = STATUS[st][0]
@@ -905,11 +914,11 @@ export function mount(root, ctx) {
   }, { signal, capture: true })
   // External updates (connection, agreement) patch only what depends on them.
   // Connection and agreement change which controls are enabled, so those (rare) changes refresh once.
-  let seen = { c: !!S.connected, a: agreedNow(), u: S.expiry }
+  let seen = { c: !!S.connected, a: agreedNow(), u: S.expiry, w: viewer(), n: srcCount() }
   window.addEventListener('uxchange', () => {
-    const next = { c: !!S.connected, a: agreedNow(), u: S.expiry }
+    const next = { c: !!S.connected, a: agreedNow(), u: S.expiry, w: viewer(), n: srcCount() }
     const regen = syncVersion()
-    if (regen || next.c !== seen.c || next.a !== seen.a || next.u !== seen.u) { seen = next; if (!L.editing && !L.compose) { refreshAll(); renderModal() } else renderHead() }
+    if (regen || next.c !== seen.c || next.a !== seen.a || next.u !== seen.u || next.w !== seen.w || next.n !== seen.n) { seen = next; if (!L.editing && !L.compose) { refreshAll(); renderModal() } else renderHead() }
     else renderHead()
   }, { signal })
 

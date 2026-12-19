@@ -14,6 +14,13 @@ Date context: today is **Sat 19 Dec 2026** (18 Dec is a Friday, 17 Dec a Thursda
 2. **Brief versions.** `ctx.state.briefVersion` is the latest draft number and `ctx.state.published` is the latest published number. Never hard-code v2/v3/v4; derive every label from these two. Show "Published v<published>", and "Working draft (v<briefVersion>)" when briefVersion > published. Brief generation in Workshop finishes with `ctx.update({briefVersion: state.briefVersion + 1})` and does not navigate.
 3. **Dates.** Today is Sat 19 Dec 2026 (18 Dec Friday, 17 Dec Thursday). Format: "19 Dec 10:42", 24h, no weekday unless it is correct. Brief v1 published 18 Dec; Brief v2 working draft 19 Dec. Anything after now is "Planned · 22 Dec", never "Deployed ✓" or "Live". Use the timeline in §10. `sample().dates` holds the shared strings.
 4. **Empty scenario.** Never mention ids that do not exist yet: U12, D07–D09, OR-1…OR-6, PR numbers, releases after v2.6.0.
+5. **Viewer.** `ctx.state.viewer` is the person the app is being used as: `'You'` by default, or `'Theo'`, `'Kai'`, `'Ines'`, `'Lena'` (§2). Read it as `(ctx.state.viewer || 'You')` and re-render on `uxchange`. The shell switches it from the Project team panel (the avatar, top right) and shows "Viewing as <name>" in the top bar, with one click back to You. "Mine", "assigned to you" and For you follow the viewer; the facts themselves (U12, task status, Brief versions) don't change with the viewer. For you per viewer, groups Decisions · Reviews · Tasks · Questions · Agent requests:
+   - **You:** decide U12 (until a unit is proposed, then Following · waiting on Theo); review the Brief working draft when briefVersion > published; review the "Plan review" label (delivery); accept or keep Theo's agent's Story proposals (delivery).
+   - **Theo:** confirm U12 once You proposed a unit (before that, Following · waiting on You); review OR-5 (#313 in delivery, the task contract in planning); OR-4 is a task once U12 is agreed, otherwise Following · blocked; OR-1 to start (planning); his agent's Story proposals are his to follow; Brief draft sections.
+   - **Kai:** OR-3 partly deployed, #306 missing from production (delivery); OR-2 done (delivery); in planning OR-2/OR-3 are Following · waiting; Brief draft section s4.
+   - **Ines:** OR-5 in review, Following · waiting on Theo; Brief draft sections s3, s4.
+   - **Lena:** decide re-run or hold v2.7.1-rc.1 after the staging failure (delivery); OR-6 in progress (delivery), Following · waiting in planning; Brief draft sections s6, s7, s9.
+   - The badge is the number of Needs action items for the viewer. The empty scenario has nothing for anyone.
 
 ## 1. Product
 

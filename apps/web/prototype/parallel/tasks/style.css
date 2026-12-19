@@ -408,6 +408,19 @@
   color: var(--muted);
 }
 
+.ux-tasks .tm-assigned-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 7px;
+  border: 1px solid #b7dcc9;
+  background: #f3faf6;
+  color: var(--green);
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .ux-tasks .tm-agent-pill {
   font-size: 11px;
   font-weight: 600;

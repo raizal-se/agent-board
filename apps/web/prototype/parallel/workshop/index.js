@@ -522,12 +522,22 @@ export function mount(root, ctx) {
     L.threads.filter(t => t.resolved && t.resolvedAfter === last.n).forEach(t => out.push({ id: t.target, kind: 'Resolved', text: t.text }))
     return out
   }
+  // One clear step: the suggested selection is the primary; the alternatives are secondary links.
+  function genChoice(items, why) {
+    const k = items.filter(i => choiceOf(i) !== 'exclude').length, nSel = L.sel.filter(i => item(i) && !item(i).proposed).length, nN = nextN()
+    const rev = items.filter(i => choiceOf(i) === 'review').length
+    return `<div class="ws-gen"><button class="btn ${S.connected ? 'primary' : ''}" data-act="gen:suggested" ${why(k, 'Include at least one source')}>Generate Brief v${nN} from ${pl(k, 'suggested source')}</button>
+      <p class="muted">Uses every card marked Include or Review above${rev ? ` (${rev} marked Review ${rev === 1 ? 'is' : 'are'} carried as uncertainty)` : ''}. Excluded cards stay out.</p>
+      <div class="ws-genalt"><span class="muted">Or generate from:</span>
+        <button class="ws-link" data-act="gen:selection" ${why(nSel, 'Select cards on the canvas first')}>Only selected cards (${nSel})</button><span class="muted"> · just the cards selected on the canvas</span><br>
+        <button class="ws-link" data-act="gen:all" ${why(items.length)}>All ${pl(items.length, 'source')}</button><span class="muted"> · every accepted card, ignoring Include/Review/Exclude</span></div></div>`
+  }
   function briefPanel() {
     const g = L.gen, items = eligible(), prop = L.items.filter(i => i.proposed).length, nN = nextN()
     let out = ''
     if (!S.connected) out += `<div class="ws-sec"><div class="ux-offline" role="status">${icon('agent')}<span><b>Agent offline · manual work available.</b> Brief generation runs on your agent; keep collecting meanwhile. Connecting only connects; generation starts when you choose.</span><button class="btn primary" data-act="connect">Connect agent</button></div></div>`
     if (g && g.status !== 'done') {
-      const steps = ['Snapshot taken', 'Reading ' + g.ids.length + ' sources', 'Drafting nine sections', 'Linking citations']
+      const steps = ['Snapshot taken', 'Reading ' + pl(g.ids.length, 'source'), 'Drafting nine sections', 'Linking citations']
       out += `<div class="ws-sec ws-card ${g.status === 'interrupted' ? 'red' : 'purple'}"><div class="eyebrow">Brief v${g.n} · ${g.status === 'running' ? 'generating' : 'interrupted'}</div>
         <ol class="ws-steps">${steps.map((s, i) => `<li class="${g.progress >= (i + 1) * 25 ? 'ok' : g.progress >= i * 25 ? 'now' : ''}">${s}</li>`).join('')}</ol>
         <div class="ws-bar"><i style="width:${g.progress}%"></i></div>
@@ -545,7 +555,7 @@ export function mount(root, ctx) {
         <span class="ws-seg xs" role="group" aria-label="Use ${esc(it.title)}">${['include', 'review', 'exclude'].map(k => `<button data-act="pick:${it.id}:${k}" aria-pressed="${c === k}" class="${k}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</span></div>` }).join('') || '<p class="muted">Add material first.</p>'}</div>
       ${prop ? `<p class="muted">${pl(prop, 'proposed finding')} ${prop === 1 ? 'is' : 'are'} not eligible until accepted.</p>` : ''}
       ${L.threads.some(t => !t.resolved) ? `<p class="muted">${pl(L.threads.filter(t => !t.resolved).length, 'unresolved discussion')} will be carried as uncertainty.</p>` : ''}
-      <div class="ws-row wrap"><button class="btn ${S.connected ? 'primary' : ''}" data-act="gen:suggested" ${why(items.length)}>Generate from suggestion</button><button class="btn" data-act="gen:selection" ${why(L.sel.filter(i => item(i) && !item(i).proposed).length, 'Select artifacts on the canvas')}>From selection (${L.sel.filter(i => item(i) && !item(i).proposed).length})</button><button class="btn" data-act="gen:all" ${why(items.length)}>From all</button></div>
+      ${genChoice(items, why)}
       ${!S.connected ? `<p class="ux-reason">${OFFLINE}.</p>` : g && g.status !== 'done' ? '<p class="ux-reason">One generation at a time.</p>' : ''}</div>`
     out += `<div class="ws-sec"><div class="eyebrow">Versions</div>${L.versions.slice().reverse().map(v => `<div class="ws-ver"><div class="ws-tmeta"><b>${vLabel(v.n)}</b><span class="muted">${esc(v.by)} · ${esc(v.at)} · ${v.mode === 'suggested' ? 'suggested sources' : v.mode === 'revision' ? 'revision' : 'from ' + v.mode}</span><button class="btn sm" data-act="obrief:${v.n}">Open</button></div>
       <div class="ws-chips">${v.sources.map(([id, r]) => `<button class="ws-chip" data-act="cite:${id}:${r}" title="Open the exact revision cited">${esc(titleOf(id))} · r${r}</button>`).join('')}</div>
@@ -716,13 +726,13 @@ export function mount(root, ctx) {
       if (L.versions.some(v => v.req === g.id)) return // never two drafts for one request
       g.status = 'done'; j.finish?.(); delete g.job
       g.n = nextN() // the shared draft number is the single source; another view may have advanced it
-      L.versions.push({ n: g.n, req: g.id, mode: g.mode, at: now(), by: 'You', snap: g.snap, sources: g.sources, open: g.open })
+      L.versions.push({ n: g.n, req: g.id, mode: g.mode, at: now(), by: S.viewer || 'You', snap: g.snap, sources: g.sources, open: g.open })
       L.threads.forEach(t => { if (t.resolved) t.resolvedAfter = -1 })
       L.impact = null; L.pick = {}
       L.items.forEach(i => { if (i.flag) { i.flag = ''; } })
       log(`Generated Brief v${g.n} from ${g.sources.length} sources`)
       L.ready = g.n
-      update({ briefVersion: (S.briefVersion || 0) + 1 }) // stays in Workshop; the user opens the Brief when ready
+      update({ briefVersion: (S.briefVersion || 0) + 1, briefSources: g.sources.length }) // stays in Workshop; the user opens the Brief when ready
       if (!R_()) toast('Brief v' + g.n + ' ready · open it from Workshop')
     })
   }
