@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import type { v2 as modelV2 } from '@agent-board/model';
 import { DEFAULT_TIMEOUT_MS, durationOf, ownerOf, waitForEvents } from './agent-wait';
 import { deprecateInFolder, isV2Folder, promptForFolder, queueForFolder, replyToFolder, restoreInFolder, waitForV2Events, workingForFolder } from './v2';
 import { DEFAULT_WEB_DIR, startBoard } from './board';
@@ -24,7 +25,8 @@ Commands:
   invite <folder> --cancel <id>       cancel a personal invite before it is used
   join <invite link> <folder>         join a shared board into the folder, then watch it
   wait <folder>                       for agents: wait for the next event on the board for this
-                                      folder's agent, print it with the next step, and exit
+                                      folder's agent (including WORKSHOP BRIEF and UPDATE STORY),
+                                      print it with the next step, and exit
   prompt <folder>                     print the Connect-your-agent prompt for this watched folder
   queue <folder>                      for agents (v2): list open requests (queued and taken, with age)
                                       for this folder's agent and exit
@@ -42,7 +44,7 @@ Commands:
 Options for watch and join:
   --port <n>       port on 127.0.0.1 (default 4747)
   --name <name>    your name on the board (default: ~/.agent-board/config.json, then your OS user)
-  --side <side>    product or engineering (default: config, then product). Sales has no
+  --side <side>    product, engineering or qa (default: config, then product). Sales has no
                    agent: a sales person joins in the browser
   --app-url <URL>  the web app that invite links open (default: config appUrl, then
                    https://agent-board-9nb.pages.dev)
@@ -50,7 +52,7 @@ Options for watch and join:
   --quiet          do not log each file change
 
 Options for invite --for:
-  --side <side>     product, engineering or sales: the person can not change it, nor the name.
+  --side <side>     product, engineering, qa or sales: the person can not change it, nor the name.
                     Sales is the customer voice: they join in the browser, with no agent
   --uses <n>        how many devices it lets in (default 1)
   --expires <time>  how long it works, for example 7d or 12h (default 7d, at most 30d)
@@ -289,7 +291,7 @@ function deprecateCommand(args: string[]) {
   if (!existsSync(folder)) throw new Error(`Folder not found: ${folder}`);
   const me = resolveIdentity({ name: values.name?.trim() || ownerOf(folder) || undefined, side: values.side });
   const replacedBy = (values['replaced-by'] ?? '').split(',').map((x) => x.trim()).filter(Boolean);
-  const r = deprecateInFolder(folder, { task: positionals[1]!, by: me.name, side: me.side, reason: values.reason, replacedBy, moveLinks: values['move-links'] });
+  const r = deprecateInFolder(folder, { task: positionals[1]!, by: me.name, side: me.side as modelV2.PersonSide, reason: values.reason, replacedBy, moveLinks: values['move-links'] });
   const reps = r.replacedBy.length ? ` Replaced by ${r.replacedBy.map((t) => `${t.number} · ${t.title}`).join(', ')}.` : '';
   out(`Deprecated task ${r.task.number} · ${r.task.title}.${reps}`);
   if (values['move-links']) {
@@ -304,7 +306,7 @@ function restoreCommand(args: string[]) {
   const folder = here(positionals[0]!);
   if (!existsSync(folder)) throw new Error(`Folder not found: ${folder}`);
   const me = resolveIdentity({ name: values.name?.trim() || ownerOf(folder) || undefined, side: values.side });
-  const r = restoreInFolder(folder, { task: positionals[1]!, by: me.name, side: me.side });
+  const r = restoreInFolder(folder, { task: positionals[1]!, by: me.name, side: me.side as modelV2.PersonSide });
   out(`Restored task ${r.task.number} · ${r.task.title}.`);
   if (r.delivery === 'inbox') out('The running board applies it.');
 }

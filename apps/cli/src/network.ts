@@ -193,7 +193,7 @@ export async function startNetwork(o: NetworkOptions): Promise<BoardNetwork> {
   const log = o.log ?? (() => {});
   const pk = devicePk(o.device);
   const isCreator = o.cfg.root === pk;
-  const me = { name: o.identity.name, side: o.identity.side, kind: 'cli' as const };
+  const me = { name: o.identity.name, side: o.identity.side as import('@agent-board/sync/peer').Side, kind: 'cli' as const };
   if (isCreator) {
     if (boardIdOf(o.doc) !== o.cfg.boardId) throw new Error(`This folder holds board ${boardIdOf(o.doc)}, not ${o.cfg.boardId}`);
     const known = rootOf(o.doc);

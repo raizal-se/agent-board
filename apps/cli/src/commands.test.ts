@@ -23,7 +23,7 @@ describe('setup', () => {
 
   it('refuses a bad side', () => {
     const file = join(tempDir('ab-home-'), 'config.json');
-    expect(() => setupIdentity({ name: 'Dewi', side: 'design' }, file, dev)).toThrow(/product or engineering/);
+    expect(() => setupIdentity({ name: 'Dewi', side: 'design' }, file, dev)).toThrow(/product, engineering or qa/);
   });
 
   it('setup --side sales says that sales has no agent, and saves nothing', () => {

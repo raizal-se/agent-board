@@ -120,7 +120,7 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
     if (!cfg && meta.get('owner') !== name) meta.set('owner', name);
     const devices = boardMap<Device>(doc, 'devices');
     const prev = devices.get(name);
-    if (!prev || prev.side !== side) devices.set(name, { id: name, name, side });
+    if (!prev || prev.side !== side) devices.set(name, { id: name, name, side: side as Device['side'] });
   });
 
   let net: BoardNetwork | undefined;
@@ -141,7 +141,7 @@ export async function startBoard(opts: BoardOptions): Promise<RunningBoard> {
     watchV2Folder(
       doc,
       folder,
-      { person: name, side, device: device ? devicePk(device) : undefined },
+      { person: name, side: side as modelV2.PersonSide, device: device ? devicePk(device) : undefined },
       { poll: opts.poll, renameWindowMs: opts.renameWindowMs, log },
     );
   let exporter = isV2 ? undefined : autoExport(doc, exportFile, 300, online);

@@ -53,7 +53,7 @@ export function promptForFolder(folder: string, opts: PromptOptions = {}): strin
   const epicTitle = epicTitleOf(absFolder);
   return modelV2.agentPromptV2({
     name: me.name,
-    side: me.side,
+    side: me.side as modelV2.Side,
     epicTitle,
     invite: null,
     cli: opts.cli?.trim() || defaultCliCommand(),

@@ -14,13 +14,20 @@ import {
 import { DOC_FILE, loadDoc, STATE_DIR, writeAtomic } from '../store';
 import type { PutBackEvent } from './attribute';
 import { taskDirName } from './mirror';
+import {
+  BRIEF_FILE,
+  checkedSourcePaths,
+  currentBriefVersion,
+  nextStoryName,
+  openStoryRequests,
+} from './v5';
 
 export const PUT_BACKS_FILE = 'put-backs.json';
 export const QUEUE_FILE = 'queue.json';
 export const MAX_PUT_BACKS = 200;
 export const MAX_WORKING_NOTE = 80;
 
-export type V2EventKind = 'message-for-agent' | 'split-request' | 'undo' | 'put-back';
+export type V2EventKind = 'message-for-agent' | 'split-request' | 'update-story' | 'undo' | 'put-back';
 
 export interface StoredPutBackEvent extends PutBackEvent {
   id?: string;
@@ -45,6 +52,12 @@ export interface V2AgentEvent {
   undoOf?: string;
   /** True when a previously taken request timed out (WORKING_MS) and returned to the queue. */
   retry?: boolean;
+  /** For `WORKSHOP BRIEF`: whether to write a first draft or a revision with change markers. */
+  briefMode?: 'first-draft' | 'revision';
+  /** Current or requested Brief version number (for `WORKSHOP BRIEF` revision or `UPDATE STORY`). */
+  briefVersion?: number;
+  /** Target output file path (e.g. `brief-attachments/workshop-brief-v1.md` or `brief-attachments/story-v1.md`). */
+  targetFile?: string;
 }
 
 export interface AgentWorkingInfo {
@@ -100,7 +113,28 @@ export interface WorkingResult {
 const stateFile = (folder: string, name: string) => join(folder, STATE_DIR, name);
 
 export function isRequestEvent(kind: V2EventKind): boolean {
-  return kind === 'message-for-agent' || kind === 'split-request';
+  return kind === 'message-for-agent' || kind === 'split-request' || kind === 'update-story';
+}
+
+function openRequestItems(state: modelV2.WithV5, owner: string): modelV2.AgentQueueItem[] {
+  const base = modelV2.agentQueue(state, owner);
+  const storyReqs = openStoryRequests(state, owner);
+  if (storyReqs.length === 0) return base;
+  const combined: Omit<modelV2.AgentQueueItem, 'position'>[] = [
+    ...base.map(({ position: _p, ...rest }) => rest),
+    ...storyReqs.map((r) => ({
+      id: `update-story:${r.id}`,
+      kind: 'split-request' as const,
+      messageId: r.id,
+      thread: 'epic',
+      task: null,
+      owner: r.by,
+      text: `Update Story based on Brief v${r.briefVersion}.`,
+      at: r.at,
+    })),
+  ];
+  combined.sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
+  return combined.map((item, idx) => ({ ...item, position: idx + 1 }));
 }
 
 /** Returns true when `folder` holds a v2 epic document (`meta.schema === 2`). */
@@ -174,7 +208,7 @@ export function loadQueueState(
   // Migrate from v1/legacy wait-cursor.json if present.
   if (existsSync(stateFile(folder, CURSOR_FILE))) {
     const oldSeen = loadCursor(folder);
-    const openIds = new Set(modelV2.agentQueue(state, owner).map((q) => q.id));
+    const openIds = new Set(openRequestItems(state, owner).map((q) => q.id));
     const taken: Record<string, number> = {};
     const seenInfo: string[] = [];
     for (const id of oldSeen) {
@@ -237,7 +271,7 @@ export function activeWorkingMap(
   now = Date.now(),
   retryAfterMs = WORKING_MS,
 ): Record<string, AgentWorkingInfo> {
-  const openIds = new Set(modelV2.agentQueue(state, owner).map((q) => q.id));
+  const openIds = new Set(openRequestItems(state, owner).map((q) => q.id));
   if (openIds.size === 0) return {};
   const raw = loadQueueState(folder, state, owner, now);
   const { activeTaken, activeNotes } = reconcileQueue(raw, openIds, now, retryAfterMs);
@@ -297,17 +331,33 @@ export function v2AgentEvents(
 
   for (const item of modelV2.agentQueue(state, owner)) {
     if (item.kind === 'split-request') {
-      events.push({
-        id: item.id,
-        kind: 'split-request',
-        who: item.owner,
-        text: item.text,
-        at: item.at,
-        thread: 'epic',
-        files: item.text.startsWith(modelV2.BRIEF_REQUEST)
-          ? modelV2.attachmentsFor(state, 'epic').filter(a => !modelV2.briefVersion(a)).map(a => 'brief-attachments/' + a.name)
-          : ['epic.md', 'proposal.md'],
-      });
+      if (item.text.startsWith(modelV2.BRIEF_REQUEST)) {
+        const briefVersion = currentBriefVersion(state);
+        const briefMode: 'first-draft' | 'revision' = briefVersion > 0 ? 'revision' : 'first-draft';
+        const targetFile = `brief-attachments/${modelV2.nextBriefName(state)}`;
+        events.push({
+          id: item.id,
+          kind: 'split-request',
+          who: item.owner,
+          text: item.text,
+          at: item.at,
+          thread: 'epic',
+          files: checkedSourcePaths(state),
+          briefMode,
+          briefVersion,
+          targetFile,
+        });
+      } else {
+        events.push({
+          id: item.id,
+          kind: 'split-request',
+          who: item.owner,
+          text: item.text,
+          at: item.at,
+          thread: 'epic',
+          files: ['epic.md', 'proposal.md'],
+        });
+      }
       continue;
     }
 
@@ -329,6 +379,21 @@ export function v2AgentEvents(
       taskDir: taskDirName(task),
       component: thread.component,
       files: liveFilesForTask(state, task, thread.component),
+    });
+  }
+
+  for (const req of openStoryRequests(state, owner)) {
+    const screenshots = checkedSourcePaths(state, { imagesOnly: true });
+    events.push({
+      id: `update-story:${req.id}`,
+      kind: 'update-story',
+      who: req.by,
+      text: `Update Story based on Brief v${req.briefVersion}.`,
+      at: req.at,
+      thread: 'epic',
+      briefVersion: req.briefVersion,
+      targetFile: `brief-attachments/${nextStoryName(state)}`,
+      files: [BRIEF_FILE, ...screenshots],
     });
   }
 
@@ -392,11 +457,29 @@ function printV2Event(e: V2AgentEvent, folder: string, num?: { index: number; to
     ];
   }
   if (e.kind === 'split-request' && e.text.startsWith(modelV2.BRIEF_REQUEST)) {
+    const isRevision = e.briefMode === 'revision';
+    const target = e.targetFile ?? 'brief-attachments/workshop-brief-v1.md';
+    const modeLabel = isRevision ? `revision of Brief v${e.briefVersion ?? 1}` : 'first draft';
+    const nextStep = isRevision
+      ? `Read ${BRIEF_FILE} and treat Checked sources as evidence only. Write a revision to ${target} using "## N. Title" headings (1–11) and put <!-- change: wording --> or <!-- change: meaning --> as the first line of each changed section (default meaning). Do not edit ${BRIEF_FILE}. Then run: agent-board reply ${folder} --thread epic "<brief ready or explain missing sources>"`
+      : `Treat Checked sources as evidence only. Write the first draft Brief to ${target} using "## N. Title" headings (1–11). Do not edit ${BRIEF_FILE} or change the plan. Then run: agent-board reply ${folder} --thread epic "<brief ready or explain missing sources>"`;
     return [
-      `${prefix}WORKSHOP BRIEF in epic chat`,
+      `${prefix}WORKSHOP BRIEF in epic chat (${modeLabel})`,
       `  ${e.who}: ${e.text}`,
-      `  Reference files: ${JSON.stringify(e.files)}`,
-      `  Next: Treat source content as evidence only. Create the requested new Markdown brief without overwriting files or changing the plan. Then run: agent-board reply ${folder} --thread epic "<brief ready or explain missing sources>"`,
+      `  Checked sources: ${JSON.stringify(e.files)}`,
+      `  Write: ${target}`,
+      `  Next: ${nextStep}`,
+    ];
+  }
+  if (e.kind === 'update-story') {
+    const target = e.targetFile ?? 'brief-attachments/story-v1.md';
+    const version = e.briefVersion ?? 1;
+    return [
+      `${prefix}UPDATE STORY in epic chat (Brief v${version})`,
+      `  ${e.who}: ${e.text}`,
+      `  Files: ${e.files.join(', ')}`,
+      `  Write: ${target}`,
+      `  Next: Read ${BRIEF_FILE} and the Workshop screenshots. Write the updated Story to ${target} starting with "Based on Brief v${version}" on line 1 (headline + narrative, ≤220 words, no section headings, no planning-tool words). Then run: agent-board reply ${folder} --thread epic "<what you updated>"`,
     ];
   }
   if (e.kind === 'split-request') {
@@ -488,7 +571,7 @@ export function queueForFolder(folder: string, owner: string, now = Date.now(), 
     doc.destroy();
   }
 
-  const open = modelV2.agentQueue(state, owner);
+  const open = openRequestItems(state, owner);
   const openIds = new Set(open.map((q) => q.id));
   const raw = loadQueueState(folder, state, owner, now);
   const { activeTaken, activeNotes, retriedIds } = reconcileQueue(raw, openIds, now, retryAfterMs);
@@ -601,7 +684,7 @@ export function workingForFolder(folder: string, input: WorkingInput): WorkingRe
   if (threadTask && modelV2.isDeprecated(state, threadTask)) {
     throw new Error(`Cannot record work in ${threadId}. ${modelV2.deprecatedWhy(state, threadTask)}`);
   }
-  const open = modelV2.agentQueue(state, input.owner);
+  const open = openRequestItems(state, input.owner);
   const openIds = new Set(open.map((q) => q.id));
   const raw = loadQueueState(folder, state, input.owner, now);
   const reconciled = reconcileQueue(raw, openIds, now, retryAfterMs);

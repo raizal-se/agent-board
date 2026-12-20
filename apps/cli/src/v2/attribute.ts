@@ -12,6 +12,7 @@ import {
   taskDirName,
   type MirrorFs,
 } from './mirror';
+import { BRIEF_FILE, BRIEF_READ_ONLY_WHY, canonicalBriefMarkdown } from './v5';
 
 export type V2SealKind = 'version' | 'lease' | 'rename';
 
@@ -419,6 +420,15 @@ export function onFileSaved(
   const at = now();
   const byAgent = me.byAgent ?? true;
 
+  if (rel === BRIEF_FILE) {
+    const state = modelV2.readEpic(doc);
+    const briefMd = canonicalBriefMarkdown(state);
+    if (briefMd === null) return { result: 'ignored' };
+    restoreTextFile(fs, root, rel, briefMd);
+    opts.onPutBack?.({ path: rel, component: null, title: 'Brief', why: BRIEF_READ_ONLY_WHY, at });
+    return { result: 'put-back', why: BRIEF_READ_ONLY_WHY };
+  }
+
   // Never echo back text that the mirror just wrote.
   if (isEchoFromMirror(root, rel, text, fs)) {
     return { result: 'ignored', unchanged: true };
@@ -426,6 +436,12 @@ export function onFileSaved(
 
   const state = modelV2.readEpic(doc);
   const personActor = personActorFor(state, me);
+
+  if (rel === BRIEF_FILE) {
+    restoreTextFile(fs, root, rel, canonicalBriefMarkdown(state));
+    opts.onPutBack?.({ path: rel, component: null, title: 'Brief', why: BRIEF_READ_ONLY_WHY, at });
+    return { result: 'put-back', why: BRIEF_READ_ONLY_WHY };
+  }
 
   if (rel === 'epic.md') {
     const perm = modelV2.can('edit-summary', personActor, state);
@@ -749,6 +765,15 @@ export function onFileDeleted(
   const at = now();
   const byAgent = me.byAgent ?? true;
 
+  if (rel === BRIEF_FILE) {
+    const state = modelV2.readEpic(doc);
+    const briefMd = canonicalBriefMarkdown(state);
+    if (briefMd === null) return { result: 'ignored' };
+    restoreTextFile(fs, root, rel, briefMd);
+    opts.onPutBack?.({ path: rel, component: null, title: 'Brief', why: BRIEF_READ_ONLY_WHY, at });
+    return { result: 'put-back', why: BRIEF_READ_ONLY_WHY };
+  }
+
   const slash = rel.indexOf('/');
   if (slash <= 0 || rel.indexOf('/', slash + 1) !== -1) return { result: 'ignored' };
   const dir = rel.slice(0, slash);
@@ -942,6 +967,10 @@ export class V2FileTracker {
 
   unlink(path: string): void {
     const rel = normalizeRel(path);
+    if (rel === BRIEF_FILE) {
+      onFileDeleted(this.doc, this.root, rel, this.me, this.opts);
+      return;
+    }
     if (parseAttachmentRelPath(rel)) {
       onAttachmentDeleted(this.doc, this.root, rel, this.me, this.opts);
       return;
