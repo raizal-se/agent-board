@@ -35,6 +35,8 @@ test('Lena raises a question on §4: it Blocks, appears once in §10 linked to �
 test('an assumption needs text and an owner; then the item is Assumed and shows in §9', async ({ browser }) => {
   team = await V5Team.start(browser);
   const ines = await adoptFirstDraft(team);
+  await team.page('Theo'); // the owner must be someone on the board
+  await go(ines, 'Brief');
   const text = 'Is weekend traffic in scope? q-' + Date.now();
   const row = await raiseQuestion(ines, 's6', text);
 
@@ -45,7 +47,9 @@ test('an assumption needs text and an owner; then the item is Assumed and shows 
   await expect(statusWord(openQuestion(ines, text), 'Blocks')).toBeVisible();
 
   await ines.getByRole('textbox', { name: 'Assumption', exact: true }).last().fill('Weekend traffic is out of scope for the first release.');
-  await selectPerson(ines.getByRole('combobox', { name: 'Owner', exact: true }).last(), 'Theo');
+  const owner = ines.getByRole('combobox', { name: 'Owner', exact: true }).last();
+  await expect(owner.locator('option', { hasText: 'Theo' })).toHaveCount(1, { timeout: 20_000 });
+  await selectPerson(owner, 'Theo');
   await save.click();
   await expect(statusWord(openQuestion(ines, text), 'Assumed')).toBeVisible();
   await expect(briefSection(ines, 's9')).toContainText('Weekend traffic is out of scope for the first release.');
