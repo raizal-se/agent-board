@@ -11,17 +11,17 @@ const PENDING = 'pending' // capture name meaning "no screenshot of v2.7.0 UI ex
 
 // ── Original delta: PR titles became commit titles, which the existing release process lists ──
 const PR = {
-  300: { orig: 'feat(for-you): mark items read when opened (#300)', title: 'Mark For-you items read when opened', author: 'Kai', task: '', sha: '', merged: '18 Dec 16:00', feature: 'for-you' },
-  301: { orig: 'feat(model): needsYou returns every action; preview takes the first three (#301)', title: 'needsYou returns every action; preview takes the first three', author: 'Theo', task: 'OR-1', sha: '', merged: '18 Dec 16:20', feature: 'for-you' },
-  302: { orig: 'feat(web): Story and Workshop workspaces with a Brief v1 reader (#302)', title: 'Story and Workshop workspaces with a Brief v1 reader', author: 'Ines', task: '', sha: '', merged: '18 Dec 17:05', feature: 'workshop' },
-  303: { orig: 'feat(cli): WORKSHOP BRIEF requests list brief-attachments (#303)', title: 'WORKSHOP BRIEF requests list brief-attachments', author: 'Theo', task: '', sha: '', merged: '18 Dec 17:30', feature: 'workshop' },
-  304: { orig: 'feat(web): For you opens the complete grouped list (#304)', title: 'For you opens the complete grouped list', author: 'Kai', task: 'OR-2', sha: '', merged: '18 Dec 18:10', feature: 'for-you' },
-  305: { orig: 'feat(web): Plan review opens the brief at its approvals (#305)', title: 'Plan review opens the brief at its approvals', author: 'Kai', task: 'OR-3', sha: '', merged: '19 Dec 07:50', feature: 'for-you' },
+  300: { orig: 'feat(for-you): mark items read when opened (#300)', title: 'Mark For-you items read when opened', author: 'Kai', task: '', sha: '3c81f0a', merged: '18 Dec 16:00', feature: 'for-you' },
+  301: { orig: 'feat(model): needsYou returns every action; preview takes the first three (#301)', title: 'needsYou returns every action; preview takes the first three', author: 'Theo', task: 'OR-1', sha: '5e2d7b4', merged: '18 Dec 16:20', feature: 'for-you' },
+  302: { orig: 'feat(web): Story and Workshop workspaces with a Brief v1 reader (#302)', title: 'Story and Workshop workspaces with a Brief v1 reader', author: 'Ines', task: '', sha: '8a90c13', merged: '18 Dec 17:05', feature: 'workshop' },
+  303: { orig: 'feat(cli): WORKSHOP BRIEF requests list brief-attachments (#303)', title: 'WORKSHOP BRIEF requests list brief-attachments', author: 'Theo', task: '', sha: '1f4e6d9', merged: '18 Dec 17:30', feature: 'workshop' },
+  304: { orig: 'feat(web): For you opens the complete grouped list (#304)', title: 'For you opens the complete grouped list', author: 'Kai', task: 'OR-2', sha: '9b37a2e', merged: '18 Dec 18:10', feature: 'for-you' },
+  305: { orig: 'feat(web): Plan review opens the brief at its approvals (#305)', title: 'Plan review opens the brief at its approvals', author: 'Kai', task: 'OR-3', sha: 'd06c4f8', merged: '19 Dec 07:50', feature: 'for-you' },
   306: { orig: 'feat(web): confirm or reject suggested links inside For you (#306)', title: 'Confirm or reject suggested links inside For you', author: 'Kai', task: 'OR-3', sha: '', merged: '19 Dec 08:40', feature: 'for-you' },
-  307: { orig: 'feat(model): accept PPTX attachments (#307)', title: 'Accept PPTX attachments', author: 'Theo', task: '', sha: '', merged: '18 Dec 18:40', feature: 'platform' },
-  308: { orig: 'feat(web): markdown renders Workshop images by filename (#308)', title: 'Markdown renders Workshop images by filename', author: 'Ines', task: '', sha: '', merged: '19 Dec 08:05', feature: 'workshop' },
-  309: { orig: 'hotfix(web): restore task-map zoom controls above the workspace tabs (#309)', title: 'Restore task-map zoom controls above the workspace tabs', author: 'Kai', task: '', sha: '', merged: '19 Dec 09:40', feature: 'task-map', hotfix: true },
-  310: { orig: 'revert: mark For-you items read when opened (#310)', title: 'Revert #300', author: 'Kai', task: '', sha: '', merged: '19 Dec 08:20', feature: 'for-you', reverts: 300 },
+  307: { orig: 'feat(model): accept PPTX attachments (#307)', title: 'Accept PPTX attachments', author: 'Theo', task: '', sha: '6a1b8c3', merged: '18 Dec 18:40', feature: 'platform' },
+  308: { orig: 'feat(web): markdown renders Workshop images by filename (#308)', title: 'Markdown renders Workshop images by filename', author: 'Ines', task: '', sha: '0e9f5d7', merged: '19 Dec 08:05', feature: 'workshop' },
+  309: { orig: 'hotfix(web): restore task-map zoom controls above the workspace tabs (#309)', title: 'Restore task-map zoom controls above the workspace tabs', author: 'Kai', task: '', sha: 'b7e2d51', merged: '19 Dec 09:40', feature: 'task-map', hotfix: true },
+  310: { orig: 'revert: mark For-you items read when opened (#310)', title: 'Revert #300', author: 'Kai', task: '', sha: 'c4d2a61', merged: '19 Dec 08:20', feature: 'for-you', reverts: 300 },
   311: { orig: 'test(model): OR-4 count fixture, more than 3 items plus a pending plan approval (#311)', title: 'OR-4 count fixture (more than 3 items plus a pending plan approval)', author: 'Theo', task: 'OR-4', sha: '', merged: '19 Dec 10:00', feature: 'for-you' },
   312: { orig: 'feat(cli): agent-board queue shows Workshop brief requests (#312)', title: '`agent-board queue` shows Workshop brief requests', author: 'Theo', task: '', sha: '', merged: '19 Dec 10:05', feature: 'platform' },
   313: { orig: 'feat(web): invite a missing approver (#313)', title: 'Invite a missing approver', author: 'Ines', task: 'OR-5', sha: '', merged: '', feature: 'for-you', open: true },
@@ -56,14 +56,16 @@ const REL = {
 }
 
 // Production deploys from main; staging is the CF Pages preview of build/v2.
+// sha is the deployed revision. A successful deploy without one is shown as unverified, never as live.
+// Revisions for v2.7.0 (a41c9e2), the #309 hotfix (b7e2d51) and the v2.7.0 PR merge commits are illustrative.
 const DEPLOYS = [
   { rel: 'v2.5.0', env: 'staging', at: '17 Dec', result: 'ok', sha: 'e88f8c4' },
   { rel: 'v2.5.0', env: 'production', at: '18 Dec', result: 'ok', sha: 'e88f8c4' },
   { rel: 'v2.6.0', env: 'staging', at: '18 Dec 14:40', result: 'ok', sha: '37a00c8' },
   { rel: 'v2.6.0', env: 'production', at: '18 Dec 15:00', result: 'ok', sha: '37a00c8' },
-  { rel: 'v2.7.0', env: 'staging', ver: 'v2.7.0', at: '19 Dec 08:50', result: 'ok', sha: '', delivery: true },
-  { rel: 'v2.7.0', env: 'production', ver: 'v2.7.0', at: '19 Dec 09:10', result: 'ok', sha: '', delivery: true, note: 'Planned #306 is missing from this deploy.' },
-  { rel: 'v2.7.0', env: 'production', ver: 'v2.7.0 + hotfix #309', at: '19 Dec 09:55', result: 'ok', sha: '', delivery: true, hotfix: 309, note: 'Hotfix #309 made directly in production · not on staging (preview) or in the v2.7.0 tag' },
+  { rel: 'v2.7.0', env: 'staging', ver: 'v2.7.0', at: '19 Dec 08:50', result: 'ok', sha: 'a41c9e2', delivery: true },
+  { rel: 'v2.7.0', env: 'production', ver: 'v2.7.0', at: '19 Dec 09:10', result: 'ok', sha: 'a41c9e2', delivery: true, note: 'Planned #306 is missing from this deploy.' },
+  { rel: 'v2.7.0', env: 'production', ver: 'v2.7.0 + hotfix #309', at: '19 Dec 09:55', result: 'ok', sha: 'b7e2d51', delivery: true, hotfix: 309, note: 'Hotfix #309 made directly in production · not on staging (preview) or in the v2.7.0 tag' },
   { rel: 'v2.7.1-rc.1', env: 'staging', ver: 'v2.7.1-rc.1', at: '19 Dec 10:20', result: 'fail', sha: '', delivery: true, afterSync: true, note: 'The v2-team e2e timed out when a second peer joined. Preview stays on v2.7.0.' },
   { rel: 'v2.7.1-rc.1', env: 'production', ver: 'v2.7.1', at: 'Planned · 22 Dec', result: 'planned', sha: '', delivery: true, note: 'Only if the candidate passes.' },
 ]
@@ -232,7 +234,7 @@ export function mount(root, ctx) {
 
   // ── small renderers ──
   const tag = (tone, text, icon) => `<span class="ev-tag ev-${tone}">${icon ? I(icon) : ''}${E(text)}</span>`
-  const status = (r, at) => r === 'planned' ? tag('info', at && /^Planned/.test(at) ? at : 'Planned · ' + (at || '22 Dec')) : r === 'ok' ? tag('ok', 'Deployed', 'check') : r === 'fail' ? tag('fail', 'Deployment failed', 'close') : r === 'stale' ? tag('stale', 'Out-of-date evidence') : r === 'pending' ? tag('info', 'Waiting to go live') : r === 'missing' ? tag('warn', 'Missing from deploy') : tag('unknown', 'Unknown')
+  const status = (r, at) => r === 'unverified' ? tag('stale', 'Deployed · unverified (no revision recorded)') : r === 'planned' ? tag('info', at && /^Planned/.test(at) ? at : 'Planned · ' + (at || '22 Dec')) : r === 'ok' ? tag('ok', 'Deployed', 'check') : r === 'fail' ? tag('fail', 'Deployment failed', 'close') : r === 'stale' ? tag('stale', 'Out-of-date evidence') : r === 'pending' ? tag('info', 'Waiting to go live') : r === 'missing' ? tag('warn', 'Missing from deploy') : tag('unknown', 'Unknown')
   const go = (page, id, label, cls = 'ev-link', aria = '') => `<button type="button" class="${cls}" data-act="go" data-arg="${E(page + '/' + id)}"${aria ? ` aria-label="${E(aria)}"` : ''}>${label}</button>`
   const pv = (page, id, label) => `<button type="button" class="ev-ref" data-act="preview" data-arg="${E(page + '/' + id)}" title="Preview ${E(label)}">${I('expand')}<span class="ev-sr">Preview ${E(label)}</span></button>`
   const taskHover = t => { const x = (S.tasks || []).find(y => y.id === t); return x ? [t + ' · ' + x.title, taskStatus(t), x.owner + (x.prs.length ? ' · PR ' + x.prs.map(n => '#' + n).join(', ') : ' · no linked PR') + (x.after.length ? ' · after ' + x.after.join(', ') : '')].join(' · ') : t }
@@ -247,12 +249,19 @@ export function mount(root, ctx) {
   const releasesVisible = () => Object.keys(REL).filter(v => delivered() || !REL[v].delivery)
   const deploysFor = v => DEPLOYS.filter(d => d.rel === v && (delivered() || !d.delivery))
   const outage = () => !!L.outage
-  const depStatus = d => (outage() && d.afterSync ? 'unknown' : d.result)
+  const depStatus = d => (outage() && d.afterSync ? 'unknown' : d.result === 'ok' && !d.sha ? 'unverified' : d.result)
+  const liveProd = () => DEPLOYS.filter(d => d.env === 'production' && d.delivery && d.result === 'ok').pop()
   const D = S.dates || {}
   const NOW = D.now || '19 Dec 10:42'
   const PLANNED = D.candidate || 'Planned · 22 Dec'
   const envTip = e => e === 'staging' ? 'Staging (also called preview): a test copy of Agent Board built from build/v2. People check changes here before they go live.' : e === 'production' ? 'Production: the live Agent Board everyone uses, built from main.' : ''
   const envName = (e, label) => `<span class="ev-envtip" title="${E(envTip(e))}">${E(label || e)}</span>`
+  const viewer = () => S.viewer || 'You'
+  const roleOf = n => (S.people || []).find(p => p.name === n)?.role || ''
+  const actor = (n = viewer()) => n + (roleOf(n) ? ' · ' + roleOf(n) : '')
+  const simActor = n => n === viewer() ? actor(n) : actor(n) + ' (simulated by ' + viewer() + ')'
+  const D07_AGREED = 'Agreed · Theo · Engineering and You · Product, 18 Dec'
+  const seededBy = t => String(t).replace(/ · You$/, ' · ' + actor('You'))
   const agentOff = () => (S.connected ? '' : ' disabled title="Connect your agent to use this"')
   const agreedText = () => 'Agreed: ' + (unit() || 'unit chosen') + ' (You + Theo)'
   const taskStatus = t => (t === 'OR-4' && S.agreed ? 'Ready to start' : (S.tasks || []).find(x => x.id === t)?.status || '')
@@ -273,7 +282,7 @@ export function mount(root, ctx) {
     if (view === 'release') return sel === 'main' ? ['Unreleased on main', 'Merged changes not yet in a release.'] : [sel + ' · ' + REL[sel].title, REL[sel].summary]
     return heads[view]
   }
-  const [h1, lede] = headFor()
+  const [h1, lede] = !delivered() && !empty() ? ['Release history', 'Nothing is deployed in this scenario yet.'] : headFor()
   root.innerHTML = `<div class="ux-ev">
     <header class="ev-head">
       <div class="ev-head-text">
@@ -296,10 +305,11 @@ export function mount(root, ctx) {
   function renderAnswer() {
     const el = region('answer')
     if (!el) return
-    if (empty() || !(view === 'releases' || view === 'release')) { el.innerHTML = ''; return }
-    const live = delivered()
-      ? `<b>Live in production:</b> v2.7.0 + hotfix #309 · missing #306 (planned in v2.7.0) · deployed ${E(D.release || '19 Dec 09:10')}`
-      : `<b>Live in production:</b> v2.6.0 · deployed 18 Dec 15:00`
+    if (!delivered() || !(view === 'releases' || view === 'release')) { el.innerHTML = ''; return }
+    const lp = liveProd(), base = DEPLOYS.find(d => d.rel === 'v2.7.0' && d.env === 'production')
+    const live = lp && lp.sha
+      ? `<b>Live in production:</b> v2.7.0 + hotfix #309 · missing #306 (planned in v2.7.0) · deployed ${E(base.at)} · running revision <span class="ev-mono">${E(lp.sha)}</span>`
+      : `<b>Production · deployed, unverified (no revision recorded):</b> ${E(lp ? lp.ver : 'v2.7.0')} · ${E(base.at)}`
     const st = L.cand
     const next = !delivered() ? '<b>Next:</b> no release candidate yet'
       : outage() ? `<b>Next:</b> v2.7.1-rc.1 · result unknown since the ${LAST_SYNC} sync`
@@ -314,7 +324,7 @@ export function mount(root, ctx) {
     if (delivered() && (view === 'candidate' || (view === 'release' && sel === 'v2.7.1-rc.1'))) {
       h = outage() ? tag('unknown', 'rc.1 result unknown since the ' + LAST_SYNC + ' sync')
         : tag('fail', 'rc.1 failed · ' + (D.rcFailed || '19 Dec 10:20'), 'close') + (L.cand.rerun ? ' ' + tag('ok', 'Passing rerun recorded (simulated)', 'check') : '') + ' ' + tag('info', 'v2.7.1 production · ' + PLANNED)
-    } else if (delivered() && view === 'release' && sel === 'v2.7.0') h = tag('ok', 'Deployed to production · ' + (D.release || '19 Dec 09:10'), 'check') + ' ' + tag('warn', 'Hotfix #309 · ' + (D.hotfix || '19 Dec 09:55'))
+    } else if (delivered() && view === 'release' && sel === 'v2.7.0') h = status(depStatus(DEPLOYS.find(d => d.rel === 'v2.7.0' && d.env === 'production'))) + ' ' + tag('muted', 'Production · ' + DEPLOYS.find(d => d.rel === 'v2.7.0' && d.env === 'production').at) + ' ' + tag('warn', 'Hotfix #309 · ' + (D.hotfix || '19 Dec 09:55'))
     el.innerHTML = h
   }
   function renderBanner() {
@@ -323,7 +333,7 @@ export function mount(root, ctx) {
     if (!b) return
     let h = ''
     if (outage()) h += `<div class="ev-notice ev-notice-warn" role="status"><b>GitHub unavailable.</b> Showing what GitHub last reported at ${LAST_SYNC}. Anything after that is marked Unknown, not failed. Links to GitHub are paused. <button type="button" class="btn quiet" data-act="retrySync">Retry sync</button></div>`
-    if (delivered() && view !== 'missing') h += `<div class="ev-notice"><span><b>Projection.</b> Tags v2.7.0 and later, PRs #300–#313 and their deploys are illustrative. v2.5.0 and v2.6.0 use the repository’s real commits.</span></div>`
+    if (delivered() && view !== 'missing') h += `<div class="ev-notice"><span><b>Projection.</b> Tags v2.7.0 and later, PRs #300–#313, their deploys and recorded revisions are illustrative. v2.5.0 and v2.6.0 use the repository’s real commits.</span></div>`
     if (!S.connected && !empty()) h += `<div class="ux-offline" role="status">${I('agent')}<span><b>Agent offline · manual work available.</b> The list of changes, deployments, evidence and verification stay usable. Grouping, explanations and investigation need an agent.</span><button type="button" class="btn primary" data-act="connect">Connect agent</button></div>`
     b.innerHTML = h
   }
@@ -352,7 +362,7 @@ export function mount(root, ctx) {
         <div class="eyebrow">${envName('production', 'Production · the live app')}</div>
         <h3>${go('evolution', prodRel, prodRel, 'ev-link ev-strong')}</h3>
         <p>${delivered() ? `Deployed ${E(D.release || '19 Dec 09:10')} without the planned #306. <b>Hotfix #309</b> followed at ${E((D.hotfix || '19 Dec 09:55').replace(/^19 Dec /, ''))} and exists only in production. Next: v2.7.1, ${E(PLANNED)}, only if the candidate passes.` : 'Deployed 18 Dec 15:00. Nothing newer is released.'}</p>
-        ${delivered() ? tag('ok', 'Deployed', 'check') + ' ' + tag('warn', 'Hotfix made directly in production') + ' ' + tag('warn', 'Missing #306') : tag('ok', 'Deployed', 'check')}
+        ${delivered() ? status(depStatus(liveProd())) + (liveProd().sha ? ' ' + tag('muted', 'Revision ' + liveProd().sha) : '') + ' ' + tag('warn', 'Hotfix made directly in production') + ' ' + tag('warn', 'Missing #306') : tag('ok', 'Deployed', 'check')}
       </article>
       <article class="ev-env">
         <div class="eyebrow">${envName('staging', 'Staging · test copy (preview)')}</div>
@@ -415,6 +425,14 @@ export function mount(root, ctx) {
         </div>
         ${r.thumb ? `<div class="ev-rel-shot">${img(r.thumb, v + ' · ' + CAPTION)}</div>` : ''}
       </article></li>`
+  }
+  // Planning scenario: nothing is deployed yet, so no release, production or candidate facts.
+  function planningState() {
+    return `<section class="ev-emptystate">
+      <h2>Nothing deployed yet</h2>
+      <p>The plan is still being agreed and no task has been merged or deployed. Releases, what runs in staging and production, and release candidates appear here after the first deploy.</p>
+      <div class="ev-actions">${go('plan', '', 'Open Plan map', 'btn primary')}${go('tasks', '', 'Open Task map', 'btn')}</div>
+    </section>`
   }
   function emptyState() {
     return `<section class="ev-emptystate">
@@ -520,17 +538,17 @@ export function mount(root, ctx) {
       ${editing ? `<textarea class="ev-input" rows="3" data-on="draft" data-arg="${c.id}" aria-label="Explanation for ${E(c.title)}">${E(it.draft ?? text)}</textarea>` : `<p>${E(text)}</p>`}
       ${shot}
       <div class="ev-origs"><span class="ev-small muted">Groups ${c.refs.length} original ${c.refs.length > 1 ? 'entries' : 'entry'}:</span>${c.refs.map(k => `<code class="ev-orig">${E(entry(k).orig)}</code>`).join('')}</div>
-      <div class="ev-links">${c.refs.filter(k => typeof k === 'number').map(k => go('evolution', 'PR-' + k, 'PR #' + k)).join('')}${c.task ? ref('tasks', c.task, c.task, 'Task · ' + taskTitle(c.task)) : ''}${c.decision ? ref('plan', c.decision, 'Decision ' + c.decision, 'Plan decision') : ''}${FEATURE_LINKS.includes(c.feature) ? go('features', c.feature, 'Feature comparison →') : ''}</div>
+      <div class="ev-links">${c.refs.filter(k => typeof k === 'number').map(k => go('evolution', 'PR-' + k, 'PR #' + k)).join('')}${c.task ? ref('tasks', c.task, c.task, 'Task · ' + taskTitle(c.task)) : ''}${c.decision ? ref('plan', c.decision, 'Decision ' + c.decision, 'Plan decision') + (c.decision === 'D07' ? `<span class="ev-small muted">${D07_AGREED}</span>` : '') : ''}${FEATURE_LINKS.includes(c.feature) ? go('features', c.feature, 'Feature comparison →') : ''}</div>
       ${pub ? '' : `<div class="ev-change-actions">${editing ? `<button type="button" class="btn primary" data-act="saveEdit" data-arg="${c.id}">Save</button><button type="button" class="btn quiet" data-act="cancelEdit" data-arg="${c.id}">Cancel</button>`
         : `${it.state === 'approved' ? `<button type="button" class="btn" data-act="unapprove" data-arg="${c.id}">Undo approval</button>` : `<button type="button" class="btn primary" data-act="approve" data-arg="${c.id}">${I('check')} Approve</button>`}<button type="button" class="btn" data-act="edit" data-arg="${c.id}">Edit</button><button type="button" class="btn quiet" data-act="regen" data-arg="${c.id}"${agentOff()}>Regenerate</button>`}</div>`}
     </article>`
   }
   function publishedNotes(r, snap) {
-    return `<section class="ev-sec"><div class="ev-sec-head"><h2>Illustrated notes</h2>${tag('ok', 'Published ' + r.published)}</div>
+    return `<section class="ev-sec"><div class="ev-sec-head"><h2>Illustrated notes</h2>${tag('ok', 'Published ' + seededBy(r.published))}</div>
       ${r.notes.map(n => `<article class="ev-change ev-approved"><h3>${E(n.title)}</h3><p>${E(n.text)}</p>
         ${snap === 'current' && n.laterBy && delivered() ? `<p>${tag('warn', n.laterTag)} ${E(n.laterText)} #301 and ${prRef(n.laterBy)}. ${go('evolution', 'v2.7.0', 'Open v2.7.0 →')}</p>` : ''}
         <div class="ev-links">${n.refs.map(prRef).join('')}</div></article>`).join('')}
-      ${snap === 'current' && delivered() ? `<div class="ev-amend"><div class="eyebrow">Proposed amendment · ${E(r.amendment.at)} · publishes ${E(r.amendment.publish)}</div><p>${E(r.amendment.text)}</p></div>`
+      ${snap === 'current' && delivered() ? `<div class="ev-amend"><div class="eyebrow">Proposed amendment · ${E(seededBy(r.amendment.at))} · publishes ${E(r.amendment.publish)}</div><p>${E(r.amendment.text)}</p></div>`
         : snap === 'current' ? `<p class="ev-small muted">No amendments yet. Later corrections appear here; the snapshot as released stays intact.</p>`
           : `<p class="ev-small muted">Showing the snapshot as released on ${E(r.date)}. Switch to Current state to see later amendments.</p>`}
     </section>`
@@ -567,7 +585,9 @@ export function mount(root, ctx) {
     ]
     const st = L.recon
     if (!delivered()) return ''
-    return `<section class="ev-sec"><div class="ev-sec-head"><h2>Planned vs deployed</h2><span class="ev-small muted">The plan is kept as is · checked against the production deploy of 19 Dec 09:10</span></div>
+    const target = DEPLOYS.find(d => d.rel === 'v2.7.0' && d.env === 'production')
+    if (!target.sha) return `<section class="ev-sec"><div class="ev-sec-head"><h2>Planned vs deployed</h2></div><p>${tag('unknown', 'Cannot reconcile: no deployed revision recorded')} The production deploy of ${E(target.at)} has no revision, so its contents cannot be compared with the plan.</p></section>`
+    return `<section class="ev-sec"><div class="ev-sec-head"><h2>Planned vs deployed</h2><span class="ev-small muted">The plan is kept as is · checked against the production deploy of ${E(target.at)} · revision <span class="ev-mono">${E(target.sha)}</span></span></div>
       <div class="ev-recon">
         <div><div class="eyebrow">Candidate (as planned)</div><ul>${planned.map(k => `<li class="${observed.includes(k) ? '' : 'ev-miss'}">${prRef(k)} ${E(entry(k).title)}</li>`).join('')}</ul></div>
         <div><div class="eyebrow">Observed in production</div><ul>${observed.map(k => `<li class="${planned.includes(k) ? '' : 'ev-extra'}">${prRef(k)} ${E(entry(k).title)}</li>`).join('')}<li class="ev-extra">${prRef(309)} ${E(PR[309].title)}</li></ul></div>
@@ -576,7 +596,7 @@ export function mount(root, ctx) {
         const s = st[i.id] || {}
         return `<li><div>${tag(i.tone, i.label)} <b>${E(i.title)}</b><p class="ev-small">${E(i.text)}</p>
           ${i.id === 'missing' ? `<p class="ev-small">${ref('tasks', 'OR-3', 'OR-3 · partly deployed', 'Task · Open each item at its object')} ${go('features', 'for-you', 'For-you step →')}</p>` : ''}
-          ${s.ack ? `<p class="ev-small">${tag('ok', 'Acknowledged', 'check')} by you${s.follow ? ' · follow-up ' + E(s.follow) + ' drafted' : ''}</p>` : s.follow ? `<p class="ev-small">Follow-up ${E(s.follow)} drafted</p>` : ''}
+          ${s.ack ? `<p class="ev-small">${tag('ok', 'Acknowledged', 'check')} by ${E(s.by || actor())}${s.at ? ' · ' + E(s.at) : ''}${s.follow ? ' · follow-up ' + E(s.follow) + ' drafted' : ''}</p>` : s.follow ? `<p class="ev-small">Follow-up ${E(s.follow)} drafted</p>` : ''}
           ${i.id === 'unexpected' && S.labelReviewed ? `<p class="ev-small">${tag('ok', 'Feature map: expected change, linked to #302 · follow-up to rename the dashboard button')}</p>` : ''}
           ${s.agent ? `<p class="ev-agentnote ev-small">Agent finding, for review: ${E(s.agent)}</p>` : L.jobs['recon-' + i.id] === 'running' ? `<p class="ev-small">${tag('agent', 'Investigating…')}</p>` : L.pending['recon-' + i.id] ? `<p class="ev-small">${tag('agent', 'Request kept')} Connect an agent to send it.</p>` : ''}</div>
           <div class="ev-change-actions">${s.ack ? '' : `<button type="button" class="btn" data-act="ack" data-arg="${i.id}">Acknowledge</button>`}${s.follow ? '' : `<button type="button" class="btn quiet" data-act="follow" data-arg="${i.id}">Create follow-up</button>`}${s.agent ? '' : `<button type="button" class="btn quiet" data-act="investigate" data-arg="${i.id}"${agentOff()}>${I('agent')} Investigate</button>`}</div></li>`
@@ -589,7 +609,7 @@ export function mount(root, ctx) {
         <li>${tag(S.labelReviewed ? 'ok' : 'warn', S.labelReviewed ? 'Reviewed' : 'Open')} “Plan review” label ${S.labelReviewed ? 'classified as an expected change, linked to #302. Follow-up: rename the dashboard button.' : 'still awaits review.'} ${go('features', 'plan-review-label', 'Feature map →')}</li>
         <li>${tag(S.agreed ? 'ok' : unit() ? 'info' : 'warn', S.agreed ? 'Decided' : unit() ? 'Proposed' : 'Open')} What the badge counts (U12) ${S.agreed ? '· ' + E(agreedText()) + '. OR-4 can proceed.' : unit() ? '“' + E(unit()) + '” proposed, awaiting Theo.' : 'not yet decided.'} ${ref('plan', 'count', 'U12', 'What does the For-you badge count?')} Later work: ${prRef(311)}</li>
         <li>${tag('info', 'Forward')} #311 and #312 wait in v2.7.1-rc.1. ${go('evolution', 'main', 'Unreleased →')}</li>
-        <li>${tag('muted', 'Backward')} Requirement: ${ref('workshop', 'roadmap', 'Roadmap source', 'Handoff pilot · Implementation roadmap')} · ${ref('workshop', 'finding', 'Agent finding', 'Where the preview hides items')} · ${ref('brief', 'v' + (S.published || 1), 'Published Brief v' + (S.published || 1), 'Brief')} · ${ref('plan', 'D07', 'D07', 'One rule derives the list and the preview')}</li>
+        <li>${tag('muted', 'Backward')} Requirement: ${ref('workshop', 'roadmap', 'Roadmap source', 'Handoff pilot · Implementation roadmap')} · ${ref('workshop', 'finding', 'Agent finding', 'Where the preview hides items')} · ${ref('brief', 'v' + (S.published || 1), 'Published Brief v' + (S.published || 1), 'Brief')} · ${ref('plan', 'D07', 'D07', 'One rule derives the list and the preview')} <span class="ev-small muted">${D07_AGREED}</span></li>
       </ul></section>`
     if (sel === 'v2.6.0') return `<section class="ev-sec ev-current"><h2>Since release · current state</h2>
       <ul class="ev-trace">
@@ -637,7 +657,7 @@ export function mount(root, ctx) {
           </section>
           <section class="ev-sec"><h2>Trace</h2><ul class="ev-tracelist">
             ${p.task ? `<li><span class="eyebrow">Task</span>${ref('tasks', p.task, p.task + ' · ' + taskTitle(p.task), 'Task')}</li>` : '<li><span class="eyebrow">Task</span><span class="muted">None linked</span></li>'}
-            ${change && change.decision ? `<li><span class="eyebrow">Decision</span>${ref('plan', change.decision, change.decision === 'D07' ? 'D07 · One rule derives the list and the preview' : 'D08 · Reading an item leaves it outstanding', 'Plan decision')}</li>` : ''}
+            ${change && change.decision ? `<li><span class="eyebrow">Decision</span>${ref('plan', change.decision, change.decision === 'D07' ? 'D07 · One rule derives the list and the preview · ' + D07_AGREED : 'D08 · Reading an item leaves it outstanding', 'Plan decision')}</li>` : ''}
             ${sel === 304 ? `<li><span class="eyebrow">Decision</span>${ref('plan', 'D09', 'D09 · The badge opens the full list', 'Plan decision')}</li>` : ''}
             ${sel === 311 ? `<li><span class="eyebrow">${S.agreed ? 'Decision' : 'Open question'}</span>${ref('plan', 'count', 'U12 · What does the For-you badge count?', S.agreed ? agreedText() + ' · OR-4 can proceed' : 'Blocks OR-4')}</li>` : ''}
             ${featLink ? `<li><span class="eyebrow">Changed step</span>${ref('features', featLink, featLink === 'for-you' ? 'For-you journey comparison' : '“Plan review” label', 'Feature map')}</li>` : ''}
@@ -833,7 +853,7 @@ export function mount(root, ctx) {
     const autoTone = s.auto.tone === 'ok' ? tag('ok', 'Automated', 'check') : s.auto.tone === 'stale' ? tag('stale', 'Automated · out of date') : s.auto.tone === 'warn' ? tag('warn', 'Automated · flagged') : tag('unknown', 'Automated · unknown')
     const envNote = s.id === 'zoom' ? (env === 'staging' ? 'Preview lacks hotfix #309: expect the overlap here.' : 'Production carries hotfix #309.') : s.id === 'links' && env === 'production' ? '#306 is missing from this deploy: expect the step to be absent.' : ''
     return `<article class="ev-step">
-      <div class="ev-step-head"><span class="eyebrow">Step ${i + 1} of ${list.length} · ${s.kind} · ${E(s.rel)}</span>${r ? tag(r.status === 'verified' ? 'ok' : r.status === 'issue' ? 'fail' : 'muted', 'Manual · ' + r.status) : tag('muted', 'Manual · not checked')}</div>
+      <div class="ev-step-head"><span class="eyebrow">Step ${i + 1} of ${list.length} · ${s.kind} · ${E(s.rel)}</span>${r ? tag(r.status === 'verified' ? 'ok' : r.status === 'issue' ? 'fail' : 'muted', 'Manual · ' + r.status) + (r.by ? ` <span class="ev-small muted">${E(r.by)} · ${E(r.at)}${r.reason ? ' · ' + E(r.reason) : ''}</span>` : '') : tag('muted', 'Manual · not checked')}</div>
       <h2>${E(s.title)}</h2>
       ${prodBlocked ? `<div class="ev-notice ev-notice-warn">${E(vRel())} is not in production yet. Verify on staging, or wait until it goes live.</div>` : ''}
       ${envNote ? `<div class="ev-notice ev-notice-warn">${E(envNote)}</div>` : ''}
@@ -886,18 +906,18 @@ export function mount(root, ctx) {
       <p class="ev-small muted">A build ships everything already merged on its branch. Deferring an area here records intent; the PRs stay merged until reverted. Commit SHAs and deployment results still need separate evidence.</p>
       ${active.length < RC_AREAS.length ? `<div class="ev-notice ev-notice-warn">Deferred changes stay merged and unreleased. They are not in this candidate’s readiness.</div>` : ''}
       <section class="ev-sec"><h2>Change areas</h2><div class="ev-svc">
-        ${RC_AREAS.map(s => `<div class="ev-svcrow ${st.defer[s.id] ? 'ev-deferred' : ''}"><b>${E(s.id)}</b><span class="ev-mono">v2.7.0 → v2.7.1-rc.1</span><span>${s.prs.length} PR ${s.prs.length > 1 ? 'entries' : 'entry'}</span><span>Owner ${s.owner}: ${st.owners[s.id] ? tag('ok', 'Responded', 'check') : tag('muted', 'Awaiting response')}</span>
+        ${RC_AREAS.map(s => `<div class="ev-svcrow ${st.defer[s.id] ? 'ev-deferred' : ''}"><b>${E(s.id)}</b><span class="ev-mono">v2.7.0 → v2.7.1-rc.1</span><span>${s.prs.length} PR ${s.prs.length > 1 ? 'entries' : 'entry'}</span><span>Owner ${s.owner}: ${st.owners[s.id] ? tag('ok', 'Responded', 'check') + `<span class="ev-small muted"> ${E(st.owners[s.id].by || '')}</span>` : tag('muted', 'Awaiting response')}</span>
           <span class="ev-svcact">${st.owners[s.id] ? '' : `<button type="button" class="btn quiet" data-act="owner" data-arg="${E(s.id)}">Record response</button>`}<button type="button" class="btn quiet" data-act="defer" data-arg="${E(s.id)}">${st.defer[s.id] ? 'Include area' : 'Defer area'}</button></span></div>`).join('')}
       </div><p class="ev-small muted">Silence is not approval. An area ships only after its owner explicitly responds.</p></section>
       <section class="ev-sec"><div class="ev-sec-head"><h2>Scope</h2><div class="ev-segs" role="group" aria-label="Scope view"><button type="button" class="ev-seg ${st.view === 'area' ? 'on' : ''}" data-act="cview" data-arg="area">By area</button><button type="button" class="ev-seg ${st.view === 'change' ? 'on' : ''}" data-act="cview" data-arg="change">By change</button></div></div>
-        ${st.view === 'area' ? RC_AREAS.map((s, n) => `<details class="ev-svcdetail" ${n === 0 ? 'open' : ''}><summary><b>${E(s.id)}</b> · ${E(s.task)} · ${s.prs.length} ${s.prs.length > 1 ? 'entries' : 'entry'} ${st.defer[s.id] ? tag('muted', 'Deferred') : ''}</summary><ul class="ev-rclist">${s.prs.map(k => rcRow(k, s.id)).join('')}</ul></details>`).join('')
+        ${st.view === 'area' ? RC_AREAS.map((s, n) => `<details class="ev-svcdetail" ${n === 0 ? 'open' : ''}><summary><b>${E(s.id)}</b> · ${E(s.task)} · ${s.prs.length} ${s.prs.length > 1 ? 'entries' : 'entry'} ${st.defer[s.id] ? tag('muted', 'Deferred') + `<span class="ev-small muted"> ${E(st.defer[s.id].by)} · ${E(st.defer[s.id].reason)}</span>` : ''}</summary><ul class="ev-rclist">${s.prs.map(k => rcRow(k, s.id)).join('')}</ul></details>`).join('')
           : `<ul class="ev-rclist">${[...new Set(RC_AREAS.flatMap(s => s.prs))].sort((a, b) => a - b).map(k => rcRow(k)).join('')}</ul>`}
       </section>
       <section class="ev-sec"><h2>Readiness</h2><ul class="ev-checks">
         <li><span class="ev-level">Required</span><div><b>U12 before #311 ships</b><br>${S.agreed ? tag('ok', 'U12 ' + agreedText(), 'check') : st.req ? tag('ok', st.req === 'hold' ? 'Hold #311 until U12' : 'Ship the fixture only; the badge is unchanged', 'check') : tag('warn', 'Question open')}
           <p class="ev-small">${S.agreed ? '#311 merged before U12 was agreed; the fixture already counts each action. OR-4 can proceed.' : '#311 merged ahead of the decision on what the badge counts. OR-4 stays blocked until U12 is agreed.'} ${ref('plan', 'count', 'U12', 'What does the For-you badge count?')} ${ref('tasks', 'OR-4', 'OR-4', 'Task · Badge counts the agreed unit')}</p>
           ${S.agreed ? '' : st.req ? `<button type="button" class="btn quiet" data-act="creq" data-arg="">Reopen</button>` : `<div class="ev-change-actions"><button type="button" class="btn" data-act="creq" data-arg="hold">Hold #311 until U12</button><button type="button" class="btn" data-act="creq" data-arg="fixture">Ship the fixture only</button></div>`}</div></li>
-        <li><span class="ev-level">Required</span><div><b>v2-team e2e on the preview build</b><br>${outage() ? tag('unknown', 'Unknown since last sync') : st.rerun ? tag('ok', 'Passing rerun recorded', 'check') : tag('fail', 'Failed: timed out when a second peer joined', 'close')}
+        <li><span class="ev-level">Required</span><div><b>v2-team e2e on the preview build</b><br>${outage() ? tag('unknown', 'Unknown since last sync') : st.rerun ? tag('ok', 'Passing rerun recorded', 'check') + `<span class="ev-small muted"> ${E(st.rerun.by || '')} · ${E(st.rerun.at || '')}</span>` : tag('fail', 'Failed: timed out when a second peer joined', 'close')}
           <p class="ev-small">The failed run is a deployment failure, not out-of-date evidence. ${go('evolution', 'v2.7.1-rc.1', 'Open the failed build →')}</p>
           ${st.rerun ? '<button type="button" class="btn quiet" data-act="crerun">Clear rerun</button>' : '<button type="button" class="btn" data-act="crerun">Record a passing rerun (simulated)</button>'}</div></li>
         <li><span class="ev-level">Can be waived</span><div><b>OR-6 second-role suite</b><br>${st.risk ? tag('info', 'Risk accepted') : tag('warn', 'No recorded run · needs acceptance')}
@@ -950,7 +970,7 @@ export function mount(root, ctx) {
     stopReplay()
     const m = region('main')
     if (!m) return
-    m.innerHTML = view === 'releases' ? viewReleases() : view === 'release' ? viewRelease() : view === 'pr' ? viewPR() : view === 'features' ? viewFeatures()
+    m.innerHTML = !delivered() && !empty() ? planningState() : view === 'releases' ? viewReleases() : view === 'release' ? viewRelease() : view === 'pr' ? viewPR() : view === 'features' ? viewFeatures()
       : view === 'prs' ? viewPRs() : view === 'compare' ? viewCompare() : view === 'verify' ? viewVerify() : view === 'candidate' ? viewCandidate() : missing()
     renderBanner()
   }
@@ -1020,11 +1040,11 @@ export function mount(root, ctx) {
     publishCancel: () => { L.notes.confirming = false; renderMain() },
     publish: () => {
       L.notes.confirming = false
-      L.notes.status = 'published'; L.notes.published = NOW + ' · You'
+      L.notes.status = 'published'; L.notes.published = NOW + ' · ' + actor()
       CHANGES.forEach(c => { if ((L.notes.items[c.id] || {}).state !== 'approved') delete L.notes.items[c.id] })
       toast('Notes published. Deployment history unchanged.'); renderMain()
     },
-    ack: a => { L.recon[a] = { ...(L.recon[a] || {}), ack: true }; renderMain() },
+    ack: a => { L.recon[a] = { ...(L.recon[a] || {}), ack: true, by: actor(), at: NOW }; renderMain() },
     follow: a => { const n = newTask(); L.recon[a] = { ...(L.recon[a] || {}), follow: n + ' (draft)' }; toast(`${n} drafted and linked to v2.7.0`); renderMain() },
     investigate: a => {
       if (a === 'rc') return runJob('rc', 'Investigate failed preview build v2.7.1-rc.1', 1500, () => {})
@@ -1046,7 +1066,7 @@ export function mount(root, ctx) {
     vresume: () => { const env = L.verify.filter.env; L.verify.filter.feature = 'all'; L.verify.filter.kind = 'all'; L.verify.idx = Math.max(0, relSteps().findIndex(x => !L.verify.results[x.id + '@' + env])); renderMain() },
     vmark: a => {
       const list = stepsFiltered(), v = L.verify, s = list[clampIdx(list)]
-      v.results[s.id + '@' + v.filter.env] = { status: a }
+      v.results[s.id + '@' + v.filter.env] = { status: a, by: actor(), at: NOW, reason: a === 'skipped' ? 'No reason given' : '' }
       if (v.idx < list.length - 1) v.idx++
       else toast(relSteps().every(x => v.results[x.id + '@' + v.filter.env]) ? 'All steps checked on ' + v.filter.env : 'End of list. Resume to finish unchecked steps.')
       renderMain()
@@ -1057,17 +1077,17 @@ export function mount(root, ctx) {
       const list = stepsFiltered(), v = L.verify, s = list[clampIdx(list)]
       const nid = newTask()
       v.issues.push({ id: nid, title: s.title + ' · ' + v.filter.env, note: v.issueDraft, shot: !!v.issueShot, feature: s.feature, ref: s.ref, env: v.filter.env, rel: s.rel })
-      v.results[s.id + '@' + v.filter.env] = { status: 'issue', task: nid }
+      v.results[s.id + '@' + v.filter.env] = { status: 'issue', task: nid, by: actor(), at: NOW }
       v.issueOpen = ''; v.issueDraft = ''; v.issueShot = false
       toast(`${nid} drafted · linked to ${s.rel}, ${s.feature} and the original change`)
       renderMain()
     },
-    owner: a => { L.cand.owners[a] = true; renderMain() },
-    defer: a => { L.cand.defer[a] = !L.cand.defer[a]; renderMain() },
+    owner: a => { const o = RC_AREAS.find(x => x.id === a); L.cand.owners[a] = { by: simActor(o ? o.owner : viewer()), at: NOW }; renderMain() },
+    defer: a => { L.cand.defer[a] = L.cand.defer[a] ? false : { by: actor(), at: NOW, reason: 'No reason given' }; renderMain() },
     cview: a => { L.cand.view = a; renderMain() },
     creq: a => { L.cand.req = a; renderMain() },
     crisk: () => { L.cand.risk = true; renderMain() },
-    crerun: () => { L.cand.rerun = !L.cand.rerun; renderMain() },
+    crerun: () => { L.cand.rerun = L.cand.rerun ? false : { by: actor() + ' (simulated)', at: NOW }; renderMain() },
   }
   const inputs = {
     outage: t => { L.outage = t.checked; renderMain() },

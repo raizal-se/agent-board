@@ -85,6 +85,38 @@
   border-radius: 3px;
 }
 
+.ux-story .story-accepted-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ux-story .story-accepted-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.ux-story .story-previous-box {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--wash);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ux-story .story-previous-box p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
 /* Scope & Version Sticky Bar */
 .ux-story .story-topbar {
   position: sticky;

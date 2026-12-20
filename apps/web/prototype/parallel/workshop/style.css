@@ -320,3 +320,4 @@
   .ux-workshop .ws-seg button,.ux-workshop .ws-zoom button,.ux-workshop .btn.quiet.sm{min-width:40px}
 }
 .ux-workshop .ws-seg button:focus-visible,.ux-workshop .ws-tabs button:focus-visible,.ux-workshop .ws-link:focus-visible,.ux-workshop .ws-chip:focus-visible{outline:2px solid var(--blue);outline-offset:2px;position:relative;z-index:1}
+.ux-workshop .ws-acc{color:var(--muted)}

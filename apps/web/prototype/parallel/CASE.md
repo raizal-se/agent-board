@@ -435,5 +435,5 @@ All were copied from `docs/demo/v2-0N-*.png`. They were captured on 2026-12-15 a
 
 - Evolution: exact merge times for #300–#312 within 18 Dec 16:00 – 19 Dec 08:40, except #311 at 19 Dec 10:00 and #312 at 19 Dec 10:05; commit `7d3f0b2` sits in the same window.
 - Evolution: staging deploys of v2.6.0 (14:40) and v2.7.0 (19 Dec 08:50).
-- For you counts pending agent proposals as actions, so the Delivery badge starts at 5 (3 actions + Theo's agent's 2 Story proposals).
+- For you counts pending agent proposals as actions, so the Delivery badge starts at 4 (U12 decision, the "Plan review" label review, and Theo's agent's 2 Story proposals). You has no Brief sections left to review in v2.
 - Workshop artifact viewer route: `#workshop/<base>/a/<artifact>`.

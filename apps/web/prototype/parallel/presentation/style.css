@@ -1032,6 +1032,28 @@
   border-color: #d6d9d2;
 }
 
+.ux-presentation .pres-edit-note {
+  font-size: 12px;
+  color: var(--p-muted);
+}
+
+.ux-presentation .pres-plan-propose {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  border: 1px solid #c5d7f2;
+  background: #f0f5fc;
+  font-size: 12px;
+}
+
+.ux-presentation .pres-plan-propose[hidden] {
+  display: none;
+}
+
 /* Full-screen Present Mode */
 .ux-presentation.is-present {
   background: #111312;

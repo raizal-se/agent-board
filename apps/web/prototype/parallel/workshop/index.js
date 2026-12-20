@@ -63,7 +63,7 @@ function seed(L, S, cap) {
       'Out of scope: alerts outside the board and read or unread state.'] })
     add({ id: 'board', type: 'image', title: bd?.title || 'Epic board · For you 3', path: bd?.path || 'docs/demo/v2-01-epic-board.png', x: 800, y: 380, img: 'ab-epic-board', ref: 'product', by: 'Theo', at: '17 Dec 16:34',
       revs: { 1: { img: 'ab-epic-board', note: 'For you 3 · Needs you lists three rows' } }, text: [bd?.text || 'The badge reads For you 3 and Needs you lists three rows.'] })
-    add({ id: 'finding', type: 'finding', title: fd?.title || 'Where the preview hides items · Agent finding', path: fd?.path || 'packages/model/src/v2/rules/needs-you.ts', x: 440, y: 640, by: 'Theo’s agent', at: '17 Dec 16:52', proposed: false, sources: ['board', 'roadmap'], text: [
+    add({ id: 'finding', type: 'finding', title: fd?.title || 'Where the preview hides items · Agent finding', path: fd?.path || 'packages/model/src/v2/rules/needs-you.ts', x: 440, y: 640, by: 'Theo’s agent', at: '17 Dec 16:52', proposed: false, acceptedBy: 'Theo · Engineering', acceptedAt: '17 Dec', sources: ['board', 'roadmap'], text: [
       'Code fact: needsYou returns at most three items (max ?? 3, line 58) and EpicBoard passes needs.length as the badge count (line 138 at 37a00c8). Questions are grouped per task.',
       'Recommendation: derive the full list once and count each action.',
       'Unverified: what Product means by “one action”.'] })
@@ -98,6 +98,7 @@ function seed(L, S, cap) {
       { by: 'Theo', what: 'Added Epic board · For you 3 from the Product Workshop', at: '17 Dec 16:34' },
       { by: 'Theo', what: 'Started Investigate on the roadmap and the board', at: '17 Dec 16:50' },
       { by: 'Theo’s agent', what: 'Added Where the preview hides items', at: '17 Dec 16:52' },
+      { by: 'Theo · Engineering', what: 'Accepted finding “Where the preview hides items”', at: '17 Dec' },
     ].concat(L.versions.map(v => ({ by: v.by, what: 'Generated Brief v' + v.n + ' · snapshot saved', at: v.at })))
   }
 }
@@ -125,6 +126,11 @@ export function mount(root, ctx) {
   if (L.scenario !== S.scenario || !L.items) seed(L, S, cap)
   // Shared rules (CASE.md §0): U12 from agreed and the shared unit only; versions from briefVersion/published only.
   const isEmpty = () => S.scenario === 'empty'
+  // Actor: every record names the shell's current viewer with their role (never a hard-coded "You").
+  const me = () => S.viewer || 'You'
+  const roleOf = name => (S.people || []).find(p => p.name === name)?.role || ''
+  const actor = (name = me()) => roleOf(name) ? name + ' · ' + roleOf(name) : name
+  const simulated = name => actor(name) + ' (simulated by ' + me() + ')'
   const unit = () => S['ex' + 'piry'] || '' // the shared U12 unit key from sample.js (spelled out of the old-case word check)
   const agreed = () => !!S.agreed && !!unit()
   const AGREED = () => `Agreed: ${unit()} (You + Theo)`
@@ -135,8 +141,8 @@ export function mount(root, ctx) {
   const syncVersions = () => { // another view may have advanced the draft number
     const have = L.versions.length ? L.versions[L.versions.length - 1].n : 0
     for (let n = have + 1; n <= (S.briefVersion || 0) && L.items.length; n++) {
-      const snap = snapshot(L, 'Auto · Brief v' + n, true, 'You')
-      L.versions.push({ n, mode: 'suggested', at: snap.at, snap: snap.id, by: 'You', sources: eligibleNow().map(i => [i.id, i.rev]), open: L.threads.filter(t => !t.resolved).length })
+      const snap = snapshot(L, 'Auto · Brief v' + n, true, actor())
+      L.versions.push({ n, mode: 'suggested', at: snap.at, snap: snap.id, by: actor(), sources: eligibleNow().map(i => [i.id, i.rev]), open: L.threads.filter(t => !t.resolved).length })
     }
   }
   const eligibleNow = () => L.items.filter(i => !i.proposed)
@@ -195,9 +201,11 @@ export function mount(root, ctx) {
   const vp = $('.ws-vp'), world = $('.ws-world'), itemsEl = $('.ws-items'), linksG = $('.ws-links g'), labelsEl = $('.ws-labels'), groupsEl = $('.ws-groups'), ghostsEl = $('.ws-ghosts')
   const selbar = $('.ws-selbar'), banner = $('.ws-banner'), marquee = $('.ws-marquee'), menu = $('.ws-menu'), emptyEl = $('.ws-empty'), viewer = $('.ws-viewer'), productEl = $('.ws-product')
   const item = id => L.items.find(i => i.id === id)
-  const titleOf = id => (id === 'workshop' ? 'Whole Workshop' : item(id) ? (item(id).u12 && S.agreed && S['ex' + 'piry'] ? 'Decided · U12' : item(id).title) : 'Removed artifact')
+  const titleOf = id => (id === 'workshop' ? 'Whole Workshop' : item(id) ? item(id).title : 'Removed artifact')
   const mineRunning = () => L.assign.filter(a => a.mine && a.status === 'running')
-  const log = what => { L.log.push({ by: 'You', what, at: now() }); if (L.tab === 'history') renderPanel() }
+  // A text change is a new revision; image items with a revision map carry the current entry forward.
+  function bumpRev(it) { const r = (it.rev || 1) + 1; if (it.revs) it.revs[r] = Object.assign({}, it.revs[it.rev] || {}); it.rev = r }
+  const log = what => { L.log.push({ by: actor(), what, at: now() }); if (L.tab === 'history') renderPanel() }
 
   // ---------- geometry ----------
   const sizeOf = it => it.sz[it.mode] || SIZE[it.mode][it.type] || SIZE[it.mode].any
@@ -271,7 +279,7 @@ export function mount(root, ctx) {
     const shown = m === 'expanded' ? paras : paras.slice(0, it.type === 'note' ? 2 : 2)
     return `<div class="ws-text">${shown.map((p, i) => `<p>${esc(p)}${m === 'expanded' && it.type === 'doc' ? ` <button class="ws-ppin" data-act="pin:${it.id}:Paragraph ${i + 1}" aria-label="Pin question to paragraph ${i + 1}">?</button>` : ''}</p>`).join('')}${m !== 'expanded' && paras.length > shown.length ? '<p class="muted">…</p>' : ''}</div>`
   }
-  const dispTitle = it => it.u12 && agreed() ? 'Decided · U12' : it.title
+  const dispTitle = it => it.title // status lives in the U12 chip, derived from shared state
   function itemHTML(it) {
     const [w, h] = sizeOf(it), open = threadsOn(it.id).length, wk = working(it.id)
     const cls = ['ws-item', 't-' + it.type, 'm-' + it.mode, L.sel.includes(it.id) && 'sel', it.proposed && 'proposed', it.flag && 'flagged', wk.length && 'busy', L.connectFrom === it.id && 'from'].filter(Boolean).join(' ')
@@ -281,7 +289,7 @@ export function mount(root, ctx) {
       <h3>${esc(dispTitle(it))}</h3>${it.u12 ? `<span class="ws-u12 ${agreed() ? 'ok' : ''}">${esc(agreed() ? AGREED() : 'Undecided · holds up OR-4')}</span>` : ''}
       ${it.flag ? `<button class="ws-flag" data-act="flag:${it.id}">${esc(it.flag)}</button>` : ''}
       <div class="ws-ib">${body(it)}</div>
-      <footer class="ws-if"><span>${esc(it.by)}</span>${open ? `<button class="ws-disc" data-act="disc:${it.id}" title="Open discussions">${open} open</button>` : ''}${wk.map(a => `<span class="ws-work">${esc(a.mine ? 'Your agent' : a.owner)} · ${esc(a.action)} ${a.progress}%</span>`).join('')}</footer>
+      <footer class="ws-if"><span>${esc(it.by)}${it.acceptedBy ? ` · <span class="ws-acc">accepted by ${esc(it.acceptedBy)} · ${esc(it.acceptedAt || '')}</span>` : ''}</span>${open ? `<button class="ws-disc" data-act="disc:${it.id}" title="Open discussions">${open} open</button>` : ''}${wk.map(a => `<span class="ws-work">${esc(a.mine ? 'Your agent' : a.owner)} · ${esc(a.action)} ${a.progress}%</span>`).join('')}</footer>
       <span class="ws-rs" data-rs aria-hidden="true"></span>
     </article>`
   }
@@ -450,7 +458,7 @@ export function mount(root, ctx) {
     if (ids.length === 1) {
       const it = item(ids[0]), ts = L.threads.filter(t => t.target === it.id)
       return `<div class="ws-sec"><div class="eyebrow">${esc(KIND[it.type])}${it.ref ? ' · referenced from Product Workshop' : ''}</div><h2>${esc(dispTitle(it))}</h2>
-        <p class="muted">Added by ${esc(it.by)} · ${esc(it.at)}${it.revs ? ' · revision ' + it.rev : ''}</p>${it.path ? `<p class="muted"><code>${esc(it.path)}</code></p>` : ''}${it.u12 ? `<div class="ws-note ${agreed() ? 'green' : 'amber'}">${agreed() ? esc(AGREED()) + '. OR-4 can proceed.' : 'Undecided. OR-4 is blocked by U12 until You and Theo agree.'}<div class="ws-row"><button class="btn sm" data-act="u12">Open U12 in Plan map</button></div></div>` : ''}
+        <p class="muted">Added by ${esc(it.by)} · ${esc(it.at)}${it.acceptedBy ? ' · accepted by ' + esc(it.acceptedBy) + ' · ' + esc(it.acceptedAt || '') : ''}${it.revs ? ' · revision ' + it.rev : ''}</p>${it.path ? `<p class="muted"><code>${esc(it.path)}</code></p>` : ''}${it.u12 ? `<div class="ws-note ${agreed() ? 'green' : 'amber'}">${agreed() ? esc(AGREED()) + '. OR-4 can proceed.' : 'Undecided. OR-4 is blocked by U12 until You and Theo agree.'}<div class="ws-row"><button class="btn sm" data-act="u12">Open U12 in Plan map</button></div></div>` : ''}
         ${it.flag ? `<div class="ws-note amber">${esc(it.flag)}<div class="ws-row"><button class="btn sm" data-act="flag:${it.id}">Compare revisions</button></div></div>` : ''}
         ${it.proposed ? `<div class="ws-note purple">Proposed by ${esc(it.by)}. Accept to make it eligible for the Brief.<div class="ws-row"><button class="btn sm primary" data-act="facc:${it.id}">Accept</button><button class="btn sm" data-act="fdis:${it.id}">Dismiss</button></div></div>` : ''}
         ${it.proposed || it.type === 'note' || it.type === 'finding' ? `<label class="ws-field"><span>Edit text</span><textarea rows="3" data-edit="${it.id}">${esc(it.text.join('\n\n'))}</textarea></label>` : ''}
@@ -595,7 +603,7 @@ export function mount(root, ctx) {
       out += `<div class="ws-sec ws-card"><div class="eyebrow">Compare “${esc(sv.name)}” with now</div>${rows}${added ? `<p class="muted">${pl(added, 'artifact')} added since. Restoring one artifact leaves everyone else’s work in place.</p>` : '<p class="muted">Restoring one artifact leaves everyone else’s work in place.</p>'}</div>`
     }
     out += `<div class="ws-sec"><div class="eyebrow">Try collaboration</div><p class="muted">Simulate a teammate working on the same canvas.</p><div class="ws-row wrap"><button class="btn sm" data-act="simmove">Kai moves the M1 flow</button><button class="btn sm" data-act="simrev">Theo revises a shared source</button></div></div>`
-    out += `<div class="ws-sec"><div class="eyebrow">Activity</div><ol class="ws-log">${L.log.slice().reverse().map(e => `<li><b>${esc(e.by)}</b> ${esc(e.what)} <span class="muted">${esc(e.at)}</span></li>`).join('')}</ol></div>`
+    out += `<div class="ws-sec"><div class="eyebrow">Activity</div><ol class="ws-log">${L.log.slice().reverse().map(e => `<li><b>${esc(e.by.includes('·') || /agent/.test(e.by) ? e.by : actor(e.by))}</b> ${esc(e.what)} <span class="muted">${esc(e.at)}</span></li>`).join('')}</ol></div>`
     return out
   }
 
@@ -681,7 +689,7 @@ export function mount(root, ctx) {
   function startAssign(req) {
     const j = ctx.job ? ctx.job(req.action + ' · ' + req.ids.map(titleOf).join(', ')) : (S.connected ? { finish() {}, fail() {} } : null)
     if (!j) { L.pending = req; toast('Agent offline · request saved as pending'); L.tab = 'agents'; renderPanel(); return }
-    const a = { id: req.id || uid('a'), owner: 'You', mine: true, action: req.action, ids: req.ids, instr: req.instr, note: req.instr, status: 'running', progress: 4, job: j, at: now() }
+    const a = { id: req.id || uid('a'), owner: me(), mine: true, action: req.action, ids: req.ids, instr: req.instr, note: req.instr, status: 'running', progress: 4, job: j, at: now() }
     L.assign = L.assign.filter(x => x.id !== a.id).concat(a)
     log(`Asked your agent to ${req.action.toLowerCase()} ${req.ids.length} artifacts`)
     req.ids.forEach(renderItem); refresh()
@@ -724,7 +732,7 @@ export function mount(root, ctx) {
     const pool = mode === 'all' ? eligible() : mode === 'selection' ? L.sel.map(item).filter(i => i && !i.proposed) : mode === 'revision' ? eligible().filter(i => choiceOf(i) !== 'exclude') : eligible().filter(i => choiceOf(i) !== 'exclude')
     if (!pool.length) return toast('Choose at least one source')
     const n = nextN()
-    const snap = snapshot(L, 'Auto · Brief v' + n, true)
+    const snap = snapshot(L, 'Auto · Brief v' + n, true, actor())
     L.gen = { id: uid('g'), n, mode, ids: pool.map(i => i.id), sources: pool.map(i => [i.id, i.rev]), snap: snap.id, open: L.threads.filter(t => !t.resolved).length, status: 'running', progress: 0, retries: 0 }
     log(`Started Brief v${n} from ${pool.length} sources · snapshot saved`)
     runGen()
@@ -739,10 +747,11 @@ export function mount(root, ctx) {
       if (L.versions.some(v => v.req === g.id)) return // never two drafts for one request
       g.status = 'done'; j.finish?.(); delete g.job
       g.n = nextN() // the shared draft number is the single source; another view may have advanced it
-      L.versions.push({ n: g.n, req: g.id, mode: g.mode, at: now(), by: S.viewer || 'You', snap: g.snap, sources: g.sources, open: g.open })
+      L.versions.push({ n: g.n, req: g.id, mode: g.mode, at: now(), by: actor(), snap: g.snap, sources: g.sources, open: g.open })
       L.threads.forEach(t => { if (t.resolved) t.resolvedAfter = -1 })
       L.impact = null; L.pick = {}
-      L.items.forEach(i => { if (i.flag) { i.flag = ''; } })
+      const used = new Set(g.ids)
+      L.items.forEach(i => { if (i.flag && used.has(i.id)) i.flag = '' }) // items left out keep their change flag
       log(`Generated Brief v${g.n} from ${g.sources.length} sources`)
       L.ready = g.n; L.result = g.n; L.genAgain = false
       const at = L.versions.at(-1).at
@@ -786,12 +795,12 @@ export function mount(root, ctx) {
     tnew: () => {
       const text = (L.drafts.thread || '').trim(); if (!text) return toast('Write the question first')
       const target = L.viewer ? L.viewer.id : L.sel.length === 1 ? L.sel[0] : 'workshop'
-      L.threads.push({ id: uid('t'), target, anchor: L.anchor?.id === target ? L.anchor.part : '', text, by: 'You', replies: [], resolved: false })
+      L.threads.push({ id: uid('t'), target, anchor: L.anchor?.id === target ? L.anchor.part : '', text, by: actor(), replies: [], resolved: false })
       L.drafts.thread = ''; L.anchor = null
       log('Started a discussion on ' + titleOf(target)); if (target !== 'workshop') renderItem(target)
       L.viewer ? renderViewer() : renderPanel()
     },
-    reply: id => { const t = L.threads.find(x => x.id === id), text = (L.drafts['reply:' + id] || '').trim(); if (!text) return; t.replies.push({ by: 'You', text }); L.drafts['reply:' + id] = ''; L.viewer ? renderViewer() : renderPanel() },
+    reply: id => { const t = L.threads.find(x => x.id === id), text = (L.drafts['reply:' + id] || '').trim(); if (!text) return; t.replies.push({ by: actor(), text }); L.drafts['reply:' + id] = ''; L.viewer ? renderViewer() : renderPanel() },
     tres: id => { const t = L.threads.find(x => x.id === id); t.resolved = true; t.resolvedAfter = L.versions.length ? L.versions[L.versions.length - 1].n : 0; log('Resolved “' + t.text.slice(0, 40) + '”'); if (t.target !== 'workshop') renderItem(t.target); L.viewer ? renderViewer() : renderPanel(); toast('Discussion resolved · flagged as a change for the Brief') },
     tinv: id => {
       const t = L.threads.find(x => x.id === id)
@@ -799,7 +808,7 @@ export function mount(root, ctx) {
       const j = ctx.job ? ctx.job('Investigate discussion') : { finish() {} }
       if (!j) return toast('Connect your agent to investigate')
       t.busy = true; L.viewer ? renderViewer() : renderPanel()
-      setTimeout(() => { t.busy = false; j.finish?.(); t.replies.push({ by: 'Your agent', agent: true, text: 'The rehearsal deck (slide 3) and the agent finding agree: the plan approval exists in state but is cut after three items. List every item; ' + (agreed() ? 'count ' + unit().toLowerCase() + ' (' + AGREED() + ').' : 'count each action once until U12 is decided.'), sources: ['deck', 'finding'].filter(item) }); if (R_()) (L.viewer ? renderViewer() : renderPanel()) }, 1800)
+      setTimeout(() => { t.busy = false; j.finish?.(); t.replies.push({ by: 'Your agent', agent: true, text: 'The rehearsal deck (slide 3) and the agent finding agree: the plan approval exists in state but is cut after three items. List every item; ' + (agreed() ? 'count ' + unit().toLowerCase() + ' (' + AGREED() + ').' : 'what the badge counts is still open (U12). Options for Product and Engineering to choose: count each action once, count one per task, or count one per grouped row. Nothing is counted differently until a person decides.'), sources: ['deck', 'finding'].filter(item) }); if (R_()) (L.viewer ? renderViewer() : renderPanel()) }, 1800)
     },
     ask: action => { if (off()) return toast(OFFLINE); L.compose = { action, ids: L.sel.filter(item) }; L.drafts.instr = ''; L.tab = 'agents'; renderPanel(); setTimeout(() => root.querySelector('[data-draft="instr"]')?.focus(), 0) },
     cancelc: () => { L.compose = null; renderPanel() },
@@ -816,7 +825,7 @@ export function mount(root, ctx) {
     acancel: id => { const a = L.assign.find(x => x.id === id); a.status = 'interrupted'; a.job?.fail?.(); delete a.job; a.ids.forEach(renderItem); renderPanel() },
     aretry: id => { const a = L.assign.find(x => x.id === id); startAssign({ id: a.id, action: a.action, ids: a.ids, instr: a.instr }) },
     ajump: id => { const ids = L.items.filter(i => i.assign === id).map(i => i.id); const a = L.assign.find(x => x.id === id); setSel(ids.length ? ids : a.ids); fit([...(ids || []), ...a.ids]) },
-    facc: id => { const f = item(id); f.proposed = false; L.links.forEach(l => { if (l.auto && l.from === id) { l.proposed = false; l.label = 'cites' } }); log('Accepted finding “' + f.title + '”'); renderItem(id); renderLinks(); renderPanel(); toast('Finding accepted · now eligible for the Brief') },
+    facc: id => { const f = item(id); f.proposed = false; f.acceptedBy = actor(); f.acceptedAt = now(); L.links.forEach(l => { if (l.auto && l.from === id) { l.proposed = false; l.label = 'cites' } }); log('Accepted finding “' + f.title + '”'); renderItem(id); renderLinks(); renderPanel(); toast('Finding accepted · now eligible for the Brief') },
     fdis: id => { const f = item(id); L.items = L.items.filter(i => i.id !== id); L.links = L.links.filter(l => l.from !== id && l.to !== id); L.sel = L.sel.filter(s => s !== id); log('Dismissed finding “' + f.title + '”'); renderItem(id); renderLinks(); placeSelbar(); renderPanel() },
     lay: v => {
       const p = L.layout
@@ -881,29 +890,29 @@ export function mount(root, ctx) {
     ipreview: () => { L.impact.preview = true; renderPanel() },
     iclose: () => { L.impact = null; renderPanel() },
     revise: () => { L.impact = null; startGen('revision') },
-    snap: () => { const name = (L.drafts.snap || '').trim() || 'Snapshot ' + (L.snaps.length + 1); const s = snapshot(L, name, false); L.drafts.snap = ''; L.snapView = s.id; log('Saved snapshot “' + name + '”'); renderPanel() },
+    snap: () => { const name = (L.drafts.snap || '').trim() || 'Snapshot ' + (L.snaps.length + 1); const s = snapshot(L, name, false, actor()); L.drafts.snap = ''; L.snapView = s.id; log('Saved snapshot “' + name + '”'); renderPanel() },
     sview: id => { L.snapView = L.snapView === id ? null : id; renderPanel() },
     restore: (sid, id) => {
       const o = L.snaps.find(s => s.id === sid).items.find(x => x.id === id), cur = item(id)
-      if (cur) Object.assign(cur, clone({ x: o.x, y: o.y, mode: o.mode, sz: o.sz, text: o.text, slide: o.slide }))
-      else L.items.push(clone(o))
-      log('Restored “' + o.title + '” from ' + L.snaps.find(s => s.id === sid).name)
+      if (cur) { Object.assign(cur, clone({ x: o.x, y: o.y, mode: o.mode, sz: o.sz, text: o.text, slide: o.slide })); bumpRev(cur) }
+      else { L.items.push(clone(o)); bumpRev(item(id)) }
+      log('Restored “' + o.title + '” from ' + L.snaps.find(s => s.id === sid).name + ' · now rev ' + item(id).rev)
       renderItem(id); renderLinks(); renderGroups(); renderPanel(); flash(id); toast('Restored one artifact · other changes kept')
     },
-    simmove: () => { const it = item('flow') || L.items.find(i => !i.proposed); if (!it) return; it.x += 140; it.y += 300; moveEl(it); renderLinks(); renderGroups(); L.log.push({ by: 'Kai', what: 'Moved ' + it.title, at: now() }); flash(it.id); renderPanel(); toast('Kai moved ' + it.title) },
+    simmove: () => { const it = item('flow') || L.items.find(i => !i.proposed); if (!it) return; it.x += 140; it.y += 300; moveEl(it); renderLinks(); renderGroups(); L.log.push({ by: simulated('Kai'), what: 'Moved ' + it.title, at: now() }); flash(it.id); renderPanel(); toast('Kai moved ' + it.title) },
     simrev: () => {
       const it = L.items.find(i => i.ref === 'product' && !i.revs[2])
       if (!it) return toast('The shared source already has revision 2')
       it.revs[2] = { img: null, note: 'v2.7.0: the badge shows the full total' }; it.rev = 2
       it.flag = 'Updated in Product Workshop · rev 2 by Theo'
-      L.log.push({ by: 'Theo', what: 'Published revision 2 of ' + it.title + ' · flagged in 2 Workshops', at: now() })
+      L.log.push({ by: simulated('Theo'), what: 'Published revision 2 of ' + it.title + ' · flagged in 2 Workshops', at: now() })
       renderItem(it.id); renderPanel(); if (L.scope === 'product') renderScope(); toast('Shared source revised · flagged in v2.7.0 and v2.6.0 Workshops')
     },
   }
   function flash(id) { const el = itemsEl.querySelector(`[data-id="${id}"]`); if (!el) return; el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash') }
   function addItem(o) {
     const r = vp.getBoundingClientRect(), c = toWorld(r.left + r.width / 2, r.top + r.height / 2), n = L.items.length % 5
-    const it = Object.assign({ id: uid('i'), mode: 'preview', sz: {}, by: 'You', rev: 1, at: now(), text: [] }, o, { x: Math.round(c.x - 140 + n * 24), y: Math.round(c.y - 110 + n * 24) }, o.x != null ? { x: o.x, y: o.y } : {})
+    const it = Object.assign({ id: uid('i'), mode: 'preview', sz: {}, by: actor(), rev: 1, at: now(), text: [] }, o, { x: Math.round(c.x - 140 + n * 24), y: Math.round(c.y - 110 + n * 24) }, o.x != null ? { x: o.x, y: o.y } : {})
     L.items.push(it); log('Added ' + it.title + (S.connected ? '' : ' while offline'))
     if (L.items.length === 1) renderEmpty()
     renderItem(it.id); setSel([it.id]); renderTop(); flash(it.id)
@@ -937,8 +946,9 @@ export function mount(root, ctx) {
   root.addEventListener('input', e => {
     const d = e.target.dataset
     if (d.draft) L.drafts[d.draft] = e.target.value
-    if (d.edit) { const it = item(d.edit); if (it) { it.text = e.target.value.split(/\n\s*\n/); const el = itemsEl.querySelector(`[data-id="${it.id}"] .ws-ib`); if (el) el.innerHTML = body(it) } }
+    if (d.edit) { const it = item(d.edit); if (it) { if (L.editing !== it.id) { L.editing = it.id; bumpRev(it); log('Edited the text of “' + it.title + '” · rev ' + it.rev) } it.text = e.target.value.split(/\n\s*\n/); const el = itemsEl.querySelector(`[data-id="${it.id}"] .ws-ib`); if (el) el.innerHTML = body(it) } }
   }, { signal })
+  root.addEventListener('focusout', e => { if (e.target.dataset?.edit) { L.editing = null; renderItem(e.target.dataset.edit) } }, { signal }) // the next edit is a new revision
   root.addEventListener('keydown', e => {
     if (e.key === 'Enter' && e.target.matches('input[data-draft]')) {
       const d = e.target.dataset.draft
@@ -948,7 +958,7 @@ export function mount(root, ctx) {
   R('file').addEventListener('change', e => { addFiles([...e.target.files]); e.target.value = '' }, { signal })
   function addFiles(files, at) {
     files.forEach((f, i) => {
-      const base = { title: f.name, by: 'You' }
+      const base = { title: f.name, by: actor() }
       const pos = at ? { x: at.x + i * 30, y: at.y + i * 30 } : {}
       if (f.type.startsWith('image/')) {
         const url = URL.createObjectURL(f)
@@ -1049,7 +1059,7 @@ export function mount(root, ctx) {
   function connectClick(id) {
     if (!L.connectFrom) { L.connectFrom = id; itemsEl.querySelector(`[data-id="${id}"]`)?.classList.add('from'); renderTools(); return }
     if (L.connectFrom !== id) {
-      L.links.push({ id: uid('l'), from: L.connectFrom, to: id, label: '', by: 'You' })
+      L.links.push({ id: uid('l'), from: L.connectFrom, to: id, label: '', by: actor() })
       log('Connected ' + titleOf(L.connectFrom) + ' to ' + titleOf(id)); renderLinks(); toast('Connected · click the dot to label it (optional)')
     }
     itemsEl.querySelector('.from')?.classList.remove('from'); L.connectFrom = null; renderTools()

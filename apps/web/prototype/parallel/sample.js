@@ -31,6 +31,11 @@ export function sample(scenario='delivery'){
    baseline:'18 Dec',release:delivery?'19 Dec 09:10':'',hotfix:delivery?'19 Dec 09:55':'',rcFailed:delivery?'19 Dec 10:20':'',candidate:delivery?'Planned · 22 Dec':''},
   // expiry: the chosen For-you badge counting unit (U12), '' until proposed. agreed: U12 confirmed by Product and Engineering.
   expiry:'',agreed:false,
+  // Shared planning facts (one copy, every view reads these). planLink: the suggested dependency OR-5 → OR-6,
+  // {state:''|'confirmed'|'rejected',by,at}; only Engineering confirms or rejects it. committed: task numbers committed
+  // to execution (every existing task once delivery has started). commitRecord: {product,engineering,tasks} once signed.
+  // briefReviews ({Name:[sections still to review]}) is written by Brief and stays unset until Brief mounts.
+  planLink:{state:''},committed:delivery?TASKS.map(t=>+t[0].slice(3)):[],commitRecord:null,
   // labelReviewed: someone classified the "Open brief" → "Plan review" label change (feature plan-review-label).
   labelReviewed:false,
   baseline:'v2.6.0',release:'v2.7.0',candidate:'v2.7.1-rc.1',

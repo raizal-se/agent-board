@@ -157,6 +157,8 @@
 .ux-brief .bf-item-src{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .ux-brief .bf-item-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px;font-size:12.5px}
 .ux-brief .bf-agreed{display:flex;align-items:center;gap:6px;color:var(--green)!important;font-weight:600;margin-top:6px!important}
+.ux-brief .bf-likely{display:flex;align-items:center;gap:6px;color:var(--ink-2,inherit);font-weight:600;margin-top:6px!important}
+.ux-brief .bf-revs.ro{cursor:default}
 .ux-brief .bf-none{margin-top:12px}
 .ux-brief .bf-refs{width:100%;border-collapse:collapse;margin-top:14px;font-size:13px}
 .ux-brief .bf-refs th{text-align:left;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:650;padding:6px 8px;border-bottom:1px solid var(--line)}

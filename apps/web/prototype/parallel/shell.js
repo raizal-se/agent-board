@@ -71,6 +71,9 @@ function update(patch){
  // Losing the agent interrupts every running job (same path as Workshop's "Simulate lost connection"):
  // views hear connected:false on uxchange and keep the request for Retry; the shell stops counting the job.
  if(patch.connected===false&&state.connected)jobs.forEach(j=>{if(j.status==='Working')j.status='Interrupted · request kept'})
+ // A regenerated draft resets review progress (brief/index.js syncVersion); drop the old draft's list
+ // so For you falls back to the seed until Brief writes the new one.
+ if('briefVersion' in patch&&patch.briefVersion!==state.briefVersion&&!('briefReviews' in patch))delete state.briefReviews
  Object.assign(state,patch)
  if('briefVersion' in patch)jobs.forEach(j=>{if(j.brief&&j.made==null&&state.briefVersion>j.start)j.made=state.briefVersion})
  chrome()
@@ -89,8 +92,15 @@ function proposals(){
 const waitingOnTheo=()=>state.scenario!=='empty'&&!!state.expiry&&!state.agreed
 const viewer=()=>state.viewer||'You'
 const roleOf=name=>(state.people||[]).find(p=>p.name===name)?.role||''
-// Brief sections each person reviews (mirrors brief/index.js REVIEWERS, CASE.md §5).
-const BRIEF_REVIEWS={You:[1,2,3,5,8],Theo:[1,2,5,6,7,8],Ines:[3,4],Kai:[4],Lena:[6,7,9]}
+// Brief owns review progress and writes state.briefReviews {Name:[sections still to review]}.
+// Until Brief has mounted, use Brief's own seed: a copy of brief/index.js REVIEWERS, per section
+// [name, required, reviewed in the seeded delivery draft]. Any other draft starts with every review pending.
+const BRIEF_SEED=[[['You',1,1],['Theo',1,1]],[['You',1,1],['Theo',1,1]],[['You',1,1],['Ines',0,1]],[['Ines',1,1],['Kai',1,1]],[['You',1,1],['Theo',1,1]],[['Lena',1,0],['Theo',1,1]],[['Theo',1,1],['Lena',0,0]],[['You',1,1],['Theo',1,0]],[['Lena',1,0]]]
+function briefToReview(who){
+ if(state.briefReviews)return state.briefReviews[who]||[]
+ const seeded=state.scenario==='delivery'&&state.briefVersion===2
+ return BRIEF_SEED.flatMap((rs,i)=>rs.some(([n,,done])=>n===who&&!(seeded&&done))?[i+1]:[])
+}
 function taskStatus(tid){
  const t=state.tasks.find(t=>t.id===tid)
  if(!t)return ''
@@ -104,7 +114,8 @@ function forYou(who=viewer()){
  const delivery=state.scenario==='delivery',agreed='Agreed: '+state.expiry+' (You + Theo)'
  const draft=state.briefVersion>state.published
  const task=(tid,sub)=>['tasks',tid,tid+' · '+(state.tasks.find(t=>t.id===tid)?.title||''),sub]
- if(draft&&BRIEF_REVIEWS[who]){const n=BRIEF_REVIEWS[who].length;g.Reviews.push(['brief','','Review the Brief working draft (v'+state.briefVersion+')',n+' section'+(n>1?'s':'')+' assigned to you · Published v'+state.published+' · Working draft (v'+state.briefVersion+')'])}
+ const toReview=draft?briefToReview(who).length:0
+ if(toReview){const n=toReview;g.Reviews.push(['brief','','Review the Brief working draft (v'+state.briefVersion+')',n+' section'+(n>1?'s':'')+' still to review · Published v'+state.published+' · Working draft (v'+state.briefVersion+')'])}
  if(who==='You'){
   if(!state.agreed&&!state.expiry)g.Decisions.push(['plan','count','Decide what the For-you badge counts','Decision U12 · You decide, then Theo confirms · Holds up OR-4'])
   if(waitingOnTheo())following.push(['plan','count','U12 · waiting on Theo','You decided “'+state.expiry+'” · Theo (Engineering) confirms'])
@@ -172,7 +183,7 @@ function chrome(){
   <div class="ux-rail-items">${navItem('story')}${navItem('workshop')}<div class="ux-child">${navItem('brief')}</div>
   ${['plan','tasks','features','evolution'].map(navItem).join('')}<hr>${navItem('presentation')}</div>
   <div class="ux-bottom">${btn('search','search','Search and commands','<span>Search</span><kbd>⌘ K</kbd>')}
-  ${btn('scenario','more','Change sample scenario (now: '+state.scenario+')',`<span>Prototype build r5</span>`)}</div>`
+  ${btn('scenario','more','Change sample scenario (now: '+state.scenario+')',`<span>Prototype build r6</span>`)}</div>`
  topbar.innerHTML=`${btn('mobile','menu','Navigation')}${backButton()}
  <button class="ux-title" data-shell="path" title="Navigation history">Planning pipeline ${icon('down')}</button>
  <span class="ux-crumb">${icon('right')}${label(page)}</span>
@@ -264,7 +275,7 @@ function search(){
  filter();input.focus()
 }
 function scenarios(){
- panel('scenario','Explore the prototype',`<p>Choose a sample starting point. Switching resets simulated edits in this tab.</p><p class="ux-reason">Prototype build r5 · scenario: ${esc(state.scenario)}</p>${[['empty','Empty board','Start the Planning pipeline Epic from an idea or your own sources.'],['planning','Planning','Brief v1 is published. Decide what the For-you badge counts.'],['delivery','Delivery','Compare v2.6.0 with v2.7.0, deployed to production 19 Dec 09:10.']].map(([s,t,d])=>`<button class="ux-row" data-shell="reset" data-mode="${s}">${icon(state.scenario===s?'check':'arrow')}<div><strong>${t}</strong><small>${d}</small></div></button>`).join('')}`)
+ panel('scenario','Explore the prototype',`<p>Choose a sample starting point. Switching resets simulated edits in this tab.</p><p class="ux-reason">Prototype build r6 · scenario: ${esc(state.scenario)}</p>${[['empty','Empty board','Start the Planning pipeline Epic from an idea or your own sources.'],['planning','Planning','Brief v1 is published. Decide what the For-you badge counts.'],['delivery','Delivery','Compare v2.6.0 with v2.7.0, deployed to production 19 Dec 09:10.']].map(([s,t,d])=>`<button class="ux-row" data-shell="reset" data-mode="${s}">${icon(state.scenario===s?'check':'arrow')}<div><strong>${t}</strong><small>${d}</small></div></button>`).join('')}`)
 }
 function command(cmd,el){
  switch(cmd){

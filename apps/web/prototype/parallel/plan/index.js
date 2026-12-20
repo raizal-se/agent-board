@@ -71,7 +71,32 @@ const FALLBACK_PHASES = [{id:'P1',title:'One complete list',result:'Every action
   {id:'P3',title:'A number you can trust',result:'The badge shows the agreed unit for each role.'}]
 const SOURCE_LABEL = {roadmap:'Roadmap', board:'Board capture', finding:'Agent finding'}
 const WAITING = 'Decided by You · waiting on Theo' // the one name for U12 between You deciding and Theo confirming
-const TONE = {Agreed:'green',Partial:'blue',Open:'red',[WAITING]:'amber','Change proposed':'amber','Reopen requested':'amber'}
+const NO_RECORD = 'No agreement recorded'
+const TONE = {Agreed:'green',Partial:'blue',Open:'red',[WAITING]:'amber','Change proposed':'amber','Reopen requested':'amber',
+  [NO_RECORD]:'amber','Waiting on Engineering':'amber','Waiting on Product':'amber'}
+// Who agreed each branch, per side. Seeds match the seeded history (Brief v1 published 18 Dec 11:40).
+const side = (who, at = '18 Dec') => ({who, at})
+const AGREEMENTS = {
+  plan: {product:side('You · Product'), engineering:side('Theo · Engineering')},
+  direction: {product:side('You · Product'), engineering:side('Theo · Engineering')},
+  C1: {product:side('You · Product'), engineering:side('Theo · Engineering')},
+  C2: {product:side('You · Product'), engineering:side('Theo · Engineering')},
+  C3: {product:side('You · Product'), engineering:side('Theo · Engineering')},
+  shared: {product:side('You · Product'), engineering:side('Theo · Engineering')},
+  D07: {product:side('You · Product'), engineering:side('Theo · Engineering')},
+  D09: {product:side('Ines · Design'), engineering:side('Kai · Engineering')},
+  D08: {product:side('You · Product'), engineering:side('Theo · Engineering')}
+}
+const ROLE_SHORT = {'Product lead':'Product', 'Product design':'Design'}
+const FALLBACK_ROLE = {You:'Product lead', Theo:'Engineering', Kai:'Engineering', Ines:'Product design', Lena:'QA and release'}
+// 'Theo · Engineering (simulated by You)' -> 'Theo (Engineering, simulated by You)'
+const named = who => String(who).replace(/^(.*?) · (.*?)(?: \(simulated by (.*)\))?$/, (_, n, r, sim) => `${n} (${r}${sim ? ', simulated by ' + sim : ''})`)
+const agreementLabel = a => {
+  if (a?.product && a?.engineering) return 'Agreed · ' + named(a.product.who) + ' + ' + named(a.engineering.who) + ' · ' + [...new Set([a.product.at, a.engineering.at])].join(' and ')
+  if (a?.product) return 'Decided by ' + named(a.product.who) + ' · ' + a.product.at + ' · no Engineering agreement recorded'
+  if (a?.engineering) return 'Agreed by ' + named(a.engineering.who) + ' · ' + a.engineering.at + ' · no Product agreement recorded'
+  return NO_RECORD
+}
 
 export function mount(root, ctx) {
   const {local:l, state:s, esc:e, icon, signal} = ctx
@@ -80,9 +105,23 @@ export function mount(root, ctx) {
   const oid = n => 'OR-' + n
   const unit = () => s[UNIT_KEY] || ''
   const task = n => s.tasks.find(t => t.id === oid(n)) || {id:oid(n), title:'Task', owner:'', prs:[], after:[], phase:'P1', status:''}
-  const after = n => (task(n).after || []).map(id => +String(id).replace('OR-', '')).concat(n === 6 && l.link === 'confirmed' ? [5] : [])
   const phases = s.phases || FALLBACK_PHASES
   const delivery = s.scenario === 'delivery'
+  // Shared facts (shell state): read with defaults, write only through ctx.update
+  const planLink = () => s.planLink ?? {state:''}
+  const committed = () => s.committed ?? (delivery ? s.tasks.map(t => +String(t.id).replace('OR-', '')) : [])
+  const commitRecord = () => s.commitRecord ?? null
+  const after = n => (task(n).after || []).map(id => +String(id).replace('OR-', '')).concat(n === 6 && planLink().state === 'confirmed' ? [5] : [])
+  // Actors: every record names the current viewer with their role; shortcuts record who was simulated and by whom
+  const viewer = () => s.viewer || 'You'
+  const roleOf = name => (s.people || []).find(p => p.name === name)?.role || FALLBACK_ROLE[name] || ''
+  const actorOf = (name = viewer()) => { const r = roleOf(name); return r ? name + ' · ' + (ROLE_SHORT[r] || r) : name }
+  const simulated = name => actorOf(name) + ' (simulated by ' + viewer() + ')'
+  const sideOf = (name = viewer()) => /^Product/.test(roleOf(name)) ? 'product' : roleOf(name) === 'Engineering' ? 'engineering' : ''
+  const SIDE = {product:'Product', engineering:'Engineering'}
+  const ASK = {product:'Ask You (Product)', engineering:'Ask Theo (Engineering)'}
+  const isTheo = () => viewer() === 'Theo'
+  const engActor = () => isTheo() ? actorOf() : simulated('Theo') // U12 Engineering step: Theo, or You via the prototype shortcut
   const pic = (key, caption = '') => key === PENDING
     ? `<div class="pending" role="img" aria-label="Capture pending">Capture pending · run the v2-team e2e</div>`
     : `<img src="${ctx.capture(key)}" alt="${e(caption || 'Agent Board screen')}" loading="lazy"><small class="cap">Agent Board screen · demo data · captured 15 Dec (f8a6fdc)</small>`
@@ -106,14 +145,14 @@ export function mount(root, ctx) {
   l.reopen ??= {}
   l.edits ??= {}
   l.rejected ??= []
-  l.committed ??= []
   l.kind ??= 'Question'
-  l.link ??= ''
   l.choice ??= unit() || ''
+  l.agree ??= structuredClone(AGREEMENTS)
+  l.u12 ??= {product:null, engineering:null} // who decided (Product) and confirmed (Engineering) the current U12 unit
   l.history ??= [
-    {who:'Theo · Engineering', when:'18 Dec', text:'D07 agreed: one rule derives the list and the preview.', why:'Rejected: a separate inbox query; raising the cap to 10.'},
+    {who:'Theo · Engineering', when:'18 Dec', text:'D07 agreed: one rule derives the list and the preview.', why:'Agreed with You · Product. Rejected: a separate inbox query; raising the cap to 10.'},
     {who:'Ines · Design', when:'18 Dec', text:'D09 agreed: the badge opens the full list.', why:'Kai · Engineering confirmed.'},
-    {who:'You · Product', when:'18 Dec', text:'D08 agreed: reading an item leaves it outstanding.', why:'Read and unread state is out of scope.'}]
+    {who:'You · Product', when:'18 Dec', text:'D08 agreed: reading an item leaves it outstanding.', why:'Read and unread state is out of scope. Agreed with Theo · Engineering.'}]
   const hasDraft = () => (s.briefVersion || 0) > (s.published || 0)
   const briefLabel = () => 'Brief v' + s.published + ' published' + (hasDraft() ? ' · v' + s.briefVersion + ' draft' : '')
   const routeKey = ALIAS[ctx.id] || ctx.id
@@ -152,7 +191,9 @@ export function mount(root, ctx) {
       if (l.pending && s.agreed) return 'Change proposed'
       return s.agreed ? 'Agreed' : unit() ? WAITING : 'Open'
     }
-    return l.reopen[k]?.sent ? 'Reopen requested' : 'Agreed'
+    if (l.reopen[k]?.sent) return 'Reopen requested'
+    const a = l.agree[k]
+    return a?.product && a?.engineering ? 'Agreed' : a?.product ? 'Waiting on Engineering' : a?.engineering ? 'Waiting on Product' : NO_RECORD
   }
   const agreedCount = k => desc(k).filter(c => own(c) === 'Agreed').length
   const status = k => desc(k).length && agreedCount(k) < desc(k).length && own(k) === 'Agreed' ? 'Partial' : own(k)
@@ -167,10 +208,11 @@ export function mount(root, ctx) {
   const openIssues = () => issues().filter(i => i.open)
   const now = () => s.dates?.now || '19 Dec 10:42' // shared timeline string from sample.js (CASE.md §10)
   const record = (who, text, why = '') => l.history.unshift({who, when:now(), text, why})
-  const agreedText = () => 'Agreed: ' + e(unit()) + ' (You + Theo)'
+  const u12Agreed = () => l.u12.product && l.u12.engineering
+  const u12Names = () => u12Agreed() ? named(l.u12.product.who) + ' + ' + named(l.u12.engineering.who) : 'no agreement record in this plan'
+  const agreedText = () => 'Agreed: ' + e(unit()) + ' (' + e(u12Names()) + ')'
   const kindOf = k => k === 'count' && (s.agreed || unit()) ? 'Decision · U12' : NODES[k].kind
   const offline = () => !s.connected
-  const viewer = () => s.viewer || 'You'
   // Who must act on an item next ('' when nobody). Only U12 waits on a person.
   const actor = k => k !== 'count' ? '' : l.pending && s.agreed ? 'Theo' : s.agreed ? (l.revising ? 'You' : '') : unit() ? 'Theo' : 'You'
   const needsMe = k => actor(k) === viewer()
@@ -191,7 +233,7 @@ export function mount(root, ctx) {
     const flag = (k === 'count' && l.pending && s.agreed ? '<p class="flag amber">Proposed change · OR-4 continues while impact is reviewed</p>'
       : nodeIssues.map(i => `<p class="flag ${i.blocks.length ? 'red' : 'amber'}"><b>${e(i.kind)}</b> · ${i.blocks.length ? 'Blocks ' + taskList(i.blocks) : 'Non-blocking'}</p>`).join(''))
       + (k === 'C3' && !s.agreed ? '<p class="flag amber"><b>U12 open</b> · OR-4 blocked; OR-6 waits on OR-3 and OR-4</p>' : '')
-      + (k === 'C2' && !l.link ? '<p class="flag amber"><b>Suggested link</b> · OR-5 before OR-6, unconfirmed</p>' : '')
+      + (k === 'C2' && !planLink().state ? '<p class="flag amber"><b>Suggested link</b> · OR-5 before OR-6, unconfirmed</p>' : '')
     let foot
     if (n.tasks) foot = selectable(k)
       ? `<label class="pick"><input type="checkbox" data-pick="${k}"> Select ${taskList(n.tasks)}</label>`
@@ -200,10 +242,10 @@ export function mount(root, ctx) {
     else if (n.shapes) foot = `<span class="muted">Shapes ${taskList(n.shapes)}</span>`
     else foot = d.length ? `<span class="muted">${agreedCount(k)} of ${d.length} branches agreed</span>` : '<span class="muted">Applies to every task</span>'
     const more = l.expanded[k] ? `<div class="more">${pic(n.pic, n.title)}
-      <p>${n.why}</p>${d.length ? `<p class="muted">${d.map(c => NODES[c].title + ' · ' + status(c)).join('<br>')}</p>` : ''}
+      ${k === 'count' ? '' : `<p class="muted">${e(agreementLabel(l.agree[k]))}</p>`}<p>${n.why}</p>${d.length ? `<p class="muted">${d.map(c => NODES[c].title + ' · ' + status(c)).join('<br>')}</p>` : ''}
       <div class="row">${btn('open', 'Details', '', `data-k="${k}"`)}${btn('full', 'Full width ' + icon('expand'), 'quiet', `data-k="${k}"`)}</div></div>` : ''
     const needs = needsMe(k) ? `<p class="needs">${icon('right')} Needs you · ${needsLabel(k)}</p>` : actor(k) ? `<p class="waits">Waiting on ${actor(k)}</p>` : ''
-    return `${needs}<div class="top"><span class="eyebrow">${kindOf(k)}</span><span class="chip" data-tone="${TONE[st] || 'blue'}">${st}${st === 'Partial' ? ' · ' + agreedCount(k) + '/' + d.length : ''}</span></div>
+    return `${needs}<div class="top"><span class="eyebrow">${kindOf(k)}</span><span class="chip" data-tone="${TONE[st] || 'blue'}"${k === 'count' ? '' : ` title="${e(agreementLabel(l.agree[k]))}"`}>${st}${st === 'Partial' ? ' · ' + agreedCount(k) + '/' + d.length : ''}</span></div>
       <button type="button" class="title" data-action="open" data-k="${k}" title="Open details">${n.title}</button>
       <p class="text">${text}</p><p class="meta">${meta}</p>${flag}${more}
       <div class="foot">${foot}<span class="foot-actions">${btn('expand', l.expanded[k] ? 'Less' : 'More', 'quiet', `data-k="${k}" aria-expanded="${!!l.expanded[k]}" aria-label="${l.expanded[k] ? 'Show less' : 'Show more'} on ${e(n.title)}"`)}${btn('open', 'Details ' + icon('right'), 'quiet', `data-k="${k}" aria-label="Details for ${e(n.title)}"`)}</span></div>`
@@ -438,7 +480,7 @@ export function mount(root, ctx) {
     <div class="links">${ns.map(n => btn('go-task', 'Open ' + oid(n) + ' ' + icon('arrow'), 'quiet', `data-n="${n}"`)).join('')}</div>`
   function details(k) {
     const n = NODES[k], d = desc(k)
-    const body = k === 'count' ? countReview() : n.dec ? decisionPanel(k) : `<p class="status-line"><span class="chip" data-tone="${TONE[status(k)] || 'blue'}">${status(k)}</span> Product and Engineering</p>`
+    const body = k === 'count' ? countReview() : (n.dec ? decisionPanel(k) : `<p class="status-line"><span class="chip" data-tone="${TONE[status(k)] || 'blue'}">${status(k)}</span> ${e(agreementLabel(l.agree[k]))}</p>`) + agreeStep(k)
     const linked = n.tasks || n.shapes || n.blocks
     return `<h2 tabindex="-1">${n.title}</h2><p class="lead">${n.text}</p>
       <div class="links">${btn('brief', icon('brief') + (hasDraft() ? ' Brief v' + s.briefVersion + ' draft' : ' Brief v' + s.published) + ' · ' + (n.brief === 'count' ? '§8 Open questions' : '§6 Success criteria'), 'quiet', `data-k="${k}"`)}${linked && linked.length === 1 ? taskLinks(linked[0]) : ''}</div>
@@ -452,15 +494,25 @@ export function mount(root, ctx) {
       <div class="links">${n.src.map(id => btn('source', 'Preview ' + SOURCE_LABEL[id].toLowerCase() + ' ' + icon('expand'), 'quiet', `data-src="${id}"`)).join('')}</div>
       ${!['count', 'plan'].includes(k) ? reopenBlock(k) : ''}
       <h3>Discussion</h3>${k === 'count' ? '<p><b>Theo · Engineering</b> · Does a task with three questions add one or three to your badge?</p>' : '<p><b>Theo · Engineering</b> · Derive everything from needs-you.ts; do not add a second query.</p>'}
-      ${(l.notes[k] || []).map(t => `<p><b>You</b> · ${e(t)}</p>`).join('')}
+      ${(l.notes[k] || []).map(t => `<p><b>${e(t.who)}</b> · ${e(t.text)}</p>`).join('')}
       <textarea data-draft="note:${k}" aria-label="Discussion comment" placeholder="Add a comment">${e(l.drafts['note:' + k] || '')}</textarea>
       <div class="row">${btn('comment', 'Post comment', '', `data-k="${k}"`)}</div>`
   }
+  // A branch with one side recorded: the missing side agrees here; everyone else sees whom to ask
+  function agreeStep(k) {
+    const a = l.agree[k], missing = a?.product && !a.engineering ? 'engineering' : a?.engineering && !a.product ? 'product' : ''
+    if (!missing || l.reopen[k]?.sent) return ''
+    return `<div class="row">${sideOf() === missing ? btn('agree-branch', 'Agree as ' + SIDE[missing], 'primary', `data-k="${k}"`) : `<span class="ux-reason">Only ${SIDE[missing]} can agree · ${ASK[missing]}</span>`}</div>`
+  }
+  // OR-5 → OR-6 is shared state (planLink): only Engineering confirms or rejects it
   function suggestedLink() {
-    if (l.link === 'confirmed') return `<div class="notice green"><b>Dependency confirmed · OR-5 before OR-6</b><p>A second-role check includes the invite flow.</p>${btn('link-undo', 'Undo', 'quiet')}</div>`
-    if (l.link === 'rejected') return `<div class="notice"><b>Suggested link rejected · OR-5 before OR-6</b><p class="muted">OR-6 keeps its existing dependencies.</p>${btn('link-undo', 'Undo', 'quiet')}</div>`
+    const link = planLink(), eng = sideOf() === 'engineering'
+    const by = link.by ? `<p class="muted">${link.state === 'confirmed' ? 'Confirmed' : 'Rejected'} by ${e(link.by)} · ${e(link.at || '')}</p>` : ''
+    const undo = eng ? btn('link-undo', 'Undo', 'quiet') : ''
+    if (link.state === 'confirmed') return `<div class="notice green"><b>Dependency confirmed · OR-5 before OR-6</b><p>A second-role check includes the invite flow.</p>${by}${undo}</div>`
+    if (link.state === 'rejected') return `<div class="notice"><b>Suggested link rejected · OR-5 before OR-6</b><p class="muted">OR-6 keeps its existing dependencies.</p>${by}${undo}</div>`
     return `<div class="notice amber"><b>Suggested dependency · unconfirmed</b><p>OR-5 before OR-6. Theo’s agent: a second-role check should include the invite flow.</p>
-      <div class="row">${btn('link-confirm', 'Confirm link', 'primary')}${btn('link-reject', 'Reject', 'quiet')}</div></div>`
+      <div class="row">${eng ? btn('link-confirm', 'Confirm link', 'primary') + btn('link-reject', 'Reject', 'quiet') : '<span class="ux-reason">Only Engineering confirms links · Ask Theo (Engineering)</span>'}</div></div>`
   }
   function reopenBlock(k) {
     const r = l.reopen[k] || {}
@@ -473,7 +525,8 @@ export function mount(root, ctx) {
   function decisionPanel(k) {
     const {dec} = NODES[k]
     const rejected = k === 'D08' && delivery ? [[dec.rejected[0][0], 'Tried in #300 and reverted by #310.']] : dec.rejected
-    return `<div class="notice green"><b>Selected direction · ${dec.by}</b><p>${dec.chosen}</p></div>
+    const a = l.agree[k]
+    return `<div class="notice ${a?.product && a?.engineering ? 'green' : 'amber'}"><b>Selected direction · ${e(agreementLabel(a))}</b><p>${dec.chosen}</p></div>
       <details><summary>Rejected alternatives (${rejected.length})</summary>${rejected.map(([t, w]) => `<div class="rejected"><b>${t}</b><p class="muted">${w}</p></div>`).join('')}</details>
       ${k === 'D07' ? '<p class="muted">Code fact (agent finding): needs-you.ts:58 sets max ?? 3 and line 136 slices to it.</p>' : ''}`
   }
@@ -483,13 +536,15 @@ export function mount(root, ctx) {
       <span${editable ? ` id="pl-opt${i}-p"` : ''}>${pic(o.pic)}</span><b${editable ? ` id="pl-opt${i}-t"` : ''}>${o.title}</b><span${editable ? ` id="pl-opt${i}-d"` : ''}>${o.body}</span>
       <span class="muted">${o.trade}</span><span class="tags"><span>${o.effort}</span>${o.rec ? '<span class="rec">Recommended by agent</span>' : ''}${unit() === o.title ? `<span>${s.agreed ? 'Agreed' : 'Decided by You'}</span>` : ''}</span></label>`).join('')}</div>`
   }
+  // Each classification names who made it: the proposer's agent (a proposal) or a person
   function impacts() {
-    return [['OR-1 · Derive the full action list once', 'Unaffected', 'Continue normally. The list is the same in every unit.'],
-      ['OR-2 · Open For you as a complete list', 'Unaffected', 'Continue normally.'],
-      ['OR-6 · Second role sees only its actions', 'Potentially affected', 'Warning shown. Work continues during investigation.'],
-      ['OR-4 · Badge counts the agreed unit', 'Confirmed conflict?', 'Block only after a person confirms the conflict.'],
-      ...(delivery ? [['#311 · OR-4 count fixture', 'Already merged', 'In v2.7.1-rc.1. Investigate whether corrective work is needed.'],
-        ['#304 · For you opens the complete grouped list', 'Already deployed', 'In production v2.7.0. Flag for verification that badge and list totals agree.']] : [])]
+    const agent = 'Agent of ' + named(l.pending?.by || actorOf()) + ' · proposal'
+    return [['OR-1 · Derive the full action list once', 'Unaffected', 'Continue normally. The list is the same in every unit.', agent],
+      ['OR-2 · Open For you as a complete list', 'Unaffected', 'Continue normally.', agent],
+      ['OR-6 · Second role sees only its actions', 'Potentially affected', 'Warning shown. Work continues during investigation.', agent],
+      ['OR-4 · Badge counts the agreed unit', 'Confirmed conflict?', 'Block only after a person confirms the conflict.', 'Not yet classified · Theo (Engineering) confirms or rejects'],
+      ...(delivery ? [['#311 · OR-4 count fixture', 'Already merged', 'In v2.7.1-rc.1. Investigate whether corrective work is needed.', agent + ' · from GitHub'],
+        ['#304 · For you opens the complete grouped list', 'Already deployed', 'In production v2.7.0. Flag for verification that badge and list totals agree.', agent + ' · from GitHub']] : [])]
   }
   function countFooter() {
     const v = viewer(), you = v === 'You', theo = v === 'Theo'
@@ -525,6 +580,7 @@ export function mount(root, ctx) {
   }
   function countReview() {
     const issue = issues()[0]
+    const rejectWhy = `<label class="reason">Engineering reason if rejecting <span class="muted">(optional)</span><textarea data-draft="rejectwhy" placeholder="Left empty, the history says “No reason given”.">${e(l.drafts.rejectwhy || '')}</textarea></label>`
     const editable = !s.agreed || l.revising
     let head
     if (s.agreed) head = `<div class="notice green"><b>${agreedText()}</b><p>OR-4 can proceed.</p>${l.revising || l.pending ? '' : viewer() === 'You' ? btn('revise', 'Propose revision') : '<span class="ux-reason">Only You (Product) can propose a revision</span>'}</div>
@@ -536,11 +592,11 @@ export function mount(root, ctx) {
     const form = editable && !l.pending ? `<div class="grid2"><label>Classify uncertainty<select data-field="kind">${KINDS.map(t => `<option ${l.kind === t ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <label>Affects<input value="OR-4 only" readonly></label></div>` : ''
     const review = !s.agreed && unit() ? `<div class="impact"><h3>Engineering confirmation · Theo</h3><b>${e(unit())}</b><p>${l.reason ? e(l.reason) : '<span class="muted">No reason given</span>'}</p>
-      <p class="muted">${l.requested ? 'Waiting on Theo · requested ' + e(l.requested) : 'Request Theo’s confirmation with the button below.'}</p></div>` : ''
+      <p class="muted">${l.requested ? 'Waiting on Theo · requested ' + e(l.requested) : 'Request Theo’s confirmation with the button below.'}</p>${viewer() === 'Theo' ? rejectWhy : ''}</div>` : ''
     const change = l.pending && s.agreed ? `<div class="impact"><h3>Proposed change · not yet agreed</h3><b>${e(l.pending.option)}</b><p>${l.pending.reason ? e(l.pending.reason) : '<span class="muted">No reason given</span>'}</p>
-      <p class="muted">The current agreement stays in force until a person confirms impact.</p>
-      <table><thead><tr><th>Work</th><th>Impact</th><th>Then</th></tr></thead><tbody>${impacts().map(([w, i, t]) => `<tr><td>${w}</td><td><span class="chip" data-tone="${/Unaffected/.test(i) ? 'green' : /conflict/.test(i) ? 'red' : 'amber'}">${i}</span></td><td>${t}</td></tr>`).join('')}</tbody></table>
-      </div>` : ''
+      <p class="muted">Proposed by ${e(named(l.pending.by || actorOf()))}. The current agreement stays in force until a person confirms impact.</p>
+      <table><thead><tr><th>Work</th><th>Impact</th><th>Then</th></tr></thead><tbody>${impacts().map(([w, i, t, by]) => `<tr><td>${w}</td><td><span class="chip" data-tone="${/Unaffected/.test(i) ? 'green' : /conflict/.test(i) ? 'red' : 'amber'}">${i}</span><small class="by">${e(by)}</small></td><td>${t}</td></tr>`).join('')}</tbody></table>
+      ${['Theo', 'You'].includes(viewer()) ? rejectWhy : ''}</div>` : ''
     return `<p class="status-line"><span class="chip" data-tone="${TONE[status('count')]}">${status('count')}</span> <b>${e(s.agreed || unit() ? 'Decision' : issue.kind)}</b> <span class="muted">${s.agreed ? agreedText() : unit() ? (l.requested ? 'Requested ' + e(l.requested) : 'Theo (Engineering) confirms next') : 'Needs: You (Product) → Theo (Engineering)'}</span></p>
       ${head}${review}${change}${opts}${reasonField}${countFooter()}${form}
       <details ${l.analysis || l.investigating ? 'open' : ''} data-toggle="agent"><summary>Investigate impact with agent</summary>
@@ -574,17 +630,30 @@ export function mount(root, ctx) {
     rows.heldBack = [...heldBack]
     return rows
   }
-  const existing = n => l.committed.includes(n) ? 'Already committed' : delivery && task(n).status ? 'Existing · ' + task(n).status + (task(n).prs.length ? ' · #' + task(n).prs.join(', #') : '') : ''
+  const existing = n => delivery && task(n).status ? 'Existing · ' + task(n).status + (task(n).prs.length ? ' · #' + task(n).prs.join(', #') : '') : committed().includes(n) ? 'Already committed' : ''
+  // Commit needs Product and Engineering. The first click records one side; the other side confirms.
+  const pendingCommit = () => { const r = commitRecord(); return r && !(r.product && r.engineering) ? r : null }
+  const waitingSide = r => r.product ? 'engineering' : 'product'
+  function commitPending() {
+    const r = pendingCommit()
+    if (!r) return ''
+    const wait = waitingSide(r), done = r[wait === 'product' ? 'engineering' : 'product'], mine = sideOf() === wait
+    const controls = mine ? btn('commit-confirm', 'Confirm commit as ' + SIDE[wait], 'primary')
+      : `<span class="ux-reason">Only ${SIDE[wait]} confirms · ${ASK[wait]}</span>` + (wait === 'engineering' && viewer() === 'You' ? btn('commit-confirm', 'Prototype: act as Theo', 'linkish small', 'data-sim="Theo" title="Simulate Theo confirming the commit"') : '')
+    return `<div class="notice amber" role="status"><b>Commit pending · waiting on ${SIDE[wait]}</b><p>${taskList(r.tasks)} · ${SIDE[wait === 'product' ? 'engineering' : 'product']} side recorded by ${e(named(done.who))} · ${e(done.at)}. Nothing is committed until both sides act.</p>
+      <div class="row">${controls}${sideOf() && sideOf() !== wait ? btn('commit-withdraw', 'Withdraw', 'quiet') : ''}</div></div>`
+  }
   function proposalPanel() {
     const sel = l.selected
     const chips = sel.map(k => `<span class="chip" data-tone="green">${NODES[k].title}</span>`).join(' ') || '<span class="muted">No branches selected.</span>'
     const heldNote = !s.agreed ? `<div class="notice red"><b>OR-4 held back</b><p>It waits for U12. Selected branches proceed without it. OR-6 can be planned and waits on OR-3 and OR-4.</p>${btn('open', 'Decide U12', 'quiet', 'data-k="count"')}</div>` : ''
-    if (!l.proposal) return `<h2 tabindex="-1">Execution proposal</h2><p class="lead">Your agent checks existing work and dependencies across the selected branches, finds shared prerequisites once and proposes phases. Agents propose; people commit.</p>
+    if (!l.proposal) return `<h2 tabindex="-1">Execution proposal</h2>${commitPending()}<p class="lead">Your agent checks existing work and dependencies across the selected branches, finds shared prerequisites once and proposes phases. Agents propose; people commit.</p>
       <p>${chips}</p>${heldNote}<p class="muted">Select agreed capabilities on the map with their checkboxes.</p>
       ${offline() ? offlineNote() : ''}<div class="row">${btn('generate', l.generating ? 'Proposing…' : 'Generate proposal', offline() ? '' : 'primary', offline() ? 'disabled ' + OFFLINE_TITLE : !sel.length || l.generating ? 'disabled title="Select a capability first"' : '')}</div>
       <p class="muted">Generating a proposal never commits work.</p>`
     const rows = plan(l.proposal.branches)
-    const stale = sel.join() !== l.proposal.branches.join() || (l.proposal.link || '') !== l.link || !!l.proposal.agreed !== !!s.agreed
+    const stale = sel.join() !== l.proposal.branches.join() || (l.proposal.link || '') !== planLink().state || !!l.proposal.agreed !== !!s.agreed
+    const pend = pendingCommit()
     const prev = l.proposal.previous || []
     const fresh = rows.filter(r => !l.rejected.includes(r.n) && !existing(r.n))
     const target = (l.committedNow || []).includes(2) ? 2 : (l.committedNow || [])[0] || (rows.some(r => r.n === 2) ? 2 : rows[0]?.n || 2)
@@ -606,8 +675,10 @@ export function mount(root, ctx) {
       }).join('')}
       ${l.committedNow ? `<div class="notice green"><b>Committed ${l.committedNow.length} task${l.committedNow.length === 1 ? '' : 's'}</b><p>Each task links back to its plan node.</p>${btn('go-task', 'Open ' + oid(target) + ' in Task map ' + icon('arrow'), 'primary', `data-n="${target}"`)}</div>`
         : !fresh.length && !stale ? `<div class="notice green"><b>Nothing new to commit</b><p>Every proposed task already exists. The proposal reuses them.</p>${btn('go-task', 'Open ' + oid(target) + ' in Task map ' + icon('arrow'), '', `data-n="${target}"`)}</div>` : ''}
-      <div class="row sticky">${btn('commit', 'Commit ' + fresh.length + ' new task' + (fresh.length === 1 ? '' : 's'), 'primary', stale || !fresh.length ? 'disabled' : '')}${btn('discard', 'Discard proposal', 'quiet')}</div>
-      <p class="muted">Edit or remove tasks before committing. Generating never commits work automatically.</p>`
+      ${commitPending()}
+      <div class="row sticky">${pend ? '' : sideOf() ? btn('commit', 'Commit ' + fresh.length + ' new task' + (fresh.length === 1 ? '' : 's') + ' as ' + SIDE[sideOf()], 'primary', stale || !fresh.length ? 'disabled' : '')
+        : btn('commit', 'Commit ' + fresh.length + ' new task' + (fresh.length === 1 ? '' : 's'), 'primary', 'disabled title="Only Product and Engineering commit"') + '<span class="ux-reason">Only Product and Engineering commit</span>'}${btn('discard', 'Discard proposal', 'quiet')}</div>
+      <p class="muted">Edit or remove tasks before committing. Product and Engineering both commit; generating never commits work automatically.</p>`
   }
 
   // ---------- actions ----------
@@ -632,22 +703,42 @@ export function mount(root, ctx) {
     comment: k => {
       const text = (l.drafts['note:' + k] || '').trim()
       if (!text) return ctx.toast('Write a comment first')
-      ;(l.notes[k] ??= []).push(text); l.drafts['note:' + k] = ''; drawPanel()
+      ;(l.notes[k] ??= []).push({who:actorOf(), text}); l.drafts['note:' + k] = ''; drawPanel()
     },
     reopen: k => {
       const text = (l.drafts['reopen:' + k] || '').trim()
       if (!text) return ctx.toast('Add the new evidence first')
       l.reopen[k] = {sent:text}; l.drafts['reopen:' + k] = ''
-      record('You · Product', `Requested reopening ${NODES[k].title}.`, text); refresh()
+      record(actorOf(), `Requested reopening ${NODES[k].title}.`, text); refresh()
       ctx.toast('Reopen requested · Other branches keep their agreement')
     },
-    withdraw: k => { delete l.reopen[k]; record('You · Product', `Withdrew the reopen request for ${NODES[k].title}.`); refresh() },
-    'link-confirm': () => { l.link = 'confirmed'; record('You · Product', 'Confirmed suggested link: OR-5 before OR-6.', 'Suggested by Theo’s agent.'); refresh(); ctx.toast('Dependency confirmed · OR-6 now follows OR-5') },
-    'link-reject': () => { l.link = 'rejected'; record('You · Product', 'Rejected suggested link: OR-5 before OR-6.'); refresh() },
-    'link-undo': () => { l.link = ''; refresh() },
+    withdraw: k => { delete l.reopen[k]; record(actorOf(), `Withdrew the reopen request for ${NODES[k].title}.`); refresh() },
+    'agree-branch': k => {
+      const a = l.agree[k], missing = a.product ? 'engineering' : 'product'
+      if (sideOf() !== missing) return
+      a[missing] = {who:actorOf(), at:now()}
+      record(actorOf(), `Agreed ${NODES[k].kind.replace('Decision ', '')}: ${NODES[k].title}.`, 'Joins ' + named(a[missing === 'product' ? 'engineering' : 'product'].who) + '.')
+      refresh(); ctx.toast(agreementLabel(a))
+    },
+    'link-confirm': () => {
+      if (sideOf() !== 'engineering') return
+      record(actorOf(), 'Confirmed suggested link: OR-5 before OR-6.', 'Suggested by Theo’s agent.')
+      ctx.update({planLink:{state:'confirmed', by:actorOf(), at:now()}}); ctx.toast('Dependency confirmed · OR-6 now follows OR-5')
+    },
+    'link-reject': () => {
+      if (sideOf() !== 'engineering') return
+      record(actorOf(), 'Rejected suggested link: OR-5 before OR-6.', 'No reason given')
+      ctx.update({planLink:{state:'rejected', by:actorOf(), at:now()}})
+    },
+    'link-undo': () => {
+      if (sideOf() !== 'engineering') return
+      record(actorOf(), 'Reopened suggested link: OR-5 before OR-6.')
+      ctx.update({planLink:{state:''}})
+    },
     propose: () => {
       l.reason = (l.drafts.why || '').trim()
-      record('You · Product', WAITING + ' · U12: ' + l.choice, l.kind + ' · ' + (l.reason || 'No reason given'))
+      record(actorOf(), WAITING + ' · U12: ' + l.choice, l.kind + ' · ' + (l.reason || 'No reason given'))
+      l.u12 = {product:{who:actorOf(), at:now()}, engineering:null}
       l.requested = ''
       l.focusNext = viewer() === 'You' ? 'request' : 'agree'
       ctx.update({[UNIT_KEY]:l.choice, agreed:false})
@@ -656,33 +747,42 @@ export function mount(root, ctx) {
     request: () => {
       const again = !!l.requested
       l.requested = now()
-      record('You · Product', (again ? 'Reminded' : 'Asked') + ' Theo to confirm U12: ' + unit())
+      record(actorOf(), (again ? 'Reminded' : 'Asked') + ' Theo to confirm U12: ' + unit())
       drawPanel(); ctx.toast(again ? 'Theo reminded' : 'Theo notified · U12 is in Theo’s For you')
     },
     agree: () => {
-      record('Theo · Engineering', 'Agreed U12: ' + unit() + ' (You + Theo)', 'Rejected: ' + OPTIONS.filter(o => o.title !== unit()).map(o => o.title).join(', '))
+      l.u12 = {product:l.u12.product, engineering:{who:engActor(), at:now()}}
+      record(engActor(), 'Agreed U12: ' + unit() + ' (' + u12Names() + ')', 'Rejected: ' + OPTIONS.filter(o => o.title !== unit()).map(o => o.title).join(', '))
       l.drafts.why = ''; l.requested = ''
       ctx.update({agreed:true})
-      ctx.toast('Agreed: ' + unit() + ' (You + Theo) · OR-4 can proceed')
+      ctx.toast('Agreed: ' + unit() + ' (' + u12Names() + ') · OR-4 can proceed')
     },
-    reject: () => { record('Theo · Engineering', 'Rejected proposal: ' + unit(), 'Needs a different unit.'); ctx.update({[UNIT_KEY]:''}) },
+    reject: () => {
+      record(engActor(), 'Rejected proposal: ' + unit(), (l.drafts.rejectwhy || '').trim() || 'No reason given')
+      l.drafts.rejectwhy = ''; l.requested = ''; l.u12 = {product:null, engineering:null}
+      ctx.update({[UNIT_KEY]:''})
+    },
     revise: () => { l.revising = true; l.choice = ''; l.focusNext = 'submit-revision'; drawPanel() },
     'cancel-revision': () => { l.revising = false; l.choice = unit(); drawPanel() },
     'submit-revision': () => {
       if (l.choice === unit()) return ctx.toast('Choose a different unit to propose a change')
-      l.pending = {option:l.choice, reason:(l.drafts.why || '').trim()}
+      l.pending = {option:l.choice, reason:(l.drafts.why || '').trim(), by:actorOf(), at:now()}
       l.revising = false; l.drafts.why = ''
-      record('You · Product', 'Proposed change: ' + l.pending.option, l.pending.reason || 'No reason given')
+      record(actorOf(), 'Proposed change: ' + l.pending.option, l.pending.reason || 'No reason given')
       l.focusNext = 'block'; refresh(); ctx.toast('Change proposed · Current agreement stays in force. Theo reviews it at the bottom of the panel')
     },
     block: () => {
       const p = l.pending
       l.pending = null; l.reason = p.reason
-      record('Theo · Engineering', 'Confirmed conflict. Reopened U12 and blocked OR-4 only.', p.reason || 'No reason given')
+      record(engActor(), 'Confirmed conflict. Reopened U12 and blocked OR-4 only.', p.reason || 'No reason given')
+      l.u12 = {product:{who:p.by, at:p.at}, engineering:null}
       ctx.update({agreed:false, [UNIT_KEY]:p.option})
       ctx.toast('OR-4 blocked · Other branches keep their agreement')
     },
-    'reject-change': () => { record('Theo · Engineering', 'Rejected proposed change: ' + l.pending.option); l.pending = null; l.choice = unit(); refresh() },
+    'reject-change': () => {
+      record(engActor(), 'Rejected proposed change: ' + l.pending.option, (l.drafts.rejectwhy || '').trim() || 'No reason given')
+      l.drafts.rejectwhy = ''; l.pending = null; l.choice = unit(); refresh()
+    },
     connect: () => ctx.connect(),
     investigate: () => {
       const j = ctx.job('Trace impact of the For-you badge unit (U12)')
@@ -702,7 +802,7 @@ export function mount(root, ctx) {
       l.generating = true; drawPanel()
       later(() => {
         l.generating = false
-        l.proposal = {branches, link:l.link, agreed:s.agreed, at:now(), rows:plan(branches).map(r => r.n), previous:l.proposal ? l.proposal.rows || [] : []}
+        l.proposal = {branches, link:planLink().state, agreed:s.agreed, at:now(), rows:plan(branches).map(r => r.n), previous:l.proposal ? l.proposal.rows || [] : []}
         l.committedNow = null
         j.finish()
         if (!signal.aborted) drawPanel()
@@ -710,12 +810,36 @@ export function mount(root, ctx) {
     },
     'reject-task': (_, t) => { l.rejected.push(+t.dataset.n); drawPanel() },
     restore: (_, t) => { l.rejected = l.rejected.filter(n => n !== +t.dataset.n); drawPanel() },
+    // First side: record it and wait. Nothing reaches the Task map yet.
     commit: () => {
+      const me = sideOf()
+      if (!me || pendingCommit()) return
       const ids = plan(l.proposal.branches).map(r => r.n).filter(n => !l.rejected.includes(n) && !existing(n))
-      l.committed.push(...ids); l.committedNow = ids
-      if (ids.some(n => l.edits[n])) ctx.update({tasks:s.tasks.map(t => { const n = +t.id.replace('OR-', ''); return ids.includes(n) && l.edits[n] ? {...t, title:l.edits[n]} : t })})
-      record('You · Product', 'Committed ' + taskList(ids) + ' to the Task map.', 'From ' + l.proposal.branches.map(k => NODES[k].title).join(', '))
-      drawPanel(); ctx.toast('Committed ' + ids.length + ' tasks')
+      const other = me === 'product' ? 'engineering' : 'product'
+      record(actorOf(), 'Committed ' + taskList(ids) + ' as ' + SIDE[me] + ' · waiting on ' + SIDE[other] + '.', 'From ' + l.proposal.branches.map(k => NODES[k].title).join(', '))
+      l.committedNow = null; l.focusNext = 'commit-withdraw'
+      ctx.update({commitRecord:{product:null, engineering:null, [me]:{who:actorOf(), at:now()}, tasks:ids}})
+      ctx.toast('Commit pending · waiting on ' + SIDE[other])
+    },
+    // Second side: both have acted, so the tasks are committed (shared `committed`)
+    'commit-confirm': (_, t) => {
+      const r = pendingCommit()
+      if (!r) return
+      const wait = waitingSide(r), who = t.dataset.sim ? simulated(t.dataset.sim) : actorOf()
+      if (!t.dataset.sim && sideOf() !== wait) return
+      const ids = r.tasks.filter(n => !committed().includes(n))
+      record(who, 'Confirmed commit of ' + taskList(ids) + ' as ' + SIDE[wait] + '. Committed to the Task map.')
+      l.committedNow = ids
+      const patch = {committed:[...committed(), ...ids], commitRecord:{...r, [wait]:{who, at:now()}}}
+      if (ids.some(n => l.edits[n])) patch.tasks = s.tasks.map(t => { const n = +t.id.replace('OR-', ''); return ids.includes(n) && l.edits[n] ? {...t, title:l.edits[n]} : t })
+      ctx.update(patch)
+      ctx.toast('Committed ' + ids.length + ' task' + (ids.length === 1 ? '' : 's') + ' · Product and Engineering')
+    },
+    'commit-withdraw': () => {
+      const r = pendingCommit()
+      if (!r || !sideOf() || sideOf() === waitingSide(r)) return
+      record(actorOf(), 'Withdrew the pending commit of ' + taskList(r.tasks) + '.')
+      ctx.update({commitRecord:null})
     },
     discard: () => { l.proposal = null; l.committedNow = null; drawPanel() }
   }
@@ -748,7 +872,7 @@ export function mount(root, ctx) {
   window.addEventListener('uxchange', ev => {
     const d = ev.detail || {}
     if (UNIT_KEY in d || 'agreed' in d || 'tasks' in d) { l.choice = unit() || l.choice; refresh() }
-    else if ('viewer' in d) refresh()
+    else if ('viewer' in d || 'planLink' in d || 'committed' in d || 'commitRecord' in d || 'people' in d) refresh()
     else if ('connected' in d) drawPanel()
     if ('briefVersion' in d || 'published' in d) { const el = $('[data-brief-label]'); if (el) el.textContent = 'Agent Board · Planning pipeline · ' + briefLabel(); if (NODES[l.panel]) drawPanel() }
   }, {signal})

@@ -80,7 +80,7 @@ const SPECS = {
     criteria: [
       { id: 'c1-1', label: 'needsYou returns all pending actions when called with { max: Infinity }', auto: true, doneInDelivery: true },
       { id: 'c1-2', label: 'Landing preview still shows the first three rows from the same derivation', auto: true, doneInDelivery: true },
-      { id: 'c1-3', label: 'Older Yjs boards load unchanged with no second inbox query', auto: false, doneInDelivery: true }
+      { id: 'c1-3', label: 'Theo confirms list and preview share one derivation', auto: false, engOnly: true, doneInDelivery: true }
     ],
     dod: 'Merged (#301), live in production (v2.7.0), and verified on the 15-action fixture.',
     outcomeNote: 'Feature-level badge count agreement is tracked separately under U12 and OR-4.',
@@ -96,8 +96,8 @@ const SPECS = {
     capture: 'ab-epic-board',
     captureNote: 'Agent Board screen · demo data · captured 15 Dec (f8a6fdc)',
     pendingV27: true,
-    planId: 'D07',
-    planLabel: 'Decision D07',
+    planId: 'D09',
+    planLabel: 'Decision D09',
     featureId: 'for-you',
     evolutionId: 'PR-304',
     summary: 'Open the complete grouped For-you dialog from the header badge instead of jumping to needs[0].',
@@ -178,8 +178,8 @@ const SPECS = {
     ref: 'Extends T1.3',
     capture: 'ab-still-ok',
     captureNote: 'Agent Board screen · demo data · captured 15 Dec (f8a6fdc)',
-    planId: 'D08',
-    planLabel: 'Decision D08',
+    planId: 'C2',
+    planLabel: 'Capability C2',
     featureId: 'still-ok',
     evolutionId: 'v2.7.0',
     summary: 'Allow inviting a missing approver directly from the For-you list when a dual-approval slot is unfilled.',
@@ -206,8 +206,8 @@ const SPECS = {
     capture: '',
     captureNote: 'Capture pending · run the v2-team e2e (second-role suite has no recorded run yet).',
     pendingV27: true,
-    planId: 'count',
-    planLabel: 'U12 · Badge unit',
+    planId: 'C3',
+    planLabel: 'Capability C3',
     featureId: 'for-you',
     evolutionId: 'v2.7.0',
     summary: 'Verify that a second peer role (Engineering) sees only its own pending actions and matching badge count.',
@@ -367,24 +367,25 @@ const TONES = {
   'Waiting on OR-1': 'amber',
   'Waiting on OR-2': 'amber',
   'Waiting on OR-4': 'amber',
+  'Waiting on OR-3 and OR-4': 'amber',
   Blocked: 'red',
   'In review': 'purple',
   Review: 'purple',
   'In progress': 'blue',
+  'In progress · prep only, final check waits on OR-3/OR-4': 'blue',
   Deferred: 'muted',
   'Not proposed': 'muted'
 }
 
 export function mount(root, ctx) {
   const { state: s, local, signal, esc: e, icon } = ctx
+  const delivered = s.scenario === 'delivery'
   const l = local[s.scenario] ??= {
     selected: [],
     filter: 'All',
     fields: {},
     more: false,
     delivery: false,
-    d07Done: false,
-    suggestedLink: 'suggested', // 'suggested' | 'confirmed' | 'rejected'
     panel: null,
     taken: {},
     following: { 2: true, 4: true },
@@ -397,27 +398,37 @@ export function mount(root, ctx) {
     deferred: {},
     phaseConfirmed: {},
     phaseCriteria: {},
-    pins: {
-      2: [{ id: 'pin-2-1', x: 64, y: 38, author: 'Kai', text: 'Does clicking the badge still preserve keyboard focus when returning from a task?', reply: 'Theo’s agent: Yes — ForYou.tsx restores focus to the badge button on Escape and opens the target object on Enter.' }],
-      3: [{ id: 'pin-3-1', x: 56, y: 44, author: 'Kai', text: 'Why is OR-3 marked Partly deployed if #305 and #306 are both merged?', reply: 'Theo’s agent: #305 shipped in production v2.7.0, but #306 (inline link confirm/reject) is missing from the production deploy.' }],
-      4: [{ id: 'pin-4-1', x: 58, y: 42, author: 'Theo', text: 'Does a task with three questions add one or three to your badge?', reply: 'Theo’s agent: Open under U12. Product recommends "Each action once" (adds 3). PR #311 only merged the 15-action fixture.' }],
-      6: [{ id: 'pin-6-1', x: 62, y: 46, author: 'Lena', text: 'Why did v2.7.1-rc.1 fail on staging?', reply: 'Theo’s agent: The v2-team e2e timed out when a second peer joined. Preview stays on v2.7.0 while OR-6 investigates.' }]
+    pins: delivered ? {
+      2: [{ id: 'pin-2-1', x: 64, y: 38, author: 'Kai · Engineering', text: 'Does clicking the badge still preserve keyboard focus when returning from a task?', reply: 'Theo’s agent: Yes — ForYou.tsx restores focus to the badge button on Escape and opens the target object on Enter.' }],
+      3: [{ id: 'pin-3-1', x: 56, y: 44, author: 'Kai · Engineering', text: 'Why is OR-3 marked Partly deployed if #305 and #306 are both merged?', reply: 'Theo’s agent: #305 shipped in production v2.7.0, but #306 (inline link confirm/reject) is missing from the production deploy.' }],
+      4: [{ id: 'pin-4-1', x: 58, y: 42, author: 'Theo · Engineering', text: 'Does a task with three questions add one or three to your badge?', reply: 'Theo’s agent: Open under U12. Theo’s agent recommends "Each action once"; Product has not decided. PR #311 only merged the 15-action fixture.' }],
+      6: [{ id: 'pin-6-1', x: 62, y: 46, author: 'Lena · QA and release', text: 'Why did v2.7.1-rc.1 fail on staging?', reply: 'Theo’s agent: The v2-team e2e timed out when a second peer joined. Preview stays on v2.7.0 while OR-6 investigates.' }]
+    } : {
+      4: [{ id: 'pin-4-1', x: 58, y: 42, author: 'Theo · Engineering', text: 'Does a task with three questions add one or three to your badge?', reply: 'Theo’s agent: Open under U12. Theo’s agent recommends "Each action once"; Product has not decided.' }]
     },
-    notes: {
-      2: [{ author: 'Kai', time: '19 Dec', text: 'PR #304 is live in v2.7.0. All 15 actions on the fixture are reachable from For you.' }],
-      3: [{ author: 'Kai', time: '19 Dec', text: '#305 is live in v2.7.0; #306 merged on build/v2 but is missing from production deploy.' }],
-      4: [{ author: 'Theo', time: '19 Dec', text: 'Merged #311 (15-action count fixture) into v2.7.1-rc.1. Still waiting on U12 agreement before wiring the badge unit.' }],
-      5: [{ author: 'Ines', time: '19 Dec', text: 'PR #313 is open in review. Theo’s agent suggested linking OR-5 before OR-6.' }],
-      6: [{ author: 'Lena', time: '19 Dec', text: 'No recorded second-role run yet; v2-team e2e timed out on v2.7.1-rc.1 when a second peer joined.' }]
+    notes: delivered ? {
+      2: [{ author: 'Kai · Engineering', time: '19 Dec', text: 'PR #304 is live in v2.7.0. All 15 actions on the fixture are reachable from For you.' }],
+      3: [{ author: 'Kai · Engineering', time: '19 Dec', text: '#305 is live in v2.7.0; #306 merged on build/v2 but is missing from production deploy.' }],
+      4: [{ author: 'Theo · Engineering', time: '19 Dec', text: 'Merged #311 (15-action count fixture) into v2.7.1-rc.1. Still waiting on U12 agreement before wiring the badge unit.' }],
+      5: [{ author: 'Ines · Product design', time: '19 Dec', text: 'PR #313 is open in review. Theo’s agent suggested linking OR-5 before OR-6.' }],
+      6: [{ author: 'Lena · QA and release', time: '19 Dec', text: 'No recorded second-role run yet; v2-team e2e timed out on v2.7.1-rc.1 when a second peer joined.' }]
+    } : {
+      1: [{ author: 'Theo · Engineering', time: '18 Dec', text: 'D07 agreed (Theo · Engineering + You · Product). Ready to start OR-1 once committed.' }],
+      4: [{ author: 'Theo · Engineering', time: '18 Dec', text: 'Waiting on U12 decision before wiring the badge counting unit.' }]
     },
-    history: [
-      { task: 1, time: '19 Dec', actor: 'Theo', text: 'PR #301 merged into v2.7.0 — needsYou returns every action; preview takes the first three.' },
-      { task: 2, time: '19 Dec', actor: 'Kai', text: 'PR #304 merged into v2.7.0 — For you opens the complete grouped list.' },
-      { task: 3, time: '19 Dec', actor: 'Kai', text: 'PR #305 shipped in v2.7.0; PR #306 merged but missing from production deploy (Partly deployed).' },
-      { task: 3, time: '19 Dec', actor: 'Kai', text: 'PR #300 ("mark read on open") reverted by #310 to preserve D08.' },
-      { task: 4, time: '19 Dec', actor: 'Theo', text: 'PR #311 (count fixture) merged into v2.7.1-rc.1 ahead of U12 decision.' },
-      { task: 5, time: '19 Dec', actor: 'Ines', text: 'PR #313 opened in review for inviting a missing approver.' },
-      { task: 6, time: '19 Dec', actor: 'Lena', text: 'Staging v2.7.1-rc.1 failed: v2-team e2e timed out on second-peer join.' }
+    history: delivered ? [
+      { task: 0, time: '18 Dec', actor: 'Theo · Engineering + You · Product', text: 'Agreed Decision D07: one rule derives the list and the preview.' },
+      { task: 1, time: '19 Dec', actor: 'Theo · Engineering', text: 'PR #301 merged into v2.7.0 — needsYou returns every action; preview takes the first three.' },
+      { task: 2, time: '19 Dec', actor: 'Kai · Engineering', text: 'PR #304 merged into v2.7.0 — For you opens the complete grouped list.' },
+      { task: 3, time: '19 Dec', actor: 'Kai · Engineering', text: 'PR #305 shipped in v2.7.0; PR #306 merged but missing from production deploy (Partly deployed).' },
+      { task: 3, time: '19 Dec', actor: 'Kai · Engineering', text: 'PR #300 ("mark read on open") reverted by #310 to preserve D08.' },
+      { task: 4, time: '19 Dec', actor: 'Theo · Engineering', text: 'PR #311 (count fixture) merged into v2.7.1-rc.1 ahead of U12 decision.' },
+      { task: 5, time: '19 Dec', actor: 'Ines · Product design', text: 'PR #313 opened in review for inviting a missing approver.' },
+      { task: 6, time: '19 Dec', actor: 'Lena · QA and release', text: 'Staging v2.7.1-rc.1 failed: v2-team e2e timed out on second-peer join.' }
+    ] : [
+      { task: 0, time: '18 Dec', actor: 'Theo · Engineering + You · Product', text: 'Agreed Decision D07: one rule derives the list and the preview.' },
+      { task: 0, time: '18 Dec', actor: 'Ines · Product design + Kai · Engineering', text: 'Agreed Decision D09: the badge opens the full list.' },
+      { task: 0, time: '18 Dec', actor: 'You · Product lead', text: 'Agreed Decision D08: reading an item leaves it outstanding.' }
     ],
     drafts: {},
     pinMode: false,
@@ -432,18 +443,23 @@ export function mount(root, ctx) {
   const ids = PHASES.flatMap((p) => p.tasks)
   const task = (n) => s.tasks.find((t) => t.id === 'OR-' + n) || { id: 'OR-' + n, title: 'Task OR-' + n, owner: 'Team', prs: [] }
   const phaseOf = (n) => PHASES.findIndex((p) => p.tasks.includes(n))
-  const delivered = s.scenario === 'delivery'
-  const d07Ready = () => delivered || !!l.d07Done
   const viewer = () => s.viewer || 'You'
+  const roleOf = (name) => (s.people || []).find((p) => p.name === name)?.role || ({ You: 'Product lead', Theo: 'Engineering', Kai: 'Engineering', Ines: 'Product design', Lena: 'QA and release' }[name] || 'Team')
+  const actorLabel = (name = viewer()) => `${name} · ${roleOf(name)}`
+  const isEngineering = () => roleOf(viewer()) === 'Engineering'
   const owner = (n) => l.taken[n] || task(n).owner
   const isMine = (n) => owner(n) === viewer()
+  const canActAsOwnerOrEng = (n) => isMine(n) || isEngineering()
+  const planLink = () => s.planLink ?? { state: '' }
+  const committedList = () => s.committed ?? (delivered ? ids : [])
+  const isCommitted = (n) => delivered || committedList().includes(n)
   const takeControl = (n, inWorkspace = false) => {
     if (isMine(n)) {
       if (l.taken[n] === viewer()) return btn('take:' + n, 'Assigned to you ✓', '', 'title="Click to return to original owner"')
       return `<span class="tm-assigned-badge">Assigned to you</span>`
     }
     const st = status(n)
-    if (inWorkspace || !depsMet(n) || st.startsWith('Blocked') || st.startsWith('Waiting')) {
+    if (!isEngineering() || inWorkspace || !depsMet(n) || st.startsWith('Blocked') || st.startsWith('Waiting')) {
       return btn('ask-owner:' + n, 'Ask ' + e(owner(n)), 'quiet')
     }
     return btn('take:' + n, 'Take task')
@@ -453,9 +469,14 @@ export function mount(root, ctx) {
   const u12AgreedText = () => `Agreed: ${u12Unit()} (You + Theo)`
   const specRef = (n) => (n === 4 && s.agreed ? `Uses U12: ${u12Unit()}` : SPECS[n].ref)
   const specDod = (n) => (n === 4 && s.agreed ? `Implement agreed badge unit (${u12Unit()}) and pass 2-role count check.` : SPECS[n].dod)
-  const specOutcomeNote = (n) => (n === 4 && s.agreed ? `${u12AgreedText()}. PR #311 count fixture is in v2.7.1-rc.1; ready to wire the badge counting rule.` : SPECS[n].outcomeNote)
-  const specWhiteboardNote = (n) => (n === 4 && s.agreed ? `${u12AgreedText()}. Wire the confirmed unit on top of PR #311’s 15-action fixture.` : SPECS[n].whiteboardNote)
-  const isDone = (n) => ['Live in production', 'Done'].includes(status(n))
+  const specOutcomeNote = (n) => {
+    if (n === 4 && s.agreed) return delivered ? `${u12AgreedText()}. PR #311 count fixture is in v2.7.1-rc.1; ready to wire the badge counting rule.` : `${u12AgreedText()}. Ready to wire once OR-1 is done.`
+    if (!delivered) return 'Planning stage: nothing deployed yet. Criteria are satisfied once PRs and verification evidence land.'
+    return SPECS[n].outcomeNote
+  }
+  const specWhiteboardNote = (n) => (n === 4 && s.agreed ? `${u12AgreedText()}. Wire the confirmed unit on top of the 15-action fixture.` : SPECS[n].whiteboardNote)
+  const allCriteriaMet = (n) => checksFor(n).every((c) => c.done)
+  const isDone = (n) => delivered && allCriteriaMet(n)
   const depsMet = (n) => edges().filter((ed) => ed.to === n && !ed.suggested).every((ed) => ed.ok)
   const actionableTasks = () => ids.filter((n) => !l.deferred[n] && !isDone(n) && depsMet(n) && ['Ready to start', 'In progress', 'Partly deployed', 'In review'].includes(status(n)))
   const offlineTitle = 'Connect your agent to use this'
@@ -472,23 +493,22 @@ export function mount(root, ctx) {
   const status = (n) => {
     if (l.deferred[n]) return 'Deferred'
     const run = l.runs[n]
-    if (run?.state === 'Accepted') return delivered ? 'Live in production' : 'Done'
-    if (run?.state === 'Proposed') return 'In review'
+    if (run?.state === 'Accepted' || run?.state === 'Proposed') return 'In review'
     if (run?.state === 'Working') return 'In progress'
 
     if (delivered) {
-      if (n === 1 || n === 2) return 'Live in production'
+      if (isDone(n)) return 'Live in production'
       if (n === 3) return 'Partly deployed'
       if (n === 4) return s.agreed ? 'Ready to start' : 'Blocked by U12'
       if (n === 5) return 'In review'
-      if (n === 6) return 'In progress'
+      if (n === 6) return 'In progress · prep only, final check waits on OR-3/OR-4'
     } else {
-      if (n === 1) return d07Ready() ? 'Done' : 'Ready to start'
-      if (n === 2) return d07Ready() ? 'Ready to start' : 'Waiting on OR-1'
-      if (n === 3) return d07Ready() ? 'Ready to start' : 'Waiting on OR-2'
-      if (n === 4) return s.agreed ? (d07Ready() ? 'Ready to start' : 'Waiting on OR-1') : 'Blocked by U12'
+      if (n === 1) return 'Ready to start'
+      if (n === 2) return isDone(1) ? 'Ready to start' : 'Waiting on OR-1'
+      if (n === 3) return isDone(2) ? 'Ready to start' : 'Waiting on OR-2'
+      if (n === 4) return !s.agreed ? 'Blocked by U12' : (isDone(1) ? 'Ready to start' : 'Waiting on OR-1')
       if (n === 5) return 'In review'
-      if (n === 6) return d07Ready() ? (s.agreed ? 'Ready to start' : 'Waiting on OR-4') : 'Waiting on OR-4'
+      if (n === 6) return isDone(3) && isDone(4) && s.agreed ? 'Ready to start' : 'Waiting on OR-3 and OR-4'
     }
     return 'Ready to start'
   }
@@ -496,7 +516,7 @@ export function mount(root, ctx) {
   const filterBucket = (st) => {
     if (st === 'Live in production' || st === 'Done') return 'Done'
     if (st === 'In review' || st === 'Review') return 'Review'
-    if (st === 'In progress' || st === 'Partly deployed') return 'In progress'
+    if (st.startsWith('In progress') || st === 'Partly deployed') return 'In progress'
     if (st === 'Ready to start') return 'Ready to start'
     if (st.startsWith('Blocked') || st.startsWith('Waiting')) return 'Blocked'
     return st
@@ -504,16 +524,16 @@ export function mount(root, ctx) {
 
   const condition = (n) => {
     if (l.deferred[n]) return 'Deferred to next release'
-    if (n === 1) return delivered ? 'Live in v2.7.0 (#301 · D07)' : (d07Ready() ? 'D07 derivation agreed' : 'Extends T1.3 · Ready to start')
-    if (n === 2) return delivered ? 'Live in v2.7.0 (#304 · 15/15 reachable)' : (d07Ready() ? 'OR-1 ready · Can start in P1' : 'Waiting on OR-1 derivation')
-    if (n === 3) return delivered ? 'Partly deployed (#305 live · #306 missing from prod)' : (d07Ready() ? 'OR-2 contract ready · Can start in P2' : 'Waiting on OR-2 complete list')
+    if (n === 1) return delivered ? 'Live in v2.7.0 (#301 · D07 agreed 18 Dec)' : 'D07 agreed (18 Dec · Theo + You) · Ready to start'
+    if (n === 2) return delivered ? 'Live in v2.7.0 (#304 · 15/15 reachable)' : (isDone(1) ? 'OR-1 done · Ready in P1' : 'Waiting on OR-1')
+    if (n === 3) return delivered ? 'Partly deployed (#305 live · #306 missing from prod)' : (isDone(2) ? 'OR-2 done · Ready in P2' : 'Waiting on OR-2')
     if (n === 4) {
       if (!s.agreed) return delivered ? 'Blocked by U12 (#311 fixture in rc only)' : 'Blocked by U12 (Plan map · badge unit)'
-      return d07Ready() ? `${u12AgreedText()} · Ready to wire badge` : `${u12AgreedText()} · Waiting on OR-1`
+      return isDone(1) ? `${u12AgreedText()} · Ready to wire badge` : `${u12AgreedText()} · Waiting on OR-1`
     }
     if (n === 5) return delivered ? 'PR #313 open in review · Optional in P2' : 'Task contract in review (no PR yet)'
     if (n === 6) return delivered
-      ? `Waiting on OR-3 (#306 missing from prod) & OR-4 (${s.agreed ? 'not yet live' : 'blocked by U12'}) · v2-team e2e timed out on rc.1`
+      ? `Prep only — final check waits on OR-3 (#306 missing from prod) & OR-4 (${s.agreed ? 'not yet live' : 'blocked by U12'}) · v2-team e2e timed out on rc.1`
       : 'Waiting on OR-3 and OR-4'
     return ''
   }
@@ -548,14 +568,15 @@ export function mount(root, ctx) {
   }
 
   const addHistory = (taskNum, actor, text) => {
-    l.history.unshift({ task: taskNum, time: 'Just now', actor, text })
+    l.history.unshift({ task: taskNum, time: s.dates?.now || '19 Dec 10:42', actor, text })
   }
 
   const edges = () => {
-    const or1Done = isDone(1) || d07Ready()
-    const or2Done = isDone(2) || delivered || d07Ready()
+    const or1Done = isDone(1)
+    const or2Done = isDone(2)
     const or3Done = isDone(3)
     const or4Done = isDone(4)
+    const pl = planLink().state
     const list = [
       { from: 1, to: 2, label: or1Done ? 'OR-1 done ✓' : 'OR-1 waiting', ok: or1Done, kind: 'auto' },
       {
@@ -574,13 +595,13 @@ export function mount(root, ctx) {
       { from: 3, to: 6, label: or3Done ? 'OR-3 live ✓' : (delivered ? 'OR-3 partial' : 'OR-3 waiting'), ok: or3Done, kind: 'auto', partial: delivered && !or3Done },
       { from: 4, to: 6, label: or4Done ? 'OR-4 live ✓' : 'OR-4 waiting', ok: !!s.agreed && or4Done, kind: 'human' }
     ]
-    if (l.suggestedLink !== 'rejected') {
+    if (pl !== 'rejected') {
       list.push({
         from: 5,
         to: 6,
-        label: l.suggestedLink === 'confirmed' ? (isDone(5) ? 'OR-5 done ✓' : 'OR-5 waiting') : 'Suggested · invite ?',
-        ok: l.suggestedLink === 'confirmed' && isDone(5),
-        suggested: l.suggestedLink === 'suggested',
+        label: pl === 'confirmed' ? (isDone(5) ? 'OR-5 done ✓' : 'OR-5 waiting') : 'Suggested · invite ?',
+        ok: pl === 'confirmed' && isDone(5),
+        suggested: pl !== 'confirmed',
         kind: 'suggested'
       })
     }
@@ -604,8 +625,8 @@ export function mount(root, ctx) {
         items.push({ act: 'open:' + ed.from, label: `OR-${ed.from} · ${task(ed.from).title}`, ...chip })
       }
     }
-    if (n === 2 || n === 4) {
-      items.push({ act: 'go:plan:D07', label: 'Decision D07 · Single derivation', text: d07Ready() ? '✓ D07 agreed' : 'D07 waiting on confirmation', tone: d07Ready() ? 'green' : 'amber' })
+    if (n === 1 || n === 2 || n === 4) {
+      items.push({ act: 'go:plan:D07', label: 'Decision D07 · Single derivation', text: '✓ D07 agreed (18 Dec)', tone: 'green' })
     }
     if (n === 4 || n === 6) {
       items.push({ act: 'go:plan:count', label: 'U12 · For-you badge counting unit', text: s.agreed ? `✓ U12 agreed (${u12Unit()})` : 'U12 waiting on decision', tone: s.agreed ? 'green' : 'amber' })
@@ -736,7 +757,7 @@ export function mount(root, ctx) {
               <h1>Task map</h1>
             </div>
             <div class="tm-row tm-head-actions">
-              ${!delivered ? btn('d07-agree', d07Ready() ? icon('check') + ' D07 derivation ready' : 'Confirm D07 derivation (OR-1)', d07Ready() || !s.connected ? '' : 'primary', d07Ready() ? 'disabled title="D07 derivation already confirmed"' : '') : ''}
+              ${!delivered ? '<span class="tm-chip" style="--tone:var(--green)" title="Decision D07 agreed 18 Dec by Theo · Engineering and You · Product">✓ D07 agreed (18 Dec)</span>' : ''}
               ${btn('panel:ready', `Parallel work${actionableCount ? ` (${actionableCount})` : ''}`, delivered && s.connected ? 'primary' : '')}
               ${btn('panel:phase:0', 'Phase outcomes')}
               ${btn('view', l.delivery ? 'Map view' : 'Delivery view', '', `aria-pressed="${!!l.delivery}"`)}
@@ -749,7 +770,7 @@ export function mount(root, ctx) {
               ${FILTERS.map((f) => btn('filter:' + f, e(f), 'quiet tm-pill', `aria-pressed="${l.filter === f}"`)).join('')}
             </div>
             <div class="tm-row">
-              ${l.suggestedLink === 'suggested' ? `<span class="tm-agent-pill">1 suggested link: OR-5 → OR-6</span>${btn('confirm-link', 'Confirm link', 'quiet')}${btn('reject-link', 'Reject', 'quiet')}` : ''}
+              ${!planLink().state ? `<span class="tm-agent-pill">1 suggested link: OR-5 → OR-6</span>${isEngineering() ? btn('confirm-link', 'Confirm link', 'quiet') + btn('reject-link', 'Reject', 'quiet') : btn('ask-eng:link', 'Ask Theo (Engineering)', 'quiet')}` : ''}
               ${btn('more', l.more ? 'Hide filters' : 'Filters +', 'quiet', `aria-pressed="${!!l.more}"`)}
             </div>
           </div>
@@ -837,6 +858,7 @@ export function mount(root, ctx) {
         <div class="tm-row">
           <strong class="tm-id">OR-${n}</strong>
           ${tag(st)}
+          ${!isCommitted(n) ? '<span class="tm-proposed-chip">Proposed · not committed</span>' : ''}
           ${spec.optional ? '<span class="tm-opt">Optional</span>' : ''}
         </div>
         ${btn('toggle:' + n, icon(picked ? 'check' : 'plus'), 'quiet tm-pick-btn', `aria-label="Select OR-${n}" aria-pressed="${picked}" title="Toggle selection"`)}
@@ -873,13 +895,6 @@ export function mount(root, ctx) {
       const defaultTop = n === PHASES[phaseOf(n)].tasks[0] ? 124 : 448
       el.style.top = (l.positions[n]?.y ?? defaultTop) + 'px'
       el.style.left = (l.positions[n]?.x ?? 14) + 'px'
-    }
-    const d07Btn = $('[data-act="d07-agree"]')
-    if (d07Btn) {
-      d07Btn.innerHTML = d07Ready() ? icon('check') + ' D07 derivation ready' : 'Confirm D07 derivation (OR-1)'
-      d07Btn.classList.toggle('primary', !d07Ready() && s.connected)
-      d07Btn.disabled = d07Ready()
-      d07Btn.title = d07Ready() ? 'D07 derivation already confirmed' : ''
     }
     const readyBtn = $('[data-act="panel:ready"]')
     if (readyBtn) {
@@ -1109,6 +1124,7 @@ export function mount(root, ctx) {
                   <div class="tm-row">
                     <strong>OR-${n}</strong>
                     ${tag(status(n))}
+                    ${!isCommitted(n) ? '<span class="tm-proposed-chip">Proposed · not committed</span>' : ''}
                     <span class="muted">${e(owner(n))} · ${e(specRef(n))}</span>
                   </div>
                   ${btn('open:' + n, 'Open workspace', 'quiet')}
@@ -1188,7 +1204,6 @@ export function mount(root, ctx) {
         </div>
         <div class="tm-panel-body">
           <p class="muted">Only tasks whose prerequisites are all done appear here. ${!isDone(6) && !depsMet(6) ? `OR-6 waits on OR-3 (${status(3).toLowerCase()}) and OR-4 (${status(4).toLowerCase()}).` : ''}</p>
-          ${!delivered && !d07Ready() ? `<div class="tm-callout"><strong>Unlock downstream work:</strong> Confirming the D07 single-derivation contract in OR-1 unblocks OR-2 (P1) and OR-3/OR-5 (P2)${s.agreed ? '' : ' while OR-4 stays blocked on U12'}.<div class="tm-row">${btn('d07-agree', 'Confirm D07 derivation (OR-1)', s.connected ? 'primary' : '')}</div></div>` : ''}
           ${ready.length ? `
             <div class="tm-row tm-between">
               <strong>${ready.length} actionable now</strong>
@@ -1264,7 +1279,14 @@ export function mount(root, ctx) {
     } else if (spec.startsWith('phase:')) {
       const idx = Number(spec.split(':')[1]) || 0
       const p = PHASES[idx]
-      const confirmed = !!l.phaseConfirmed[idx]
+      const conf = l.phaseConfirmed[idx]
+      const criteriaStates = p.criteria.map((c) => {
+        const autoMet = c.auto && c.check(delivered, s)
+        const checked = autoMet || !!l.phaseCriteria[c.id]
+        const engBlocked = c.id === 'p1-signoff' && !isEngineering()
+        return { ...c, autoMet, checked, engBlocked }
+      })
+      const allMet = criteriaStates.every((c) => c.checked)
       panel.innerHTML = `
         <div class="tm-panel-head">
           <div><span class="eyebrow">Phase outcomes</span><h2>${p.code} · ${e(p.title)}</h2></div>
@@ -1277,15 +1299,15 @@ export function mount(root, ctx) {
           <p><strong>Expected outcome:</strong> ${e(p.outcome)}</p>
           <div class="tm-stack">
             <strong class="eyebrow">Exit criteria</strong>
-            ${p.criteria.map((c) => {
-              const autoMet = c.auto && c.check(delivered, s)
-              const checked = autoMet || !!l.phaseCriteria[c.id]
+            ${criteriaStates.map((c) => {
               const label = c.id === 'p3-u12' && s.agreed ? `U12 ${u12AgreedText()}` : c.label
-              const reason = c.auto ? (autoMet ? 'Auto-verified from trusted evidence' : 'Automatically satisfied once trusted evidence lands') : ''
+              const reason = c.auto
+                ? (c.autoMet ? 'Auto-verified from trusted evidence' : 'Automatically satisfied once trusted evidence lands')
+                : c.engBlocked ? 'Engineering sign-off only — Ask Theo (Engineering)' : ''
               return `
                 <label class="tm-check-row">
-                  <input type="checkbox" data-phase-crit="${c.id}" ${checked ? 'checked' : ''} ${c.auto ? `disabled title="${reason}"` : ''} />
-                  <span>${e(label)} <small class="muted">${c.auto ? (autoMet ? '· Auto-verified by evidence' : '· Waiting for trusted evidence') : '· Human confirmation'}</small></span>
+                  <input type="checkbox" data-phase-crit="${c.id}" ${c.checked ? 'checked' : ''} ${c.auto || c.engBlocked ? `disabled title="${reason}"` : ''} />
+                  <span>${e(label)} <small class="muted">${c.auto ? (c.autoMet ? '· Auto-verified by evidence' : '· Waiting for trusted evidence') : c.engBlocked ? '· Ask Theo (Engineering)' : '· Human confirmation'}</small></span>
                 </label>`
             }).join('')}
           </div>
@@ -1316,10 +1338,23 @@ export function mount(root, ctx) {
                   <p class="muted">${e(sup.reason)}</p>
                 </div>`).join('')}
             </div>` : ''}
-          <div class="tm-row">
-            ${btn('confirm-phase:' + idx, confirmed ? icon('check') + ' Phase outcome confirmed' : 'Confirm phase outcome', confirmed ? '' : 'primary')}
-          </div>
-          ${confirmed ? '<p class="muted">Phase outcome confirmed. Unrelated tasks across other phases retain their readiness.</p>' : ''}
+          ${conf ? `
+            <div class="tm-callout ok">
+              <strong>${conf.override ? 'Phase outcome overridden' : 'Phase outcome confirmed'}</strong> by ${e(conf.by)} · ${e(conf.at)}
+              ${conf.override ? `<p class="muted">Reason: ${e(conf.reason)}</p>` : ''}
+              <div class="tm-row">${btn('reopen-phase:' + idx, 'Reopen phase', 'quiet')}</div>
+            </div>` : `
+            <div class="tm-stack">
+              <div class="tm-row">
+                ${btn('confirm-phase:' + idx, 'Confirm phase outcome', allMet ? 'primary' : '', !allMet ? 'disabled title="All exit criteria must be met first, or record an explicit override below"' : '')}
+              </div>
+              ${!allMet ? `
+                <div class="tm-callout warn">
+                  <strong>Exit criteria not yet met.</strong> To confirm early, record an explicit override with a reason:
+                  <input type="text" data-draft="override-phase-${idx}" value="${e(l.drafts['override-phase-' + idx] || '')}" placeholder="Reason for overriding unmet exit criteria…" />
+                  <div class="tm-row">${btn('override-phase:' + idx, 'Record override as ' + e(actorLabel()))}</div>
+                </div>` : ''}
+            </div>`}
         </div>`
     }
     const heading = panel.querySelector('h2')
@@ -1346,13 +1381,14 @@ export function mount(root, ctx) {
             ${btn('preview:plan:' + spec.planId, icon('link') + ' Preview ' + spec.planLabel)}
             ${goBtn('plan', spec.planId, 'Open plan')}
             ${goBtn('features', spec.featureId, 'Verify in Feature map')}
-            ${goBtn('evolution', spec.evolutionId, 'Release history')}
+            ${delivered ? goBtn('evolution', spec.evolutionId, 'Release history') : ''}
           </div>
         </div>
         <header class="tm-page-head">
           <div class="tm-row">
             <strong class="tm-id">OR-${n}</strong>
             ${tag(st)}
+            ${!isCommitted(n) ? '<span class="tm-proposed-chip">Proposed · not committed</span>' : ''}
             <span class="muted">${e(owner(n))} · ${p.code} (${e(p.title)}) · ${e(specRef(n))} · ${spec.points} pts</span>
             ${spec.optional ? '<span class="tm-opt">Optional</span>' : ''}
           </div>
@@ -1391,8 +1427,10 @@ export function mount(root, ctx) {
       main.innerHTML = `
         ${n === 4 && !s.agreed ? `
           <div class="tm-callout warn">
-            <strong>Why merged PR #311 does not finish OR-4:</strong>
-            PR #311 merged the 15-action count fixture ahead of U12 so it is in v2.7.1-rc.1. The badge counting rule stays blocked until Product decides U12 ("What does the For-you badge count?") and Theo confirms.
+            <strong>${delivered ? 'Why merged PR #311 does not finish OR-4:' : 'Blocked by U12:'}</strong>
+            ${delivered
+              ? 'PR #311 merged the 15-action count fixture ahead of U12 so it is in v2.7.1-rc.1. The badge counting rule stays blocked until Product decides U12 ("What does the For-you badge count?") and Theo confirms.'
+              : 'OR-4 stays blocked until Product decides U12 ("What does the For-you badge count?") and Theo confirms in Plan map.'}
             <div class="tm-row">
               ${btn('preview:plan:count', icon('link') + ' Preview U12')}
               ${goBtn('plan', 'count', 'Resolve U12 in Plan map')}
@@ -1400,7 +1438,7 @@ export function mount(root, ctx) {
           </div>` : ''}
         ${n === 4 && s.agreed ? `
           <div class="tm-callout ok">
-            <strong>${e(u12AgreedText())}</strong> — OR-4 is unblocked. PR #311 count fixture is already in v2.7.1-rc.1; ready to wire the badge counting rule.
+            <strong>${e(u12AgreedText())}</strong> — ${delivered ? 'OR-4 is unblocked. PR #311 count fixture is already in v2.7.1-rc.1; ready to wire the badge counting rule.' : 'U12 is agreed; OR-4 will be ready once OR-1 finishes.'}
             <div class="tm-row">
               ${btn('preview:plan:count', icon('link') + ' Preview U12 decision')}
               ${goBtn('plan', 'count', 'Open U12 in Plan map')}
@@ -1427,11 +1465,18 @@ export function mount(root, ctx) {
           <div class="tm-stack">
             ${ch.map((c) => {
               const label = c.id === 'c4-2' && s.agreed ? `U12 ${u12AgreedText()}` : c.label
-              const disAttr = c.id === 'c4-2' ? `disabled title="${s.agreed ? 'Satisfied by Plan map decision U12' : 'Decide and confirm U12 in Plan map to satisfy this criterion'}"` : ''
+              const engBlocked = !!c.engOnly && !isEngineering()
+              const disReason = c.auto
+                ? (c.id === 'c4-2'
+                    ? (s.agreed ? 'Satisfied by Plan map decision U12' : 'Decide and confirm U12 in Plan map to satisfy this criterion')
+                    : 'Evidence-backed criterion — updated from trusted evidence, cannot be ticked manually')
+                : engBlocked
+                  ? 'Engineering sign-off only — Ask Theo (Engineering)'
+                  : ''
               return `
                 <label class="tm-check-row">
-                  <input type="checkbox" data-task-crit="${c.id}" ${c.done ? 'checked' : ''} ${disAttr} />
-                  <span>${e(label)} <small class="muted">${c.auto ? '· Evidence-backed' : '· Human review'}</small></span>
+                  <input type="checkbox" data-task-crit="${c.id}" ${c.done ? 'checked' : ''} ${c.auto || engBlocked ? `disabled title="${disReason}"` : ''} />
+                  <span>${e(label)} <small class="muted">${c.auto ? '· Evidence-backed (auto)' : engBlocked ? '· Ask Theo (Engineering)' : '· Human review'}</small></span>
                 </label>`
             }).join('')}
           </div>
@@ -1564,8 +1609,8 @@ export function mount(root, ctx) {
               <p>${e(run.summary)}</p>
               ${run.instructions ? `<p class="muted">Instructions: ${e(run.instructions)}</p>` : ''}
               <div class="tm-row">
-                ${run.state === 'Proposed' ? btn('accept-run:' + n, 'Accept proposal', 'primary') + btn('revise-run:' + n, 'Request revision') : ''}
-                ${run.state === 'Working' ? btn('complete-run:' + n, 'Simulate proposal ready') + btn('cancel-run:' + n, 'Cancel', 'quiet') : ''}
+                ${run.state === 'Proposed' ? (canActAsOwnerOrEng(n) ? btn('accept-run:' + n, 'Accept proposal (moves to In review)', 'primary') + btn('revise-run:' + n, 'Request revision') : btn('ask-owner:' + n, 'Ask ' + e(own) + ' to review', 'quiet')) : ''}
+                ${run.state === 'Working' ? (canActAsOwnerOrEng(n) ? btn('complete-run:' + n, 'Simulate proposal ready') + btn('cancel-run:' + n, 'Cancel', 'quiet') : btn('ask-owner:' + n, 'Ask ' + e(own), 'quiet')) : ''}
                 ${run.state === 'Failed' ? btn('delegate-single:' + n, 'Retry', 'primary') : ''}
               </div>
             </div>` : '<p class="muted">No active agent assignment on this task. Delegate above or work manually — task evidence and PRs stay isolated to OR-' + n + '.</p>'}
@@ -1585,11 +1630,11 @@ export function mount(root, ctx) {
             <div><span class="eyebrow">Pull requests &amp; environments</span><h2>Delivery record</h2></div>
             <div class="tm-row">
               ${goBtn('features', spec.featureId, 'Feature map')}
-              ${goBtn('evolution', spec.evolutionId, 'Evolution')}
+              ${delivered ? goBtn('evolution', spec.evolutionId, 'Evolution') : ''}
             </div>
           </div>
-          ${n === 4 && !s.agreed ? `<div class="tm-callout warn"><strong>Partial delivery:</strong> PR #311 merged the 15-action count fixture into <code>v2.7.1-rc.1</code>, while the badge counting rule remains blocked until U12 is confirmed.</div>` : ''}
-          ${n === 4 && s.agreed ? `<div class="tm-callout ok"><strong>${e(u12AgreedText())}:</strong> PR #311 merged the 15-action count fixture into <code>v2.7.1-rc.1</code>. Ready to implement the agreed badge counting rule.</div>` : ''}
+          ${delivered && n === 4 && !s.agreed ? `<div class="tm-callout warn"><strong>Partial delivery:</strong> PR #311 merged the 15-action count fixture into <code>v2.7.1-rc.1</code>, while the badge counting rule remains blocked until U12 is confirmed.</div>` : ''}
+          ${delivered && n === 4 && s.agreed ? `<div class="tm-callout ok"><strong>${e(u12AgreedText())}:</strong> PR #311 merged the 15-action count fixture into <code>v2.7.1-rc.1</code>. Ready to implement the agreed badge counting rule.</div>` : ''}
           ${renderPrList(n, false)}
         </section>`
     } else if (tab === 'History') {
@@ -1650,7 +1695,7 @@ export function mount(root, ctx) {
         summary: `Working in ${l.strategy.toLowerCase()} on ${SPECS[n].files.join(', ')}.`,
         handle
       }
-      addHistory(n, 'You', `Delegated OR-${n} to personal agent (${l.strategy}).`)
+      addHistory(n, actorLabel(), `Delegated OR-${n} to agent (${l.strategy}).`)
       const timer = setTimeout(() => {
         if (signal.aborted || !l.runs[n] || l.runs[n].state !== 'Working') return
         l.runs[n].state = 'Proposed'
@@ -1674,11 +1719,11 @@ export function mount(root, ctx) {
 
   function createPin(n, xPct, yPct) {
     const text = (l.drafts['pin-' + n] || '').trim() || 'Does this edge case need an extra v2-team e2e check?'
-    const pin = { id: 'pin-' + Date.now(), x: Math.max(8, Math.min(88, Math.round(xPct))), y: Math.max(12, Math.min(84, Math.round(yPct))), author: 'You', text, reply: '' }
+    const pin = { id: 'pin-' + Date.now(), x: Math.max(8, Math.min(88, Math.round(xPct))), y: Math.max(12, Math.min(84, Math.round(yPct))), author: actorLabel(), text, reply: '' }
     l.pins[n] = [...(l.pins[n] || []), pin]
     l.drafts['pin-' + n] = ''
     l.pinMode = false
-    addHistory(n, 'You', `Pinned question on whiteboard: "${text}"`)
+    addHistory(n, actorLabel(), `Pinned question on whiteboard: "${text}"`)
     if (s.connected) {
       investigatePin(n, pin)
     } else {
@@ -1853,26 +1898,28 @@ export function mount(root, ctx) {
         actEl.textContent = l.delivery ? 'Map view' : 'Delivery view'
         actEl.setAttribute('aria-pressed', String(!!l.delivery))
         applyFiltersAndSelection()
-      } else if (act === 'd07-agree') {
-        if (!d07Ready()) {
-          l.d07Done = true
-          addHistory(0, 'You', 'Confirmed D07 single-derivation contract (OR-1) — unblocked OR-2, OR-3, and OR-6 prep.')
-          ctx.toast('D07 derivation confirmed · downstream tasks unblocked')
-          refreshMap()
-          if (l.panel) openPanel(l.panel)
-        }
       } else if (act === 'confirm-link') {
-        l.suggestedLink = 'confirmed'
-        addHistory(6, 'You', 'Confirmed suggested link OR-5 → OR-6 (include invite flow in second-role check).')
+        if (!isEngineering()) {
+          ctx.toast('Only Engineering can confirm OR-5 → OR-6 · Ask Theo (Engineering)')
+          return
+        }
+        ctx.update({ planLink: { state: 'confirmed', by: actorLabel(), at: s.dates?.now || '19 Dec 10:42' } })
+        addHistory(6, actorLabel(), 'Confirmed suggested link OR-5 → OR-6 (include invite flow in second-role check).')
         ctx.toast('Confirmed link OR-5 → OR-6')
         renderMapShell()
         $('[data-act="more"]')?.focus()
       } else if (act === 'reject-link') {
-        l.suggestedLink = 'rejected'
-        addHistory(6, 'You', 'Rejected suggested link OR-5 → OR-6.')
+        if (!isEngineering()) {
+          ctx.toast('Only Engineering can reject OR-5 → OR-6 · Ask Theo (Engineering)')
+          return
+        }
+        ctx.update({ planLink: { state: 'rejected', by: actorLabel(), at: s.dates?.now || '19 Dec 10:42' } })
+        addHistory(6, actorLabel(), 'Rejected suggested link OR-5 → OR-6.')
         ctx.toast('Rejected suggested link OR-5 → OR-6')
         renderMapShell()
         $('[data-act="more"]')?.focus()
+      } else if (act.startsWith('ask-eng:')) {
+        ctx.toast('Ask Theo (Engineering) to confirm or reject OR-5 → OR-6')
       } else if (act.startsWith('panel:')) {
         openPanel(act.slice(6))
       } else if (act === 'close-panel') {
@@ -1901,11 +1948,15 @@ export function mount(root, ctx) {
         const v = viewer()
         if (l.taken[n] === v) {
           delete l.taken[n]
-          addHistory(n, v, `Returned ownership of OR-${n} to ${task(n).owner}.`)
+          addHistory(n, actorLabel(), `Returned ownership of OR-${n} to ${task(n).owner}.`)
           ctx.toast(`Returned OR-${n} to ${task(n).owner}`)
         } else if (owner(n) !== v) {
+          if (!isEngineering() || !depsMet(n) || status(n).startsWith('Blocked') || status(n).startsWith('Waiting')) {
+            ctx.toast(`Ask ${owner(n)} — only Engineering or the owner can reassign an unblocked task`)
+            return
+          }
           l.taken[n] = v
-          addHistory(n, v, `Claimed ownership of OR-${n}.`)
+          addHistory(n, actorLabel(), `Claimed ownership of OR-${n}.`)
           ctx.toast(`Assigned OR-${n} to ${v}`)
         }
         if (current) renderTaskWorkspace(current)
@@ -1933,15 +1984,38 @@ export function mount(root, ctx) {
       } else if (act.startsWith('defer:')) {
         const n = Number(act.split(':')[1])
         l.deferred[n] = !l.deferred[n]
-        addHistory(n, 'You', l.deferred[n] ? `Deferred optional task OR-${n} to next release.` : `Restored OR-${n} to active phase.`)
+        addHistory(n, actorLabel(), l.deferred[n] ? `Deferred optional task OR-${n} to next release.` : `Restored OR-${n} to active phase.`)
         ctx.toast(l.deferred[n] ? `Deferred optional OR-${n}` : `Restored OR-${n}`)
         refreshMap()
         if (l.panel) openPanel(l.panel)
       } else if (act.startsWith('confirm-phase:')) {
         const idx = Number(act.split(':')[1])
-        l.phaseConfirmed[idx] = !l.phaseConfirmed[idx]
-        addHistory(0, 'You', `${l.phaseConfirmed[idx] ? 'Confirmed' : 'Reopened'} ${PHASES[idx].code} (${PHASES[idx].title}) outcome.`)
-        ctx.toast(l.phaseConfirmed[idx] ? `${PHASES[idx].code} outcome confirmed` : `${PHASES[idx].code} reopened`)
+        const p = PHASES[idx]
+        const allMet = p.criteria.every((c) => (c.auto && c.check(delivered, s)) || !!l.phaseCriteria[c.id])
+        if (!allMet) {
+          ctx.toast('All exit criteria must be met first, or record an explicit override')
+          return
+        }
+        l.phaseConfirmed[idx] = { by: actorLabel(), at: s.dates?.now || '19 Dec 10:42', override: false, reason: '' }
+        addHistory(0, actorLabel(), `Confirmed ${p.code} (${p.title}) outcome.`)
+        ctx.toast(`${p.code} outcome confirmed`)
+        refreshMap()
+        openPanel('phase:' + idx)
+      } else if (act.startsWith('override-phase:')) {
+        const idx = Number(act.split(':')[1])
+        const p = PHASES[idx]
+        const reason = (l.drafts['override-phase-' + idx] || '').trim() || 'No reason given'
+        l.phaseConfirmed[idx] = { by: actorLabel(), at: s.dates?.now || '19 Dec 10:42', override: true, reason }
+        l.drafts['override-phase-' + idx] = ''
+        addHistory(0, actorLabel(), `Overrode ${p.code} (${p.title}) outcome with unmet criteria. Reason: ${reason}`)
+        ctx.toast(`${p.code} outcome overridden`)
+        refreshMap()
+        openPanel('phase:' + idx)
+      } else if (act.startsWith('reopen-phase:')) {
+        const idx = Number(act.split(':')[1])
+        delete l.phaseConfirmed[idx]
+        addHistory(0, actorLabel(), `Reopened ${PHASES[idx].code} (${PHASES[idx].title}) outcome.`)
+        ctx.toast(`${PHASES[idx].code} reopened`)
         refreshMap()
         openPanel('phase:' + idx)
       } else if (act === 'connect-agent') {
@@ -1962,25 +2036,38 @@ export function mount(root, ctx) {
         }
       } else if (act.startsWith('accept-run:')) {
         const n = Number(act.split(':')[1])
+        if (!canActAsOwnerOrEng(n)) {
+          ctx.toast(`Ask ${owner(n)} or Engineering to accept this proposal`)
+          return
+        }
         if (l.runs[n]) {
           l.runs[n].state = 'Accepted'
-          addHistory(n, 'You', `Accepted agent proposal on OR-${n}.`)
-          ctx.toast(`Accepted proposal for OR-${n}`)
+          l.runs[n].summary = `Proposal accepted by ${actorLabel()} — moved to In review (PR & verification criteria still required before Done).`
+          addHistory(n, actorLabel(), `Accepted agent proposal on OR-${n} (status: In review).`)
+          ctx.toast(`Accepted proposal for OR-${n} · now In review`)
           renderTaskWorkspace(n)
         }
       } else if (act.startsWith('revise-run:')) {
         const n = Number(act.split(':')[1])
+        if (!canActAsOwnerOrEng(n)) {
+          ctx.toast(`Ask ${owner(n)} or Engineering to request a revision`)
+          return
+        }
         if (l.runs[n]) {
           l.runs[n].state = 'Working'
           l.runs[n].summary = 'Revision requested — agent updating implementation.'
-          addHistory(n, 'You', `Requested revision on OR-${n}.`)
+          addHistory(n, actorLabel(), `Requested revision on OR-${n}.`)
           renderTaskTab(n, 'Execution')
         }
       } else if (act.startsWith('cancel-run:')) {
         const n = Number(act.split(':')[1])
+        if (!canActAsOwnerOrEng(n)) {
+          ctx.toast(`Ask ${owner(n)} or Engineering to cancel this run`)
+          return
+        }
         l.runs[n]?.handle?.fail()
         delete l.runs[n]
-        addHistory(n, 'You', `Cancelled agent assignment on OR-${n}.`)
+        addHistory(n, actorLabel(), `Cancelled agent assignment on OR-${n}.`)
         renderTaskTab(n, 'Execution')
       } else if (act.startsWith('tab:')) {
         const nextTab = act.slice(4)
@@ -2026,9 +2113,22 @@ export function mount(root, ctx) {
       } else if (ev.target.name === 'tm-strategy') {
         l.strategy = ev.target.value
       } else if (ev.target.matches('[data-phase-crit]')) {
-        l.phaseCriteria[ev.target.dataset.phaseCrit] = ev.target.checked
+        const cid = ev.target.dataset.phaseCrit
+        if (cid === 'p1-signoff' && !isEngineering()) {
+          ev.target.checked = !!l.phaseCriteria[cid]
+          return
+        }
+        l.phaseCriteria[cid] = ev.target.checked
+        if (l.panel?.startsWith('phase:')) openPanel(l.panel)
       } else if (ev.target.matches('[data-task-crit]')) {
-        l.checks[ev.target.dataset.taskCrit] = ev.target.checked
+        const cid = ev.target.dataset.taskCrit
+        const specCrit = current ? SPECS[current].criteria.find((c) => c.id === cid) : null
+        if (!specCrit || specCrit.auto || (specCrit.engOnly && !isEngineering())) {
+          ev.target.checked = !!l.checks[cid]
+          return
+        }
+        l.checks[cid] = ev.target.checked
+        addHistory(current, actorLabel(), `${ev.target.checked ? 'Checked' : 'Unchecked'} criterion: ${specCrit.label}`)
         if (current) renderTaskTab(current, 'Overview')
       }
     }, { signal })
@@ -2046,9 +2146,9 @@ export function mount(root, ctx) {
       const n = Number(form.dataset.noteForm)
       const text = (l.drafts['note-' + n] || '').trim()
       if (!text) return
-      l.notes[n] = [...(l.notes[n] || []), { author: 'You', time: 'Just now', text }]
+      l.notes[n] = [...(l.notes[n] || []), { author: actorLabel(), time: s.dates?.now || '19 Dec 10:42', text }]
       l.drafts['note-' + n] = ''
-      addHistory(n, 'You', `Commented on OR-${n}: "${text}"`)
+      addHistory(n, actorLabel(), `Commented on OR-${n}: "${text}"`)
       renderDiscussion(n)
     }, { signal })
   }

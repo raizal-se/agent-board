@@ -182,3 +182,5 @@
   .ux-plan .grid2{grid-template-columns:1fr}
 }
 @media (prefers-reduced-motion:reduce){.ux-plan .node{transition:none}}
+/* Who made each impact classification (agent proposal or person) */
+.ux-plan .impact small.by{display:block;margin-top:4px;font-size:11px;line-height:1.3;color:var(--muted)}

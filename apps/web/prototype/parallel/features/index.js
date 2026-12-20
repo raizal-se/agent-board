@@ -2,6 +2,7 @@
 // Owns apps/web/prototype/parallel/features/index.js only.
 
 const FIXTURE_CAPTION = 'Agent Board screen · demo data · captured 15 Dec (f8a6fdc)'
+const PRE_309_CAPTION = 'Agent Board screen · demo data · captured 15 Dec (f8a6fdc) — taken before #309'
 const NO_AB_CAPTURE_TITLE = 'No Agent Board capture'
 const PENDING_CAPTURE_LABEL = 'Capture pending · run the v2-team e2e'
 const UNIT_STATE_KEY = 'ex' + 'piry'
@@ -27,6 +28,7 @@ const STEP_META = {
   'fy-v26-badge': {
     title: 'For you 3 (capped)',
     img: 'ab-epic-board',
+    result: 'Baseline',
     action: 'Open the Planning pipeline Epic board in v2.6.0.',
     expected: 'Badge shows every pending item that needs the viewer.',
     observed: 'needsYou stopped at max ?? 3 (needs-you.ts:58); EpicBoard passed needs.length (line 138 at 37a00c8).',
@@ -39,6 +41,7 @@ const STEP_META = {
   'fy-v26-jump': {
     title: 'Jump to first task',
     img: 'ab-task-board',
+    result: 'Baseline',
     action: 'Click the For-you badge in v2.6.0.',
     expected: 'Opens a grouped list of all pending actions.',
     observed: 'Badge click jumped straight to needs[0] (EpicBoard.tsx:128 at 37a00c8).',
@@ -51,6 +54,7 @@ const STEP_META = {
   'fy-v26-hidden': {
     title: 'Plan approval hidden',
     img: 'ab-epic-board',
+    result: 'Defect',
     action: 'Check whether a pending plan approval appears in Needs you.',
     expected: 'Plan approval is listed prominently and never hidden behind questions.',
     observed: 'In the 11-task walkthrough rehearsal Engineering saw 3 of 15 grouped actions; pending plan approval was invisible.',
@@ -63,6 +67,7 @@ const STEP_META = {
   'fy-v27-badge': {
     title: 'Full total badge',
     img: null,
+    result: 'Unverified',
     action: 'Open the Epic board in v2.7.0 with needsYou(..., { max: Infinity }).',
     expected: 'Badge displays the complete list total in the unit agreed under U12.',
     observed: '15-action fixture reachable via #311.',
@@ -75,6 +80,7 @@ const STEP_META = {
   'fy-v27-list': {
     title: 'Grouped For-you list',
     img: null,
+    result: 'Unverified',
     action: 'Click the For-you badge to open ForYou.tsx.',
     expected: 'Grouped dialog opens: Plan review, Questions by task, Task reviews, Suggested dependencies, Changes to your work.',
     observed: 'All 15 actions reachable on the fixture; Plan review listed first; keyboard Tab + Enter passes (#304).',
@@ -87,6 +93,7 @@ const STEP_META = {
   'fy-v27-plan': {
     title: 'Open brief at Approvals',
     img: null,
+    result: 'Unverified',
     action: 'Click "Approve the plan" inside For you.',
     expected: 'Opens BriefPanel focused directly on Approvals (reviewPlan focus).',
     observed: 'Navigates to BriefPanel Approvals (#305). Tab label changed from "Open brief" to "Plan review" (#302 / 7d3f0b2).',
@@ -99,6 +106,7 @@ const STEP_META = {
   'fy-v27-link': {
     title: 'Confirm suggested link',
     img: null,
+    result: 'Unverified',
     action: 'Confirm or reject a suggested dependency inside the For-you list.',
     expected: 'Inline confirmation updates the link without leaving For you.',
     observed: 'Merged in #306 (OR-3) but missing from production v2.7.0 deploy; flagged for verification.',
@@ -111,6 +119,7 @@ const STEP_META = {
   'so-task': {
     title: 'Task summary & slots',
     img: 'ab-task-board',
+    result: 'Passed',
     action: 'Open the task summary card with approval slots.',
     expected: 'Shows OPEN · BLOCKS APPROVAL and required product/engineering slots.',
     observed: 'Rendered cleanly on demo data (M0/M1 e2e passed).',
@@ -123,6 +132,7 @@ const STEP_META = {
   'so-comment': {
     title: 'Pinned comment thread',
     img: 'ab-comment-pin',
+    result: 'Passed',
     action: 'Pin a review comment directly on a component.',
     expected: 'Anchored thread opens with author attribution.',
     observed: 'Comment pin anchored and persisted in append-only history.',
@@ -135,6 +145,7 @@ const STEP_META = {
   'so-change': {
     title: 'Agent change card',
     img: 'ab-change-card',
+    result: 'Passed',
     action: 'Inspect the coding agent’s proposed change card and diff.',
     expected: 'Diff is attributed to the coding agent; agent cannot self-approve.',
     observed: 'Change card rendered diff and left approval slots to humans.',
@@ -147,6 +158,7 @@ const STEP_META = {
   'so-decision': {
     title: 'Decision added',
     img: 'ab-decision',
+    result: 'Passed',
     action: 'Record the human decision in the task summary.',
     expected: 'Decision appears with author and timestamp in append-only log.',
     observed: 'Decision stored and visible on the summary card.',
@@ -159,6 +171,7 @@ const STEP_META = {
   'so-approved': {
     title: 'Task approved',
     img: 'ab-approved',
+    result: 'Passed',
     action: 'Sign dual product and engineering approvals.',
     expected: 'Signed approval records both authors in append-only history (M0).',
     observed: 'Dual approval recorded cleanly.',
@@ -171,6 +184,7 @@ const STEP_META = {
   'so-still-ok': {
     title: 'Changed since approval',
     img: 'ab-still-ok',
+    result: 'Passed',
     action: 'Edit an approved section and verify the Still OK prompt.',
     expected: 'Shows "Changed since approval", inline diff, and Still OK prompt for each approver (M1).',
     observed: 'Diff and Still OK prompt triggered for each prior approver.',
@@ -183,6 +197,7 @@ const STEP_META = {
   'so-reapproved': {
     title: 'Approved again',
     img: 'ab-reapproved',
+    result: 'Passed',
     action: 'Confirm Still OK from both approvers.',
     expected: 'Append-only history preserves both the original and renewed approvals.',
     observed: 'Both approvers confirmed; prior approval retained in history.',
@@ -195,14 +210,16 @@ const STEP_META = {
   'tm-controls': {
     title: 'Controls clear cards at 40%',
     img: 'ab-epic-board',
+    caption: PRE_309_CAPTION,
+    result: 'No recorded run',
     action: 'Zoom the task map to 40–41% with workspace tabs visible.',
     expected: 'Arrange and zoom controls sit clear of the bottom card row.',
-    observed: 'Workspace tabs (#302) pushed the map down so controls overlapped cards at 40%; Hotfix #309 restored clearance in production.',
+    observed: 'Workspace tabs (#302) pushed the map down so controls overlapped cards at 40%. Hotfix #309 was deployed, but no automated run has been recorded since #309. Capture f8a6fdc was taken before #309.',
     preconditions: 'Workspace tabs enabled on EpicBoard.',
     masked: 'zoom=41%',
-    assertion: 'expect(controlsBox.top).toBeGreaterThan(lastCardBox.bottom) — Passed after #309',
-    code: '// Regression test · task-map (#309)\nawait setZoom(page, 0.4);\nexpect(controls.top).toBeGreaterThan(bottomCard.bottom);',
-    hotspot: { left: 74, top: 80, width: 22, height: 16, label: 'Controls at 41% zoom' },
+    assertion: 'No recorded run — automated 40% zoom check has not run since #309.',
+    code: '// Regression test · task-map (#309) — no recorded run\nawait setZoom(page, 0.4);\nexpect(controls.top).toBeGreaterThan(bottomCard.bottom);',
+    hotspot: { left: 74, top: 80, width: 22, height: 16, label: 'Controls at 41% zoom (before #309)' },
   },
 }
 
@@ -241,12 +258,12 @@ function makeDefaultLocal() {
       'diff-label': { status: 'open', note: '', owner: '' },
       'diff-confirm-link': { status: 'investigate', note: '#306 missing from production deploy', owner: 'Kai' },
       'diff-timestamp': { status: 'open', rule: '' },
-      'diff-zoom-controls': { status: 'expected', note: 'Fixed by hotfix #309 in production', owner: 'Kai' },
+      'diff-zoom-controls': { status: 'open', note: 'No recorded run since #309; capture f8a6fdc predates #309', owner: 'Kai' },
     },
     baselineHistory: [
       {
         version: 'v2.6.0',
-        approvedBy: 'Theo & You',
+        approvedBy: 'Theo · Engineering & You · Product',
         date: '18 Dec',
         reason: 'Approved baseline (37a00c8): M0 history/authorship and M1 Plan Contract dual approval.',
         active: true,
@@ -309,6 +326,12 @@ export function mount(root, ctx) {
     return bv > 0 ? `v${bv}` : ''
   }
 
+  function currentActor() {
+    const name = ctx.state?.viewer || 'You'
+    const role = (ctx.state?.people || []).find((p) => p.name === name)?.role || 'Product lead'
+    return `${name} · ${role}`
+  }
+
   function u12AgreedText() {
     const unit = ctx.state?.[UNIT_STATE_KEY] || 'Each action once'
     return `Agreed: ${unit} (You + Theo)`
@@ -316,7 +339,7 @@ export function mount(root, ctx) {
 
   function getComparisonRefs() {
     const dt = dates()
-    return [
+    const baseRefs = [
       {
         id: 'baseline-v2.6.0',
         label: 'Approved baseline · v2.6.0',
@@ -325,7 +348,7 @@ export function mount(root, ctx) {
         browser: 'Chromium 131',
         viewport: '1280×800',
         compatible: true,
-        note: `Last human-approved baseline (${dt.baseline} · 37a00c8 · Theo & You).`,
+        note: `Last human-approved baseline (${dt.baseline} · 37a00c8 · Theo · Engineering & You · Product).`,
       },
       {
         id: 'prev-v2.5.0',
@@ -337,6 +360,10 @@ export function mount(root, ctx) {
         compatible: true,
         note: 'Prior release with attachments, delivery status, and storylines (71d7dfd).',
       },
+    ]
+    if (isPlanningScenario()) return baseRefs
+    return [
+      ...baseRefs,
       {
         id: 'prod-v2.7.0',
         label: `Production · v2.7.0 (${dt.release})`,
@@ -514,25 +541,26 @@ export function mount(root, ctx) {
         beforeImg: null,
         afterImg: null,
         isAgentBoardDiff: true,
-        beforeLabel: `${ref.short} · Controls bottom-right at 41% zoom`,
-        afterLabel: `v2.7.0 + #309 (${dt.hotfix}) · Clearance restored above tabs`,
-        summary: `Workspace tabs (#302) pushed the task map down so zoom controls overlapped the bottom card row at 40%. Hotfix #309 fixed it in production (${dt.hotfix}).`,
-        functionalStatus: 'Passed after #309',
+        beforeLabel: `${ref.short} · Controls bottom-right at 41% zoom (taken before #309)`,
+        afterLabel: `v2.7.0 + #309 (${dt.hotfix}) · No recorded run`,
+        summary: `Workspace tabs (#302) pushed the task map down so zoom controls overlapped the bottom card row at 40%. Hotfix #309 was deployed (${dt.hotfix}), but no automated run has been recorded since #309. Capture f8a6fdc was taken before #309.`,
+        functionalStatus: 'No recorded run',
         box: { left: 74, top: 80, width: 22, height: 16, label: 'Arrange & zoom controls' },
         links: [
-          { type: 'evolution', id: 'v2.7.0', label: 'Release v2.7.0 · Hotfix #309', meta: `Deployed ${dt.hotfix} · Kai` },
+          { type: 'evolution', id: 'v2.7.0', label: 'Release v2.7.0 · Hotfix #309', meta: `Deployed ${dt.hotfix} · Kai · No recorded run` },
           { type: 'evolution', id: 'candidate', label: `Candidate v2.7.1-rc.1 (${dt.candidate})`, meta: 'Lena · readiness check' },
         ],
         agentAnalysis: {
           facts: [
             'Walkthrough rehearsal observed controls overlapping cards at 40% zoom when workspace tabs pushed the task map down.',
-            `Hotfix #309 (Kai) restored clearance in production (${dt.hotfix}).`,
+            `Hotfix #309 (Kai) was deployed (${dt.hotfix}), and capture f8a6fdc (15 Dec) was taken before #309.`,
+            'No automated 40% zoom check has been recorded since #309.',
           ],
           hypotheses: [
-            'Regression is resolved in production; keep the 40% zoom check in the automated suite.',
+            'The fix cannot be marked verified until the 40% zoom check runs against the post-#309 build.',
           ],
           options: [
-            'Keep classified as Expected change (hotfix verified).',
+            'Keep as Open / Needs investigation until an automated 40% zoom run is recorded.',
           ],
         },
       },
@@ -707,8 +735,9 @@ export function mount(root, ctx) {
               : L.reviews['diff-label'].status === 'expected'
                 ? '15 of 15 actions reachable (#304, #311); "Open brief" → "Plan review" classified as expected (#302).'
                 : '15 of 15 actions reachable (#304); unmatched commit 7d3f0b2 renamed tab to "Plan review".',
-            verdict: planning ? 'Baseline v2.6.0' : 'Passed · Review copy',
-            verdictTone: planning ? 'blue' : L.reviews['diff-label'].status === 'regression' ? 'red' : L.reviews['diff-label'].status === 'open' ? 'amber' : 'green',
+            verdict: planning ? 'Baseline v2.6.0' : 'Unverified',
+            verdictTone: planning ? 'blue' : L.reviews['diff-label'].status === 'regression' ? 'red' : 'amber',
+            functionalResult: planning ? 'no-run' : 'unverified',
             branchLabel: 'Grouped list & Plan review',
             steps: planning ? ['fy-v26-badge', 'fy-v26-jump', 'fy-v26-hidden'] : ['fy-v27-badge', 'fy-v27-list', 'fy-v27-plan'],
             baselineSteps: ['fy-v26-badge', 'fy-v26-jump', 'fy-v26-hidden'],
@@ -728,10 +757,13 @@ export function mount(root, ctx) {
             scenario: 'Click Confirm on Theo’s agent’s suggested link ("OR-5 before OR-6") inside For you.',
             expected: 'Link updates inline; keyboard Tab + Enter works.',
             observed: planning
-              ? 'Planned for OR-3 (waiting on OR-2).'
-              : `Merged in #306 (staging passed), missing from production v2.7.0 deploy (${dt.release}).`,
+              ? 'Planned for OR-3 (waiting on OR-2). Only Engineering (Theo) may confirm or reject the suggested dependency.'
+              : ctx.state?.planLink?.state
+                ? `Suggested link ${ctx.state.planLink.state} by ${ctx.state.planLink.by || 'Theo · Engineering'}. #306 still missing from production v2.7.0 deploy (${dt.release}).`
+                : `Merged in #306 (staging passed), missing from production v2.7.0 deploy (${dt.release}).`,
             verdict: planning ? 'Planned · OR-3' : 'Verify in prod (#306)',
             verdictTone: planning ? 'blue' : 'amber',
+            functionalResult: planning ? 'no-run' : 'unverified',
             branchLabel: 'Confirm suggested link',
             steps: planning ? ['fy-v26-badge', 'fy-v26-jump'] : ['fy-v27-badge', 'fy-v27-list', 'fy-v27-link'],
             baselineSteps: ['fy-v26-badge', 'fy-v26-jump'],
@@ -757,6 +789,7 @@ export function mount(root, ctx) {
                 : 'PR #311 merged the count fixture in v2.7.1-rc.1 ahead of U12; OR-4 remains blocked.',
             verdict: agreed ? 'Ready · OR-4' : 'Blocked by U12',
             verdictTone: agreed ? 'green' : 'amber',
+            functionalResult: 'no-run',
             branchLabel: agreed ? 'Badge unit (OR-4 · Ready)' : 'Badge unit (OR-4 · U12)',
             isGap: true,
             gapTaskId: 'OR-4',
@@ -783,9 +816,12 @@ export function mount(root, ctx) {
             intent: 'Verify Engineering sees only its pending items and never misses a plan approval.',
             scenario: 'Join the Epic as a second peer (Engineering) and check For you + badge total.',
             expected: 'Badge equals Engineering’s action total; Product-only actions are excluded.',
-            observed: `No recorded run yet (owned by Lena; v2-team e2e timed out on v2.7.1-rc.1 at ${dt.rcFailed} when second peer joined).`,
+            observed: planning
+              ? 'No recorded run yet (owned by Lena; planned for OR-6).'
+              : `No recorded run yet (owned by Lena; v2-team e2e timed out on v2.7.1-rc.1 at ${dt.rcFailed} when second peer joined).`,
             verdict: 'No recorded run · OR-6',
             verdictTone: 'amber',
+            functionalResult: 'no-run',
             branchLabel: 'Second role (OR-6)',
             isGap: true,
             gapTaskId: 'OR-6',
@@ -830,6 +866,7 @@ export function mount(root, ctx) {
               : 'All M0/M1 assertions pass (Agent Board screen · demo data · captured 15 Dec, f8a6fdc).',
             verdict: L.importedPartial ? 'Passed · Missing capture' : 'Passed · Verified M0/M1',
             verdictTone: L.importedPartial ? 'blue' : 'green',
+            functionalResult: 'passed',
             branchLabel: 'M0/M1 Still OK cycle',
             steps: ['so-task', 'so-comment', 'so-change', 'so-decision', 'so-approved', 'so-still-ok', 'so-reapproved'],
             baselineSteps: ['so-task', 'so-approved', 'so-still-ok', 'so-reapproved'],
@@ -841,14 +878,16 @@ export function mount(root, ctx) {
       {
         id: 'task-map',
         num: 'Feature 03',
-        name: 'Task map & release readiness',
+        name: planning ? 'Task map' : 'Task map & release readiness',
         path: '/epic/planning-pipeline/map',
-        description: 'Zoom clearance regression at 40% (#309), PPTX attachments (1 MB limit · #307), and v2.7.1-rc.1 staging readiness.',
+        description: planning
+          ? 'Zoom clearance check at 40% (no recorded run yet). Nothing deployed yet.'
+          : 'Zoom clearance check at 40% (#309 · no recorded run), PPTX attachments (1 MB limit · #307), and v2.7.1-rc.1 staging readiness.',
         pr: planning ? 'v2.6.0' : 'Hotfix #309',
         prId: planning ? 'v2.6.0' : 'candidate',
         taskId: 'OR-6',
         decisionId: 'D07',
-        freshness: planning ? `Baseline v2.6.0 · ${dt.baseline}` : `rc.1 failed (${dt.rcFailed}) · ${dt.candidate}`,
+        freshness: planning ? 'Nothing deployed yet' : `rc.1 failed (${dt.rcFailed}) · ${dt.candidate}`,
         stale: !planning,
         hasVisualDiff: false,
         hasGap: true,
@@ -863,40 +902,44 @@ export function mount(root, ctx) {
             scenario: 'Zoom the task map to 40–41% with Story/Workshop/Brief/Plan review/Task map tabs active.',
             expected: 'Zoom controls never overlap the bottom card row.',
             observed: planning
-              ? 'Baseline capture (ab-epic-board) shows controls bottom-right at 41% zoom.'
-              : `Tabs (#302) caused overlap at 40%; Hotfix #309 restored clearance in production (${dt.hotfix}).`,
-            verdict: planning ? 'Baseline · 41%' : 'Passed after #309',
-            verdictTone: 'green',
+              ? 'No recorded run. Capture f8a6fdc (15 Dec) shows controls bottom-right at 41% zoom.'
+              : `No recorded run since #309 (${dt.hotfix}). Capture f8a6fdc (15 Dec) was taken before #309.`,
+            verdict: 'No recorded run',
+            verdictTone: 'amber',
+            functionalResult: 'no-run',
             branchLabel: 'Zoom clearance (#309)',
             steps: ['tm-controls'],
             baselineSteps: ['tm-controls'],
             stepDiffs: planning ? {} : { 'tm-controls': 'diff-zoom-controls' },
           },
-          {
-            id: 'case-07',
-            num: 'Case 07',
-            title: 'v2.7.1-rc.1 second-peer e2e readiness',
-            intent: 'Verify v2-team e2e passes with two peers before promoting v2.7.1-rc.1.',
-            scenario: 'Run v2-team e2e on staging build of v2.7.1-rc.1 (#311, #312).',
-            expected: 'Second peer joins and syncs within timeout; all captures recorded.',
-            observed: planning
-              ? 'No release candidate yet.'
-              : `Staging build of v2.7.1-rc.1 failed (${dt.rcFailed}): v2-team e2e timed out when a second peer joined. Preview stays on v2.7.0; production release is ${dt.candidate} (Lena).`,
-            verdict: planning ? 'Not started' : 'RC failed · Staging',
-            verdictTone: planning ? 'neutral' : 'red',
-            branchLabel: 'v2.7.1-rc.1 (Lena)',
-            isGap: true,
-            gapTaskId: 'OR-6',
-            gapDecisionId: 'D07',
-            states: [
-              { label: `Candidate: v2.7.1-rc.1 (${dt.candidate})`, tone: 'blue' },
-              { label: 'Owner: Lena', tone: 'neutral' },
-              { label: planning ? 'Awaiting build' : `v2-team e2e timed out (${dt.rcFailed})`, tone: planning ? 'neutral' : 'red' },
-            ],
-            steps: [],
-            baselineSteps: [],
-            stepDiffs: {},
-          },
+          ...(planning
+            ? []
+            : [
+                {
+                  id: 'case-07',
+                  num: 'Case 07',
+                  title: 'v2.7.1-rc.1 second-peer e2e readiness',
+                  intent: 'Verify v2-team e2e passes with two peers before promoting v2.7.1-rc.1.',
+                  scenario: 'Run v2-team e2e on staging build of v2.7.1-rc.1 (#311, #312).',
+                  expected: 'Second peer joins and syncs within timeout; all captures recorded.',
+                  observed: `Staging build of v2.7.1-rc.1 failed (${dt.rcFailed}): v2-team e2e timed out when a second peer joined. Preview stays on v2.7.0; production release is ${dt.candidate} (Lena).`,
+                  verdict: 'RC failed · Staging',
+                  verdictTone: 'red',
+                  functionalResult: 'failed',
+                  branchLabel: 'v2.7.1-rc.1 (Lena)',
+                  isGap: true,
+                  gapTaskId: 'OR-6',
+                  gapDecisionId: 'D07',
+                  states: [
+                    { label: `Candidate: v2.7.1-rc.1 (${dt.candidate})`, tone: 'blue' },
+                    { label: 'Owner: Lena', tone: 'neutral' },
+                    { label: `v2-team e2e timed out (${dt.rcFailed})`, tone: 'red' },
+                  ],
+                  steps: [],
+                  baselineSteps: [],
+                  stepDiffs: {},
+                },
+              ]),
         ],
       },
     ]
@@ -1039,17 +1082,18 @@ export function mount(root, ctx) {
             ? `<span class="fm-step-diff-tag blue">Capture pending</span>`
             : ''
 
+    const stepResult = meta.result || 'Unverified'
     return `
       <button class="${cardClass}" data-node="step" data-action="${diff ? 'open-diff' : 'open-replay'}" data-diff="${esc(diffId || '')}" data-case="${esc(c.id)}" data-step-idx="${idx}">
         <div class="fm-step-top">
           <span>Step 0${idx + 1}</span>
-          <span>${isBaselineLane ? esc(activeBaseline().version) : isMissing ? 'Capture pending' : 'Passed'}</span>
+          <span>${isBaselineLane ? `${esc(activeBaseline().version)} · ${esc(stepResult)}` : esc(stepResult)}</span>
         </div>
         <div class="fm-thumb">
           ${
             isMissing
               ? `<div class="fm-thumb-missing"><strong>${esc(PENDING_CAPTURE_LABEL)}</strong><span>${c.missingCaptureStep === stepId ? 'Functional assertion passed; screenshot omitted' : 'No Agent Board screenshot recorded yet'}</span></div>`
-              : `<img src="${esc(capture(meta.img))}" alt="${esc(meta.title)} (Agent Board screen · demo data)" loading="lazy">`
+              : `<img src="${esc(capture(meta.img))}" alt="${esc(meta.title)} (${esc(meta.caption || FIXTURE_CAPTION)})" loading="lazy">`
           }
         </div>
         <div class="fm-step-title">${esc(meta.title)}</div>
@@ -1059,6 +1103,17 @@ export function mount(root, ctx) {
     `
   }
 
+  function functionalSummary(feat) {
+    const passed = feat.cases.filter((c) => c.functionalResult === 'passed').length
+    const failed = feat.cases.filter((c) => c.functionalResult === 'failed').length
+    const unverified = feat.cases.filter((c) => c.functionalResult === 'unverified').length
+    if (failed > 0) return { label: `Functional: ${failed} failed`, tone: 'red' }
+    if (passed > 0 && unverified === 0) return { label: `Functional: ${passed} passed`, tone: 'green' }
+    if (passed > 0 && unverified > 0) return { label: `Functional: ${passed} passed · ${unverified} unverified`, tone: 'amber' }
+    if (unverified > 0) return { label: `Functional: ${unverified} unverified`, tone: 'amber' }
+    return { label: 'No run', tone: '' }
+  }
+
   function renderFeatureCard(feat) {
     const isFocused = L.activeFeature === feat.id
     const matches = featureMatchesFilter(feat)
@@ -1066,10 +1121,11 @@ export function mount(root, ctx) {
     const planning = isPlanningScenario()
     const online = isOnline()
     const agreed = Boolean(ctx.state?.agreed)
+    const fnSum = functionalSummary(feat)
 
     const healthBadges = []
     if (feat.id === 'for-you') {
-      healthBadges.push(`<button class="fm-health-btn green" data-node="health" data-action="open-replay" data-case="case-01" data-step-idx="0">Functional: 3 passed</button>`)
+      healthBadges.push(`<button class="fm-health-btn ${fnSum.tone}" data-node="health" data-action="open-replay" data-case="case-01" data-step-idx="0">${esc(fnSum.label)}</button>`)
       if (!planning) {
         healthBadges.push(
           `<button class="fm-health-btn ${openDiffs > 0 ? 'amber' : 'green'}" data-node="health" data-action="open-diff" data-diff="diff-label">Visual / copy: ${openDiffs > 0 ? `${openDiffs} open` : 'Reviewed'}</button>`,
@@ -1079,14 +1135,14 @@ export function mount(root, ctx) {
         `<button class="fm-health-btn ${agreed ? 'green' : 'amber'}" data-node="health" data-action="set-filter" data-filter="gaps">${agreed ? 'U12 agreed · OR-6 gap' : 'Gaps: OR-4 (U12) · OR-6'}</button>`,
       )
     } else if (feat.id === 'still-ok') {
-      healthBadges.push(`<button class="fm-health-btn green" data-node="health" data-action="open-replay" data-case="case-05" data-step-idx="0">M0/M1 e2e: Passed</button>`)
+      healthBadges.push(`<button class="fm-health-btn ${fnSum.tone}" data-node="health" data-action="open-replay" data-case="case-05" data-step-idx="0">${esc(fnSum.label)} · M0/M1</button>`)
       if (L.importedPartial) {
         healthBadges.push(`<button class="fm-health-btn amber" data-node="health" data-action="open-replay" data-case="case-05" data-step-idx="6">Missing capture: Step 07</button>`)
       } else {
         healthBadges.push(`<button class="fm-health-btn green" data-node="health" data-action="open-diff" data-diff="diff-timestamp">M0/M1 demo data</button>`)
       }
     } else {
-      healthBadges.push(`<button class="fm-health-btn ${planning ? 'green' : 'red'}" data-node="health" data-action="go" data-page="evolution" data-id="candidate">${planning ? 'Zoom 41% · Baseline' : 'v2.7.1-rc.1 failed'}</button>`)
+      healthBadges.push(`<button class="fm-health-btn ${fnSum.tone}" data-node="health" data-action="${planning ? 'open-replay' : 'go'}" data-case="case-06" data-step-idx="0" data-page="evolution" data-id="candidate">${planning ? 'No recorded run' : 'v2.7.1-rc.1 failed'}</button>`)
     }
     healthBadges.push(`<span class="fm-badge">${esc(feat.freshness)}</span>`)
 
@@ -1305,11 +1361,11 @@ export function mount(root, ctx) {
     root.innerHTML = `
       <div class="fm-header">
         <div class="fm-title-group">
-          <span class="eyebrow">Agent Board · Planning pipeline · ${esc(ctx.state?.release || 'v2.7.0')} vs ${esc(base.version)}</span>
+          <span class="eyebrow">${planning ? 'Agent Board · Planning pipeline · Nothing deployed yet' : `Agent Board · Planning pipeline · ${esc(ctx.state?.release || 'v2.7.0')} vs ${esc(base.version)}`}</span>
           <div class="fm-title-row">
             <h1 tabindex="-1">Feature map</h1>
             <span class="fm-badge ${base.version === 'v2.6.0' ? 'green' : 'blue'}">Approved baseline: ${esc(base.version)}</span>
-            ${!planning ? `<span class="fm-badge ${openCount > 0 ? 'amber' : 'green'}">${openCount > 0 ? `${openCount} diffs open` : 'Diffs reviewed'}</span>` : '<span class="fm-badge blue">Planning · baseline v2.6.0 only</span>'}
+            ${!planning ? `<span class="fm-badge ${openCount > 0 ? 'amber' : 'green'}">${openCount > 0 ? `${openCount} diffs open` : 'Diffs reviewed'}</span>` : '<span class="fm-badge blue">Nothing deployed yet</span>'}
           </div>
         </div>
         <div class="fm-header-actions">
@@ -1348,7 +1404,7 @@ export function mount(root, ctx) {
             ['visual', 'Visual / copy'],
             ['gaps', 'Coverage gaps'],
             ['stale', 'Pending / stale'],
-            ['pr304', 'PR #304'],
+            ...(planning ? [] : [['pr304', 'PR #304']]),
           ]
             .map(
               ([id, lbl]) =>
@@ -1461,13 +1517,14 @@ export function mount(root, ctx) {
 
     if (L.drawer.type === 'health') {
       const base = activeBaseline()
+      const planning = isPlanningScenario()
       const openDiffs = openForYouDiffCount()
       host.innerHTML = `
         <aside class="fm-drawer" aria-label="Feature health and coverage">
           <div class="fm-drawer-head">
             <div>
               <span class="eyebrow">Feature health & coverage</span>
-              <h3 tabindex="-1" data-role="drawer-heading">Planning pipeline · ${esc(ctx.state?.release || 'v2.7.0')}</h3>
+              <h3 tabindex="-1" data-role="drawer-heading">${planning ? 'Planning pipeline · Nothing deployed yet' : `Planning pipeline · ${esc(ctx.state?.release || 'v2.7.0')}`}</h3>
             </div>
             <button class="btn quiet" data-action="close-drawer" aria-label="Close drawer">${icon('close')}</button>
           </div>
@@ -1475,54 +1532,96 @@ export function mount(root, ctx) {
             <div class="fm-baseline-box">
               <span class="eyebrow">Approved baseline</span>
               <strong>${esc(base.version)} · Intact</strong>
-              <p class="muted" style="font-size:12.5px">Approved ${esc(base.date)} by ${esc(base.approvedBy)}. Deploying v2.7.0 never replaces a baseline automatically.</p>
+              <p class="muted" style="font-size:12.5px">${planning ? `Approved ${esc(base.date)} by ${esc(base.approvedBy)}. Nothing deployed yet.` : `Approved ${esc(base.date)} by ${esc(base.approvedBy)}. Deploying v2.7.0 never replaces a baseline automatically.`}</p>
             </div>
 
-            <div class="fm-meta-grid">
-              <div><small>15-action fixture</small><strong>15 of 15 reachable</strong></div>
-              <div><small>Visual / copy review</small><strong>${openDiffs} open diffs</strong></div>
-              <div><small>Coverage gaps</small><strong>${agreed ? 'OR-6 (no run)' : 'OR-4 (U12) · OR-6'}</strong></div>
-              <div><small>v2.7.1-rc.1 staging</small><strong>Failed (${esc(dt.rcFailed)})</strong></div>
-            </div>
+            ${
+              planning
+                ? `<div class="fm-meta-grid">
+                    <div><small>Deployment</small><strong>Nothing deployed yet</strong></div>
+                    <div><small>Recorded runs</small><strong>M0/M1 baseline only</strong></div>
+                    <div><small>Coverage gaps</small><strong>${agreed ? 'OR-6 (no run)' : 'OR-4 (U12) · OR-6'}</strong></div>
+                    <div><small>Decision D07</small><strong>Agreed (Theo + You, 18 Dec)</strong></div>
+                  </div>
+                  <div>
+                    <span class="eyebrow">Coverage matrix</span>
+                    <div class="fm-link-list" style="margin-top:8px">
+                      <div class="fm-ref-row">
+                        <div class="fm-ref-row-info">
+                          <strong>OR-1 / OR-2 · Full For-you list</strong>
+                          <small>Planned · Nothing deployed yet</small>
+                        </div>
+                        <button class="btn" data-action="go" data-page="tasks" data-id="OR-1">OR-1</button>
+                      </div>
+                      <div class="fm-ref-row">
+                        <div class="fm-ref-row-info">
+                          <strong>OR-3 · Open each item at its object</strong>
+                          <small>Planned · Waiting on OR-2</small>
+                        </div>
+                        <button class="btn" data-action="go" data-page="tasks" data-id="OR-3">OR-3</button>
+                      </div>
+                      <div class="fm-ref-row">
+                        <div class="fm-ref-row-info">
+                          <strong>OR-4 · Badge counts agreed unit</strong>
+                          <small>${agreed ? `${esc(u12AgreedText())} · Ready` : 'Blocked by U12'}</small>
+                        </div>
+                        <button class="btn" data-action="go" data-page="tasks" data-id="OR-4">OR-4</button>
+                      </div>
+                      <div class="fm-ref-row">
+                        <div class="fm-ref-row-info">
+                          <strong>OR-6 · Second role sees only its actions</strong>
+                          <small>Planned (Lena) · No recorded run</small>
+                        </div>
+                        <button class="btn" data-action="propose-test" data-gap="OR-6" ${online ? '' : 'disabled title="Connect your agent to use this"'}>Propose test</button>
+                      </div>
+                    </div>
+                  </div>`
+                : `<div class="fm-meta-grid">
+                    <div><small>15-action fixture</small><strong>15 of 15 reachable</strong></div>
+                    <div><small>Visual / copy review</small><strong>${openDiffs} open diffs</strong></div>
+                    <div><small>Coverage gaps</small><strong>${agreed ? 'OR-6 (no run)' : 'OR-4 (U12) · OR-6'}</strong></div>
+                    <div><small>v2.7.1-rc.1 staging</small><strong>Failed (${esc(dt.rcFailed)})</strong></div>
+                  </div>
 
-            <div>
-              <span class="eyebrow">Coverage matrix</span>
-              <div class="fm-link-list" style="margin-top:8px">
-                <div class="fm-ref-row">
-                  <div class="fm-ref-row-info">
-                    <strong>OR-1 / OR-2 · Full For-you list</strong>
-                    <small>Live in production (${esc(dt.release)}) · Captures pending</small>
+                  <div>
+                    <span class="eyebrow">Coverage matrix</span>
+                    <div class="fm-link-list" style="margin-top:8px">
+                      <div class="fm-ref-row">
+                        <div class="fm-ref-row-info">
+                          <strong>OR-1 / OR-2 · Full For-you list</strong>
+                          <small>Live in production (${esc(dt.release)}) · Captures pending</small>
+                        </div>
+                        <button class="btn" aria-label="Inspect OR-1 / OR-2 · Full For-you list" data-action="open-diff" data-diff="diff-list">Inspect</button>
+                      </div>
+                      <div class="fm-ref-row">
+                        <div class="fm-ref-row-info">
+                          <strong>OR-3 · Open each item at its object</strong>
+                          <small>Partly deployed (#305 live; #306 missing in prod)</small>
+                        </div>
+                        <button class="btn" aria-label="Inspect OR-3 · Open each item at its object" data-action="open-diff" data-diff="diff-confirm-link">Inspect</button>
+                      </div>
+                      <div class="fm-ref-row">
+                        <div class="fm-ref-row-info">
+                          <strong>OR-4 · Badge counts agreed unit</strong>
+                          <small>${agreed ? `${esc(u12AgreedText())} · Ready` : 'Blocked by U12 · #311 fixture in rc.1'}</small>
+                        </div>
+                        <button class="btn" data-action="go" data-page="tasks" data-id="OR-4">OR-4</button>
+                      </div>
+                      <div class="fm-ref-row">
+                        <div class="fm-ref-row-info">
+                          <strong>OR-6 · Second role sees only its actions</strong>
+                          <small>In progress (Lena) · No recorded run</small>
+                        </div>
+                        <button class="btn" data-action="propose-test" data-gap="OR-6" ${online ? '' : 'disabled title="Connect your agent to use this"'}>Propose test</button>
+                      </div>
+                    </div>
                   </div>
-                  <button class="btn" aria-label="Inspect OR-1 / OR-2 · Full For-you list" data-action="open-diff" data-diff="diff-list">Inspect</button>
-                </div>
-                <div class="fm-ref-row">
-                  <div class="fm-ref-row-info">
-                    <strong>OR-3 · Open each item at its object</strong>
-                    <small>Partly deployed (#305 live; #306 missing in prod)</small>
-                  </div>
-                  <button class="btn" aria-label="Inspect OR-3 · Open each item at its object" data-action="open-diff" data-diff="diff-confirm-link">Inspect</button>
-                </div>
-                <div class="fm-ref-row">
-                  <div class="fm-ref-row-info">
-                    <strong>OR-4 · Badge counts agreed unit</strong>
-                    <small>${agreed ? `${esc(u12AgreedText())} · Ready` : 'Blocked by U12 · #311 fixture in rc.1'}</small>
-                  </div>
-                  <button class="btn" data-action="go" data-page="tasks" data-id="OR-4">OR-4</button>
-                </div>
-                <div class="fm-ref-row">
-                  <div class="fm-ref-row-info">
-                    <strong>OR-6 · Second role sees only its actions</strong>
-                    <small>In progress (Lena) · No recorded run</small>
-                  </div>
-                  <button class="btn" data-action="propose-test" data-gap="OR-6" ${online ? '' : 'disabled title="Connect your agent to use this"'}>Propose test</button>
-                </div>
-              </div>
-            </div>
 
-            <div class="fm-meta-grid">
-              <div><small>Usability outcome</small><strong>Not yet measured</strong></div>
-              <div><small>v2.7.1 production</small><strong>${esc(dt.candidate)}</strong></div>
-            </div>
+                  <div class="fm-meta-grid">
+                    <div><small>Usability outcome</small><strong>Not yet measured</strong></div>
+                    <div><small>v2.7.1 production</small><strong>${esc(dt.candidate)}</strong></div>
+                  </div>`
+            }
           </div>
         </aside>
       `
@@ -1576,11 +1675,11 @@ export function mount(root, ctx) {
                      }`
               }
             </div>
-            ${!isMissing ? `<div class="fm-capture-caption">${esc(FIXTURE_CAPTION)}</div>` : ''}
+            ${!isMissing ? `<div class="fm-capture-caption">${esc(meta.caption || FIXTURE_CAPTION)}</div>` : ''}
 
             <div style="display:flex;flex-wrap:wrap;gap:6px">
               ${!isMissing ? `<button class="btn ${L.drawer.showHotspot && online ? 'primary' : ''}" aria-pressed="${L.drawer.showHotspot}" data-action="toggle-hotspot">${L.drawer.showHotspot ? 'Hide target overlay' : 'Show target overlay'}</button>` : ''}
-              ${!isMissing ? `<button class="btn" data-action="open-fullres" data-img="${esc(meta.img)}" data-title="${esc(meta.title)}">${icon('expand')} Full resolution</button>` : ''}
+              ${!isMissing ? `<button class="btn" data-action="open-fullres" data-img="${esc(meta.img)}" data-title="${esc(meta.title)}" data-caption="${esc(meta.caption || FIXTURE_CAPTION)}">${icon('expand')} Full resolution</button>` : ''}
               ${diffId ? `<button class="btn ${online ? 'primary' : ''}" data-action="open-diff" data-diff="${esc(diffId)}">Compare diff</button>` : ''}
             </div>
 
@@ -1592,7 +1691,7 @@ export function mount(root, ctx) {
             </div>
 
             <div class="fm-meta-grid">
-              <div><small>Environment</small><strong>Staging · ${esc(ctx.state?.release || 'v2.7.0')}</strong></div>
+              <div><small>Environment</small><strong>${isPlanningScenario() ? 'Baseline · v2.6.0' : `Staging · ${esc(ctx.state?.release || 'v2.7.0')}`}</strong></div>
               <div><small>Browser & viewport</small><strong>Chromium 131 · 1280×800</strong></div>
               <div><small>Preconditions</small><strong>${esc(meta.preconditions || 'Yjs Epic synced')}</strong></div>
               <div><small>Masked context</small><code>${esc(meta.masked || '—')}</code></div>
@@ -2091,13 +2190,13 @@ export function mount(root, ctx) {
           <div class="fm-modal" style="width:820px" data-stop="1" role="dialog" aria-label="Full resolution capture">
             <div style="display:flex;justify-content:space-between;align-items:center">
               <div>
-                <span class="eyebrow">${esc(FIXTURE_CAPTION)}</span>
+                <span class="eyebrow">${esc(L.modal.caption || FIXTURE_CAPTION)}</span>
                 <h3 tabindex="-1" data-role="modal-heading">${esc(L.modal.title)}</h3>
               </div>
               <button class="btn quiet" data-action="close-modal">${icon('close')}</button>
             </div>
             <img src="${esc(capture(L.modal.img))}" alt="${esc(L.modal.title)}">
-            <div class="fm-capture-caption">${esc(FIXTURE_CAPTION)}</div>
+            <div class="fm-capture-caption">${esc(L.modal.caption || FIXTURE_CAPTION)}</div>
           </div>
         </div>
       `
@@ -2260,7 +2359,7 @@ export function mount(root, ctx) {
           focusEl('[data-role="modal-heading"]')
           break
         case 'open-fullres':
-          L.modal = { type: 'fullres', img: el.dataset.img, title: el.dataset.title }
+          L.modal = { type: 'fullres', img: el.dataset.img, title: el.dataset.title, caption: el.dataset.caption }
           renderModal()
           focusEl('[data-role="modal-heading"]')
           break
@@ -2288,14 +2387,14 @@ export function mount(root, ctx) {
           renderCurrent()
           break
         case 'confirm-baseline': {
-          const reason = root.querySelector('[data-role="baseline-reason"]')?.value?.trim() || 'Human approved replacement baseline'
+          const reason = root.querySelector('[data-role="baseline-reason"]')?.value?.trim() || 'No reason given'
           L.baselineHistory.forEach((b) => {
             b.active = false
           })
           const nextVer = ctx.state?.release || 'v2.7.0'
           L.baselineHistory.unshift({
             version: nextVer,
-            approvedBy: 'You',
+            approvedBy: currentActor(),
             date: dates().now,
             reason,
             active: true,
@@ -2389,7 +2488,7 @@ export function mount(root, ctx) {
           id: 'p' + Date.now(),
           x: L.pendingPin.x,
           y: L.pendingPin.y,
-          author: 'You',
+          author: currentActor(),
           text,
         })
         L.pendingPin = null
