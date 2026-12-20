@@ -8,3 +8,4 @@ export * from './rules';
 export * from './agent-prompt';
 export * from './start-prompt';
 export * from './provenance';
+export * from './v5';
