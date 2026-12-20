@@ -1,84 +1,103 @@
 import { v2 } from '@agent-board/model';
-import { useEffect, useRef } from 'react';
-import type * as Y from 'yjs';
-import { useLinkReview } from './useLinkReview';
+import { useEffect, useMemo, useRef } from 'react';
+import { V5Icon } from '../v5/shell/icons';
+import { callV5Read, pageLabel, roleLabel, type V5Page } from '../v5/shell/v5Safe';
 
-const groups: [v2.NeedKind, string][] = [
-  ['approve-plan', 'Plan review'],
-  ['answer', 'Questions by task'],
-  ['approve', 'Task reviews'],
-  ['confirm-link', 'Suggested dependencies'],
-  ['changed-by', 'Changes to your work'],
-];
-
-export function ForYou({ doc, state, actor, items, onOpen, onClose }: {
-  doc: Y.Doc;
-  state: v2.EpicState;
-  actor: v2.Actor | null;
-  items: v2.NeedItem[];
-  onOpen: (item: v2.NeedItem) => void;
+export interface ForYouProps {
+  state: v2.WithV5;
+  actor: string;
+  rows: readonly v2.ForYouRow[];
+  onNavigate: (page: V5Page, id?: string) => void;
   onClose: () => void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const { confirmPerm, linkProblemFor, handleConfirmLink, handleRejectLink } = useLinkReview(doc, actor, state);
+}
+
+export function ForYou({ state, actor, rows, onNavigate, onClose }: ForYouProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  const role = useMemo(
+    () => (actor ? callV5Read(() => v2.roleOf(state, actor), null) : null),
+    [state, actor],
+  );
+  const roleText = roleLabel(role);
+
   useEffect(() => {
-    const node = dialog.current!;
-    node.showModal();
-    return () => node.close();
+    const node = dialogRef.current;
+    if (!node) return;
+    if (typeof node.showModal === 'function' && !node.open) {
+      node.showModal();
+    } else {
+      node.setAttribute('open', '');
+    }
+    return () => {
+      if (typeof node.close === 'function' && node.open) {
+        node.close();
+      } else {
+        node.removeAttribute('open');
+      }
+    };
   }, []);
 
-  function action(item: v2.NeedItem) {
-    if (item.kind === 'confirm-link') {
-      const link = state.links.find(l => l.id === item.link);
-      if (!link) return null;
-      const issue = confirmPerm.ok ? linkProblemFor(link) : confirmPerm.why;
-      return (
-        <>
-          <span>{item.label}{issue && <div>{issue}</div>}</span>
-          <button className="v2-btn" disabled={!!issue} onClick={() => handleConfirmLink(link)}>Confirm</button>
-          <button className="v2-btn" disabled={!confirmPerm.ok} onClick={() => handleRejectLink(link.id)}>Reject</button>
-        </>
-      );
-    }
-    if (item.questions && item.questions.length > 1) {
-      return (
-        <details>
-          <summary>{item.label}</summary>
-          {item.questions.map(thread => (
-            <button key={thread} className="v2-btn" onClick={() => onOpen({ ...item, thread })}>
-              {state.messages.find(m => m.thread === thread)?.text || 'Open question'}
-            </button>
-          ))}
-        </details>
-      );
-    }
-    const label = item.kind === 'approve' || item.kind === 'approve-plan'
-      ? item.label.replace(/^Approve /, 'Review ')
-      : item.label;
-    return <button className="v2-btn" onClick={() => onOpen(item)}>{label}</button>;
-  }
+  const title = actor
+    ? roleText
+      ? `For ${actor} · ${roleText}`
+      : `For ${actor}`
+    : 'For you';
 
   return (
-    <dialog ref={dialog} className="ep-inbox ep-panel" aria-label="For you" onCancel={onClose}>
-      <div className="ep-row-between">
-        <strong>For you · {items.length}</strong>
-        <button className="v2-btn" onClick={onClose}>Close</button>
+    <dialog
+      ref={dialogRef}
+      className="v5-drawer"
+      aria-label="For you"
+      data-testid="for-you-drawer"
+      onCancel={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      onClick={(e) => {
+        if (e.target === dialogRef.current) onClose();
+      }}
+    >
+      <div className="v5-drawer-hd">
+        <h2>{title}</h2>
+        <button
+          type="button"
+          className="v5-drawer-close"
+          aria-label="Close"
+          onClick={onClose}
+        >
+          <V5Icon name="close" size={18} />
+        </button>
       </div>
-      {items.length === 0 && <p>No pending actions for you.</p>}
-      {groups.map(([kind, title]) => {
-        const rows = items.filter(item => item.kind === kind);
-        if (!rows.length) return null;
-        return (
-          <section key={kind}>
-            <h3 className="ep-k">{title} · {rows.length}</h3>
-            <ul className="ep-needs">
-              {rows.map(item => (
-                <li key={item.link ?? item.version ?? item.task ?? kind} className="ep-need">{action(item)}</li>
-              ))}
-            </ul>
-          </section>
-        );
-      })}
+
+      <div className="v5-drawer-body">
+        {rows.length === 0 ? (
+          <p className="v5-muted" data-testid="for-you-empty">
+            Nothing needs {actor || 'you'} right now.
+          </p>
+        ) : (
+          <ul className="v5-inbox-list" data-testid="for-you-list">
+            {rows.map((row, index) => (
+              <li key={`${row.kind}-${row.target.page}-${row.target.id ?? index}`}>
+                <button
+                  type="button"
+                  className="v5-inbox-row"
+                  data-testid={`for-you-row-${row.kind}`}
+                  onClick={() => {
+                    onNavigate(row.target.page, row.target.id);
+                    onClose();
+                  }}
+                >
+                  <V5Icon name={row.target.page} size={18} />
+                  <div>
+                    <strong>{row.text}</strong>
+                    <small>{pageLabel(row.target.page)}</small>
+                  </div>
+                  <V5Icon name="right" size={16} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </dialog>
   );
 }
