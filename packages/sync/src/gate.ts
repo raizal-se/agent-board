@@ -11,7 +11,8 @@ import type { Channel, Transport, Unsubscribe } from './transport';
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
-type Hello = { t: 'h'; pk: string; nonce: string } | { t: 'p'; sig: string } | { t: 'in' };
+/** `re`: "I have no hello from you on this link, send it again" (an older peer ignores it). */
+type Hello = { t: 'h'; pk: string; nonce: string; re?: boolean } | { t: 'p'; sig: string } | { t: 'in' };
 
 interface LinkState {
   myNonce: string;
@@ -20,6 +21,8 @@ interface LinkState {
   pendingSig?: string;
   sentProof?: boolean;
   proven?: string;
+  /** Hellos sent again on this link while it is not proven. */
+  resent?: number;
 }
 
 export interface GateOptions {
@@ -28,7 +31,12 @@ export interface GateOptions {
   admit: (pk: string) => boolean;
   /** Hello channel name. Default 'hi'. */
   helloChannel?: string;
+  /** Send the hello again on a link that is not proven after this long. Default 3 s. */
+  helloRetryMs?: number;
 }
+
+/** A link that never proves (a copy of our own key, a bad proof) stops asking after this many resends. */
+const MAX_RESENDS = 20;
 
 export class GatedTransport implements Transport {
   readonly selfId: string;
@@ -44,6 +52,7 @@ export class GatedTransport implements Transport {
   private readonly offs: Unsubscribe[] = [];
   private readonly channels = new Map<string, Channel>();
   private closed = false;
+  private readonly retry: ReturnType<typeof setInterval>;
 
   constructor(
     readonly inner: Transport,
@@ -62,6 +71,19 @@ export class GatedTransport implements Transport {
     );
     this.offs.push(this.hello.onMessage((data, from) => this.onHello(data, from)));
     for (const id of inner.peers()) this.start(id);
+    // A hello can be lost: Trystero drops a message for a channel the other side has not opened
+    // yet (it opens it only after its room is joined), and the hello is sent once per link. Then
+    // neither side proves the other and a guest waits on "Looking for the people" for good.
+    this.retry = setInterval(() => this.resendHellos(), opts.helloRetryMs ?? 3_000);
+  }
+
+  private resendHellos() {
+    const live = new Set(this.inner.peers());
+    for (const [id, link] of this.links) {
+      if (link.proven || !live.has(id) || (link.resent ?? 0) >= MAX_RESENDS) continue;
+      link.resent = (link.resent ?? 0) + 1;
+      this.send(id, { t: 'h', pk: this.pk, nonce: link.myNonce, re: true });
+    }
   }
 
   private send(to: string, m: Hello) {
@@ -93,7 +115,9 @@ export class GatedTransport implements Transport {
       if (link.theirPk && link.theirPk !== m.pk) return;
       link.theirPk = m.pk;
       link.theirNonce = m.nonce;
-      if (!link.sentProof) {
+      // Asked again: our hello or our proof did not get there. Send both again (same nonce).
+      if (m.re) this.send(from, { t: 'h', pk: this.pk, nonce: link.myNonce });
+      if (!link.sentProof || m.re) {
         link.sentProof = true;
         this.send(from, { t: 'p', sig: helloProof(this.opts.device, m.nonce, this.binding(from)) });
       }
@@ -212,6 +236,7 @@ export class GatedTransport implements Transport {
 
   async leave(): Promise<void> {
     this.closed = true;
+    clearInterval(this.retry);
     for (const off of this.offs.splice(0)) off();
     await this.inner.leave();
   }

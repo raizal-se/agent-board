@@ -41,6 +41,8 @@ export async function knownMember(boardId: string): Promise<boolean> {
 
 export interface PeerConnection extends BoardConnection {
   session: Session;
+  /** Leave the room and join it again (new relay subscription and WebRTC links). The board copy and the invite stay. */
+  reconnect(): Promise<void>;
   stop(): Promise<void>;
 }
 
@@ -190,6 +192,7 @@ export async function connectPeer(o: { invite: Invite; appUrl: string; me: Me; r
         }, 60);
       },
     },
+    reconnect: () => peer.rejoin(),
     stop: async () => {
       flush();
       doc.off('update', onUpdate);
