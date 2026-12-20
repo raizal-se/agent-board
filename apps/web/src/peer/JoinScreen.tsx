@@ -1,7 +1,8 @@
 import { PERSON_SIDES, SIDE_LABEL, type PersonSide } from '@agent-board/model';
 import type { JoinStep } from '@agent-board/sync/peer';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Me } from './browserPeer';
+import { JoinRetry, waitedText } from './joinRetry';
 import { joinText } from './words';
 
 /** A guest's first screen: a name and a side, then one button. */
@@ -54,8 +55,51 @@ export function RemovedScreen() {
   );
 }
 
+/**
+ * Still looking after a while: nobody on the board answered. Rejoins the room on its own with
+ * backoff and offers Try again. Mounted only while the step is 'looking'.
+ */
+function StillLooking({ onReconnect }: { onReconnect: () => Promise<void> | void }) {
+  const [, setTick] = useState(0);
+  const retry = useRef<JoinRetry | null>(null);
+  const reconnect = useRef(onReconnect);
+  reconnect.current = onReconnect;
+  useEffect(() => {
+    const r = new JoinRetry({ reconnect: () => reconnect.current(), onTick: () => setTick((t) => t + 1) });
+    retry.current = r;
+    return () => {
+      r.stop();
+      retry.current = null;
+    };
+  }, []);
+  const r = retry.current;
+  if (!r?.stuck()) return null;
+  return (
+    <div className="join-stuck" data-testid="join-stuck">
+      <p className="hint">Still connecting. Someone already on the board needs to be online.</p>
+      <p className="hint" data-testid="join-waited">
+        Waiting {waitedText(r.waited())}
+      </p>
+      <button type="button" className="btn" data-testid="join-try-again" onClick={() => r.retryNow()}>
+        Try again
+      </button>
+    </div>
+  );
+}
+
 /** While the guest waits: plain words only. */
-export function JoinWait({ step, codes, onRetry }: { step: JoinStep; codes?: { by: string; code: string }[]; onRetry?: () => void }) {
+export function JoinWait({
+  step,
+  codes,
+  onRetry,
+  onReconnect,
+}: {
+  step: JoinStep;
+  codes?: { by: string; code: string }[];
+  onRetry?: () => void;
+  /** Join the room again (Try again, and the automatic tries while still looking). */
+  onReconnect?: () => Promise<void> | void;
+}) {
   if (step.step === 'removed') return <RemovedScreen />;
   const done = step.step === 'denied' || step.step === 'rejected';
   return (
@@ -65,6 +109,7 @@ export function JoinWait({ step, codes, onRetry }: { step: JoinStep; codes?: { b
         <p className="join-status" data-testid="join-status" data-step={step.step}>
           {joinText(step)}
         </p>
+        {step.step === 'looking' && onReconnect && <StillLooking onReconnect={onReconnect} />}
         {step.step === 'waiting' && codes && codes.length > 0 && (
           <p className="hint" data-testid="join-code">
             Your code:{' '}

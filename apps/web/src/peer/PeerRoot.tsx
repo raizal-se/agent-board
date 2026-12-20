@@ -74,7 +74,7 @@ function Joined({ conn, onBack, children }: { conn: PeerConnection; onBack: () =
     }
   }, [inside, asking]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!inside) {
-    return <JoinWait step={peer?.join ?? { step: 'looking' }} codes={peer?.joinCodes} onRetry={onBack} />;
+    return <JoinWait step={peer?.join ?? { step: 'looking' }} codes={peer?.joinCodes} onRetry={onBack} onReconnect={conn.reconnect} />;
   }
   return (
     <>

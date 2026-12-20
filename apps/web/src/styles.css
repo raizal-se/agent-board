@@ -172,6 +172,8 @@ body { font: 13px/1.45 system-ui, -apple-system, sans-serif; color: var(--ink); 
 .join-side { flex: 1; flex-direction: row !important; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 8px; padding: 10px; cursor: pointer; font-weight: 500 !important; }
 .join-side.is-picked { border-color: var(--accent); background: #f1f6ff; }
 .join-status { font-size: 17px; margin: 0; text-align: center; }
+.join-stuck { display: flex; flex-direction: column; gap: 8px; text-align: center; }
+.join-stuck .hint { margin: 0; }
 .spinner { width: 28px; height: 28px; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; margin: 0 auto; animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .hint { color: var(--muted); font-size: 12px; font-weight: 400; }
