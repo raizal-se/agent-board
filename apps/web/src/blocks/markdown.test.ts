@@ -75,3 +75,13 @@ describe('renderMarkdown', () => {
     expect(renderMarkdown('[docs](https://example.com)')).toContain('target="_blank" rel="noopener noreferrer" href="https://example.com"');
   });
 });
+
+it('resolves brief images from Workshop and keeps missing references readable', () => {
+  const pictures = new Map([['first step.png', 'data:image/png;base64,AAAA']]);
+  const html = renderMarkdown('![First step](first%20step.png)\n\n![Absent](missing.png)', pictures);
+  expect(html).toContain('src="data:image/png;base64,AAAA"');
+  expect(html).toContain('alt="First step"');
+  expect(html).toContain('Image unavailable · missing.png');
+  expect(renderMarkdown('![External](https://example.org/x.png)', pictures)).not.toContain('<img');
+  expect(renderMarkdown('![Normal](picture.png)')).toContain('src="picture.png"');
+});

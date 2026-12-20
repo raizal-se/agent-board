@@ -51,7 +51,7 @@ describe('Deprecated tasks on the epic map', () => {
     const doc = v2.demoEpic();
     const refundNumber = numberOf(doc, T.refund);
     v2.deprecateTask(doc, T.refund, { by: 'Product lead', reason: 'Split into smaller tasks', replacedBy: [T.receipt] });
-    const el = mount(<EpicBoard conn={fakeConn(doc)} me={PRODUCT} />);
+    const el = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={PRODUCT} />);
 
     expect(card(el, T.refund)).toBeNull();
     expect(card(el, T.receipt)).not.toBeNull();
@@ -62,7 +62,7 @@ describe('Deprecated tasks on the epic map', () => {
   });
 
   it('shows the toggle only when a task is deprecated; turning it on shows the greyed card, note and Restore', () => {
-    const fresh = mount(<EpicBoard conn={fakeConn(v2.demoEpic())} me={PRODUCT} />);
+    const fresh = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(v2.demoEpic())} me={PRODUCT} />);
     expect(fresh.querySelector('[data-testid="show-deprecated"]')).toBeNull();
     cleanup?.();
 
@@ -70,7 +70,7 @@ describe('Deprecated tasks on the epic map', () => {
     const refundNumber = numberOf(doc, T.refund);
     const receiptNumber = numberOf(doc, T.receipt);
     v2.deprecateTask(doc, T.refund, { by: 'Product lead', reason: 'Split into smaller tasks', replacedBy: [T.receipt] });
-    const el = mount(<EpicBoard conn={fakeConn(doc)} me={PRODUCT} />);
+    const el = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={PRODUCT} />);
 
     const toggle = el.querySelector('[data-testid="show-deprecated"]')!;
     expect(toggle.textContent).toContain('Show deprecated (1)');
@@ -110,7 +110,7 @@ describe('Deprecated tasks on the epic map', () => {
     const doc = v2.demoEpic();
     const receiptNumber = numberOf(doc, T.receipt);
     const refundNumber = numberOf(doc, T.refund);
-    const el = mount(<EpicBoard conn={fakeConn(doc)} me={PRODUCT} />);
+    const el = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={PRODUCT} />);
 
     act(() => el.querySelector<HTMLButtonElement>(`[data-testid="task-menu-${receiptNumber}"]`)!.click());
     act(() => el.querySelector<HTMLButtonElement>(`[data-testid="task-menu-deprecate-${receiptNumber}"]`)!.click());
@@ -141,7 +141,7 @@ describe('Deprecated tasks on the epic map', () => {
   it('disables the menu item for a side that may not deprecate', () => {
     const doc = v2.demoEpic();
     const receiptNumber = numberOf(doc, T.receipt);
-    const el = mount(<EpicBoard conn={fakeConn(doc)} me={SALES} />);
+    const el = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={SALES} />);
     act(() => el.querySelector<HTMLButtonElement>(`[data-testid="task-menu-${receiptNumber}"]`)!.click());
     const item = el.querySelector<HTMLButtonElement>(`[data-testid="task-menu-deprecate-${receiptNumber}"]`)!;
     expect(item.disabled).toBe(true);

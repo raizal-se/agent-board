@@ -39,6 +39,7 @@ test('v2 deprecate: card menu -> dialog, hidden by default, Show deprecated togg
   try {
     await host.start();
     await page.goto(host.url);
+    await page.getByTestId('show-task-map').click({ timeout: 25_000 });
     await expect(page.getByTestId('epic')).toBeVisible({ timeout: 20_000 });
     await expect(page.getByTestId('progress-label')).toHaveText('1 of 5 tasks approved');
     await expect(page.getByTestId('show-deprecated')).toHaveCount(0);

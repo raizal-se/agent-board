@@ -36,6 +36,7 @@ export const ATTACHMENT_TYPES: Readonly<Record<string, AttachmentTypeSpec>> = {
   gif: { mime: 'image/gif', encoding: 'base64' },
   webp: { mime: 'image/webp', encoding: 'base64' },
   svg: { mime: 'image/svg+xml', encoding: 'base64' },
+  pptx: { mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', encoding: 'base64' },
   pdf: { mime: 'application/pdf', encoding: 'base64' },
 };
 
@@ -102,7 +103,7 @@ export function validateAttachment(input: { name: string; size: number }): Attac
   if (!spec) {
     return {
       ok: false,
-      why: 'This file type is not supported. Attach markdown, text, JSON, YAML, CSV, HTML, Mermaid, images, or PDF.',
+      why: 'This file type is not supported. Attach markdown, text, JSON, YAML, CSV, HTML, Mermaid, images, PPTX, or PDF.',
     };
   }
   if (!Number.isFinite(input.size) || input.size < 0) {
@@ -200,4 +201,26 @@ export function removeAttachment(doc: Y.Doc, id: string): boolean {
   if (!map.has(id)) return false;
   map.delete(id);
   return true;
+}
+
+/** Workshop drafts share the Epic's attachment mirror, outside the approved contract. */
+export const BRIEF_REQUEST = 'Summarize Workshop sources into a draft brief.';
+
+export function briefVersion(file: Attachment): number | null {
+  if (file.target !== 'epic' || !file.byAgent || file.encoding !== 'utf8' || !file.content.trim()) return null;
+  const match = /^workshop-brief-v([1-9]\d{0,7})\.md$/.exec(file.name);
+  return match && Number.isSafeInteger(Number(match[1])) ? Number(match[1]) : null;
+}
+
+export function workshopBriefs(state: Pick<EpicState, 'attachments'>): Attachment[] {
+  return state.attachments.filter(a => briefVersion(a) !== null)
+    .sort((a, b) => briefVersion(b)! - briefVersion(a)!);
+}
+
+export function nextBriefName(state: Pick<EpicState, 'attachments'>): string {
+  const latest = workshopBriefs(state)[0];
+  let version = latest ? briefVersion(latest)! + 1 : 1;
+  const names = new Set(attachmentsFor(state, 'epic').map(a => a.name));
+  while (names.has(`workshop-brief-v${version}.md`)) version++;
+  return `workshop-brief-v${version}.md`;
 }

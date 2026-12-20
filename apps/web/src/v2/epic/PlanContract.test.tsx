@@ -74,7 +74,7 @@ const SARI: v2.Actor = { person: 'Sari', side: 'sales', hasAgent: false };
 describe('M1 · Plan Contract, provenance, dual approval, and planning readiness UI', () => {
   it('shows empty Plan Contract sections and "Plan not agreed yet" on a pre-M1 board', () => {
     const doc = v2.demoEpic();
-    const { el } = mount(<EpicBoard conn={fakeConn(doc)} me={DEWI} />);
+    const { el } = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={DEWI} />);
 
     // Dashboard shows plan readiness separately from task approval count
     const dashPlan = byTestId(el, 'dashboard-plan-status');

@@ -15,6 +15,7 @@ export interface NeedItem {
   label: string;
   task?: string;
   thread?: string;
+  questions?: string[];
   link?: string;
   component?: string;
   version?: string;
@@ -74,7 +75,7 @@ export function needsYou(all: EpicState, me: Viewer, opts: { max?: number } = {}
     const qs = questionsByTask.get(t.id);
     if (!qs || qs.length === 0) continue;
     const label = qs.length === 1 ? `Answer 1 question in ${t.title}` : `Answer ${qs.length} questions in ${t.title}`;
-    items.push({ kind: 'answer', label, task: t.id, thread: qs[0]!.id });
+    items.push({ kind: 'answer', label, task: t.id, thread: qs[0]!.id, questions: qs.map(q => q.id) });
   }
 
   // 2a. Plan Contract approval: asks BOTH product and engineering when the plan is in review (T1.3).

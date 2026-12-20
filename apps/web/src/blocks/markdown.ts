@@ -63,24 +63,36 @@ function renderFence(p: Pele, source: string): string {
   }
 }
 
-const marked = new Marked({
-  async: false,
-  gfm: true,
-  renderer: {
-    code(token: Tokens.Code): string | false {
-      if (token.lang?.trim().split(/\s+/)[0] === 'mermaid') return renderMermaidFence(token.text);
-      return false; // default renderer
+function createParser(images?: ReadonlyMap<string, string>) {
+  return new Marked({
+    async: false,
+    gfm: true,
+    renderer: {
+      code(token: Tokens.Code): string | false {
+        return token.lang?.trim().split(/\s+/)[0] === 'mermaid' ? renderMermaidFence(token.text) : false;
+      },
+      image(token: Tokens.Image): string | false {
+        if (!images) return false;
+        let name = token.href.replace(/^\.\//, '');
+        try { name = decodeURIComponent(name); } catch { /* Keep literal filenames with a percent sign. */ }
+        const src = images.get(name);
+        return src ? `<img alt="${escapeHtml(token.text)}" src="${escapeHtml(src)}">`
+          : `<span class="ws-missing">Image unavailable · ${escapeHtml(name)}</span>`;
+      },
     },
-  },
-});
+  });
+}
+
+const marked = createParser();
 
 /**
  * Markdown file text to safe HTML. The front matter is not shown. The output goes through
  * DOMPurify: raw HTML in an agent's markdown would otherwise run script in the board's page
  * (spike A, security finding 1). Links open in a new tab, never in the board.
  */
-export function renderMarkdown(text: string): string {
-  const html = marked.parse(stripFrontMatter(text)) as string;
+export function renderMarkdown(text: string, images?: ReadonlyMap<string, string>): string {
+  const parser = images ? createParser(images) : marked;
+  const html = parser.parse(stripFrontMatter(text)) as string;
   const clean = DOMPurify.sanitize(html, {
     USE_PROFILES: { html: true, svg: true, svgFilters: true },
     FORBID_TAGS: ['style', 'form', 'input', 'button', 'textarea', 'select'],

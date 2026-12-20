@@ -2,10 +2,11 @@
 import { v2 } from '@agent-board/model';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type * as Y from 'yjs';
 import type { BoardConnection } from '../../board/connection';
 
+import { EMPTY_VIEW, type Session } from '../../peer/session';
 import { EpicBoard } from './EpicBoard';
 import { pageThumbStyle, taskCardDescription } from './TaskCard';
 
@@ -44,7 +45,7 @@ const SARI: v2.Actor = { person: 'Sari', side: 'sales', hasAgent: false };
 describe('EpicBoard (demoEpic)', () => {
   it('matches the design: waiting chips, order numbers in the map legend, and "to their agent" in chat', () => {
     const doc = v2.demoEpic();
-    const el = mount(<EpicBoard conn={fakeConn(doc)} me={ARIF} />);
+    const el = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={ARIF} />);
     const chip = (task: string) =>
       el.querySelector(`[data-testid="task-card-${task}"] [data-testid="task-status-chip"]`)?.textContent;
 
@@ -81,7 +82,7 @@ describe('EpicBoard (demoEpic)', () => {
 
   it('shows Card form UI with 1 open question, Refund with nobody working, Receipt waiting on 2 and 3, and no check/arrow glyphs', () => {
     const doc = v2.demoEpic();
-    const el = mount(<EpicBoard conn={fakeConn(doc)} me={ARIF} />);
+    const el = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={ARIF} />);
 
     // Progress & stats
     expect(el.querySelector('[data-testid="progress-label"]')?.textContent).toBe('1 of 5 tasks approved');
@@ -130,7 +131,7 @@ describe('EpicBoard (demoEpic)', () => {
       proposal: { tasks: [{ key: 'x', title: 'New task', goal: 'Goal' }], links: [] },
     });
 
-    const el = mount(<EpicBoard conn={fakeConn(doc)} />);
+    const el = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} />);
     const expectedWhy = 'Connecting… you can look around, but not change anything yet.';
 
     // Chat composer disabled
@@ -197,7 +198,7 @@ describe('EpicBoard (demoEpic)', () => {
       },
     });
 
-    const el = mount(<EpicBoard conn={fakeConn(doc)} me={DEWI} />);
+    const el = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={DEWI} />);
 
     // Older unused proposal shows "Replaced by a newer split" and no Use this button
     const olderCard = el.querySelector(`[data-testid="proposal-card-${olderId}"]`)!;
@@ -236,7 +237,7 @@ describe('EpicBoard (demoEpic)', () => {
       byAgent: true,
     });
 
-    const el = mount(<EpicBoard conn={fakeConn(doc)} me={ARIF} />);
+    const el = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={ARIF} />);
     const box = el.querySelector(`[data-testid="proposed-link-${loopLinkId}"]`)!;
     const confirmBtn = box.querySelectorAll('button')[0]!;
     expect(confirmBtn.disabled).toBe(true);
@@ -258,7 +259,7 @@ describe('EpicBoard (demoEpic)', () => {
       },
     });
 
-    const el = mount(<EpicBoard conn={fakeConn(doc)} me={SARI} />);
+    const el = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={SARI} />);
     const card = el.querySelector(`[data-testid="proposal-card-${msgId}"]`)!;
     expect(card).toBeTruthy();
 
@@ -285,7 +286,7 @@ describe('EpicBoard (demoEpic)', () => {
       },
     });
 
-    const el = mount(<EpicBoard conn={fakeConn(doc)} me={DEWI} />);
+    const el = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={DEWI} />);
     const card = el.querySelector(`[data-testid="proposal-card-${msgId}"]`)!;
     const useBtn = card.querySelector<HTMLButtonElement>('[data-testid="use-proposal-button"]')!;
     expect(useBtn.disabled).toBe(false);
@@ -303,7 +304,7 @@ describe('EpicBoard (demoEpic)', () => {
     const doc = v2.demoEpic();
 
     // Engineering cannot edit customer voice
-    const elEng = mount(<EpicBoard conn={fakeConn(doc)} me={ARIF} />);
+    const elEng = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={ARIF} />);
     act(() => {
       elEng.querySelector<HTMLButtonElement>('[data-testid="open-brief-button"]')!.click();
     });
@@ -317,7 +318,7 @@ describe('EpicBoard (demoEpic)', () => {
     cleanup = null;
 
     // Sales can edit customer voice
-    const elSales = mount(<EpicBoard conn={fakeConn(doc)} me={SARI} />);
+    const elSales = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={SARI} />);
     act(() => {
       elSales.querySelector<HTMLButtonElement>('[data-testid="open-brief-button"]')!.click();
     });
@@ -341,7 +342,7 @@ describe('EpicBoard (demoEpic)', () => {
 
   it('allows confirming a proposed link for engineering and disables it for sales', () => {
     const doc = v2.demoEpic();
-    const elSales = mount(<EpicBoard conn={fakeConn(doc)} me={SARI} />);
+    const elSales = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={SARI} />);
     const salesBox = elSales.querySelector('[data-testid="proposed-link-link-api-refund"]')!;
     const salesConfirm = salesBox.querySelectorAll('button')[0]!;
     expect(salesConfirm.disabled).toBe(true);
@@ -350,7 +351,7 @@ describe('EpicBoard (demoEpic)', () => {
     cleanup?.();
     cleanup = null;
 
-    const elArif = mount(<EpicBoard conn={fakeConn(doc)} me={ARIF} />);
+    const elArif = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={ARIF} />);
     const arifBox = elArif.querySelector('[data-testid="proposed-link-link-api-refund"]')!;
     const arifConfirm = arifBox.querySelectorAll('button')[0]!;
     expect(arifConfirm.disabled).toBe(false);
@@ -366,7 +367,7 @@ describe('EpicBoard (demoEpic)', () => {
   it('calls onOpenTask when clicking a task card or order strip chip', () => {
     const doc = v2.demoEpic();
     const onOpenTask = vi.fn();
-    const el = mount(<EpicBoard conn={fakeConn(doc)} me={DEWI} onOpenTask={onOpenTask} />);
+    const el = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={DEWI} onOpenTask={onOpenTask} />);
 
     act(() => {
       el.querySelector<HTMLButtonElement>(`[data-testid="task-card-${v2.DEMO_IDS.tasks.ui}"]`)!.click();
@@ -382,7 +383,7 @@ describe('EpicBoard (demoEpic)', () => {
   it('zooms only the map: − / % / + control, Ctrl + wheel over the map, ⌘ = / - / 0, and a card still opens', () => {
     const doc = v2.demoEpic();
     const onOpenTask = vi.fn();
-    const el = mount(<EpicBoard conn={fakeConn(doc)} me={DEWI} onOpenTask={onOpenTask} />);
+    const el = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={DEWI} onOpenTask={onOpenTask} />);
     const view = el.querySelector<HTMLElement>('[data-testid="task-map-view"]')!;
     const stage = view.querySelector<HTMLElement>('.ep-map-stage')!;
     const zoom = () => Number(view.dataset.zoom);
@@ -448,7 +449,7 @@ describe('EpicBoard (demoEpic)', () => {
     vi.useFakeTimers();
     try {
       const doc = v2.demoEpic();
-      const el = mount(<EpicBoard conn={fakeConn(doc)} me={DEWI} />);
+      const el = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={DEWI} />);
       const view = el.querySelector<HTMLElement>('[data-testid="task-map-view"]')!;
       const stage = view.querySelector<HTMLElement>('.ep-map-stage')!;
       const thumb = () => el.querySelector<HTMLElement>(`[data-testid="task-card-${v2.DEMO_IDS.tasks.ui}"] [data-testid="page-thumb"]`)!;
@@ -492,7 +493,7 @@ describe('EpicBoard (demoEpic)', () => {
     const beforeLayout = v2.readEpic(doc).layout;
     expect(beforeLayout).toEqual({ [ui]: { x: 900, y: 500 } });
 
-    const el = mount(<EpicBoard conn={fakeConn(doc)} me={DEWI} />);
+    const el = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={DEWI} />);
     const arrangeBtn = el.querySelector<HTMLButtonElement>('[data-testid="map-arrange"]')!;
     expect(arrangeBtn).toBeTruthy();
     expect(arrangeBtn.disabled).toBe(false);
@@ -530,7 +531,7 @@ describe('EpicBoard (demoEpic)', () => {
 
   it('disables Arrange for an unknown viewer with the connecting tooltip and allows sales to arrange', () => {
     const doc = v2.demoEpic();
-    const elGuest = mount(<EpicBoard conn={fakeConn(doc)} />);
+    const elGuest = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} />);
     const guestBtn = elGuest.querySelector<HTMLButtonElement>('[data-testid="map-arrange"]')!;
     expect(guestBtn.disabled).toBe(true);
     expect(guestBtn.title).toBe('Connecting… you can look around, but not change anything yet.');
@@ -538,7 +539,7 @@ describe('EpicBoard (demoEpic)', () => {
     cleanup?.();
     cleanup = null;
 
-    const elSales = mount(<EpicBoard conn={fakeConn(doc)} me={SARI} />);
+    const elSales = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={SARI} />);
     const salesBtn = elSales.querySelector<HTMLButtonElement>('[data-testid="map-arrange"]')!;
     expect(salesBtn.disabled).toBe(false);
   });
@@ -564,7 +565,7 @@ describe('EpicBoard (demoEpic)', () => {
     });
     const linkId = v2.addLink(doc, { id: 's-tight', from: t1, to: t2, by: 'Dewi', byAgent: true, at: 1 });
 
-    const el = mount(<EpicBoard conn={fakeConn(doc)} me={ARIF} />);
+    const el = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={ARIF} />);
     const dot = el.querySelector<HTMLButtonElement>(`[data-testid="proposed-link-dot-${linkId}"]`);
     expect(dot).not.toBeNull();
     expect(el.querySelector(`[data-testid="proposed-link-${linkId}"]`)).toBeNull();
@@ -578,7 +579,7 @@ describe('EpicBoard (demoEpic)', () => {
   it('shows a short description under each title: summary short, else the goal, else nothing', () => {
     const doc = v2.demoEpic();
     const state = v2.readEpic(doc);
-    const el = mount(<EpicBoard conn={fakeConn(doc)} me={ARIF} />);
+    const el = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={ARIF} />);
     const desc = (task: string) =>
       el.querySelector(`[data-testid="task-card-${task}"] [data-testid="task-description"]`) as HTMLElement | null;
 
@@ -628,7 +629,7 @@ describe('EpicBoard (demoEpic)', () => {
 
     let updates = 0;
     doc.on('update', () => updates++);
-    const el = mount(<EpicBoard conn={fakeConn(doc)} me={ARIF} />);
+    const el = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={ARIF} />);
 
     const state = v2.readEpic(doc);
     expect(state.tasks.every((t) => v2.isTaskColor(t.color))).toBe(true);
@@ -652,7 +653,7 @@ describe('EpicBoard (demoEpic)', () => {
     // A second viewer of the synced doc reuses the saved colours.
     cleanup?.();
     cleanup = null;
-    mount(<EpicBoard conn={fakeConn(doc)} me={DEWI} />);
+    mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={DEWI} />);
     expect(updates).toBe(1);
   });
 
@@ -660,7 +661,7 @@ describe('EpicBoard (demoEpic)', () => {
     const doc = v2.demoEpic();
     let updates = 0;
     doc.on('update', () => updates++);
-    const el = mount(<EpicBoard conn={fakeConn(doc)} />);
+    const el = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} />);
     expect(updates).toBe(0);
     const p = el.querySelector('[data-testid="task-map"] path[data-link]')!;
     expect(p.getAttribute('stroke')).toBe(v2.fallbackTaskColor(p.getAttribute('data-from')!));
@@ -677,7 +678,7 @@ describe('EpicBoard (demoEpic)', () => {
     const doc = v2.demoEpic();
     const { ui } = v2.DEMO_IDS.tasks;
     const onOpenTask = vi.fn();
-    const el = mount(<EpicBoard conn={fakeConn(doc)} me={ARIF} onOpenTask={onOpenTask} />);
+    const el = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={ARIF} onOpenTask={onOpenTask} />);
 
     const handle = el.querySelector(`[data-testid="task-resize-handle-${ui}"]`) as HTMLElement;
     expect(handle).not.toBeNull();
@@ -729,7 +730,7 @@ describe('EpicBoard (demoEpic)', () => {
     const doc = v2.demoEpic();
     const { ui } = v2.DEMO_IDS.tasks;
     const onOpenTask = vi.fn();
-    const el = mount(<EpicBoard conn={fakeConn(doc)} me={SARI} onOpenTask={onOpenTask} />);
+    const el = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={SARI} onOpenTask={onOpenTask} />);
     const handle = el.querySelector(`[data-testid="task-resize-handle-${ui}"]`) as HTMLElement;
     expect(handle).not.toBeNull();
 
@@ -761,7 +762,7 @@ describe('EpicBoard (demoEpic)', () => {
     const doc = v2.demoEpic();
     const { ui } = v2.DEMO_IDS.tasks;
     const uiNumber = v2.readEpic(doc).tasks.find((t) => t.id === ui)!.number;
-    const el = mount(<EpicBoard conn={fakeConn(doc)} me={ARIF} />);
+    const el = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={ARIF} />);
 
     // Menu has no "Reset size" when the card is at default width.
     const menuBtn = () => el.querySelector(`[data-testid="task-menu-${uiNumber}"]`) as HTMLButtonElement;
@@ -803,7 +804,7 @@ describe('EpicBoard (demoEpic)', () => {
     const doc = v2.demoEpic();
     const { flow, ui } = v2.DEMO_IDS.tasks;
     v2.setTaskSize(doc, flow, 360);
-    const el = mount(<EpicBoard conn={fakeConn(doc)} me={ARIF} />);
+    const el = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={ARIF} />);
 
     const arrangeBtn = el.querySelector('[data-testid="map-arrange"]') as HTMLButtonElement;
     act(() => {
@@ -831,7 +832,7 @@ describe('EpicBoard (demoEpic)', () => {
     const doc = v2.demoEpic();
     const { refund, ui } = v2.DEMO_IDS.tasks;
     v2.deprecateTask(doc, refund, { by: 'Dewi', reason: 'Replaced' });
-    const el = mount(<EpicBoard conn={fakeConn(doc)} me={ARIF} />);
+    const el = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={ARIF} />);
 
     // Show deprecated cards.
     const toggle = el.querySelector('[data-testid="show-deprecated"] input') as HTMLInputElement;
@@ -846,7 +847,7 @@ describe('EpicBoard (demoEpic)', () => {
     // Read-only viewer gets no resize handles at all.
     cleanup?.();
     cleanup = null;
-    const roEl = mount(<EpicBoard conn={fakeConn(doc)} />);
+    const roEl = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} />);
     expect(roEl.querySelector(`[data-testid="task-resize-handle-${ui}"]`)).toBeNull();
   });
 
@@ -866,7 +867,7 @@ describe('EpicBoard (demoEpic)', () => {
       [ui]: { x: 334, y: 24 },
       [api]: { x: 644, y: 24 },
     });
-    const el = mount(<EpicBoard conn={fakeConn(doc)} me={ARIF} />);
+    const el = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={ARIF} />);
     const handle = el.querySelector(`[data-testid="task-resize-handle-${flow}"]`) as HTMLElement;
     const flowSlot = el.querySelector(`[data-map-task="${flow}"]`) as HTMLElement;
 
@@ -918,4 +919,94 @@ describe('EpicBoard (demoEpic)', () => {
     expect(undone.layout[api]).toEqual({ x: 644, y: 24 });
     expect(el.querySelector('[data-testid="map-resize-toast"]')).toBeNull();
   });
+});
+
+describe('For you', () => {
+  // jsdom has dialog elements but no modal lifecycle.
+  const prototype = HTMLDialogElement.prototype;
+  beforeAll(() => {
+    Object.assign(prototype, { showModal: vi.fn(), close: vi.fn() });
+  });
+  afterAll(() => {
+    Reflect.deleteProperty(prototype, 'showModal');
+    Reflect.deleteProperty(prototype, 'close');
+  });
+
+  it('counts every eligible group, exposes each question and keeps the preview short', () => {
+    const doc = v2.demoEpic();
+    const task = v2.DEMO_IDS.tasks.ui;
+    const thread = v2.addThread(doc, {
+      task, component: null, anchor: null, type: 'question', to: { side: 'engineering' },
+      by: 'Dewi', text: 'Which browser?',
+    });
+    v2.addLink(doc, { from: v2.DEMO_IDS.tasks.refund, to: v2.DEMO_IDS.tasks.flow, by: 'Dewi', byAgent: true });
+    v2.addLink(doc, { from: v2.DEMO_IDS.tasks.flow, to: v2.DEMO_IDS.tasks.refund, by: 'Dewi', byAgent: true });
+    const onGoNeed = vi.fn();
+    const el = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={ARIF} onGoNeed={onGoNeed} />);
+    const count = () => Number(el.querySelector('[data-testid="for-you-count"]')?.textContent);
+    const total = count();
+    expect(total).toBeGreaterThan(3);
+    expect(el.querySelectorAll('[data-testid="need-item"]')).toHaveLength(3);
+    act(() => el.querySelector<HTMLButtonElement>('[data-testid="for-you-button"]')!.click());
+    const dialog = el.querySelector('dialog')!;
+    expect(dialog.querySelectorAll('li')).toHaveLength(total);
+    expect(dialog.querySelector('summary')?.textContent).toContain('2 questions');
+    const buttons = Array.from(dialog.querySelectorAll('button'));
+    expect(buttons.some(b => b.disabled && b.textContent === 'Confirm')).toBe(true);
+    act(() => buttons.find(b => b.textContent === 'Reject')!.click());
+    expect(count()).toBe(total - 1);
+    act(() => buttons.find(b => b.textContent === 'Which browser?')!.click());
+    expect(onGoNeed).toHaveBeenCalledWith(expect.objectContaining({ task, thread }));
+    expect(el.querySelector('dialog')).toBeNull();
+  });
+
+  it('does not offer sales dependency or approval actions', () => {
+    const el = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(v2.demoEpic())} me={SARI} />);
+    act(() => el.querySelector<HTMLButtonElement>('[data-testid="for-you-button"]')!.click());
+    expect(el.querySelector('dialog')?.textContent).not.toMatch(/Suggested dependencies|Plan review|Task reviews/);
+  });
+});
+
+it('collects sources before requesting a first brief and preserves the plan on agent revision', () => {
+  const doc = v2.createEpicDoc({ title: 'Pilot', problem: '', goal: '', limits: '', customerVoice: null });
+  const view = { ...EMPTY_VIEW, agent: 'listening', me: { name: 'Arif', side: 'engineering' } };
+  const session = { view: () => view, onChange: () => () => {} } as unknown as Session;
+  const el = mount(<EpicBoard conn={{ ...fakeConn(doc), session }} me={ARIF} />);
+  expect(el.querySelector('[data-testid="story"]')).toBeTruthy();
+  act(() => el.querySelector<HTMLButtonElement>('.story-next button')!.click());
+  const request = el.querySelector<HTMLButtonElement>('.ws-next button')!;
+  expect(request.disabled).toBe(true);
+  function attach(name: string, byAgent: boolean) {
+    act(() => {
+      v2.addAttachment(doc, { name, target: 'epic', addedBy: 'Arif', byAgent, content: 'Test', encoding: 'utf8', size: 4 });
+    });
+  }
+  attach('source.md', false);
+  attach('research.md', true);
+  act(() => request.click());
+  const waiting = v2.readEpic(doc);
+  expect(v2.agentQueue(waiting, 'Arif')[0]?.text).toContain('workshop-brief-v1.md');
+  expect(request.disabled).toBe(true);
+  attach('workshop-brief-v1.md', true);
+  attach('workshop-brief-v2.md', true);
+  expect(el.querySelectorAll('[data-testid="attachment-item"]')).toHaveLength(2);
+  expect(el.querySelector('.ws-next')?.textContent).toContain('Brief v2');
+  const result = v2.readEpic(doc);
+  expect(v2.workshopBriefs(result)).toHaveLength(2);
+  expect(result.epic).toEqual(waiting.epic);
+  expect(result.tasks).toHaveLength(0);
+  expect(result.approvals).toHaveLength(0);
+});
+
+it('offers connection before generating a brief when the viewer has no live agent', () => {
+  const doc = v2.createEpicDoc({ title: 'Pilot', problem: '', goal: '', limits: '', customerVoice: null });
+  v2.addAttachment(doc, { name: 'note.txt', target: 'epic', addedBy: 'Arif', byAgent: false, content: 'Test', encoding: 'utf8', size: 4 });
+  const el = mount(<EpicBoard conn={fakeConn(doc)} me={ARIF} />);
+  expect(el.querySelector('.story-next')?.textContent).toContain('Prepare the brief');
+  act(() => el.querySelector<HTMLButtonElement>('.story-next button')!.click());
+  const connect = el.querySelector<HTMLButtonElement>('.ws-next button')!;
+  expect(connect.textContent).toBe('Connect your agent');
+  act(() => connect.click());
+  expect(el.querySelector('[data-testid="connect-agent"]')).toBeTruthy();
+  expect(v2.agentQueue(v2.readEpic(doc), 'Arif')).toHaveLength(0);
 });

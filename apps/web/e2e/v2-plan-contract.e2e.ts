@@ -82,6 +82,7 @@ test('M1 Plan Contract: fill plan, provenance chip, dual approval, edit -> Still
 
   // 1. Dewi opens the epic: pre-M1 board starts in drafting / "Plan not agreed yet"
   await page.goto(host.url);
+  await page.getByTestId('show-task-map').click({ timeout: 25_000 });
   await expect(page.getByTestId('epic')).toBeVisible({ timeout: 25_000 });
   await expect(page.getByTestId('dashboard-plan-status')).toHaveAttribute('data-plan-status', 'drafting');
   await expect(page.getByTestId('dashboard-plan-next')).toContainText('Plan not agreed yet');
@@ -132,6 +133,7 @@ test('M1 Plan Contract: fill plan, provenance chip, dual approval, edit -> Still
   const arifPage = await openBrowser('Arif');
   await arifPage.goto(arifCli.url);
   await expect(arifPage.getByTestId('epic')).toBeVisible({ timeout: 25_000 });
+  await arifPage.getByTestId('show-task-map').click({ timeout: 25_000 });
   await expect(arifPage.getByTestId('topbar-plan-status')).toHaveAttribute('data-plan-status', 'in-review', {
     timeout: 20_000,
   });

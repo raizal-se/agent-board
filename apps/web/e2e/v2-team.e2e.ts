@@ -279,6 +279,7 @@ test('v2 team e2e: comment pin, claim, scripted agent edit + reply, decision, ap
 
   // Product (Dewi) opens her CLI-served board. It is not shared yet.
   await page.goto(host.url);
+  await page.getByTestId('show-task-map').click({ timeout: 25_000 });
   await expect(page.getByTestId('epic')).toBeVisible({ timeout: 25_000 });
   await expect(page.getByTestId('epic-title')).toHaveText('Checkout');
 
@@ -323,9 +324,11 @@ test('v2 team e2e: comment pin, claim, scripted agent edit + reply, decision, ap
 
   await arifPage.goto(arifCli.url);
   await expect(arifPage.getByTestId('epic')).toBeVisible({ timeout: 25_000 });
+  await arifPage.getByTestId('show-task-map').click({ timeout: 25_000 });
 
   await sariPage.goto(sariLink);
   await expect(sariPage.getByTestId('epic')).toBeVisible({ timeout: 30_000 });
+  await sariPage.getByTestId('show-task-map').click({ timeout: 25_000 });
 
   // The epic board: the task map branches at 1 and joins at 4 (2 and 3 before 4).
   await expect(page.getByTestId('order-task-5')).toBeVisible({ timeout: 15_000 });

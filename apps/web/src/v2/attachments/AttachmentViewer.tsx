@@ -152,6 +152,8 @@ export function AttachmentViewer({ items, index, onSelectIndex, onClose }: Attac
             </div>
           ) : isPdf && dataUrl ? (
             <iframe className="v2-attach-pdf" title={att.name} src={dataUrl} />
+          ) : att.encoding === 'base64' ? (
+            <p>Download this file to view it in its original application.</p>
           ) : (
             <pre className="v2-attach-pre">
               <code>{att.content}</code>

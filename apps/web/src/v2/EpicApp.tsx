@@ -80,6 +80,7 @@ export function EpicApp({
   const epicId = state.meta.id;
 
   const [openTaskId, setOpenTaskId] = useState<string | null>(() => readTaskFromUrl() ?? readTaskFromStorage(epicId));
+  const [returnWorkspace, setReturnWorkspace] = useState<'story' | 'tasks' | 'workshop'>(openTaskId ? 'tasks' : 'story');
   const [openThreadId, setOpenThreadId] = useState<string | null>(null);
   const [draftPin, setDraftPin] = useState<DraftPin | null>(null);
   const [connectAgentOpen, setConnectAgentOpen] = useState(false);
@@ -128,6 +129,7 @@ export function EpicApp({
 
   const navigateToTask = useCallback(
     (taskId: string | null, threadId: string | null = null) => {
+      if (taskId) setReturnWorkspace('tasks');
       setOpenTaskId(taskId);
       setOpenThreadId(threadId);
       setDraftPin(null);
@@ -143,6 +145,7 @@ export function EpicApp({
         navigateToTask(item.task, item.thread);
         return;
       }
+      setReturnWorkspace('workshop');
       navigateToTask(null);
       revealEpicMessage(item.messageId);
     },
@@ -328,6 +331,7 @@ export function EpicApp({
 
   return wrapRoot(
     <EpicBoard
+      initialWorkspace={returnWorkspace}
       conn={conn}
       me={actor}
       onOpenTask={(taskId) => navigateToTask(taskId)}

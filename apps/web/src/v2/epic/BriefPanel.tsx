@@ -1,5 +1,5 @@
 import { v2 } from '@agent-board/model';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type * as Y from 'yjs';
 import { AttachmentSection } from '../attachments/AttachmentSection';
 import { CompactDiff } from '../thread/CompactDiff';
@@ -34,11 +34,13 @@ export function BriefPanel({
   state,
   actor,
   onClose,
+  reviewPlan,
 }: {
   doc: Y.Doc;
   state: v2.EpicState;
   actor: v2.Actor | null;
   onClose: () => void;
+  reviewPlan?: boolean;
 }) {
   const epic = state.epic;
   const voice = epic?.customerVoice ?? null;
@@ -47,7 +49,7 @@ export function BriefPanel({
   const plan = v2.planStatus(state);
   const planReady = v2.canApprovePlan(state);
   const checklist = v2.planChecklist(epic);
-  const briefAttachments = v2.attachmentsFor(state, 'epic');
+  const briefAttachments = v2.attachmentsFor(state, 'epic').filter(a => !v2.briefVersion(a));
   const openQuestions = v2.openQuestions(state);
 
   const [editingVoice, setEditingVoice] = useState(false);
@@ -68,7 +70,19 @@ export function BriefPanel({
   const [commitPeriodDraft, setCommitPeriodDraft] = useState('');
   const [commitResponsibleDraft, setCommitResponsibleDraft] = useState('');
 
+  const approvalRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (reviewPlan) approvalRef.current?.focus();
+  }, [reviewPlan]);
+
   const drawerRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const close = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !openAttachmentId && !editingPlan && !editingVoice) onClose();
+    };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [editingPlan, editingVoice, openAttachmentId, onClose]);
   const authorSide = voice ? state.people.find((p) => p.name === voice.by)?.side ?? 'sales' : 'sales';
 
   const startEditPlan = () => {
@@ -169,6 +183,7 @@ export function BriefPanel({
             <h2>{epic?.title || 'Epic brief'}</h2>
           </div>
           <div className="ep-drawer-head-actions">
+            {!editingPlan && <button type="button" className="v2-btn v2-btn-sm" onClick={() => approvalRef.current?.focus()}>Approvals</button>}
             {!editingPlan && (
               <button
                 type="button"
@@ -366,7 +381,7 @@ export function BriefPanel({
             </>
           )}
 
-          <section className="ep-plan-approve" data-testid="plan-approve-area" data-plan-status={plan.status}>
+          <section ref={approvalRef} tabIndex={-1} className="ep-plan-approve" data-testid="plan-approve-area" data-plan-status={plan.status}>
             <div className="ep-row-between">
               <h3 className="ep-k">Plan approval · Product &amp; Engineering</h3>
               <span className={`ep-plan-badge is-${plan.status}`} data-testid="brief-plan-status">
@@ -374,7 +389,7 @@ export function BriefPanel({
               </span>
             </div>
             <p className="ep-mu ep-plan-approve-note">
-              Both product and engineering must approve. Editing Plan Contract fields resets approvals; customer voice and attachments do not.
+              Both product and engineering must approve. Editing Plan Contract fields resets approvals; customer voice and attachments do not. If an approver is missing, close the brief and use Invite in the top bar.
             </p>
             <div className="ep-plan-slots">
               {PLAN_SIDES.map((side) => {

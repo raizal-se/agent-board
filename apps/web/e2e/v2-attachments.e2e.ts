@@ -26,6 +26,7 @@ test('v2 attachments and component prev/next: attach markdown to summary, open r
   try {
     await host.start();
     await page.goto(host.url);
+    await page.getByTestId('show-task-map').click({ timeout: 25_000 });
     await expect(page.getByTestId('epic')).toBeVisible({ timeout: 20_000 });
 
     // Open the Card form UI task board (which has 5 components).

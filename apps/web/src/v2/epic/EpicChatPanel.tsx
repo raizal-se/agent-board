@@ -162,7 +162,7 @@ export function EpicChatPanel({
 
       <div className="ep-chat-msgs" ref={listRef} onScroll={handleScroll} data-testid="epic-chat-messages">
         {epicMessages.length === 0 && !agentWork ? (
-          <p className="ep-empty">Ask your agent to split the brief into tasks, or talk with the team here.</p>
+          <p className="ep-empty">Add sources in Workshop, then ask your agent for a brief. Discuss the draft here.</p>
         ) : (
           <>
             {epicMessages.map((msg, idx) => {

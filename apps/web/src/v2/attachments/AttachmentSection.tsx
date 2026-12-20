@@ -13,6 +13,7 @@ export interface AttachmentSectionProps {
   /** `'epic'` for the epic brief, or a task id for a task summary. */
   target: string;
   actor: v2.Actor | null;
+  workshop?: boolean;
   /** Optional enclosing panel element that also accepts file drops. */
   dropTargetRef?: RefObject<HTMLElement | null>;
   /** Optional controlled viewer attachment id (used when opening from a provenance source link). */
@@ -89,10 +90,11 @@ export function AttachmentSection({
   target,
   actor,
   dropTargetRef,
+  workshop,
   openId: controlledOpenId,
   onOpenChange,
 }: AttachmentSectionProps) {
-  const items = v2.attachmentsFor(state, target);
+  const items = v2.attachmentsFor(state, target).filter(a => !v2.briefVersion(a));
   const action = target === 'epic' ? 'attach-brief' : 'attach-summary';
   const perm = canActor(action, actor, target === 'epic' ? state : { ...state, task: target });
 
@@ -184,7 +186,7 @@ export function AttachmentSection({
       <div className="v2-attach-head">
         <h3 className="v2-attach-heading">
           <PaperclipIcon size={12} />
-          <span>Attachments</span>
+          <span>{workshop ? 'Sources' : 'Attachments'}</span>
           {items.length > 0 && <span className="v2-attach-count">· {items.length}</span>}
         </h3>
         <button
@@ -240,6 +242,16 @@ export function AttachmentSection({
                   data-action="open-attachment"
                   onClick={() => setOpenId(att.id)}
                 >
+                  {workshop && <span className="ws-excerpt">
+                    {att.mime.startsWith('image/') && att.encoding === 'base64'
+                      ? <img alt="" src={`data:${att.mime};base64,${att.content}`} />
+                      : att.encoding === 'utf8'
+                        ? att.content.slice(0, 600)
+                            .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+                            .replace(/[a-f0-9]{32,}/gi, hash => hash.slice(0, 7))
+                            .replace(/[#*|`]/g, '').trim()
+                        : att.name.split('.').pop()?.toUpperCase()}
+                  </span>}
                   <span className="v2-attach-icon">
                     <FileTypeIcon mime={att.mime} size={14} />
                   </span>

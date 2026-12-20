@@ -322,6 +322,7 @@ test('v2 epic map: cards stay sharp from 50% to 400% (device pixel ratio 2)', as
   try {
     await host.start();
     await page.goto(host.url);
+    await page.getByTestId('show-task-map').click({ timeout: 25_000 });
     await expect(page.getByTestId('task-map')).toBeVisible({ timeout: 20_000 });
 
     const uiCard = page.getByTestId(`task-card-${T.ui}`);
@@ -497,6 +498,7 @@ test('v2 epic map: resizing a task card makes room, persists on reload, arrows m
   try {
     await host.start();
     await page.goto(host.url);
+    await page.getByTestId('show-task-map').click({ timeout: 25_000 });
     await expect(page.getByTestId('task-map')).toBeVisible({ timeout: 20_000 });
 
     const flowSlot = page.locator(`[data-map-task="${T.flow}"]`);
@@ -578,6 +580,7 @@ test('v2 epic map: resizing a task card makes room, persists on reload, arrows m
     // Wait briefly for sync to flush to disk, then reload and verify persistence.
     await page.waitForTimeout(500);
     await page.reload();
+    await page.getByTestId('show-task-map').click({ timeout: 25_000 });
     await expect(flowCard).toBeVisible({ timeout: 20_000 });
     expect(Number(await flowCard.getAttribute('data-card-width'))).toBe(resizedWidth);
     await expectNoCardIntersections();

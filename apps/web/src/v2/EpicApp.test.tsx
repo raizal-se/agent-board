@@ -87,6 +87,7 @@ function mount(node: React.ReactNode): HTMLElement {
   document.body.appendChild(el);
   const root = createRoot(el);
   act(() => root.render(node));
+  act(() => el.querySelector<HTMLButtonElement>('[data-testid="show-task-map"]')?.click());
   cleanup = () => {
     act(() => root.unmount());
     el.remove();

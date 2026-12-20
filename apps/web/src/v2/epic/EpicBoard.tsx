@@ -5,6 +5,9 @@ import type { BoardConnection } from '../../board/connection';
 import { useSession } from '../../peer/useSession';
 import { agentsOnBoard, allAgentWork } from '../../peer/words';
 import { useEpic } from '../state';
+import { Workshop, DraftReader } from './Workshop';
+import { Story } from './Story';
+import { ForYou } from './ForYou';
 import { BriefPanel } from './BriefPanel';
 import { DashboardPanel } from './DashboardPanel';
 import './shared.css';
@@ -25,6 +28,7 @@ export function EpicBoard({
   renderNeedItem,
   onOpenAgentRequest: onOpenAgentRequestProp,
   initialBriefOpen = false,
+  initialWorkspace = 'story',
 }: {
   conn: BoardConnection;
   me?: v2.Actor;
@@ -34,11 +38,25 @@ export function EpicBoard({
   /** A row in an agent's queue (agent badge popover) was clicked. Default: open its task, or show it in epic chat. */
   onOpenAgentRequest?: (item: v2.AgentQueueItem) => void;
   initialBriefOpen?: boolean;
+  initialWorkspace?: 'story' | 'workshop' | 'tasks';
 }) {
   const state = useEpic(conn.doc);
   const status = useStatus(conn);
   const view = useSession(conn.session);
 
+  const [workspace, setWorkspace] = useState(initialWorkspace);
+  const [reading, setReading] = useState(false);
+  const drafts = v2.workshopBriefs(state);
+  const sources = v2.attachmentsFor(state, 'epic').filter(a => !v2.briefVersion(a));
+  const sourceCount = sources.length;
+  const latest = drafts[0];
+  // A screenshot can sync just after the draft that already embeds it.
+  const newer = latest ? sources.filter(source => source.addedAt > latest.addedAt &&
+    !latest.content.includes(source.name) && !latest.content.includes(encodeURIComponent(source.name))).length : 0;
+  const update = newer && latest ? `${newer} ${newer === 1 ? 'source added' : 'sources added'} after Brief v${v2.briefVersion(latest)}` : '';
+  const workshop = workspace === 'workshop';
+  const [queueOpen, setQueueOpen] = useState(false);
+  const [reviewPlan, setReviewPlan] = useState(false);
   const [briefOpen, setBriefOpen] = useState(initialBriefOpen);
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null);
   const [connectAgentOpen, setConnectAgentOpen] = useState(false);
@@ -59,6 +77,12 @@ export function EpicBoard({
     }
     return null;
   }, [meOverride, view.me, state.people]);
+
+  const connected = agents.some(agent => agent.name === actor?.person);
+  const request = actor && v2.agentQueue(state, actor.person).find(
+    item => item.thread === 'epic' && item.text.startsWith(v2.BRIEF_REQUEST),
+  );
+  const processing = !!request && (agentWork.taken.includes(request.id) || !!agentWork.working[request.id]);
 
   const onlinePeople = useMemo<OnlinePerson[]>(() => {
     if (view.peer) {
@@ -85,7 +109,7 @@ export function EpicBoard({
   const active = useMemo(() => v2.activeEpic(state), [state]);
 
   const needs = useMemo(
-    () => (viewer ? v2.needsYou(state, viewer) : []),
+    () => (viewer ? v2.needsYou(state, viewer, { max: Infinity }) : []),
     [state, viewer],
   );
 
@@ -100,6 +124,7 @@ export function EpicBoard({
   const handleGoNeed = useCallback(
     (need: v2.NeedItem) => {
       if (need.kind === 'approve-plan') {
+        setReviewPlan(true);
         setBriefOpen(true);
         return;
       }
@@ -114,6 +139,7 @@ export function EpicBoard({
 
   const handleOpenAgentRequest = useCallback(
     (item: v2.AgentQueueItem) => {
+      if (!item.task) setWorkspace('workshop');
       if (onOpenAgentRequestProp) {
         onOpenAgentRequestProp(item);
         return;
@@ -124,10 +150,6 @@ export function EpicBoard({
     [onOpenAgentRequestProp, handleOpenTask],
   );
 
-  const handleForYou = useCallback(() => {
-    if (needs[0]) handleGoNeed(needs[0]);
-  }, [needs, handleGoNeed]);
-
   return (
     <main className="ep-root" data-testid="epic" data-selected-task={selectedTaskId ?? undefined}>
       <TopBar
@@ -136,7 +158,7 @@ export function EpicBoard({
         isPeer={view.mode === 'peer'}
         onlinePeople={onlinePeople}
         forYouCount={needs.length}
-        onForYou={handleForYou}
+        onForYou={() => setQueueOpen(true)}
         session={conn.session}
         me={actor}
         connectAgentOpen={connectAgentOpen}
@@ -146,7 +168,23 @@ export function EpicBoard({
         onOpenBrief={() => setBriefOpen(true)}
       />
 
-      <div className="ep-body">
+      <nav className="ws-tabs" aria-label="Epic workspaces">
+        <button aria-pressed={workspace === 'story'} onClick={() => setWorkspace('story')}>Story</button>
+        <button aria-pressed={workshop} onClick={() => setWorkspace('workshop')}>Workshop · {sourceCount}</button>
+        {drafts[0] && <button onClick={() => setReading(true)}>Brief v{v2.briefVersion(drafts[0])}</button>}
+        <button data-testid={workspace !== 'tasks' ? 'open-brief-button' : undefined} onClick={() => setBriefOpen(true)}>Plan review</button>
+        <button data-testid="show-task-map" aria-pressed={workspace === 'tasks'} onClick={() => setWorkspace('tasks')}>Task map · {active.tasks.length}</button>
+      </nav>
+      {workspace === 'story' ? (
+        <Story update={update} state={active} sourceCount={sourceCount} pending={!!request}
+          onWorkshop={() => setWorkspace('workshop')} onRead={() => setReading(true)}
+          onPlan={() => setBriefOpen(true)} onTasks={() => setWorkspace('tasks')} />
+      ) : <div className={workshop ? 'ep-body ws-body' : 'ep-body'}>
+        {workshop ? (
+          <Workshop update={update} connected={connected} pending={!!request} processing={processing}
+            onConnect={() => setConnectAgentOpen(true)} doc={conn.doc} state={state} actor={actor} onRead={() => setReading(true)} />
+        ) : <>
+
         <DashboardPanel
           state={active}
           me={viewer}
@@ -162,6 +200,7 @@ export function EpicBoard({
           onOpenTask={handleOpenTask}
         />
 
+        </>}
         <EpicChatPanel
           doc={conn.doc}
           state={state}
@@ -171,9 +210,21 @@ export function EpicBoard({
           agentWorking={agentWork.working}
           onConnectAgent={() => setConnectAgentOpen(true)}
         />
-      </div>
+      </div>}
 
-      {briefOpen && <BriefPanel doc={conn.doc} state={state} actor={actor} onClose={() => setBriefOpen(false)} />}
+      {reading && <DraftReader drafts={drafts} sources={sources} onClose={() => setReading(false)}
+        onPlan={() => { setReading(false); setBriefOpen(true); }} />}
+      {queueOpen && (
+        <ForYou doc={conn.doc} state={active} actor={actor} items={needs}
+          onClose={() => setQueueOpen(false)}
+          onOpen={(item) => { setQueueOpen(false); handleGoNeed(item); }}
+        />
+      )}
+      {briefOpen && (
+        <BriefPanel doc={conn.doc} state={state} actor={actor} reviewPlan={reviewPlan}
+          onClose={() => { setBriefOpen(false); setReviewPlan(false); }}
+        />
+      )}
     </main>
   );
 }

@@ -261,7 +261,7 @@ describe('EpicChatPanel · agent-typing placeholder', () => {
 
   it('opens Connect your agent from the offline placeholder in EpicBoard', () => {
     const doc = v2.demoEpic();
-    const { el } = mount(<EpicBoard conn={fakeConn(doc)} me={DEWI_ACTOR} />);
+    const { el } = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={DEWI_ACTOR} />);
 
     // Send a request to Dewi's agent with no connected session -> offline state
     const input = el.querySelector<HTMLInputElement>('[data-testid="epic-chat-input"]')!;

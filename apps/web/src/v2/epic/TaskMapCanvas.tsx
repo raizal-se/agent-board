@@ -1,3 +1,4 @@
+import { useLinkReview } from './useLinkReview';
 import { v2 } from '@agent-board/model';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import type * as Y from 'yjs';
@@ -369,35 +370,7 @@ export function TaskMapCanvas({
   };
 
   const taskById = useMemo(() => new Map(state.tasks.map((t) => [t.id, t])), [state.tasks]);
-  const confirmPerm = useMemo(() => canActor('confirm-link', actor, state), [actor, state]);
-
-  const linkProblemFor = useCallback(
-    (link: v2.Link): string | null => {
-      const otherConfirmedState: v2.EpicState = {
-        ...state,
-        links: state.links.filter((l) => l.state === 'confirmed' && l.id !== link.id),
-      };
-      return v2.linkProblem(otherConfirmedState, link.from, link.to);
-    },
-    [state],
-  );
-
-  const handleConfirmLink = useCallback(
-    (link: v2.Link) => {
-      if (!actor || !confirmPerm.ok) return;
-      if (linkProblemFor(link)) return;
-      v2.confirmLink(doc, link.id, { by: actor.person });
-    },
-    [actor, confirmPerm.ok, doc, linkProblemFor],
-  );
-
-  const handleRejectLink = useCallback(
-    (linkId: string) => {
-      if (!actor || !confirmPerm.ok) return;
-      v2.rejectLink(doc, linkId, { by: actor.person });
-    },
-    [actor, confirmPerm.ok, doc],
-  );
+  const { confirmPerm, linkProblemFor, handleConfirmLink, handleRejectLink } = useLinkReview(doc, actor, state);
 
   const openTask = useCallback(
     (taskId: string) => {

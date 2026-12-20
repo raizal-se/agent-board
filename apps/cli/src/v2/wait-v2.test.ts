@@ -685,3 +685,20 @@ describe('v2 agent queue, wait taken/retry, queue command, and multi-request rep
     expect(() => workingForFolder(dir, { thread: th1, owner: 'Arif' })).toThrow(/No open taken request/);
   });
 });
+
+it('routes Workshop requests to the sources without prompting a task split', () => {
+  const doc = modelV2.createEpicDoc({ title: 'Test', problem: '', goal: '', limits: '', customerVoice: null });
+  const add = (name: string) => modelV2.addAttachment(doc, {
+    name, target: 'epic', addedBy: 'Dewi', byAgent: true, content: 'Test', encoding: 'utf8', size: 4,
+  });
+  add('requirements.md');
+  add('workshop-brief-v1.md');
+  const state = modelV2.readEpic(doc);
+  expect(modelV2.nextBriefName(state)).toBe('workshop-brief-v2.md');
+  modelV2.addMessage(doc, { thread: 'epic', by: 'Dewi', byAgent: false, to: 'agent', text: modelV2.BRIEF_REQUEST });
+  const events = v2AgentEvents(modelV2.readEpic(doc), 'Dewi');
+  expect(events[0]?.files).toEqual(['brief-attachments/requirements.md']);
+  const output = formatV2Events(events, 'Dewi', 'wait');
+  expect(output).toContain('WORKSHOP BRIEF');
+  expect(output).not.toContain('SPLIT REQUEST');
+});

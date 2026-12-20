@@ -123,6 +123,7 @@ test('v2 task board: wide markdown with 10-column table, readable first fit, res
   try {
     await host.start();
     await page.goto(host.url);
+    await page.getByTestId('show-task-map').click({ timeout: 25_000 });
     await expect(page.getByTestId('epic')).toBeVisible({ timeout: 20_000 });
     await page.getByTestId('order-task-1').click();
     await expect(page.getByTestId('v2-task-board')).toBeVisible({ timeout: 15_000 });
