@@ -5,13 +5,14 @@ import type * as Y from 'yjs';
 import { slugify, v2 as formatsV2 } from '@agent-board/formats';
 import { v2 as modelV2 } from '@agent-board/model';
 import { STATE_DIR } from '../store';
+import { BRIEF_FILE, canonicalBriefMarkdown } from './v5';
 
 /** Manifest of paths and content hashes last written by `mirrorEpic`. */
 export const MIRROR_MANIFEST_FILE = 'mirror.json';
 
 const SAFE_COMPONENT_FILE = /^[\w.-]+\.(md|html|mmd)$/;
 const SAFE_TASK_DIR = /^\d{2,}-[a-z0-9-]+$/;
-const RESERVED_COMPONENT_FILES = new Set(['summary.md', 'epic.md', 'proposal.md', 'deprecated.md']);
+const RESERVED_COMPONENT_FILES = new Set(['summary.md', 'epic.md', 'brief.md', 'proposal.md', 'deprecated.md']);
 
 /** Marker the mirror writes in a deprecated task's folder. Removed on restore. */
 export const DEPRECATED_MARKER_FILE = 'DEPRECATED.md';
@@ -221,6 +222,11 @@ export function mirrorEpic(
 
   if (state.epic) {
     produced.set('epic.md', formatsV2.formatEpicFile(state.epic));
+  }
+
+  const briefMd = canonicalBriefMarkdown(state);
+  if (briefMd !== null) {
+    produced.set(BRIEF_FILE, briefMd);
   }
 
   const latestProposalMsg = [...state.messages]

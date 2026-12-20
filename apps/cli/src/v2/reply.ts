@@ -8,6 +8,7 @@ import { loadDevice, loadNetwork } from '../network';
 import { DOC_FILE, loadDoc, saveDoc, STATE_DIR } from '../store';
 import { applyReplyIntent, enqueueInboxIntent, isBoardRunning, type ReplyIntent } from './inbox';
 import { taskDirName } from './mirror';
+import { openStoryRequests } from './v5';
 
 export interface ReplyInput {
   /** Thread id, thread number (e.g. "1"), or "epic" for epic chat. */
@@ -170,7 +171,9 @@ export function buildReplyIntent(state: modelV2.EpicState, input: ReplyInput): R
 export function replyInDoc(doc: Y.Doc, input: ReplyInput): ReplyResult {
   const state = modelV2.readEpic(doc);
   const intent = buildReplyIntent(state, input);
-  const closedRequests = modelV2.agentQueue(state, input.by).filter((q) => q.thread === intent.thread).length;
+  const closedRequests =
+    modelV2.agentQueue(state, input.by).filter((q) => q.thread === intent.thread).length +
+    (intent.thread === 'epic' ? openStoryRequests(state, input.by).length : 0);
   const messageId = applyReplyIntent(doc, intent);
   return { messageId, threadId: intent.thread, change: intent.change, closedRequests, notes: shortSummaryNotes(state, intent.thread) };
 }
@@ -199,7 +202,9 @@ export function replyToFolder(
     }
     const state = modelV2.readEpic(doc);
     const intent = buildReplyIntent(state, input);
-    const closedRequests = modelV2.agentQueue(state, input.by).filter((q) => q.thread === intent.thread).length;
+    const closedRequests =
+    modelV2.agentQueue(state, input.by).filter((q) => q.thread === intent.thread).length +
+    (intent.thread === 'epic' ? openStoryRequests(state, input.by).length : 0);
     const notes = shortSummaryNotes(state, intent.thread, folder);
     if (isBoardRunning(folder)) {
       enqueueInboxIntent(folder, intent);

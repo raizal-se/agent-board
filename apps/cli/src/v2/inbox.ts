@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { v2 as modelV2 } from '@agent-board/model';
 import type * as Y from 'yjs';
 import { STATE_DIR, writeAtomic } from '../store';
+import { peopleOnlyIntentRefusal } from './v5';
 
 export const INBOX_DIR = 'inbox';
 export const BOARD_PID_FILE = 'board.pid';
@@ -214,7 +215,10 @@ export function applyInbox(doc: Y.Doc, folder: string, log?: (line: string) => v
     const abs = join(dir, name);
     try {
       const parsed = JSON.parse(readFileSync(abs, 'utf8')) as unknown;
-      if (isReplyIntent(parsed)) {
+      const peopleOnly = peopleOnlyIntentRefusal(parsed);
+      if (peopleOnly) {
+        log?.(`inbox: ${peopleOnly}`);
+      } else if (isReplyIntent(parsed)) {
         const refused = replyRefusal(modelV2.readEpic(doc), parsed);
         if (refused) log?.(`inbox: ${refused}`);
         else {
@@ -223,6 +227,8 @@ export function applyInbox(doc: Y.Doc, folder: string, log?: (line: string) => v
         }
       } else if (isTaskIntent(parsed)) {
         if (applyTaskIntent(doc, parsed)) applied++;
+      } else {
+        log?.(`inbox: ignored unknown intent in ${name}`);
       }
       rmSync(abs, { force: true });
     } catch (err) {

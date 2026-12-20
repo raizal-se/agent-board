@@ -3,16 +3,19 @@ import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { SALES_NO_AGENT, type Side } from '@agent-board/model';
 
+/** Sides that can run a CLI/agent: product, engineering, or qa. */
+export type CliSide = Side | 'qa';
+
 export interface Identity {
   name: string;
-  side: Side;
+  side: CliSide;
 }
 
 export const CONFIG_DIR = process.env.AGENT_BOARD_HOME ?? join(homedir(), '.agent-board');
 export const CONFIG_FILE = join(CONFIG_DIR, 'config.json');
 
-function isSide(v: unknown): v is Side {
-  return v === 'product' || v === 'engineering';
+function isSide(v: unknown): v is CliSide {
+  return v === 'product' || v === 'engineering' || v === 'qa';
 }
 
 function osUserName(): string {
@@ -55,8 +58,8 @@ export function resolveIdentity(flags: { name?: string; side?: string }, configF
   const config = readConfig(configFile);
   // Sales is the customer voice: a person in the browser, with no agent (design 16.9).
   if (flags.side === 'sales' || (flags.side === undefined && config.side === 'sales')) throw new Error(SALES_NO_AGENT);
-  if (flags.side !== undefined && !isSide(flags.side)) throw new Error(`--side must be product or engineering, not "${flags.side}"`);
+  if (flags.side !== undefined && !isSide(flags.side)) throw new Error(`--side must be product, engineering or qa, not "${flags.side}"`);
   const name = flags.name?.trim() || (typeof config.name === 'string' && config.name.trim()) || osUserName();
-  const side = (flags.side as Side | undefined) ?? (isSide(config.side) ? config.side : 'product');
+  const side: CliSide = (flags.side as CliSide | undefined) ?? (isSide(config.side) ? config.side : 'product');
   return { name, side };
 }

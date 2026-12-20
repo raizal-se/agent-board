@@ -93,8 +93,8 @@ export interface TicketFlags {
 /** `agent-board invite <folder> --for <name> --side <side>`: a link for one person. */
 export function inviteTicket(folder: string, f: TicketFlags): { link: string; tid: string; ticket: OpenTicket } {
   const now = f.now ?? Date.now();
-  if (f.side !== 'product' && f.side !== 'engineering' && f.side !== 'sales') {
-    throw new Error('Say the side of the person: --side product, --side engineering or --side sales.');
+  if (f.side !== 'product' && f.side !== 'engineering' && f.side !== 'qa' && f.side !== 'sales') {
+    throw new Error('Say the side of the person: --side product, --side engineering, --side qa or --side sales.');
   }
   const uses = f.uses === undefined ? undefined : Number(f.uses);
   const ms = f.expires === undefined ? undefined : parseDuration(f.expires);

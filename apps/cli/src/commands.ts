@@ -10,7 +10,7 @@ import { DOC_FILE, loadDoc, saveDoc, startEpicIfNew, STATE_DIR } from './store';
 export function setupIdentity(flags: { name?: string; side?: string }, configFile = CONFIG_FILE, device?: () => DeviceKey): Identity {
   const raw = resolveIdentity(flags, configFile);
   const name = normalizeName(raw.name);
-  if (!name) throw new Error('Give a name: agent-board setup --name <name> --side <product|engineering>');
+  if (!name) throw new Error('Give a name: agent-board setup --name <name> --side <product|engineering|qa>');
   mkdirSync(dirname(configFile), { recursive: true });
   writeFileSync(configFile, `${JSON.stringify({ name, side: raw.side }, null, 2)}\n`);
   (device ?? loadOrCreateDevice)();
