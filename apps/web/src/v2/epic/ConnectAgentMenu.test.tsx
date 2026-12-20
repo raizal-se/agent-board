@@ -270,3 +270,21 @@ describe('v2 top bars: Connect your agent and agent status badges', () => {
     expect((q(el, 'agent-prompt') as HTMLTextAreaElement).value).toContain('wait /tmp/checkout');
   });
 });
+
+describe('Epic header: the viewer agent status on the Connect button', () => {
+  it.each([
+    ['listening', 'Agent listening', false, true],
+    ['working', 'Agent working', false, true],
+    ['offline', 'Connect your agent', true, false],
+  ] as const)('%s shows "%s"', (status, label, hint, dot) => {
+    const { session } = fakeSession({ mode: 'peer', shared: true, link: LINK, peer: peerState() });
+    const el = mount(<ConnectAgentMenu session={session} status={status} />);
+    const btn = q(el, 'connect-agent-button')!;
+    expect(btn.textContent).toBe(label);
+    expect(btn.dataset.agentStatus).toBe(status);
+    expect(q(el, 'connect-agent-hint') !== null).toBe(hint);
+    expect(q(el, 'agent-status-dot') !== null).toBe(dot);
+    // Never the banned "Connected" status word.
+    expect(btn.textContent).not.toMatch(/\bConnected\b/);
+  });
+});

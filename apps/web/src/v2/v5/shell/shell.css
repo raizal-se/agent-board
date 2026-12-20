@@ -307,6 +307,21 @@
   color: var(--ink);
 }
 
+.v5-agent-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.v5-agent-dot.is-listening {
+  background: var(--green);
+}
+
+.v5-agent-dot.is-working {
+  background: var(--blue);
+}
+
 .v5-top-btn:disabled {
   opacity: 0.35;
   cursor: not-allowed;

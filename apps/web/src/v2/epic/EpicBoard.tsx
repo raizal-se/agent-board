@@ -2,7 +2,7 @@ import { v2 } from '@agent-board/model';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { BoardConnection } from '../../board/connection';
 import { useSession } from '../../peer/useSession';
-import { agentsOnBoard, allAgentWork } from '../../peer/words';
+import { agentsOnBoard, agentWorkByName, allAgentWork } from '../../peer/words';
 import { isTypingTarget } from '../canvasZoom';
 import { useEpic } from '../state';
 import { BriefPage } from '../v5/brief';
@@ -18,6 +18,7 @@ import {
   type V5Page,
 } from '../v5/shell/v5Safe';
 import '../v5/shell/shell.css';
+import { agentStatusOf } from './agentStatus';
 import { ConnectAgentMenu } from './ConnectAgentMenu';
 import { ForYou } from './ForYou';
 import { InviteMenu } from './InviteMenu';
@@ -79,7 +80,23 @@ export function EpicBoard({
 
   const actorName = actor?.person ?? '';
 
-  const connected = agents.some((agent) => agent.name === actor?.person);
+  // Re-derive every 30 s so "working" ends 5 minutes after the agent's last activity.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  const agentStatus = useMemo(
+    () =>
+      agentStatusOf({
+        person: actorName,
+        agents,
+        working: agentWorkByName(view).get(actorName)?.working,
+        state,
+        now,
+      }),
+    [actorName, agents, view, state, now],
+  );
   const briefRequest = actor
     ? v2.agentQueue(state, actor.person).find(
         (item) => item.thread === 'epic' && item.text.startsWith(v2.BRIEF_REQUEST),
@@ -284,6 +301,7 @@ export function EpicBoard({
               me={actor}
               epicTitle={epicTitle}
               className="v5-top-btn"
+              status={actor?.hasAgent ? agentStatus : undefined}
               open={connectAgentOpen}
               onOpenChange={setConnectAgentOpen}
             />
@@ -316,6 +334,8 @@ export function EpicBoard({
             doc={conn.doc}
             state={state}
             actor={actorName}
+            agentStatus={agentStatus}
+            onConnect={() => setConnectAgentOpen(true)}
             onNavigate={navigate}
           />
         ) : route.page === 'workshop' ? (
@@ -323,7 +343,7 @@ export function EpicBoard({
             doc={conn.doc}
             state={state}
             actor={actor}
-            connected={connected}
+            agentStatus={agentStatus}
             pending={!!briefRequest}
             processing={processing}
             onConnect={() => setConnectAgentOpen(true)}

@@ -13,6 +13,7 @@ import { attachBrowserFiles } from '../attachments/AttachmentSection';
 import { AttachmentViewer } from '../attachments/AttachmentViewer';
 import { V5Icon } from '../v5/shell/icons';
 import { callV5Read, callV5Write, type V5Page } from '../v5/shell/v5Safe';
+import { queuedText, type AgentStatus } from './agentStatus';
 import { BriefBody } from './BriefBody';
 import { canActor } from './viewer';
 
@@ -22,7 +23,8 @@ export interface WorkshopProps {
   doc: Y.Doc;
   state: v2.WithV5;
   actor: v2.Actor | null;
-  connected: boolean;
+  /** The viewer's agent. Listening or working: requests are recorded and picked up on its next wait. */
+  agentStatus: AgentStatus;
   pending: boolean;
   processing: boolean;
   onConnect: () => void;
@@ -44,13 +46,14 @@ export function Workshop({
   doc,
   state,
   actor,
-  connected,
+  agentStatus,
   pending,
   processing,
   onConnect,
   onNavigate,
 }: WorkshopProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const connected = agentStatus !== 'offline';
   const [note, setNote] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -170,7 +173,9 @@ export function Workshop({
     pending
       ? processing
         ? 'Writing Brief draft…'
-        : 'Brief requested'
+        : agentStatus === 'listening' || !actor
+          ? 'Brief requested'
+          : queuedText(actor.person)
       : briefVersion > 0
         ? `Update Brief from ${checkedCount} Checked ${checkedCount === 1 ? 'source' : 'sources'}`
         : `Generate Brief from ${checkedCount} Checked ${checkedCount === 1 ? 'source' : 'sources'}`;
@@ -244,7 +249,9 @@ export function Workshop({
                 ? 'Mark at least one source Checked to include it in the Brief.'
                 : !connected
                   ? 'Connect an agent to draft the Brief from your Checked sources.'
-                  : `${checkedCount} Checked ${checkedCount === 1 ? 'source' : 'sources'} will be sent to your agent.`}
+                  : agentStatus === 'working' && !pending
+                    ? `${checkedCount} Checked ${checkedCount === 1 ? 'source' : 'sources'} will be sent to your agent the next time it checks the board.`
+                    : `${checkedCount} Checked ${checkedCount === 1 ? 'source' : 'sources'} will be sent to your agent.`}
             </p>
           </div>
           <div className="v5-workshop-bar-actions">

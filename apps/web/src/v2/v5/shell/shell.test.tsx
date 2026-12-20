@@ -164,6 +164,9 @@ describe('v5 shell, Story, Workshop, For you', () => {
       el.querySelector<HTMLButtonElement>('[data-testid="update-story-button"]')?.click();
     });
     expect(reqSpy).toHaveBeenCalledWith(doc, { by: 'Ines' });
+    // No wait listens and no recent agent activity: queued, with Connect agent next to it.
+    expect(el.querySelector('[data-testid="story"] [role="status"]')?.textContent).toBe('Queued for Ines’s agent');
+    expect(el.querySelector('[data-testid="story-connect-agent"]')).toBeTruthy();
 
     // Clicking open questions navigates to Brief (#brief/s10)
     act(() => {

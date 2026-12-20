@@ -5,6 +5,7 @@ import type { Session, SessionView } from '../../peer/session';
 import { EMPTY_VIEW } from '../../peer/session';
 import { useSession } from '../../peer/useSession';
 import { agentsOnBoard, type AgentOnBoard } from '../../peer/words';
+import { agentStatusLabel, type AgentStatus } from './agentStatus';
 
 export interface ConnectAgentMenuProps {
   /** The board's session, when connected (hub or peer). */
@@ -19,6 +20,12 @@ export interface ConnectAgentMenuProps {
   open?: boolean;
   /** Called when the popover opens or closes. */
   onOpenChange?: (open: boolean) => void;
+  /**
+   * The viewer's own agent (Epic header): the button says Agent listening, Agent working or
+   * Connect your agent, and only the last shows the warning dot. Without it the button keeps
+   * saying Connect your agent, with the dot while no agent is on the board.
+   */
+  status?: AgentStatus;
 }
 
 /**
@@ -109,6 +116,7 @@ export function ConnectAgentMenu({
   className = 'v2-btn',
   open: openProp,
   onOpenChange,
+  status,
 }: ConnectAgentMenuProps) {
   const sessionView = useSession(session);
   const view = session ? sessionView : EMPTY_VIEW;
@@ -128,6 +136,14 @@ export function ConnectAgentMenu({
   const isSales = side === 'sales';
   const agents = agentsOnBoard(view);
   const noAgents = agents.length === 0;
+  const showHint = status ? status === 'offline' : noAgents;
+  const label = status ? agentStatusLabel(status) : 'Connect your agent';
+  const statusTitle =
+    status === 'listening'
+      ? 'Your agent is listening for requests. Click for the prompt.'
+      : status === 'working'
+        ? 'Your agent was active in the last 5 minutes. New requests wait for it until it listens again.'
+        : undefined;
 
   useEffect(() => () => clearTimeout(copyTimerRef.current), []);
 
@@ -167,11 +183,19 @@ export function ConnectAgentMenu({
         disabled={isSales}
         aria-expanded={open}
         aria-haspopup="dialog"
-        title={isSales ? SALES_NO_AGENT : noAgents ? 'No agent connected yet. Click to connect your agent.' : 'Connect your agent'}
+        data-agent-status={status}
+        title={
+          isSales
+            ? SALES_NO_AGENT
+            : statusTitle ?? (showHint ? 'No agent connected yet. Click to connect your agent.' : 'Connect your agent')
+        }
         onClick={() => setOpen((o) => !o)}
       >
-        {noAgents && !isSales && <span className="v2-connect-dot" data-testid="connect-agent-hint" aria-hidden="true" />}
-        <span>Connect your agent</span>
+        {showHint && !isSales && <span className="v2-connect-dot" data-testid="connect-agent-hint" aria-hidden="true" />}
+        {status && status !== 'offline' && !isSales && (
+          <span className={`v5-agent-dot is-${status}`} data-testid="agent-status-dot" aria-hidden="true" />
+        )}
+        <span>{isSales ? 'Connect your agent' : label}</span>
       </button>
       {open && !isSales && (
         <div

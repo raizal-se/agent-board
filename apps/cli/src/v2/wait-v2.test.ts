@@ -703,3 +703,28 @@ it('routes Workshop requests to the sources without prompting a task split', () 
   expect(output).toContain('WORKSHOP BRIEF');
   expect(output).not.toContain('SPLIT REQUEST');
 });
+
+it('delivers a Generate Brief request made while no wait was running, with only Checked sources, once', async () => {
+  const dir = tempDir();
+  const doc = modelV2.createEpicDoc({ title: 'Test', problem: '', goal: '', limits: '', customerVoice: null });
+  const add = (name: string) => modelV2.addAttachment(doc, {
+    name, target: 'epic', addedBy: 'Dewi', byAgent: true, content: 'Test', encoding: 'utf8', size: 4,
+  });
+  const req = add('requirements.md');
+  add('notes.md');
+  modelV2.checkSource(doc, { attachment: req, person: 'Dewi' });
+  // The request is recorded on the board before any `wait` runs (the agent is working or offline).
+  modelV2.addMessage(doc, { thread: 'epic', by: 'Dewi', byAgent: false, to: 'agent', text: modelV2.BRIEF_REQUEST });
+  writeOwner(dir, { name: 'Dewi', side: 'product' });
+  saveDoc(doc, join(dir, STATE_DIR, DOC_FILE));
+
+  const first = await waitForV2Events({ folder: dir, owner: 'Dewi', timeoutMs: 2000, pollMs: 20, settleMs: 0 });
+  expect(first.code).toBe(0);
+  expect(first.text).toContain('WORKSHOP BRIEF');
+  expect(first.text).toContain('brief-attachments/requirements.md');
+  expect(first.text).not.toContain('notes.md');
+
+  // Taken: the next wait does not hand it out again.
+  const second = await waitForV2Events({ folder: dir, owner: 'Dewi', timeoutMs: 200, pollMs: 20, settleMs: 0 });
+  expect(second.code).toBe(2);
+});

@@ -1,6 +1,7 @@
 import { v2 } from '@agent-board/model';
 import { useMemo, useState } from 'react';
 import type * as Y from 'yjs';
+import { queuedText, type AgentStatus } from './agentStatus';
 import { briefImages } from './BriefBody';
 import { V5Icon } from '../v5/shell/icons';
 import { parseStoryMarkdown, type ParsedStoryBeat } from '../v5/shell/storyParser';
@@ -10,6 +11,9 @@ export interface StoryProps {
   doc: Y.Doc;
   state: v2.WithV5;
   actor: string;
+  /** The viewer's agent. Not listening: the request is queued; offline also offers Connect agent. */
+  agentStatus?: AgentStatus;
+  onConnect?: () => void;
   onNavigate: (page: V5Page, id?: string) => void;
 }
 
@@ -27,7 +31,7 @@ function resolveImageSrc(rawSrc: string, images: Map<string, string>): string | 
   return null;
 }
 
-export function Story({ doc, state, actor, onNavigate }: StoryProps) {
+export function Story({ doc, state, actor, agentStatus = 'listening', onConnect, onNavigate }: StoryProps) {
   const [requestedAt, setRequestedAt] = useState<number | null>(null);
 
   const storyList = useMemo(() => callV5Read(() => v2.stories(state), []), [state]);
@@ -65,6 +69,21 @@ export function Story({ doc, state, actor, onNavigate }: StoryProps) {
     setRequestedAt(Date.now());
   }
 
+  // Listening: the wait has it now. Working or offline: it waits on the board for the next wait.
+  const requestNote =
+    requestedAt === null ? null : (
+      <>
+        <span className="v5-reason" role="status">
+          {agentStatus === 'listening' ? 'Story update sent to your agent' : queuedText(actor)}
+        </span>
+        {agentStatus === 'offline' && onConnect && (
+          <button type="button" className="v5-btn is-sm" data-testid="story-connect-agent" onClick={onConnect}>
+            Connect agent
+          </button>
+        )}
+      </>
+    );
+
   if (!latest || !parsed) {
     return (
       <section className="v5-story" data-testid="story" aria-label="Story">
@@ -83,6 +102,7 @@ export function Story({ doc, state, actor, onNavigate }: StoryProps) {
                 Update Story
               </button>
             )}
+            {requestNote}
             <button
               type="button"
               className="v5-btn is-primary is-sm"
@@ -181,11 +201,7 @@ export function Story({ doc, state, actor, onNavigate }: StoryProps) {
           ) : isOutOfDate ? (
             <span className="v5-reason">Only Product can update the Story</span>
           ) : null}
-          {requestedAt !== null && (
-            <span className="v5-reason" role="status">
-              Story update sent to your agent
-            </span>
-          )}
+          {requestNote}
           <button
             type="button"
             className="v5-btn is-sm"
