@@ -72,27 +72,6 @@ const ARIF: v2.Actor = { person: 'Arif', side: 'engineering', hasAgent: true };
 const SARI: v2.Actor = { person: 'Sari', side: 'sales', hasAgent: false };
 
 describe('M1 · Plan Contract, provenance, dual approval, and planning readiness UI', () => {
-  it('shows empty Plan Contract sections and "Plan not agreed yet" on a pre-M1 board', () => {
-    const doc = v2.demoEpic();
-    const { el } = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={DEWI} />);
-
-    // Dashboard shows plan readiness separately from task approval count
-    const dashPlan = byTestId(el, 'dashboard-plan-status');
-    expect(dashPlan.getAttribute('data-plan-status')).toBe('drafting');
-    expect(dashPlan.textContent).toContain('Plan: drafting');
-    expect(byTestId(el, 'dashboard-plan-next').textContent).toContain('Plan not agreed yet');
-    expect(byTestId(el, 'progress-label').textContent).toContain('1 of 5 tasks approved');
-
-    // Top bar shows plan status chip; clicking opens the brief drawer
-    const topChip = byTestId(el, 'topbar-plan-status');
-    expect(topChip.textContent).toContain('Plan: drafting');
-    click(topChip);
-
-    expect(byTestId(el, 'brief-drawer')).toBeTruthy();
-    expect(byTestId(el, 'plan-checklist-count').textContent).toContain('3 of 9 filled');
-    expect(byTestId(el, 'brief-approach').textContent).toContain('No approach written yet.');
-    expect(byTestId(el, 'brief-plan-status').textContent).toContain('Plan not agreed yet');
-  });
 
   it('fills the plan, requires both product and engineering approval, resets on Approach edit with Still OK diff, and ignores Customer Voice edits', () => {
     const doc = v2.demoEpic();

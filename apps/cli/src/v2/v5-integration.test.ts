@@ -95,7 +95,7 @@ describe('v5 CLI + lane A integration (depends on lane A)', () => {
     const events = v2AgentEvents(modelV2.readEpic(doc), 'Ines');
     const briefEv = events.find((e) => e.kind === 'split-request');
     const storyEv = events.find((e) => e.kind === 'update-story');
-    expect(briefEv?.files).toEqual(['brief-attachments/notes.md', 'brief-attachments/screen.png']);
+    expect([...(briefEv?.files ?? [])].sort()).toEqual(['brief-attachments/notes.md', 'brief-attachments/screen.png'].sort());
     expect(briefEv?.briefMode).toBe('revision');
     expect(briefEv?.targetFile).toBe('brief-attachments/workshop-brief-v2.md');
     expect(storyEv?.files).toEqual(['brief.md', 'brief-attachments/screen.png']);

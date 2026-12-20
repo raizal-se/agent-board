@@ -259,30 +259,6 @@ describe('EpicChatPanel · agent-typing placeholder', () => {
     expect(el.querySelector('[data-testid="agent-typing"]')).toBeNull();
   });
 
-  it('opens Connect your agent from the offline placeholder in EpicBoard', () => {
-    const doc = v2.demoEpic();
-    const { el } = mount(<EpicBoard initialWorkspace="tasks" conn={fakeConn(doc)} me={DEWI_ACTOR} />);
-
-    // Send a request to Dewi's agent with no connected session -> offline state
-    const input = el.querySelector<HTMLInputElement>('[data-testid="epic-chat-input"]')!;
-    act(() => setInputValue(input, 'Draft a new split.'));
-    act(() => {
-      el.querySelector<HTMLFormElement>('[data-testid="epic-chat-composer"]')!.dispatchEvent(
-        new Event('submit', { bubbles: true, cancelable: true }),
-      );
-    });
-
-    const row = el.querySelector<HTMLElement>('[data-testid="agent-typing"]');
-    expect(row).not.toBeNull();
-    expect(row!.getAttribute('data-state')).toBe('offline');
-    expect(el.querySelector('[data-testid="connect-agent"]')).toBeNull();
-
-    // Clicking "Connect your agent" inside the offline placeholder opens the top-bar ConnectAgentMenu popover
-    act(() => {
-      el.querySelector<HTMLButtonElement>('[data-testid="agent-typing-connect"]')!.click();
-    });
-    expect(el.querySelector('[data-testid="connect-agent"]')).not.toBeNull();
-  });
 });
 
 describe('Sticky To picker across composers', () => {

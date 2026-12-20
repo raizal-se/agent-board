@@ -309,8 +309,10 @@ export function PresentView({
   return (
     <div
       className={`v5-present ${mode === 'presenter' ? 'is-presenter' : 'is-present'}`}
-      role="region"
+      role="dialog"
+      aria-modal="true"
       aria-label="Brief presentation"
+      data-testid="present-view"
     >
       {mode === 'present' ? (
         <div className="pres-present-wrap">

@@ -691,8 +691,9 @@ it('routes Workshop requests to the sources without prompting a task split', () 
   const add = (name: string) => modelV2.addAttachment(doc, {
     name, target: 'epic', addedBy: 'Dewi', byAgent: true, content: 'Test', encoding: 'utf8', size: 4,
   });
-  add('requirements.md');
+  const req = add('requirements.md');
   add('workshop-brief-v1.md');
+  modelV2.checkSource(doc, { attachment: req, person: 'Dewi' });
   const state = modelV2.readEpic(doc);
   expect(modelV2.nextBriefName(state)).toBe('workshop-brief-v2.md');
   modelV2.addMessage(doc, { thread: 'epic', by: 'Dewi', byAgent: false, to: 'agent', text: modelV2.BRIEF_REQUEST });

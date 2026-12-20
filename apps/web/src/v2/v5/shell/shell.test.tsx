@@ -65,6 +65,9 @@ function mount(node: React.ReactNode): HTMLElement {
 describe('v5 shell, Story, Workshop, For you', () => {
   it('renders exactly Story · Workshop · Brief · Plan in the sidebar and lands on Story', () => {
     const doc = v2.demoEpic();
+    const md = v2.BRIEF_SECTIONS.map((d, i) => `## ${i + 1}. ${d.title}\n\nText for ${d.title}.\n`).join('\n');
+    const draft = v2.addAttachment(doc, { target: 'epic', name: 'workshop-brief-v1.md', size: md.length, encoding: 'utf8', content: md, addedBy: 'Ines', byAgent: true, addedAt: 1 });
+    expect(v2.adoptDraftAsBrief(doc, { draft, by: 'Ines' })).toBe(true);
     const el = mount(<EpicBoard conn={fakeConn(doc)} me={PRODUCT_ACTOR} />);
 
     const navItems = Array.from(el.querySelectorAll('[data-testid="v5-sidebar"] nav a')).map((a) =>
@@ -77,7 +80,7 @@ describe('v5 shell, Story, Workshop, For you', () => {
     act(() => {
       el.querySelector<HTMLAnchorElement>('[data-testid="nav-brief"]')?.click();
     });
-    expect(el.querySelector('[data-testid="brief-page"]')).toBeTruthy();
+    expect(el.querySelector('[data-testid="v5-brief-page"]')).toBeTruthy();
 
     act(() => {
       const presentBtn = Array.from(el.querySelectorAll('button')).find((b) => b.textContent === 'Present');
@@ -88,10 +91,10 @@ describe('v5 shell, Story, Workshop, For you', () => {
 
     // Exit Present returns to Brief
     act(() => {
-      const exitBtn = Array.from(el.querySelectorAll('button')).find((b) => b.textContent === 'Exit');
+      const exitBtn = Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.startsWith('Exit'));
       exitBtn?.click();
     });
-    expect(el.querySelector('[data-testid="brief-page"]')).toBeTruthy();
+    expect(el.querySelector('[data-testid="v5-brief-page"]')).toBeTruthy();
     expect(el.querySelector('[data-testid="v5-sidebar"]')).toBeTruthy();
 
     // Navigate to Plan
@@ -166,7 +169,7 @@ describe('v5 shell, Story, Workshop, For you', () => {
     act(() => {
       openLink?.click();
     });
-    expect(el.querySelector('[data-testid="brief-page"]')).toBeTruthy();
+    expect(el.querySelector('[data-testid="v5-brief-page"]')).toBeTruthy();
     expect(window.location.hash).toBe('#brief/s10');
 
     // Engineering sees no Update Story button
@@ -267,7 +270,7 @@ describe('v5 shell, Story, Workshop, For you', () => {
       adoptBtn.click();
     });
     expect(adoptSpy).toHaveBeenCalled();
-    expect(el.querySelector('[data-testid="brief-page"]')).toBeTruthy();
+    expect(el.querySelector('[data-testid="v5-brief-page"]')).toBeTruthy();
   });
 
   it('For you drawer renders rows from forYou(state, actor) and navigates on click', () => {
@@ -291,7 +294,7 @@ describe('v5 shell, Story, Workshop, For you', () => {
       el.querySelector<HTMLButtonElement>('[data-testid="for-you-row-confirm-section"]')?.click();
     });
     expect(el.querySelector('[data-testid="for-you-drawer"]')).toBeNull();
-    expect(el.querySelector('[data-testid="brief-page"]')).toBeTruthy();
+    expect(el.querySelector('[data-testid="v5-brief-page"]')).toBeTruthy();
     expect(window.location.hash).toBe('#brief/s2');
   });
 });
