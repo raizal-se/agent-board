@@ -14,6 +14,7 @@ import {
   BRIEF_SECTIONS,
   briefItems,
   briefMarkdown,
+  briefSourceNames,
   canAgreePart,
   checkSource,
   confirmSection,
@@ -224,6 +225,26 @@ Default meaning without marker.
     expect(withMarkers.s1).toEqual({ text: 'Tweaked copy.', kind: 'wording' });
     expect(withMarkers.s5).toEqual({ text: 'New architecture.', kind: 'meaning' });
     expect(withMarkers.s7).toEqual({ text: 'Default meaning without marker.' });
+  });
+
+  it('briefSourceNames lists the sources the adopted draft used, not live checks', () => {
+    const doc = createEpicDoc({ title: 'Planning pipeline', problem: '', goal: '', limits: '', customerVoice: null });
+    expect(briefSourceNames(v5State(readEpic(doc)).brief)).toEqual([]);
+
+    const draftId = attachDraft(doc, 'workshop-brief-v1.md', SAMPLE_DRAFT_V1);
+    adoptDraftAsBrief(doc, { draft: draftId, by: 'Ines', at: 20 });
+    // No source is Checked now, but the Brief was built from notes.md.
+    expect(briefSourceNames(v5State(readEpic(doc)).brief)).toEqual(['notes.md']);
+
+    const brief = v5State(readEpic(doc)).brief;
+    const withText = (text: string) => ({ ...brief, sections: { ...brief.sections, s11: { ...brief.sections.s11, text } } });
+    expect(briefSourceNames(withText('<!-- change: meaning -->\n- a.md\n* b.pdf\n1. c.png\n\nplain.md'))).toEqual([
+      'a.md',
+      'b.pdf',
+      'c.png',
+      'plain.md',
+    ]);
+    expect(briefSourceNames(withText('  \n'))).toEqual([]);
   });
 });
 

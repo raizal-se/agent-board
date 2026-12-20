@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { V5Team, adoptFirstDraft, go, openQuestion } from './v5-fixtures';
+import { EPIC_TITLE, V5Team, adoptFirstDraft, go, openQuestion } from './v5-fixtures';
 
 /**
  * v5 Present: the Brief's slide mode (rubric Q7, Q14; contract §6 lane P `<PresentView />`).
@@ -23,8 +23,14 @@ test('Present opens slide 1 from the Brief, steps with arrows, and Esc closes it
   await ines.getByRole('button', { name: 'Present', exact: true }).click();
   const deck = ines.getByRole('dialog', { name: 'Brief presentation' });
   await expect(deck).toBeVisible();
-  // Slide 1 is the cover with the summary line; then one slide per section.
-  await expect(deck).toContainText('Everyone who opens the Epic sees all the work waiting for them.');
+  // Slide 1 is the cover: Epic title, the first line of §2, and a status line (no question part at 0).
+  const cover = deck.locator('[data-slide-stage="cover"]').first();
+  await expect(cover).toContainText(EPIC_TITLE);
+  await expect(cover).toContainText('Theo misses review requests because the For you badge only counts some rows.');
+  await expect(cover).not.toContainText('The Q3 planning cycle starts in two weeks.');
+  await expect(cover).toContainText('0 of 9 confirmed');
+  await expect(cover).not.toContainText(/open question/);
+  await expect(cover).not.toContainText('Everyone who opens the Epic sees all the work waiting for them.');
   await ines.keyboard.press('ArrowRight');
   await expect(deck).toContainText('Summary');
   await ines.keyboard.press('ArrowRight');

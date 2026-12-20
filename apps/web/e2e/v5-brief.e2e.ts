@@ -65,6 +65,8 @@ test('agent draft arrives in Workshop and Product adopts it as Brief v1, all own
   }
   // §11 lists the Checked source the agent used; no Publish step anywhere.
   await expect(briefSection(ines, 's11')).toContainText('requirements.md');
+  // The header counts the sources the Brief was built from (§11), not live Workshop checks.
+  await expect(ines.getByText('Brief v1 · from 1 source', { exact: true })).toBeVisible();
   await expect(ines.getByText(/publish/i)).toHaveCount(0);
   for (const w of BANNED_STATUS) await expect(ines.getByText(w, { exact: true })).toHaveCount(0);
 });

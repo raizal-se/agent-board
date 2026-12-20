@@ -935,6 +935,20 @@ export function briefItems(
   return out;
 }
 
+/**
+ * Sources the Brief was built from: the lines of §11 as written in the adopted agent draft
+ * (the agent lists only the Checked sources it used). §11 is never re-proposed, so this stays
+ * the adopted draft's list. Bullet markers and HTML comments are stripped; empty when unknown.
+ */
+export function briefSourceNames(brief: Brief): string[] {
+  const text = brief.sections.s11?.text ?? '';
+  return text
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .split(/\r?\n/)
+    .map((l) => l.trim().replace(/^(?:[-*\u2022]|\d+[.)])\s+/, '').trim())
+    .filter(Boolean);
+}
+
 /** Epic attachments that are Workshop sources (not workshop-brief-vN.md, not story-vN.md). */
 export function sources(state: WithV5): { file: Attachment; status: SourceStatus; check: SourceCheck | null }[] {
   const v5 = v5State(state);

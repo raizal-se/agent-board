@@ -160,21 +160,23 @@ export function buildSlides(state: v2.WithV5): PresentationDeck {
 
   const slides: Slide[] = [];
 
-  // 1. Cover slide (Story headline when available + Plan status)
-  const s1Text = v5.brief.sections.s1?.text ?? '';
-  const s1Sentences = parseSectionBody(s1Text).prose;
-  const coverTitle = storyHeadline || epicTitle;
-  const coverBody =
-    storyHeadline && s1Sentences[0] && s1Sentences[0] !== storyHeadline
-      ? s1Sentences[0]
-      : !storyHeadline
-        ? s1Sentences.slice(0, 2).join(' ')
-        : '';
+  // 1. Cover slide: Epic title, §2 "Problem and why now" as one line, then a status line.
+  const s2First = parseSectionBody(v5.brief.sections.s2?.text ?? '').prose[0] ?? '';
+  const owned = v2.BRIEF_SECTIONS.filter((d) => d.owner !== null);
+  const confirmed = owned.filter((d) => v2.sectionStatus(state, d.id) === 'Confirmed').length;
+  const coverStatusLine = [
+    `${confirmed} of ${owned.length} confirmed`,
+    totalBlocks > 0 ? `${totalBlocks} open question${totalBlocks === 1 ? '' : 's'}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   const coverNotesParts = [
     `Epic: ${epicTitle}`,
     `Brief v${v5.brief.version} · Plan: ${currentPlanStatus}`,
-    currentStoryStatus ? `Story: ${currentStoryStatus}` : null,
+    storyHeadline || currentStoryStatus
+      ? `Story: ${[storyHeadline, currentStoryStatus].filter(Boolean).join(' · ')}`
+      : null,
     totalBlocks > 0
       ? `${totalBlocks} open blocking question${totalBlocks === 1 ? '' : 's'} remain.`
       : 'No open blocking questions.',
@@ -184,14 +186,15 @@ export function buildSlides(state: v2.WithV5): PresentationDeck {
     id: 'cover',
     sectionId: null,
     kicker: `Brief v${v5.brief.version}`,
-    title: coverTitle,
-    subtitle: storyHeadline ? epicTitle : `Plan · ${currentPlanStatus}`,
-    body: coverBody,
+    title: epicTitle,
+    subtitle: s2First,
+    body: coverStatusLine,
     bullets: [],
     notes: coverNotesParts.join('\n'),
     status: currentPlanStatus,
     owner: null,
-    openCount: totalBlocks,
+    // The open-question count is part of the cover status line, not a separate badge.
+    openCount: 0,
     kind: 'cover',
   });
 

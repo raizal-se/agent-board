@@ -435,7 +435,7 @@ describe('buildSlides (slide generation from Brief)', () => {
     expect(deck.slides).toEqual([]);
   });
 
-  it('generates cover with Story headline, §1–§11 in order, and Plan Contract summary', () => {
+  it('generates cover with Epic title, §2 line and status, §1–§11 in order, and Plan Contract summary', () => {
     const deck = buildSlides(makeBriefState());
 
     expect(deck.meta.title).toBe('Planning pipeline');
@@ -449,9 +449,11 @@ describe('buildSlides (slide generation from Brief)', () => {
 
     // Cover slide
     expect(deck.slides[0]?.id).toBe('cover');
-    expect(deck.slides[0]?.title).toBe(
-      'Everyone who opens the Epic sees all the work waiting for them',
-    );
+    // Cover: Epic title, §2 first sentence, then the status line (no repeated Summary).
+    expect(deck.slides[0]?.title).toBe('Planning pipeline');
+    expect(deck.slides[0]?.subtitle).toBe('Today the badge shows 3 while 15 actions wait.');
+    expect(deck.slides[0]?.body).toBe('2 of 9 confirmed · 1 open question');
+    expect(deck.slides[0]?.openCount).toBe(0);
     expect(deck.slides[0]?.status).toBe('Draft');
 
     // All 11 Brief sections appear in canonical order
@@ -540,6 +542,16 @@ describe('PPTX export (real OOXML archive)', () => {
     );
     expect(pptxFilename(deck.meta)).toBe('planning-pipeline-v3.pptx');
 
+    // The .pptx cover carries the same content as the on-screen cover.
+    const all = new TextDecoder().decode(bytes);
+    const coverStart = all.indexOf('ppt/slides/slide1.xml<?xml');
+    expect(coverStart).toBeGreaterThan(-1);
+    const coverXml = all.slice(coverStart, all.indexOf('</p:sld>', coverStart));
+    expect(coverXml).toContain('Planning pipeline');
+    expect(coverXml).toContain('Today the badge shows 3 while 15 actions wait.');
+    expect(coverXml).toContain('2 of 9 confirmed · 1 open question');
+    expect(coverXml).not.toContain('Engineers miss reviews');
+
     // Stored (uncompressed) entries can be inspected directly as UTF-8
     const raw = new TextDecoder().decode(bytes);
     expect(raw).toContain('[Content_Types].xml');
@@ -547,8 +559,8 @@ describe('PPTX export (real OOXML archive)', () => {
     expect(raw).toContain(`ppt/slides/slide${deck.slides.length}.xml`);
     // Special XML characters like '&' in §7 are escaped
     expect(raw).toContain('every role &amp; zero stale rows');
-    // Cover title & Plan Contract present
-    expect(raw).toContain('Everyone who opens the Epic sees all the work waiting for them');
+    // Cover §2 line & Plan Contract present
+    expect(raw).toContain('Today the badge shows 3 while 15 actions wait.');
     expect(raw).toContain('Plan Contract');
   });
 });
@@ -582,9 +594,7 @@ describe('<PresentView />', () => {
     expect(container.querySelectorAll('[contenteditable]').length).toBe(0);
 
     // Starts on cover slide
-    expect(container.querySelector('.pres-slide-title')?.textContent).toBe(
-      'Everyone who opens the Epic sees all the work waiting for them',
-    );
+    expect(container.querySelector('.pres-slide-title')?.textContent).toBe('Planning pipeline');
 
     // Keyboard ArrowRight advances to §1 Summary
     act(() => {

@@ -432,7 +432,10 @@ function buildSlideXml(slide: Slide, meta: PresentationMeta, index: number, tota
   // Status & open count (top-right, using only the 13 status words when present)
   const rightMeta = [
     slide.status ? slide.status : null,
-    `${slide.openCount} open question${slide.openCount === 1 ? '' : 's'}`,
+    // The cover carries its open-question count in its status line instead.
+    slide.kind === 'cover'
+      ? null
+      : `${slide.openCount} open question${slide.openCount === 1 ? '' : 's'}`,
   ]
     .filter(Boolean)
     .join(' · ');

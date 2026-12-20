@@ -131,7 +131,8 @@ export function BriefPage({
   }
 
   const epicTitle = state.epic?.title || 'Brief';
-  const checkedCount = sourceRows.filter((s) => s.status === 'Checked').length;
+  // Sources the adopted Brief was built from (§11 of the adopted draft), not live Workshop checks.
+  const builtFromCount = v2.briefSourceNames(brief).length;
 
   // ---------- Empty / Adopt first draft state (brief.version === 0) ----------
   if (brief.version === 0) {
@@ -249,8 +250,9 @@ export function BriefPage({
             <div className="bf-eyebrow">{epicTitle} · Brief</div>
             <h1>{epicTitle}</h1>
             <p className="bf-muted">
-              Brief v{brief.version} · {checkedCount}{' '}
-              {checkedCount === 1 ? 'Checked source' : 'Checked sources'}
+              Brief v{brief.version}
+              {builtFromCount > 0 &&
+                ` · from ${builtFromCount} ${builtFromCount === 1 ? 'source' : 'sources'}`}
             </p>
           </div>
 
