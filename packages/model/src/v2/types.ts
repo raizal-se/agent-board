@@ -1,5 +1,6 @@
 import type { PersonSide, Side } from '../index';
 import type { Person } from '../native';
+import type { SectionId, V5State } from './v5';
 
 /**
  * The v2 epic document (docs/v2-brief.md section 3, docs/plan/v2.md task T0). One Yjs document per
@@ -160,6 +161,8 @@ export interface Decision {
   text: string;
   by: string;
   at: number;
+  /** Rejected options recorded when answering a v5 question. */
+  rejected?: string[];
 }
 
 export interface Thread {
@@ -177,6 +180,8 @@ export interface Thread {
   claim: Claim | null;
   /** Set while `type` is 'decision'. */
   decision: Decision | null;
+  /** Optional v5 Brief section this epic thread is attached to (null = Epic-level). */
+  section?: SectionId | null;
   by: string;
   at: number;
 }
@@ -292,7 +297,7 @@ export interface Attachment {
   addedAt: number;
 }
 
-export type HistoryKind = 'summary' | 'epic' | 'approval';
+export type HistoryKind = 'summary' | 'epic' | 'approval' | 'v5';
 
 /** Snapshot of a task summary stored in an immutable history entry. */
 export interface SummaryHistorySnapshot {
@@ -365,8 +370,14 @@ export interface ApprovalHistoryEntry extends HistoryEntryBase {
   approval: ApprovalHistorySnapshot;
 }
 
-/** Append-only, `prev`-linked record of an agreement change (summary, epic brief, or approval). */
-export type HistoryEntry = SummaryHistoryEntry | EpicHistoryEntry | ApprovalHistoryEntry;
+export interface V5HistoryEntry extends HistoryEntryBase {
+  kind: 'v5';
+  action: string;
+  snapshot?: unknown;
+}
+
+/** Append-only, `prev`-linked record of an agreement change (summary, epic brief, approval, or v5). */
+export type HistoryEntry = SummaryHistoryEntry | EpicHistoryEntry | ApprovalHistoryEntry | V5HistoryEntry;
 
 /** A plain, frozen snapshot of every v2 map (`readEpic`). Lists are sorted; keyed maps are records. */
 export interface EpicState {
@@ -404,4 +415,6 @@ export interface EpicState {
   history: HistoryEntry[];
   /** The people on the board (members map), one per name. `agent`: one of their devices is a CLI. */
   people: (Person & { agent: boolean })[];
+  /** v5 Brief, proposals, confirmations, source checks, assumptions, part agreements, and story requests. */
+  v5?: V5State;
 }

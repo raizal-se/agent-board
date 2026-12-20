@@ -20,12 +20,50 @@ import type {
   SummaryHistoryEntry,
   Task,
   Thread,
+  V5HistoryEntry,
   Version,
 } from './types';
+import type {
+  Assumption,
+  Brief,
+  BriefProposal,
+  BriefSection,
+  PartAgreement,
+  PartId,
+  SectionConfirm,
+  SectionId,
+  SourceCheck,
+  StoryRequest,
+  V5State,
+} from './v5';
+
+const V5_SECTION_IDS: readonly SectionId[] = ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10', 's11'];
 
 /** Top-level maps of a v2 epic document. */
 export const V2_MAPS = ['meta', 'epic', 'tasks', 'links', 'components', 'versions', 'threads', 'messages', 'summaries', 'approvals', 'leases', 'seen', 'layout', 'taskSizes', 'componentLayout', 'attachments', 'history'] as const;
 export type V2MapName = (typeof V2_MAPS)[number];
+
+/** Top-level Y maps added for v5. */
+export const V5_MAPS = [
+  'v5Brief',
+  'v5Proposals',
+  'v5Confirms',
+  'v5Checks',
+  'v5Assumptions',
+  'v5Agreements',
+  'v5StoryRequests',
+] as const;
+export type V5MapName = (typeof V5_MAPS)[number];
+
+/** v5 Y maps that only people (never agents) may write to. */
+export const V5_PEOPLE_ONLY_MAPS = [
+  'v5Brief',
+  'v5Confirms',
+  'v5Checks',
+  'v5Assumptions',
+  'v5Agreements',
+  'v5StoryRequests',
+] as const;
 
 /** `meta.schema` of a v2 epic document. A v1 board has no schema. */
 export const V2_SCHEMA = 2;
@@ -44,6 +82,7 @@ export const V2_SCHEMA = 2;
  */
 export const approvalKey = (task: string, side: string) => `${task}/${side}`;
 export const seenKey = (person: string, item: string) => `${person}|${item}`;
+export const partAgreementKey = (part: PartId, side: 'product' | 'engineering') => `${part}/${side}`;
 
 export const metaMap = (doc: Y.Doc) => doc.getMap<unknown>('meta');
 export const epicMap = (doc: Y.Doc) => doc.getMap<unknown>('epic');
@@ -70,6 +109,14 @@ export const componentLayoutMap = (doc: Y.Doc) => doc.getMap<ComponentBox>('comp
 export const attachmentsMap = (doc: Y.Doc) => doc.getMap<Attachment>('attachments');
 export const historyMap = (doc: Y.Doc) => doc.getMap<HistoryEntry>('history');
 
+export const v5BriefMap = (doc: Y.Doc) => doc.getMap<unknown>('v5Brief');
+export const v5ProposalsMap = (doc: Y.Doc) => doc.getMap<BriefProposal>('v5Proposals');
+export const v5ConfirmsMap = (doc: Y.Doc) => doc.getMap<SectionConfirm>('v5Confirms');
+export const v5ChecksMap = (doc: Y.Doc) => doc.getMap<SourceCheck>('v5Checks');
+export const v5AssumptionsMap = (doc: Y.Doc) => doc.getMap<Assumption>('v5Assumptions');
+export const v5AgreementsMap = (doc: Y.Doc) => doc.getMap<PartAgreement>('v5Agreements');
+export const v5StoryRequestsMap = (doc: Y.Doc) => doc.getMap<StoryRequest>('v5StoryRequests');
+
 /** The schema of a document: 2 for a v2 epic, null for a v1 board (or one not loaded yet). */
 export function schemaOf(doc: Y.Doc): number | null {
   const s = metaMap(doc).get('schema');
@@ -80,6 +127,7 @@ export function schemaOf(doc: Y.Doc): number | null {
 export function createEpicDoc(epic: Omit<Epic, 'id'>, opts: { id?: string } = {}): Y.Doc {
   const doc = new Y.Doc();
   for (const name of V2_MAPS) doc.getMap(name);
+  for (const name of V5_MAPS) doc.getMap(name);
   const id = opts.id ?? globalThis.crypto.randomUUID();
   doc.transact(() => {
     const meta = metaMap(doc);
@@ -183,6 +231,49 @@ function peopleWithAgents(doc: Y.Doc): EpicState['people'] {
   return peopleOf(doc).map((p) => ({ ...p, agent: cli.has(p.name) }));
 }
 
+/** Empty v5 Brief (version 0, all 11 sections blank). */
+export function emptyV5Brief(): Brief {
+  const sections = {} as Record<SectionId, BriefSection>;
+  for (const id of V5_SECTION_IDS) {
+    sections[id] = { id, text: '', meaningVersion: 0, editedBy: '', editedAt: 0 };
+  }
+  return { version: 0, sections, fromDraft: null };
+}
+
+/** Reads the v5 Y maps into a plain `V5State`. */
+export function readV5State(doc: Y.Doc): V5State {
+  const bMap = v5BriefMap(doc);
+  const rawVersion = bMap.get('version');
+  const version = typeof rawVersion === 'number' && Number.isFinite(rawVersion) ? rawVersion : 0;
+  const rawFromDraft = bMap.get('fromDraft');
+  const fromDraft = typeof rawFromDraft === 'string' ? rawFromDraft : null;
+  const sections = {} as Record<SectionId, BriefSection>;
+  for (const id of V5_SECTION_IDS) {
+    const raw = bMap.get(id) as Partial<BriefSection> | undefined;
+    sections[id] = {
+      id,
+      text: typeof raw?.text === 'string' ? raw.text : '',
+      meaningVersion: typeof raw?.meaningVersion === 'number' ? raw.meaningVersion : 0,
+      editedBy: typeof raw?.editedBy === 'string' ? raw.editedBy : '',
+      editedAt: typeof raw?.editedAt === 'number' ? raw.editedAt : 0,
+    };
+  }
+  const sectionOrder = new Map<SectionId, number>(V5_SECTION_IDS.map((id, i) => [id, i]));
+  return {
+    brief: { version, sections, fromDraft },
+    proposals: [...v5ProposalsMap(doc).values()].sort(byAt),
+    confirms: [...v5ConfirmsMap(doc).values()].sort(
+      (a, b) => (sectionOrder.get(a.section) ?? 99) - (sectionOrder.get(b.section) ?? 99),
+    ),
+    checks: [...v5ChecksMap(doc).values()].sort((a, b) => a.at - b.at || a.attachment.localeCompare(b.attachment)),
+    assumptions: [...v5AssumptionsMap(doc).values()].sort((a, b) => a.at - b.at || a.thread.localeCompare(b.thread)),
+    agreements: [...v5AgreementsMap(doc).values()].sort(
+      (a, b) => a.part.localeCompare(b.part) || a.side.localeCompare(b.side),
+    ),
+    storyRequests: [...v5StoryRequestsMap(doc).values()].sort(byAt),
+  };
+}
+
 /**
  * A plain, frozen snapshot of every map. Numbers are derived: tasks 1.. in the epic and threads
  * 1.. per task, both by `at` then `id`, so every copy of the document gives the same numbers.
@@ -234,6 +325,7 @@ export function readEpic(doc: Y.Doc): EpicState {
     attachments: [...attachmentsMap(doc).values()].sort((a, b) => a.addedAt - b.addedAt || a.id.localeCompare(b.id)),
     history: [...historyMap(doc).values()].sort(byAt),
     people: peopleWithAgents(doc),
+    v5: readV5State(doc),
   });
 }
 
@@ -259,5 +351,12 @@ export function approvalHistory(state: EpicState, task?: string, side?: Side): A
       e.kind === 'approval' &&
       (task === undefined || e.approval.task === task) &&
       (side === undefined || e.approval.side === side),
+  );
+}
+
+/** v5 history entries, optionally filtered by `target`, oldest first. */
+export function v5History(state: EpicState, target?: string): V5HistoryEntry[] {
+  return state.history.filter(
+    (e): e is V5HistoryEntry => e.kind === 'v5' && (target === undefined || e.target === target),
   );
 }

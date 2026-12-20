@@ -54,8 +54,10 @@ import type {
   Thread,
   ThreadState,
   ThreadType,
+  V5HistoryEntry,
   Version,
 } from './types';
+import type { SectionId } from './v5';
 
 /**
  * One function per user action. Each one is one Yjs transaction and checks no rule: the rules in
@@ -84,7 +86,7 @@ const recordIn = (map: Y.Map<RecordMap>, id: string): RecordMap | undefined => {
 };
 
 /** Latest history entry id for `(kind, target)` by `at` then `id`, or null if none yet. */
-function latestHistoryId(doc: Y.Doc, kind: HistoryKind, target: string): string | null {
+export function latestHistoryId(doc: Y.Doc, kind: HistoryKind, target: string): string | null {
   let latest: HistoryEntry | null = null;
   for (const e of historyMap(doc).values()) {
     if (e.kind !== kind || e.target !== target) continue;
@@ -93,6 +95,28 @@ function latestHistoryId(doc: Y.Doc, kind: HistoryKind, target: string): string 
     }
   }
   return latest?.id ?? null;
+}
+
+/** Appends a `prev`-linked v5 history entry. Call inside a `doc.transact()`. */
+export function appendV5History(
+  doc: Y.Doc,
+  o: { target: string; action: string; by: string; byAgent?: boolean; at: number; snapshot?: unknown; historyId?: string },
+): string {
+  const prev = latestHistoryId(doc, 'v5', o.target);
+  const id = o.historyId ?? newId('h');
+  const entry: V5HistoryEntry = {
+    id,
+    kind: 'v5',
+    target: o.target,
+    prev,
+    by: o.by,
+    ...(o.byAgent !== undefined ? { byAgent: o.byAgent } : {}),
+    at: o.at,
+    action: o.action,
+    ...(o.snapshot !== undefined ? { snapshot: copy(o.snapshot) } : {}),
+  };
+  historyMap(doc).set(id, entry);
+  return id;
 }
 
 /** Target key for epic-level Plan Contract approvals in `approvalsMap`. */
@@ -318,6 +342,7 @@ export function addThread(
     anchor: Thread['anchor'];
     type?: ThreadType;
     to?: Addressee | null;
+    section?: SectionId | null;
     by: string;
     text?: string;
     at?: number;
@@ -337,6 +362,7 @@ export function addThread(
         anchor: copy(o.anchor),
         type: o.type ?? 'comment',
         to: copy(o.to ?? null),
+        ...(o.section !== undefined ? { section: o.section } : {}),
         state: 'unclaimed',
         claim: null,
         decision: null,

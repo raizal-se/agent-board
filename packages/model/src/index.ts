@@ -4,10 +4,10 @@ import * as Y from 'yjs';
 export type Side = 'product' | 'engineering';
 
 /**
- * The side of a person. Sales is the customer voice: it comments, writes the customer voice and
- * suggests answers, but has no agent and gives no approval (docs/v2-brief.md section 8).
+ * The side of a person. Sales is the customer voice; QA confirms success criteria (§7) and
+ * neither sales nor QA agrees the Plan Contract.
  */
-export type PersonSide = Side | 'sales';
+export type PersonSide = Side | 'sales' | 'qa';
 
 /** Top-level maps of one board document (implementation plan, section 2.2). */
 export const BOARD_MAPS = ['frames', 'items', 'edges', 'devices', 'layout', 'meta', 'canvas'] as const;
