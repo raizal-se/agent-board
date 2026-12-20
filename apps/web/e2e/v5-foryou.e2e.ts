@@ -1,5 +1,6 @@
 import {
   expect, test } from '@playwright/test';
+import { v2 } from '@agent-board/model';
 import { V5Team, adoptFirstDraft, briefSection, confirmAll, editSection, forYouButton, go, openForYou, raiseQuestion } from './v5-fixtures';
 
 /**
@@ -53,6 +54,20 @@ test('a Blocks question is a row for the role it is addressed to; the badge coun
   await expect(forYouButton(theo)).toHaveText(new RegExp(`(^|\\D)${before + 1}(\\D|$)`), { timeout: 20_000 });
   const list = await openForYou(theo);
   await expect(list.getByText(text)).toBeVisible();
+});
+
+test('with a Blocks item the Plan is one row with the ready count, not a row per dimension', async ({ browser }) => {
+  team = await V5Team.start(browser);
+  await adoptFirstDraft(team);
+  const { ines } = await confirmAll(team);
+  await go(ines, 'Brief');
+  await raiseQuestion(ines, 's5', 'Which store holds the count? q-' + Date.now());
+
+  const list = await openForYou(ines);
+  await expect(list.getByText('Agree the Plan (5 of 7 ready)')).toBeVisible({ timeout: 20_000 });
+  for (const part of v2.PLAN_PARTS) await expect(list.getByText(`Agree ${part.title}`, { exact: true })).toHaveCount(0);
+  await list.getByText('Agree the Plan (5 of 7 ready)').click();
+  await expect(ines.getByRole('button', { name: 'Agree 5 of 7 as Product', exact: true })).toBeEnabled({ timeout: 20_000 });
 });
 
 test('Plan agreement waiting on you for Product and Engineering, not QA; Out of date Story for Product only', async ({ browser }) => {

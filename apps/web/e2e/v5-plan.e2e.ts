@@ -48,7 +48,7 @@ test('Plan shows the 7 dimensions with their citations, all Draft; no Parts word
   await expect(ines.getByText(/\bParts?\b|\bC[123]\b/)).toHaveCount(0);
 });
 
-test('Agree is unavailable while a cited section is not Confirmed or any item Blocks; Lena has no Agree', async ({ browser }) => {
+test('Agree covers only ready dimensions while a cited section is not Confirmed or an item Blocks; Lena has no Agree', async ({ browser }) => {
   team = await V5Team.start(browser);
   const ines = await adoptFirstDraft(team);
   // Everything but §7 confirmed.
@@ -59,7 +59,9 @@ test('Agree is unavailable while a cited section is not Confirmed or any item Bl
   await confirm(theo, 's8');
 
   await go(ines, 'Plan');
-  await expect(agreeAs(ines, 'Product')).toBeDisabled({ timeout: 20_000 });
+  // §7 holds Outcome only: the header offers the other 6 and names what holds the rest.
+  await expect(ines.getByRole('button', { name: 'Agree 6 of 7 as Product', exact: true })).toBeEnabled({ timeout: 20_000 });
+  await expect(ines.getByTestId('plan-agree-held')).toHaveText('1 held by §7');
 
   const lena = await team.page('Lena');
   await go(lena, 'Brief');
@@ -76,8 +78,15 @@ test('Agree is unavailable while a cited section is not Confirmed or any item Bl
   await go(ines, 'Brief');
   await raiseQuestion(ines, 's5', 'Which store holds the count? q-' + Date.now());
   await go(ines, 'Plan');
-  await expect(agreeAs(ines, 'Product')).toBeDisabled({ timeout: 20_000 });
+  await expect(ines.getByRole('button', { name: 'Agree 5 of 7 as Product', exact: true })).toBeEnabled({ timeout: 20_000 });
+  await expect(ines.getByTestId('plan-agree-held')).toHaveText(/^2 held by Q\d+$/);
   await expect(statusWord(planPart(ines, 'approach'), 'Blocks')).toBeVisible();
+
+  // Partial agree signs the 5 ready dimensions; the held 2 leave the button disabled with the reason shown.
+  await ines.getByRole('button', { name: 'Agree 5 of 7 as Product', exact: true }).click();
+  await expect(agreeAs(ines, 'Product')).toBeDisabled({ timeout: 20_000 });
+  await expect(ines.getByTestId('plan-agree-reason')).toHaveText(/^Resolve Q\d+ first\.$/);
+  await expect(planPart(ines, 'intention')).toContainText('Ines');
 });
 
 test('whole-plan agree by Product and Engineering makes all 7 dimensions and the Plan Agreed', async ({ browser }) => {

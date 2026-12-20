@@ -1093,13 +1093,13 @@ export function forYou(state: WithV5, person: string): ForYouRow[] {
           target: { page: 'plan' },
         });
       } else {
-        for (const p of agreeable) {
-          rows.push({
-            kind: 'agree-part',
-            text: `Agree ${p.title}`,
-            target: { page: 'plan', id: p.id },
-          });
-        }
+        // Some dimensions are held (Blocks, unconfirmed sections): one row for the header partial agree.
+        const remaining = PLAN_PARTS.filter((p) => partStatus(state, p.id)[role] === null).length;
+        rows.push({
+          kind: 'agree-plan',
+          text: `Agree the Plan (${agreeable.length} of ${remaining} ready)`,
+          target: { page: 'plan' },
+        });
       }
     }
   }
