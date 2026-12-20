@@ -1,0 +1,201 @@
+scenario=planning viewer=You route=#workshop
+Agent Board
+Story
+Workshop
+Brief
+Plan
+Scenario: planning
+PROTOTYPE
+Planning pipeline
+Workshop
+For you
+1
+Agents
+Search
+Y
+PLANNING PIPELINE · WORKSHOP
+For you: find and act on every pending item
+Epic Workshop
+Product Workshop
+Prototype: Theo revises a shared source
+History
+Open Brief
+Select
+Connect
+Note
+Screenshot
+Attach
+Drag empty space to select · Space-drag to pan · Double-click to open
+BADGE EVIDENCE · 3
+DOCUMENT
+Checked
+C
+P
+E
+Handoff pilot · Implementation roadmap
+
+An engineer opens the board, sees a short list of questions and cannot tell whether a plan approval also needs attention. Verify that the badge counts outstanding actions once each, regardless of grouping, preview limits or read state.
+
+Outcome: a teammate who opens the Epic finds and acts on every item that needs them without help.
+
+…
+
+You
+SCREENSHOT
+Checked
+Product · rev 1
+C
+P
+E
+Epic board · For you 3
+Theo
+FINDING
+Checked
+C
+P
+E
+Where the preview hides items · Agent finding
+
+Code fact: needsYou returns at most three items (max ?? 3, line 58) and EpicBoard passes needs.length as the badge count (line 138 at 37a00c8). Questions are grouped per task.
+
+Recommendation: derive the full list once and count each action.
+
+Unverified: what Product means by “one action”.
+
+Epic board · For you 3
+Handoff pilot · Implementation roadmap
+Theo’s agent · accepted by Theo · Engineering · 17 Dec
+PROTOTYPE
+Checked
+C
+P
+E
+Approve, change, Still OK · flow
+Ines
+DECK
+Checked
+C
+P
+E
+Walkthrough rehearsal · findings
+Slide 1 of 3
+Pin question
+You
+1 open
+NOTE
+Not checked
+C
+P
+E
+Badge count note
+Blocks
+
+Does an item with three questions add one or three to your badge?
+
+Theo
+FINDING
+C
+P
+E
+The plan approval falls off the list
+
+With more than three items, anything after the third, including a pending plan approval, never reaches the list or the badge.
+
+Handoff pilot · Implementation roadmap
+Epic board · For you 3
+Accept
+Dismiss
+Discuss
+Theo’s agent
+FINDING
+C
+P
+E
+The badge click skips the list
+
+EpicBoard jumps to needs[0] on a badge click (line 128 at 37a00c8), so the reader never sees what else is waiting.
+
+Handoff pilot · Implementation roadmap
+Epic board · For you 3
+Accept
+Dismiss
+Discuss
+Theo’s agent
+·
+supports
+cites
+−
+80%
++
+Fit
+Inspect
+1
+Agents
+2
+WORKSHOP
+Collect, connect and question
+
+6 artifacts · 3 connections · 1 open discussion. Select an artifact to inspect it or shift-click several to ask your agent.
+
+WHOLE-WORKSHOP DISCUSSIONS
+
+None yet.
+
+NEW DISCUSSION · WHOLE WORKSHOP
+Start discussion
+OPEN ON ARTIFACTS
+Theo
+on Walkthrough rehearsal · findings · Slide 3
+Open
+
+Was the plan approval never derived, or cut after the first three?
+
+Kai Derived, then cut by items.slice(0, max).
+Reply
+Ask agent
+Resolve
+
+--- title/aria-label/placeholder ---
+Collapse navigation
+Story
+Workshop
+Brief
+Plan
+Prototype only · Change sample scenario (now: planning)
+Back to Story
+Navigation history
+For You · Product lead · 1 needs action
+Agents
+Search and commands (⌘K)
+Focus workspace
+Prototype only · View as (You)
+Workshop scope
+Prototype-only demo trigger
+Canvas tool
+Click one artifact, then another (C)
+Workshop canvas. Drag to move, double-click to open, F to fit.
+Document: Handoff pilot · Implementation roadmap
+Display mode
+Show compact
+Show preview
+Show expanded
+Open full screen
+Screenshot: Epic board · For you 3
+Finding: Where the preview hides items · Agent finding
+Prototype: Approve, change, Still OK · flow
+Deck: Walkthrough rehearsal · findings
+Previous slide
+Next slide
+Open discussions
+Note: Badge count note
+Finding: The plan approval falls off the list
+Finding: The badge click skips the list
+Unlabeled connection
+Connection: supports
+Connection: cites
+Zoom out
+Zoom in
+Workshop details
+Discussion text
+Ask a question or note a doubt
+Reply

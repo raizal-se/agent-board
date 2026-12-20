@@ -1,0 +1,530 @@
+[
+ {
+  "kind": "label",
+  "text": "Agent Board"
+ },
+ {
+  "kind": "attr",
+  "text": "Collapse navigation"
+ },
+ {
+  "kind": "attr",
+  "text": "Story"
+ },
+ {
+  "kind": "action",
+  "text": "Story"
+ },
+ {
+  "kind": "attr",
+  "text": "Workshop"
+ },
+ {
+  "kind": "action",
+  "text": "Workshop"
+ },
+ {
+  "kind": "attr",
+  "text": "Brief"
+ },
+ {
+  "kind": "action",
+  "text": "Brief"
+ },
+ {
+  "kind": "attr",
+  "text": "Plan"
+ },
+ {
+  "kind": "action",
+  "text": "Plan"
+ },
+ {
+  "kind": "attr",
+  "text": "Prototype only · Change sample scenario (now: agreed)"
+ },
+ {
+  "kind": "action",
+  "text": "Scenario: agreed"
+ },
+ {
+  "kind": "action",
+  "text": "Prototype"
+ },
+ {
+  "kind": "attr",
+  "text": "Back to Story"
+ },
+ {
+  "kind": "action",
+  "text": "Planning pipeline"
+ },
+ {
+  "kind": "attr",
+  "text": "Navigation history"
+ },
+ {
+  "kind": "label",
+  "text": "Brief"
+ },
+ {
+  "kind": "attr",
+  "text": "For You · Product lead · 0 need action"
+ },
+ {
+  "kind": "action",
+  "text": "For you"
+ },
+ {
+  "kind": "attr",
+  "text": "Agents"
+ },
+ {
+  "kind": "action",
+  "text": "Agents"
+ },
+ {
+  "kind": "attr",
+  "text": "Search and commands (⌘K)"
+ },
+ {
+  "kind": "action",
+  "text": "Search"
+ },
+ {
+  "kind": "attr",
+  "text": "Focus workspace"
+ },
+ {
+  "kind": "action",
+  "text": "Y"
+ },
+ {
+  "kind": "attr",
+  "text": "Prototype only · View as (You)"
+ },
+ {
+  "kind": "label",
+  "text": "Planning pipeline · Brief"
+ },
+ {
+  "kind": "action",
+  "text": "Present"
+ },
+ {
+  "kind": "action",
+  "text": "History"
+ },
+ {
+  "kind": "label",
+  "text": "of 9 owned sections confirmed"
+ },
+ {
+  "kind": "label",
+  "text": "9"
+ },
+ {
+  "kind": "attr",
+  "text": "Brief sections"
+ },
+ {
+  "kind": "label",
+  "text": "Sections"
+ },
+ {
+  "kind": "attr",
+  "text": "Collapse sections"
+ },
+ {
+  "kind": "attr",
+  "text": "Summary · Product · Confirmed"
+ },
+ {
+  "kind": "action",
+  "text": "1"
+ },
+ {
+  "kind": "action",
+  "text": "Summary"
+ },
+ {
+  "kind": "action",
+  "text": "Confirmed"
+ },
+ {
+  "kind": "attr",
+  "text": "Problem and why now · Product · Confirmed"
+ },
+ {
+  "kind": "action",
+  "text": "2"
+ },
+ {
+  "kind": "action",
+  "text": "Problem and why now"
+ },
+ {
+  "kind": "attr",
+  "text": "Outcome and who it's for · Product · Confirmed"
+ },
+ {
+  "kind": "action",
+  "text": "3"
+ },
+ {
+  "kind": "action",
+  "text": "Outcome and who it's for"
+ },
+ {
+  "kind": "attr",
+  "text": "User experience and flows · Product · Confirmed"
+ },
+ {
+  "kind": "action",
+  "text": "4"
+ },
+ {
+  "kind": "action",
+  "text": "User experience and flows"
+ },
+ {
+  "kind": "attr",
+  "text": "Technical approach · Engineering · Confirmed"
+ },
+ {
+  "kind": "action",
+  "text": "5"
+ },
+ {
+  "kind": "action",
+  "text": "Technical approach"
+ },
+ {
+  "kind": "attr",
+  "text": "Scope and exclusions · Product · Confirmed"
+ },
+ {
+  "kind": "action",
+  "text": "6"
+ },
+ {
+  "kind": "action",
+  "text": "Scope and exclusions"
+ },
+ {
+  "kind": "attr",
+  "text": "Success criteria (expectations) · QA · Confirmed"
+ },
+ {
+  "kind": "action",
+  "text": "7"
+ },
+ {
+  "kind": "action",
+  "text": "Success criteria (expectations)"
+ },
+ {
+  "kind": "attr",
+  "text": "Timeline / when · Engineering · Confirmed"
+ },
+ {
+  "kind": "action",
+  "text": "8"
+ },
+ {
+  "kind": "action",
+  "text": "Timeline / when"
+ },
+ {
+  "kind": "attr",
+  "text": "Assumptions · Product · Confirmed"
+ },
+ {
+  "kind": "action",
+  "text": "9"
+ },
+ {
+  "kind": "action",
+  "text": "Assumptions"
+ },
+ {
+  "kind": "attr",
+  "text": "Open questions"
+ },
+ {
+  "kind": "action",
+  "text": "10"
+ },
+ {
+  "kind": "action",
+  "text": "Open questions"
+ },
+ {
+  "kind": "attr",
+  "text": "Sources"
+ },
+ {
+  "kind": "action",
+  "text": "11"
+ },
+ {
+  "kind": "action",
+  "text": "Sources"
+ },
+ {
+  "kind": "label",
+  "text": "01"
+ },
+ {
+  "kind": "heading",
+  "text": "Summary"
+ },
+ {
+  "kind": "label",
+  "text": "Product"
+ },
+ {
+  "kind": "label",
+  "text": "Confirmed"
+ },
+ {
+  "kind": "label",
+  "text": "Sources"
+ },
+ {
+  "kind": "attr",
+  "text": "Handoff pilot · Implementation roadmap"
+ },
+ {
+  "kind": "action",
+  "text": "Handoff pilot · Implementation roadmap"
+ },
+ {
+  "kind": "attr",
+  "text": "Where the preview hides items · Agent finding"
+ },
+ {
+  "kind": "action",
+  "text": "Edit"
+ },
+ {
+  "kind": "action",
+  "text": "Comment"
+ },
+ {
+  "kind": "action",
+  "text": "Raise question"
+ },
+ {
+  "kind": "action",
+  "text": "Ask agent"
+ },
+ {
+  "kind": "action",
+  "text": "Details"
+ },
+ {
+  "kind": "label",
+  "text": "02"
+ },
+ {
+  "kind": "heading",
+  "text": "Problem and why now"
+ },
+ {
+  "kind": "attr",
+  "text": "Epic board · For you 3"
+ },
+ {
+  "kind": "label",
+  "text": "03"
+ },
+ {
+  "kind": "heading",
+  "text": "Outcome and who it's for"
+ },
+ {
+  "kind": "label",
+  "text": "04"
+ },
+ {
+  "kind": "heading",
+  "text": "User experience and flows"
+ },
+ {
+  "kind": "attr",
+  "text": "Illustrated flow"
+ },
+ {
+  "kind": "action",
+  "text": "Plan review"
+ },
+ {
+  "kind": "action",
+  "text": "Badge total"
+ },
+ {
+  "kind": "action",
+  "text": "Badge counts each action once"
+ },
+ {
+  "kind": "action",
+  "text": "Answered: each action once"
+ },
+ {
+  "kind": "action",
+  "text": "Comment · 1"
+ },
+ {
+  "kind": "label",
+  "text": "05"
+ },
+ {
+  "kind": "heading",
+  "text": "Technical approach"
+ },
+ {
+  "kind": "label",
+  "text": "Engineering"
+ },
+ {
+  "kind": "action",
+  "text": "Propose change"
+ },
+ {
+  "kind": "label",
+  "text": "06"
+ },
+ {
+  "kind": "heading",
+  "text": "Scope and exclusions"
+ },
+ {
+  "kind": "label",
+  "text": "07"
+ },
+ {
+  "kind": "heading",
+  "text": "Success criteria (expectations)"
+ },
+ {
+  "kind": "label",
+  "text": "QA"
+ },
+ {
+  "kind": "label",
+  "text": "08"
+ },
+ {
+  "kind": "heading",
+  "text": "Timeline / when"
+ },
+ {
+  "kind": "label",
+  "text": "09"
+ },
+ {
+  "kind": "heading",
+  "text": "Assumptions"
+ },
+ {
+  "kind": "label",
+  "text": "Older boards load unchanged."
+ },
+ {
+  "kind": "label",
+  "text": "· Owner:"
+ },
+ {
+  "kind": "label",
+  "text": "Theo"
+ },
+ {
+  "kind": "label",
+  "text": "You"
+ },
+ {
+  "kind": "label",
+  "text": "Kai"
+ },
+ {
+  "kind": "label",
+  "text": "10"
+ },
+ {
+  "kind": "heading",
+  "text": "Open questions"
+ },
+ {
+  "kind": "label",
+  "text": "No open questions right now."
+ },
+ {
+  "kind": "label",
+  "text": "11"
+ },
+ {
+  "kind": "heading",
+  "text": "Sources"
+ },
+ {
+  "kind": "label",
+  "text": "Source"
+ },
+ {
+  "kind": "label",
+  "text": "Status"
+ },
+ {
+  "kind": "label",
+  "text": "Added by"
+ },
+ {
+  "kind": "label",
+  "text": "Checked"
+ },
+ {
+  "kind": "label",
+  "text": "Theo’s agent"
+ },
+ {
+  "kind": "label",
+  "text": "Ines"
+ },
+ {
+  "kind": "action",
+  "text": "Walkthrough rehearsal · findings"
+ },
+ {
+  "kind": "action",
+  "text": "Badge count note"
+ },
+ {
+  "kind": "label",
+  "text": "Not checked"
+ },
+ {
+  "kind": "attr",
+  "text": "Section details"
+ },
+ {
+  "kind": "label",
+  "text": "§2 · Product · Confirmed"
+ },
+ {
+  "kind": "label",
+  "text": "Ownership"
+ },
+ {
+  "kind": "label",
+  "text": "Comments"
+ },
+ {
+  "kind": "label",
+  "text": "No comments yet."
+ },
+ {
+  "kind": "action",
+  "text": "Add comment"
+ }
+]

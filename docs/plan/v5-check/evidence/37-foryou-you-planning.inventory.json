@@ -1,0 +1,278 @@
+[
+ {
+  "kind": "label",
+  "text": "Agent Board"
+ },
+ {
+  "kind": "attr",
+  "text": "Collapse navigation"
+ },
+ {
+  "kind": "attr",
+  "text": "Story"
+ },
+ {
+  "kind": "action",
+  "text": "Story"
+ },
+ {
+  "kind": "attr",
+  "text": "Workshop"
+ },
+ {
+  "kind": "action",
+  "text": "Workshop"
+ },
+ {
+  "kind": "attr",
+  "text": "Brief"
+ },
+ {
+  "kind": "action",
+  "text": "Brief"
+ },
+ {
+  "kind": "attr",
+  "text": "Plan"
+ },
+ {
+  "kind": "action",
+  "text": "Plan"
+ },
+ {
+  "kind": "attr",
+  "text": "Prototype only · Change sample scenario (now: planning)"
+ },
+ {
+  "kind": "action",
+  "text": "Scenario: planning"
+ },
+ {
+  "kind": "action",
+  "text": "Prototype"
+ },
+ {
+  "kind": "attr",
+  "text": "No earlier page"
+ },
+ {
+  "kind": "attr",
+  "text": "Back (no earlier page)"
+ },
+ {
+  "kind": "action",
+  "text": "Planning pipeline"
+ },
+ {
+  "kind": "attr",
+  "text": "Navigation history"
+ },
+ {
+  "kind": "label",
+  "text": "Story"
+ },
+ {
+  "kind": "attr",
+  "text": "For You · Product lead · 1 needs action"
+ },
+ {
+  "kind": "action",
+  "text": "For you"
+ },
+ {
+  "kind": "action",
+  "text": "1"
+ },
+ {
+  "kind": "attr",
+  "text": "Agents"
+ },
+ {
+  "kind": "action",
+  "text": "Agents"
+ },
+ {
+  "kind": "attr",
+  "text": "Search and commands (⌘K)"
+ },
+ {
+  "kind": "action",
+  "text": "Search"
+ },
+ {
+  "kind": "attr",
+  "text": "Focus workspace"
+ },
+ {
+  "kind": "action",
+  "text": "Y"
+ },
+ {
+  "kind": "attr",
+  "text": "Prototype only · View as (You)"
+ },
+ {
+  "kind": "label",
+  "text": "Up to date"
+ },
+ {
+  "kind": "label",
+  "text": "Based on Brief v1"
+ },
+ {
+  "kind": "action",
+  "text": "History"
+ },
+ {
+  "kind": "action",
+  "text": "Open Brief"
+ },
+ {
+  "kind": "attr",
+  "text": "Before and after of the Epic board For you list"
+ },
+ {
+  "kind": "label",
+  "text": "Epic board"
+ },
+ {
+  "kind": "label",
+  "text": "For you 3"
+ },
+ {
+  "kind": "label",
+  "text": "Question on header count"
+ },
+ {
+  "kind": "label",
+  "text": "Question on preview rows"
+ },
+ {
+  "kind": "label",
+  "text": "Question on mobile drawer"
+ },
+ {
+  "kind": "label",
+  "text": "→"
+ },
+ {
+  "kind": "label",
+  "text": "For you 15"
+ },
+ {
+  "kind": "label",
+  "text": "· opens directly"
+ },
+ {
+  "kind": "label",
+  "text": "Sign-off waiting"
+ },
+ {
+  "kind": "label",
+  "text": "Header count question"
+ },
+ {
+  "kind": "label",
+  "text": "· all listed"
+ },
+ {
+  "kind": "label",
+  "text": "13 more grouped items"
+ },
+ {
+  "kind": "action",
+  "text": "1 question still open"
+ },
+ {
+  "kind": "heading",
+  "text": "For You · Product lead"
+ },
+ {
+  "kind": "attr",
+  "text": "Close"
+ },
+ {
+  "kind": "attr",
+  "text": "Prototype only · Switch whose work For you shows"
+ },
+ {
+  "kind": "label",
+  "text": "Y"
+ },
+ {
+  "kind": "label",
+  "text": "Viewing as: · Product lead"
+ },
+ {
+  "kind": "label",
+  "text": "You"
+ },
+ {
+  "kind": "label",
+  "text": "Prototype"
+ },
+ {
+  "kind": "attr",
+  "text": "View as"
+ },
+ {
+  "kind": "action",
+  "text": "· Product lead"
+ },
+ {
+  "kind": "action",
+  "text": "You"
+ },
+ {
+  "kind": "action",
+  "text": "T"
+ },
+ {
+  "kind": "action",
+  "text": "· Engineering"
+ },
+ {
+  "kind": "action",
+  "text": "Theo"
+ },
+ {
+  "kind": "action",
+  "text": "—"
+ },
+ {
+  "kind": "action",
+  "text": "K"
+ },
+ {
+  "kind": "action",
+  "text": "Kai"
+ },
+ {
+  "kind": "action",
+  "text": "I"
+ },
+ {
+  "kind": "action",
+  "text": "· Product design"
+ },
+ {
+  "kind": "action",
+  "text": "Ines"
+ },
+ {
+  "kind": "action",
+  "text": "L"
+ },
+ {
+  "kind": "action",
+  "text": "· QA"
+ },
+ {
+  "kind": "action",
+  "text": "Lena"
+ },
+ {
+  "kind": "action",
+  "text": "Blocks · Product"
+ }
+]

@@ -1,0 +1,234 @@
+[
+ {
+  "kind": "label",
+  "text": "§2 · Product"
+ },
+ {
+  "kind": "heading",
+  "text": "Problem and why now"
+ },
+ {
+  "kind": "label",
+  "text": "Product · Confirmed"
+ },
+ {
+  "kind": "label",
+  "text": "1 open question"
+ },
+ {
+  "kind": "label",
+  "text": "Agent Board"
+ },
+ {
+  "kind": "label",
+  "text": "Planning pipeline · v1"
+ },
+ {
+  "kind": "label",
+  "text": "Slide 2 / 13"
+ },
+ {
+  "kind": "attr",
+  "text": "Presentation controls"
+ },
+ {
+  "kind": "action",
+  "text": "Prev"
+ },
+ {
+  "kind": "label",
+  "text": "2 / 13"
+ },
+ {
+  "kind": "action",
+  "text": "Next"
+ },
+ {
+  "kind": "action",
+  "text": "Overview (G)"
+ },
+ {
+  "kind": "action",
+  "text": "Raise question"
+ },
+ {
+  "kind": "action",
+  "text": "Export .pptx"
+ },
+ {
+  "kind": "action",
+  "text": "Presenter view (P)"
+ },
+ {
+  "kind": "action",
+  "text": "Exit (Esc)"
+ },
+ {
+  "kind": "attr",
+  "text": "Export to PowerPoint"
+ },
+ {
+  "kind": "label",
+  "text": "Export .pptx"
+ },
+ {
+  "kind": "action",
+  "text": "Close"
+ },
+ {
+  "kind": "label",
+  "text": "Slide 1"
+ },
+ {
+  "kind": "label",
+  "text": "Summary"
+ },
+ {
+  "kind": "label",
+  "text": "§1 · Product"
+ },
+ {
+  "kind": "label",
+  "text": "Slide 2"
+ },
+ {
+  "kind": "label",
+  "text": "Problem and why now"
+ },
+ {
+  "kind": "label",
+  "text": "Slide 3"
+ },
+ {
+  "kind": "label",
+  "text": "Outcome and who it's for"
+ },
+ {
+  "kind": "label",
+  "text": "§3 · Product"
+ },
+ {
+  "kind": "label",
+  "text": "Slide 4"
+ },
+ {
+  "kind": "label",
+  "text": "User experience and flows"
+ },
+ {
+  "kind": "label",
+  "text": "§4 · Product"
+ },
+ {
+  "kind": "label",
+  "text": "Slide 5"
+ },
+ {
+  "kind": "label",
+  "text": "§4 · Product · Flow"
+ },
+ {
+  "kind": "label",
+  "text": "Slide 6"
+ },
+ {
+  "kind": "label",
+  "text": "Technical approach"
+ },
+ {
+  "kind": "label",
+  "text": "§5 · Engineering"
+ },
+ {
+  "kind": "label",
+  "text": "Slide 7"
+ },
+ {
+  "kind": "label",
+  "text": "Scope and exclusions"
+ },
+ {
+  "kind": "label",
+  "text": "§6 · Product"
+ },
+ {
+  "kind": "label",
+  "text": "Slide 8"
+ },
+ {
+  "kind": "label",
+  "text": "Success criteria (expectations)"
+ },
+ {
+  "kind": "label",
+  "text": "§7 · QA"
+ },
+ {
+  "kind": "label",
+  "text": "Slide 9"
+ },
+ {
+  "kind": "label",
+  "text": "Timeline / when"
+ },
+ {
+  "kind": "label",
+  "text": "§8 · Engineering"
+ },
+ {
+  "kind": "label",
+  "text": "Slide 10"
+ },
+ {
+  "kind": "label",
+  "text": "Assumptions"
+ },
+ {
+  "kind": "label",
+  "text": "§9 · Product"
+ },
+ {
+  "kind": "label",
+  "text": "Slide 11"
+ },
+ {
+  "kind": "label",
+  "text": "Assumptions — Named owners"
+ },
+ {
+  "kind": "label",
+  "text": "§9 · Product · Owners"
+ },
+ {
+  "kind": "label",
+  "text": "Slide 12"
+ },
+ {
+  "kind": "label",
+  "text": "Open questions"
+ },
+ {
+  "kind": "label",
+  "text": "§10 · Open questions"
+ },
+ {
+  "kind": "label",
+  "text": "Slide 13"
+ },
+ {
+  "kind": "label",
+  "text": "Sources"
+ },
+ {
+  "kind": "label",
+  "text": "§11 · Sources"
+ },
+ {
+  "kind": "action",
+  "text": "Cancel"
+ },
+ {
+  "kind": "action",
+  "text": "Export .pptx (13 slides)"
+ }
+]

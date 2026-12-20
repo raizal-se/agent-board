@@ -1,0 +1,114 @@
+scenario=empty viewer=You route=#workshop
+Agent Board
+Story
+Workshop
+Brief
+Plan
+Scenario: empty
+PROTOTYPE
+Planning pipeline
+Workshop
+For you
+Agents
+Search
+Y
+PLANNING PIPELINE · WORKSHOP
+New idea
+Connect agent
+History
+Generate Brief from 2 Checked sources
+Select
+Connect
+Note
+Screenshot
+Attach
+Drag empty space to select · Space-drag to pan · Double-click to open
+DOCUMENT
+Checked
+C
+P
+E
+Handoff pilot · Implementation roadmap
+
+An engineer opens the board, sees a short list of questions and cannot tell whether a plan approval also needs attention. Verify that the badge counts outstanding actions once each, regardless of grouping, preview limits or read state.
+
+You
+SCREENSHOT
+Checked
+Product · rev 1
+C
+P
+E
+Epic board · For you 3
+Theo
+FINDING
+Not checked
+C
+P
+E
+Where the preview hides items · Agent finding
+
+Code fact: needsYou returns at most three items (max ?? 3, line 58). Recommendation: derive the full list once and count each action.
+
+Epic board · For you 3
+Handoff pilot · Implementation roadmap
+Theo’s agent
+−
+80%
++
+Fit
+Inspect
+Agents
+DOCUMENT
+Handoff pilot · Implementation roadmap
+
+Added by You · 17 Dec 16:30
+
+docs/plan/implementation-roadmap.md
+
+Checked
+by You · 17 Dec 16:35
+Mark Not checked
+Display
+Compact
+Preview
+Expanded
+Full screen
+DISCUSSIONS
+
+No discussions on this artifact yet.
+
+NEW DISCUSSION · HANDOFF PILOT · IMPLEMENTATION ROADMAP
+Start discussion
+
+--- title/aria-label/placeholder ---
+Collapse navigation
+Story
+Workshop
+Brief
+Plan
+Prototype only · Change sample scenario (now: empty)
+Back to Story
+Navigation history
+For You · Product lead · 0 need action
+Agents
+Search and commands (⌘K)
+Focus workspace
+Prototype only · View as (You)
+Connect your agent to use this
+Canvas tool
+Click one artifact, then another (C)
+Workshop canvas. Drag to move, double-click to open, F to fit.
+Document: Handoff pilot · Implementation roadmap
+Display mode
+Show compact
+Show preview
+Show expanded
+Open full screen
+Screenshot: Epic board · For you 3
+Finding: Where the preview hides items · Agent finding
+Zoom out
+Zoom in
+Workshop details
+Discussion text
+Ask a question or note a doubt

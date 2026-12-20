@@ -1,0 +1,334 @@
+{
+  "base": "http://127.0.0.1:4763/parallel/",
+  "at": "2026-12-20T11:15:25.244Z",
+  "pages": {
+    "story": {
+      "hash": "#story",
+      "title": "Agents write, people decide",
+      "nav": [
+        "Collapse navigation",
+        "Story",
+        "Workshop",
+        "Brief",
+        "Plan map",
+        "Task map",
+        "Feature map",
+        "Evolution",
+        "Presentation",
+        "Search and commands",
+        "Change sample scenario (now: delivery)"
+      ],
+      "header": [
+        "Back (no earlier page)",
+        "Planning pipeline",
+        "For You · Product lead · 4 need action",
+        "Agents",
+        "Focus workspace",
+        "Project team · viewing as You"
+      ],
+      "status": [
+        "Deployed · v2.7.0 (19 Dec 09:10)",
+        "Capture pending · v2.7.0",
+        "Capture pending · run the v2-team e2e",
+        "Verified · M0/M1",
+        "1 proposal pending",
+        "Next action · Blocked",
+        "Needs review",
+        "Deployed 19 Dec 09:10 · Partly deployed"
+      ],
+      "banned": [
+        "Evolution",
+        "Task map",
+        "Feature map",
+        "Version Story",
+        "Published",
+        "Reviewed",
+        "Release",
+        "Deployed",
+        "Production",
+        "Capture pending"
+      ],
+      "offStatus": [
+        "Deployed · v2.7.0 (19 Dec 09:10)",
+        "Capture pending · v2.7.0",
+        "Capture pending · run the v2-team e2e",
+        "Verified · M0/M1",
+        "1 proposal pending",
+        "Next action · Blocked",
+        "Needs review",
+        "Deployed 19 Dec 09:10 · Partly deployed"
+      ]
+    },
+    "workshop": {
+      "hash": "#workshop",
+      "title": "For you: find and act on every pending item",
+      "nav": [
+        "Collapse navigation",
+        "Story",
+        "Workshop",
+        "Brief",
+        "Plan map",
+        "Task map",
+        "Feature map",
+        "Evolution",
+        "Presentation",
+        "Search and commands",
+        "Change sample scenario (now: delivery)"
+      ],
+      "header": [
+        "Back to Story",
+        "Planning pipeline",
+        "For You · Product lead · 4 need action",
+        "Agents",
+        "Focus workspace",
+        "Project team · viewing as You"
+      ],
+      "status": [
+        "Product · rev 1",
+        "Interactive"
+      ],
+      "banned": [
+        "Evolution",
+        "Task map",
+        "Feature map"
+      ],
+      "offStatus": [
+        "Product · rev 1",
+        "Interactive"
+      ]
+    },
+    "brief": {
+      "hash": "#brief",
+      "title": "For you: find and act on every pending item",
+      "nav": [
+        "Collapse navigation",
+        "Story",
+        "Workshop",
+        "Brief",
+        "Plan map",
+        "Task map",
+        "Feature map",
+        "Evolution",
+        "Presentation",
+        "Search and commands",
+        "Change sample scenario (now: delivery)"
+      ],
+      "header": [
+        "Back to Workshop",
+        "Planning pipeline",
+        "For You · Product lead · 4 need action",
+        "Agents",
+        "Focus workspace",
+        "Project team · viewing as You"
+      ],
+      "status": [
+        "Agent connected",
+        "Reviewed",
+        "Undecided",
+        "Review pending",
+        "U12 · Open question",
+        "CT1 · Contradiction",
+        "Q2 · Open question",
+        "Review reopened"
+      ],
+      "banned": [
+        "Evolution",
+        "Task map",
+        "Feature map",
+        "Publish",
+        "Published",
+        "Reviewed",
+        "Release",
+        "Mention"
+      ],
+      "offStatus": [
+        "Agent connected",
+        "Reviewed",
+        "Undecided",
+        "Review pending",
+        "U12 · Open question",
+        "CT1 · Contradiction",
+        "Q2 · Open question",
+        "Review reopened"
+      ]
+    },
+    "plan": {
+      "hash": "#plan",
+      "title": "Plan map",
+      "nav": [
+        "Collapse navigation",
+        "Story",
+        "Workshop",
+        "Brief",
+        "Plan map",
+        "Task map",
+        "Feature map",
+        "Evolution",
+        "Presentation",
+        "Search and commands",
+        "Change sample scenario (now: delivery)"
+      ],
+      "header": [
+        "Back to Story",
+        "Planning pipeline",
+        "For You · Product lead · 4 need action",
+        "Agents",
+        "Focus workspace",
+        "Project team · viewing as You"
+      ],
+      "status": [
+        "Open",
+        "Partial · 8/9",
+        "Agreed",
+        "Partial · 0/1"
+      ],
+      "banned": [
+        "Evolution",
+        "Task map",
+        "Feature map",
+        "Published",
+        "Partial"
+      ],
+      "offStatus": [
+        "Open",
+        "Partial · 8/9",
+        "Partial · 0/1"
+      ]
+    },
+    "presentation": {
+      "hash": "#presentation",
+      "title": "Audience decks",
+      "nav": [
+        "Collapse navigation",
+        "Story",
+        "Workshop",
+        "Brief",
+        "Plan map",
+        "Task map",
+        "Feature map",
+        "Evolution",
+        "Presentation",
+        "Search and commands",
+        "Change sample scenario (now: delivery)"
+      ],
+      "header": [
+        "Back to Story",
+        "Planning pipeline",
+        "For You · Product lead · 4 need action",
+        "Agents",
+        "Focus workspace",
+        "Project team · viewing as You"
+      ],
+      "status": [
+        "Snapshot up to date",
+        "cover",
+        "walkthrough",
+        "metrics",
+        "timeline",
+        "decisions",
+        "closing",
+        "Stakeholder audience",
+        "10 min",
+        "Snapshot v1 · 19 Dec 18:15",
+        "Release v2.7.0",
+        "Epic story",
+        "Synced to snapshot",
+        "Private · Never projected"
+      ],
+      "banned": [
+        "Evolution",
+        "Task map",
+        "Feature map",
+        "Release",
+        "Capture pending"
+      ],
+      "offStatus": [
+        "cover",
+        "walkthrough",
+        "metrics",
+        "timeline",
+        "decisions",
+        "closing",
+        "Stakeholder audience",
+        "10 min",
+        "Snapshot v1 · 19 Dec 18:15",
+        "Release v2.7.0",
+        "Epic story",
+        "Synced to snapshot",
+        "Private · Never projected"
+      ]
+    }
+  },
+  "cutRoutes": {
+    "evolution": {
+      "hash": "#evolution",
+      "title": "Release history"
+    },
+    "tasks": {
+      "hash": "#tasks",
+      "title": "Task map"
+    },
+    "features": {
+      "hash": "#features",
+      "title": "Feature map"
+    }
+  },
+  "landing": {
+    "hash": "",
+    "title": "Agents write, people decide",
+    "nav": [
+      "Collapse navigation",
+      "Story",
+      "Workshop",
+      "Brief",
+      "Plan map",
+      "Task map",
+      "Feature map",
+      "Evolution",
+      "Presentation",
+      "Search and commands",
+      "Change sample scenario (now: delivery)"
+    ],
+    "header": [
+      "Back (no earlier page)",
+      "Planning pipeline",
+      "For You · Product lead · 4 need action",
+      "Agents",
+      "Focus workspace",
+      "Project team · viewing as You"
+    ],
+    "status": [
+      "Deployed · v2.7.0 (19 Dec 09:10)",
+      "Capture pending · v2.7.0",
+      "Capture pending · run the v2-team e2e",
+      "Verified · M0/M1",
+      "1 proposal pending",
+      "Next action · Blocked",
+      "Needs review",
+      "Deployed 19 Dec 09:10 · Partly deployed"
+    ],
+    "banned": [
+      "Evolution",
+      "Task map",
+      "Feature map",
+      "Version Story",
+      "Published",
+      "Reviewed",
+      "Release",
+      "Deployed",
+      "Production",
+      "Capture pending"
+    ],
+    "offStatus": [
+      "Deployed · v2.7.0 (19 Dec 09:10)",
+      "Capture pending · v2.7.0",
+      "Capture pending · run the v2-team e2e",
+      "Verified · M0/M1",
+      "1 proposal pending",
+      "Next action · Blocked",
+      "Needs review",
+      "Deployed 19 Dec 09:10 · Partly deployed"
+    ]
+  },
+  "errors": []
+}

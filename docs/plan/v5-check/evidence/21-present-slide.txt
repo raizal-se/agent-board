@@ -1,0 +1,25 @@
+scenario=planning viewer=You route=#brief
+§1 · PRODUCT
+Summary
+
+Product · Confirmed
+
+0 open questions
+Agent Board
+
+People who open the Planning pipeline Epic miss work that needs them, because For you shows at most three items and the badge counts only those. This increment makes For you a complete, grouped list, opens each item where it lives, and makes the badge count a unit we agree on.
+
+Planning pipeline · v1
+Slide 1 / 13
+Prev
+1 / 13
+Next
+Overview (G)
+Raise question
+Export .pptx
+Presenter view (P)
+Exit (Esc)
+
+--- title/aria-label/placeholder ---
+Presentation controls
+First slide

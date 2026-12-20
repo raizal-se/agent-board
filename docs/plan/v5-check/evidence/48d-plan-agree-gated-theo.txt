@@ -1,0 +1,215 @@
+scenario=planning viewer=Theo route=#plan
+Agent Board
+Story
+Workshop
+Brief
+Plan
+Scenario: planning
+PROTOTYPE
+Planning pipeline
+Plan
+For you
+Agents
+Search
+PROTOTYPE
+Viewing as Theo · Engineering
+You
+T
+PLANNING PIPELINE · PLAN CONTRACT · BRIEF V2
+Plan
+Draft
+
+For you: find and act on every pending item
+
+Agree as Engineering
+Blockers
+0
+History
+EPIC · PLAN CONTRACT
+Draft
+Planning pipeline
+
+For you: find and act on every pending item
+
+0 of 7 dimensions agreed
+
+Draft
+More
+Details
+CONTRACT DIMENSION
+Draft
+Intention
+
+needsYou caps its result at three, and the badge shows that capped length. Clicking the badge jumps to the first item. In the walkthrough rehearsal Engineering saw 3 of 15 …
+
+Needs Product + Engineering
+
+§2 Problem and why now
+Draft
+More
+Details
+CONTRACT DIMENSION
+Draft
+Outcome + Success criteria
+
+For Product, Engineering, Design and QA teammates opening a shared Epic: a teammate who opens the Epic finds and acts on every item that needs them without help. On the 15-…
+
+Needs Product + Engineering
+
+§3 Outcome and who it's for
+§7 Success criteria (expectations)
+Draft
+More
+Details
+CONTRACT DIMENSION
+Draft
+Context
+
+People who open the Planning pipeline Epic miss work that needs them, because For you shows at most three items and the badge counts only those. This increment makes For yo…
+
+Needs Product + Engineering
+
+§1 Summary
+§4 User experience and flows
+Draft
+More
+Details
+CONTRACT DIMENSION
+Draft
+Scope in / Scope out
+IN
+one derivation for the full list and preview
+opening each item where it lives
+an agreed badge counting unit
+second-role verification
+OUT
+notifications outside the board (such as push)
+read and unread state (D08)
+role-based permissions
+blocking-only filtering
+
+Needs Product + Engineering
+
+§6 Scope and exclusions
+Draft
+More
+Details
+CONTRACT DIMENSION
+Draft
+Approach
+
+Derive the full list once in needs-you.ts (D07) instead of capping at three (max ?? 3, line 58). The landing preview slices the first three entries from that same derivatio…
+
+Needs Product + Engineering
+
+§5 Technical approach
+Draft
+More
+Details
+CONTRACT DIMENSION
+Draft
+Uncertainty
+
+No blocking items.
+
+ASSUMED (4)
+Older boards load unchanged. (Theo)
+Approval permissions stay unchanged for the trusted-team pilot. (You)
+One derivation in needs-you.ts serves both the list and the preview. (Kai)
+Count each outstanding action once until the team decides. (Theo)
+
+Needs Product + Engineering
+
+§9 Assumptions
+§10 Open questions
+Draft
+More
+Details
+CONTRACT DIMENSION
+Draft
+Commitment
+
+Two-week planning and build window: week 1 covers the single derivation and full grouped list; week 2 covers the agreed badge counting unit and second-role verification. Target review with the pilot team on 8 Jan 2027.
+
+Responsible: Product (You, Ines) · Engineering (Theo, Kai) · QA (Lena)
+
+Needs Product + Engineering
+
+§8 Timeline / when
+Draft
+More
+Details
+DECISION · D07
+One rule derives the list and the preview
+
+needsYou returns every item, and the landing preview shows its first three.
+
+Theo · Engineering, You · Product
+
+Decision
+More
+Details
+DECISION · D09
+The badge opens the full list
+
+The badge click opens the grouped For-you dialog.
+
+Ines · Product design, Kai · Engineering
+
+Decision
+More
+Details
+DECISION · D08
+Reading an item leaves it outstanding
+
+An item stays in For you until it is acted on.
+
+You · Product lead, Theo · Engineering
+
+Decision
+More
+Details
+UNCLEAR ITEM · U12
+Assumed
+What does the For-you badge count?
+
+Assumed (Theo): Count each outstanding action once until the team decides.
+
+From §4 User experience and flows · Product
+
+Assumed · Theo
+More
+Details
+58%
+Auto layout
+Undo
+
+Double-click a card for full width
+
+Viewing as Theo · Engineering. For you now shows Theo’s work.
+
+--- title/aria-label/placeholder ---
+Collapse navigation
+Story
+Workshop
+Brief
+Plan
+Prototype only · Change sample scenario (now: planning)
+Back to Brief
+Navigation history
+For Theo · Engineering · 0 need action
+Agents
+Search and commands (⌘K)
+Focus workspace
+Prototype only · Viewing as Theo · Engineering
+Back to viewing as You
+Prototype only · View as (Theo)
+Confirm §7 in Brief first.
+Plan canvas. Drag cards to arrange, drag empty space to pan, wheel or pinch to zoom, F to fit.
+Open details
+Canvas
+Zoom out
+Reset zoom
+Zoom in
+Fit map (F)
+Fit map

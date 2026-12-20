@@ -1,0 +1,38 @@
+scenario=empty viewer=You route=#story
+Agent Board
+Story
+Workshop
+Brief
+Plan
+Scenario: empty
+PROTOTYPE
+Planning pipeline
+Story
+For you
+Agents
+Search
+Y
+Story
+Open Workshop
+AGENT BOARD · PLANNING PIPELINE
+Nothing to read yet
+
+Collect your materials in Workshop and generate the first Brief to create the Story.
+
+Open Workshop
+
+--- title/aria-label/placeholder ---
+Collapse navigation
+Story
+Workshop
+Brief
+Plan
+Prototype only · Change sample scenario (now: empty)
+No earlier page
+Back (no earlier page)
+Navigation history
+For You · Product lead · 0 need action
+Agents
+Search and commands (⌘K)
+Focus workspace
+Prototype only · View as (You)

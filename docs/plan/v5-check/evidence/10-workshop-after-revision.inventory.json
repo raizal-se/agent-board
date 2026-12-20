@@ -1,0 +1,482 @@
+[
+ {
+  "kind": "label",
+  "text": "Agent Board"
+ },
+ {
+  "kind": "attr",
+  "text": "Collapse navigation"
+ },
+ {
+  "kind": "attr",
+  "text": "Story"
+ },
+ {
+  "kind": "action",
+  "text": "Story"
+ },
+ {
+  "kind": "attr",
+  "text": "Workshop"
+ },
+ {
+  "kind": "action",
+  "text": "Workshop"
+ },
+ {
+  "kind": "attr",
+  "text": "Brief"
+ },
+ {
+  "kind": "action",
+  "text": "Brief"
+ },
+ {
+  "kind": "attr",
+  "text": "Plan"
+ },
+ {
+  "kind": "action",
+  "text": "Plan"
+ },
+ {
+  "kind": "attr",
+  "text": "Prototype only · Change sample scenario (now: planning)"
+ },
+ {
+  "kind": "action",
+  "text": "Scenario: planning"
+ },
+ {
+  "kind": "action",
+  "text": "Prototype"
+ },
+ {
+  "kind": "attr",
+  "text": "Back to Story"
+ },
+ {
+  "kind": "action",
+  "text": "Planning pipeline"
+ },
+ {
+  "kind": "attr",
+  "text": "Navigation history"
+ },
+ {
+  "kind": "label",
+  "text": "Workshop"
+ },
+ {
+  "kind": "attr",
+  "text": "For You · Product lead · 1 needs action"
+ },
+ {
+  "kind": "action",
+  "text": "For you"
+ },
+ {
+  "kind": "action",
+  "text": "1"
+ },
+ {
+  "kind": "attr",
+  "text": "Agents"
+ },
+ {
+  "kind": "action",
+  "text": "Agents"
+ },
+ {
+  "kind": "attr",
+  "text": "Search and commands (⌘K)"
+ },
+ {
+  "kind": "action",
+  "text": "Search"
+ },
+ {
+  "kind": "attr",
+  "text": "Focus workspace"
+ },
+ {
+  "kind": "action",
+  "text": "Y"
+ },
+ {
+  "kind": "attr",
+  "text": "Prototype only · View as (You)"
+ },
+ {
+  "kind": "label",
+  "text": "Planning pipeline · Workshop"
+ },
+ {
+  "kind": "attr",
+  "text": "Workshop scope"
+ },
+ {
+  "kind": "action",
+  "text": "Epic Workshop"
+ },
+ {
+  "kind": "action",
+  "text": "Product Workshop"
+ },
+ {
+  "kind": "action",
+  "text": "History"
+ },
+ {
+  "kind": "action",
+  "text": "Open Brief"
+ },
+ {
+  "kind": "attr",
+  "text": "Canvas tool"
+ },
+ {
+  "kind": "action",
+  "text": "Select"
+ },
+ {
+  "kind": "action",
+  "text": "Connect"
+ },
+ {
+  "kind": "attr",
+  "text": "Click one artifact, then another (C)"
+ },
+ {
+  "kind": "action",
+  "text": "Note"
+ },
+ {
+  "kind": "action",
+  "text": "Screenshot"
+ },
+ {
+  "kind": "action",
+  "text": "Attach"
+ },
+ {
+  "kind": "attr",
+  "text": "Workshop canvas. Drag to move, double-click to open, F to fit."
+ },
+ {
+  "kind": "action",
+  "text": "Badge evidence · 3"
+ },
+ {
+  "kind": "attr",
+  "text": "Document: Handoff pilot · Implementation roadmap"
+ },
+ {
+  "kind": "label",
+  "text": "Document"
+ },
+ {
+  "kind": "label",
+  "text": "Checked"
+ },
+ {
+  "kind": "attr",
+  "text": "Display mode"
+ },
+ {
+  "kind": "attr",
+  "text": "Show compact"
+ },
+ {
+  "kind": "action",
+  "text": "C"
+ },
+ {
+  "kind": "attr",
+  "text": "Show preview"
+ },
+ {
+  "kind": "action",
+  "text": "P"
+ },
+ {
+  "kind": "attr",
+  "text": "Show expanded"
+ },
+ {
+  "kind": "action",
+  "text": "E"
+ },
+ {
+  "kind": "attr",
+  "text": "Open full screen"
+ },
+ {
+  "kind": "heading",
+  "text": "Handoff pilot · Implementation roadmap"
+ },
+ {
+  "kind": "label",
+  "text": "…"
+ },
+ {
+  "kind": "label",
+  "text": "You"
+ },
+ {
+  "kind": "attr",
+  "text": "Screenshot: Epic board · For you 3"
+ },
+ {
+  "kind": "label",
+  "text": "Screenshot"
+ },
+ {
+  "kind": "label",
+  "text": "Product · rev 2"
+ },
+ {
+  "kind": "label",
+  "text": "Theo"
+ },
+ {
+  "kind": "attr",
+  "text": "Finding: Where the preview hides items · Agent finding"
+ },
+ {
+  "kind": "label",
+  "text": "Finding"
+ },
+ {
+  "kind": "action",
+  "text": "Handoff pilot · Implementation roadmap"
+ },
+ {
+  "kind": "label",
+  "text": "Theo’s agent ·"
+ },
+ {
+  "kind": "attr",
+  "text": "Prototype: Approve, change, Still OK · flow"
+ },
+ {
+  "kind": "label",
+  "text": "Prototype"
+ },
+ {
+  "kind": "label",
+  "text": "Ines"
+ },
+ {
+  "kind": "attr",
+  "text": "Deck: Walkthrough rehearsal · findings"
+ },
+ {
+  "kind": "label",
+  "text": "Deck"
+ },
+ {
+  "kind": "heading",
+  "text": "Walkthrough rehearsal · findings"
+ },
+ {
+  "kind": "attr",
+  "text": "Previous slide"
+ },
+ {
+  "kind": "label",
+  "text": "Slide 1 of 3"
+ },
+ {
+  "kind": "attr",
+  "text": "Next slide"
+ },
+ {
+  "kind": "action",
+  "text": "Pin question"
+ },
+ {
+  "kind": "action",
+  "text": "1 open"
+ },
+ {
+  "kind": "attr",
+  "text": "Open discussions"
+ },
+ {
+  "kind": "attr",
+  "text": "Note: Badge count note"
+ },
+ {
+  "kind": "label",
+  "text": "Note"
+ },
+ {
+  "kind": "label",
+  "text": "Not checked"
+ },
+ {
+  "kind": "heading",
+  "text": "Badge count note"
+ },
+ {
+  "kind": "label",
+  "text": "Blocks"
+ },
+ {
+  "kind": "attr",
+  "text": "Finding: The plan approval falls off the list"
+ },
+ {
+  "kind": "action",
+  "text": "Accept"
+ },
+ {
+  "kind": "action",
+  "text": "Dismiss"
+ },
+ {
+  "kind": "action",
+  "text": "Discuss"
+ },
+ {
+  "kind": "label",
+  "text": "Theo’s agent"
+ },
+ {
+  "kind": "attr",
+  "text": "Finding: The badge click skips the list"
+ },
+ {
+  "kind": "action",
+  "text": "·"
+ },
+ {
+  "kind": "attr",
+  "text": "Unlabeled connection"
+ },
+ {
+  "kind": "action",
+  "text": "supports"
+ },
+ {
+  "kind": "attr",
+  "text": "Connection: supports"
+ },
+ {
+  "kind": "action",
+  "text": "cites"
+ },
+ {
+  "kind": "attr",
+  "text": "Connection: cites"
+ },
+ {
+  "kind": "label",
+  "text": "1 selected"
+ },
+ {
+  "kind": "action",
+  "text": "Summarize"
+ },
+ {
+  "kind": "action",
+  "text": "Compare"
+ },
+ {
+  "kind": "attr",
+  "text": "Select two or more"
+ },
+ {
+  "kind": "action",
+  "text": "Investigate"
+ },
+ {
+  "kind": "action",
+  "text": "Organize"
+ },
+ {
+  "kind": "action",
+  "text": "Ask AI"
+ },
+ {
+  "kind": "action",
+  "text": "−"
+ },
+ {
+  "kind": "attr",
+  "text": "Zoom out"
+ },
+ {
+  "kind": "label",
+  "text": "80%"
+ },
+ {
+  "kind": "action",
+  "text": "+"
+ },
+ {
+  "kind": "attr",
+  "text": "Zoom in"
+ },
+ {
+  "kind": "action",
+  "text": "Fit"
+ },
+ {
+  "kind": "attr",
+  "text": "Workshop details"
+ },
+ {
+  "kind": "action",
+  "text": "Inspect"
+ },
+ {
+  "kind": "action",
+  "text": "2"
+ },
+ {
+  "kind": "label",
+  "text": "docs/demo/v2-01-epic-board.png"
+ },
+ {
+  "kind": "action",
+  "text": "Mark Not checked"
+ },
+ {
+  "kind": "action",
+  "text": "Compare revisions"
+ },
+ {
+  "kind": "label",
+  "text": "Display"
+ },
+ {
+  "kind": "action",
+  "text": "Compact"
+ },
+ {
+  "kind": "action",
+  "text": "Preview"
+ },
+ {
+  "kind": "action",
+  "text": "Expanded"
+ },
+ {
+  "kind": "action",
+  "text": "Full screen"
+ },
+ {
+  "kind": "label",
+  "text": "Discussions"
+ },
+ {
+  "kind": "attr",
+  "text": "Discussion text"
+ },
+ {
+  "kind": "action",
+  "text": "Start discussion"
+ }
+]

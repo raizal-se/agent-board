@@ -1,0 +1,217 @@
+{
+  "base": "http://127.0.0.1:4763/v5/",
+  "at": "2026-12-20T11:45:38.971Z",
+  "pages": {
+    "story": {
+      "hash": "#story",
+      "title": "For you: find and act on every pending item",
+      "nav": [
+        "Collapse navigation",
+        "Story",
+        "Workshop",
+        "Brief",
+        "Plan",
+        "Prototype only · Change sample scenario (now: planning)"
+      ],
+      "header": [
+        "Back (no earlier page)",
+        "Planning pipeline",
+        "For You · Product lead · 3 need action",
+        "Agents",
+        "Search and commands (⌘K)",
+        "Focus workspace",
+        "Prototype only · View as (You)"
+      ],
+      "status": [
+        "Prototype",
+        "Up to date"
+      ],
+      "banned": [
+        "Waiting on"
+      ],
+      "offStatus": [
+        "Prototype"
+      ]
+    },
+    "workshop": {
+      "hash": "#workshop",
+      "title": "For you: find and act on every pending item",
+      "nav": [
+        "Collapse navigation",
+        "Story",
+        "Workshop",
+        "Brief",
+        "Plan",
+        "Prototype only · Change sample scenario (now: planning)"
+      ],
+      "header": [
+        "Back to Story",
+        "Planning pipeline",
+        "For You · Product lead · 3 need action",
+        "Agents",
+        "Search and commands (⌘K)",
+        "Focus workspace",
+        "Prototype only · View as (You)"
+      ],
+      "status": [
+        "Prototype",
+        "Product · rev 1",
+        "Interactive"
+      ],
+      "banned": [],
+      "offStatus": [
+        "Prototype",
+        "Product · rev 1",
+        "Interactive"
+      ]
+    },
+    "brief": {
+      "hash": "#brief",
+      "title": "For you: find and act on every pending item",
+      "nav": [
+        "Collapse navigation",
+        "Story",
+        "Workshop",
+        "Brief",
+        "Plan",
+        "Prototype only · Change sample scenario (now: planning)"
+      ],
+      "header": [
+        "Back to Story",
+        "Planning pipeline",
+        "For You · Product lead · 3 need action",
+        "Agents",
+        "Search and commands (⌘K)",
+        "Focus workspace",
+        "Prototype only · View as (You)"
+      ],
+      "status": [
+        "Prototype",
+        "Product",
+        "Confirmed",
+        "Blocks",
+        "Engineering",
+        "QA",
+        "Generated",
+        "Checked",
+        "Not checked"
+      ],
+      "banned": [],
+      "offStatus": [
+        "Prototype",
+        "Product",
+        "Engineering",
+        "QA",
+        "Generated"
+      ]
+    },
+    "plan": {
+      "hash": "#plan",
+      "title": "Plan",
+      "nav": [
+        "Collapse navigation",
+        "Story",
+        "Workshop",
+        "Brief",
+        "Plan",
+        "Prototype only · Change sample scenario (now: planning)"
+      ],
+      "header": [
+        "Back to Story",
+        "Planning pipeline",
+        "For You · Product lead · 3 need action",
+        "Agents",
+        "Search and commands (⌘K)",
+        "Focus workspace",
+        "Prototype only · View as (You)"
+      ],
+      "status": [
+        "Prototype",
+        "Draft",
+        "Agreed",
+        "Blocks"
+      ],
+      "banned": [],
+      "offStatus": [
+        "Prototype"
+      ]
+    },
+    "presentation": {
+      "hash": "#presentation",
+      "title": "For you: find and act on every pending item",
+      "nav": [
+        "Collapse navigation",
+        "Story",
+        "Workshop",
+        "Brief",
+        "Plan",
+        "Prototype only · Change sample scenario (now: planning)"
+      ],
+      "header": [
+        "Back (no earlier page)",
+        "Planning pipeline",
+        "For You · Product lead · 3 need action",
+        "Agents",
+        "Search and commands (⌘K)",
+        "Focus workspace",
+        "Prototype only · View as (You)"
+      ],
+      "status": [
+        "Prototype",
+        "Up to date"
+      ],
+      "banned": [
+        "Waiting on"
+      ],
+      "offStatus": [
+        "Prototype"
+      ]
+    }
+  },
+  "cutRoutes": {
+    "evolution": {
+      "hash": "#evolution",
+      "title": "For you: find and act on every pending item"
+    },
+    "tasks": {
+      "hash": "#tasks",
+      "title": "For you: find and act on every pending item"
+    },
+    "features": {
+      "hash": "#features",
+      "title": "For you: find and act on every pending item"
+    }
+  },
+  "landing": {
+    "hash": "",
+    "title": "For you: find and act on every pending item",
+    "nav": [
+      "Collapse navigation",
+      "Story",
+      "Workshop",
+      "Brief",
+      "Plan",
+      "Prototype only · Change sample scenario (now: planning)"
+    ],
+    "header": [
+      "Back (no earlier page)",
+      "Planning pipeline",
+      "For You · Product lead · 3 need action",
+      "Agents",
+      "Search and commands (⌘K)",
+      "Focus workspace",
+      "Prototype only · View as (You)"
+    ],
+    "status": [
+      "Prototype",
+      "Up to date"
+    ],
+    "banned": [
+      "Waiting on"
+    ],
+    "offStatus": [
+      "Prototype"
+    ]
+  },
+  "errors": []
+}

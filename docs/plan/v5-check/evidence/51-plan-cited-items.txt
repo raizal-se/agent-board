@@ -1,0 +1,141 @@
+scenario=planning viewer=You route=#plan
+Agent Board
+Story
+Workshop
+Brief
+Plan
+Scenario: planning
+PROTOTYPE
+Planning pipeline
+Plan
+For you
+1
+Agents
+Search
+Y
+PLANNING PIPELINE · PLAN CONTRACT · BRIEF V1
+Plan
+Draft
+
+For you: find and act on every pending item
+
+Agree as Product
+Blockers
+3
+History
+EPIC · PLAN CONTRACT
+Draft
+Planning pipeline
+Draft
+CONTRACT DIMENSION
+Draft
+Intention
+§2 Problem and why now
+Draft
+CONTRACT DIMENSION
+Draft
+Outcome + Success criteria
+§3 Outcome and who it's for
+§7 Success criteria (expectations)
+Draft
+CONTRACT DIMENSION
+Draft
+Context
+§1 Summary
+§4 User experience and flows
+Draft
+CONTRACT DIMENSION
+Draft
+Scope in / Scope out
+IN
+one derivation for the full list and preview
+opening each item where it lives
+an agreed badge counting unit
+second-role verification
+OUT
+notifications outside the board (such as push)
+read and unread state (D08)
+role-based permissions
+blocking-only filtering
+§6 Scope and exclusions
+Draft
+CONTRACT DIMENSION
+Draft
+Approach
+§5 Technical approach
+Draft
+CONTRACT DIMENSION
+Draft
+Uncertainty
+BLOCKS (3)
+U12: What does the For-you badge count?
+Q2: Does the preview reuse the same sort order as the full list?
+Q3: Who checks the count on the second board?
+ASSUMED (3)
+Older boards load unchanged. (Theo)
+Approval permissions stay unchanged for the trusted-team pilot. (You)
+One derivation in needs-you.ts serves both the list and the preview. (Kai)
+§9 Assumptions
+§10 Open questions
+Draft
+CONTRACT DIMENSION
+Draft
+Commitment
+§8 Timeline / when
+Draft
+DECISION · D07
+One rule derives the list and the preview
+Decision
+DECISION · D09
+The badge opens the full list
+Decision
+DECISION · D08
+Reading an item leaves it outstanding
+Decision
+UNCLEAR ITEM · U12
+Blocks
+What does the For-you badge count?
+Each action once
+Agent suggestion
+Each row once
+Blocking actions only
+Blocks
+UNCLEAR ITEM · Q2
+Blocks
+Does the preview reuse the same sort order as the full list?
+Blocks
+UNCLEAR ITEM · Q3
+Blocks
+Who checks the count on the second board?
+Blocks
+54%
+Auto layout
+Undo
+
+Double-click a card for full width
+
+Raised Q3 (Blocks) on §7.
+
+--- title/aria-label/placeholder ---
+Collapse navigation
+Story
+Workshop
+Brief
+Plan
+Prototype only · Change sample scenario (now: planning)
+Back to Brief
+Navigation history
+For You · Product lead · 1 needs action
+Agents
+Search and commands (⌘K)
+Focus workspace
+Prototype only · View as (You)
+Resolve U12, Q2, Q3 first.
+Plan canvas. Drag cards to arrange, drag empty space to pan, wheel or pinch to zoom, F to fit.
+Open details
+Canvas
+Zoom out
+Reset zoom
+Zoom in
+Fit map (F)
+Fit map

@@ -1,0 +1,27 @@
+scenario=planning viewer=Lena route=#brief
+§2 · PRODUCT
+Problem and why now
+
+Product · Confirmed
+
+1 open question
+Agent Board
+
+needsYou caps its result at three, and the badge shows that capped length. Clicking the badge jumps to the first item.
+
+In the walkthrough rehearsal Engineering saw 3 of 15 grouped actions, and a pending plan approval was never shown.
+Fixing this now removes the main handoff failure before the pilot expands.
+Planning pipeline · v1
+Slide 2 / 13
+Prev
+2 / 13
+Next
+Overview (G)
+Raise question
+Export .pptx
+Presenter view (P)
+Exit (Esc)
+Raised Q2 (Blocks) on Problem and why now
+
+--- title/aria-label/placeholder ---
+Presentation controls

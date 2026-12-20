@@ -1,0 +1,214 @@
+[
+ {
+  "kind": "label",
+  "text": "Agent Board"
+ },
+ {
+  "kind": "attr",
+  "text": "Collapse navigation"
+ },
+ {
+  "kind": "attr",
+  "text": "Story"
+ },
+ {
+  "kind": "action",
+  "text": "Story"
+ },
+ {
+  "kind": "attr",
+  "text": "Workshop"
+ },
+ {
+  "kind": "action",
+  "text": "Workshop"
+ },
+ {
+  "kind": "attr",
+  "text": "Brief"
+ },
+ {
+  "kind": "action",
+  "text": "Brief"
+ },
+ {
+  "kind": "attr",
+  "text": "Plan"
+ },
+ {
+  "kind": "action",
+  "text": "Plan"
+ },
+ {
+  "kind": "attr",
+  "text": "Prototype only · Change sample scenario (now: changed)"
+ },
+ {
+  "kind": "action",
+  "text": "Scenario: changed"
+ },
+ {
+  "kind": "action",
+  "text": "Prototype"
+ },
+ {
+  "kind": "attr",
+  "text": "No earlier page"
+ },
+ {
+  "kind": "attr",
+  "text": "Back (no earlier page)"
+ },
+ {
+  "kind": "action",
+  "text": "Planning pipeline"
+ },
+ {
+  "kind": "attr",
+  "text": "Navigation history"
+ },
+ {
+  "kind": "label",
+  "text": "Story"
+ },
+ {
+  "kind": "attr",
+  "text": "For Ines · Product design · 2 need action"
+ },
+ {
+  "kind": "action",
+  "text": "For you"
+ },
+ {
+  "kind": "action",
+  "text": "2"
+ },
+ {
+  "kind": "attr",
+  "text": "Agents"
+ },
+ {
+  "kind": "action",
+  "text": "Agents"
+ },
+ {
+  "kind": "attr",
+  "text": "Search and commands (⌘K)"
+ },
+ {
+  "kind": "action",
+  "text": "Search"
+ },
+ {
+  "kind": "attr",
+  "text": "Focus workspace"
+ },
+ {
+  "kind": "attr",
+  "text": "Prototype only · Viewing as Ines · Product design"
+ },
+ {
+  "kind": "label",
+  "text": "Prototype"
+ },
+ {
+  "kind": "label",
+  "text": "Viewing as"
+ },
+ {
+  "kind": "label",
+  "text": "Ines"
+ },
+ {
+  "kind": "label",
+  "text": "· Product design"
+ },
+ {
+  "kind": "attr",
+  "text": "Back to viewing as You"
+ },
+ {
+  "kind": "action",
+  "text": "You"
+ },
+ {
+  "kind": "action",
+  "text": "I"
+ },
+ {
+  "kind": "attr",
+  "text": "Prototype only · View as (Ines)"
+ },
+ {
+  "kind": "label",
+  "text": "Out of date"
+ },
+ {
+  "kind": "action",
+  "text": "Update Story"
+ },
+ {
+  "kind": "action",
+  "text": "History"
+ },
+ {
+  "kind": "action",
+  "text": "Open Brief"
+ },
+ {
+  "kind": "attr",
+  "text": "Before and after of the Epic board For you list"
+ },
+ {
+  "kind": "label",
+  "text": "Epic board"
+ },
+ {
+  "kind": "label",
+  "text": "For you 3"
+ },
+ {
+  "kind": "label",
+  "text": "Question on header count"
+ },
+ {
+  "kind": "label",
+  "text": "Question on preview rows"
+ },
+ {
+  "kind": "label",
+  "text": "Question on mobile drawer"
+ },
+ {
+  "kind": "label",
+  "text": "→"
+ },
+ {
+  "kind": "label",
+  "text": "For you 15"
+ },
+ {
+  "kind": "label",
+  "text": "· opens directly"
+ },
+ {
+  "kind": "label",
+  "text": "Sign-off waiting"
+ },
+ {
+  "kind": "label",
+  "text": "Header count question"
+ },
+ {
+  "kind": "label",
+  "text": "· all listed"
+ },
+ {
+  "kind": "label",
+  "text": "13 more grouped items"
+ },
+ {
+  "kind": "action",
+  "text": "0 questions still open"
+ }
+]

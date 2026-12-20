@@ -1,0 +1,66 @@
+[
+ {
+  "kind": "label",
+  "text": "§2 · Product"
+ },
+ {
+  "kind": "heading",
+  "text": "Problem and why now"
+ },
+ {
+  "kind": "label",
+  "text": "Product · Confirmed"
+ },
+ {
+  "kind": "label",
+  "text": "1 open question"
+ },
+ {
+  "kind": "label",
+  "text": "Agent Board"
+ },
+ {
+  "kind": "label",
+  "text": "Planning pipeline · v1"
+ },
+ {
+  "kind": "label",
+  "text": "Slide 2 / 13"
+ },
+ {
+  "kind": "attr",
+  "text": "Presentation controls"
+ },
+ {
+  "kind": "action",
+  "text": "Prev"
+ },
+ {
+  "kind": "label",
+  "text": "2 / 13"
+ },
+ {
+  "kind": "action",
+  "text": "Next"
+ },
+ {
+  "kind": "action",
+  "text": "Overview (G)"
+ },
+ {
+  "kind": "action",
+  "text": "Raise question"
+ },
+ {
+  "kind": "action",
+  "text": "Export .pptx"
+ },
+ {
+  "kind": "action",
+  "text": "Presenter view (P)"
+ },
+ {
+  "kind": "action",
+  "text": "Exit (Esc)"
+ }
+]

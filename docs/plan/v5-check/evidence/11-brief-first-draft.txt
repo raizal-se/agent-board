@@ -1,0 +1,258 @@
+scenario=empty viewer=You route=#brief
+Agent Board
+Story
+Workshop
+Brief
+Plan
+Scenario: empty
+PROTOTYPE
+Planning pipeline
+Brief
+For you
+6
+Agents
+Search
+Y
+PLANNING PIPELINE · BRIEF
+For you: find and act on every pending item
+
+Brief v1 · from 2 Checked sources (19 Dec 10:48)
+
+Present
+History
+0 of 9 owned sections confirmed
+SECTIONS
+1
+Summary
+Draft
+2
+Problem and why now
+Draft
+3
+Outcome and who it's for
+Draft
+4
+User experience and flows
+Draft
+5
+Technical approach
+Draft
+6
+Scope and exclusions
+Draft
+7
+Success criteria (expectations)
+Draft
+8
+Timeline / when
+Draft
+9
+Assumptions
+Draft
+10
+Open questions
+11
+Sources
+01
+Summary
+Product
+Draft
+
+People who open the Planning pipeline Epic miss work that needs them, because For you shows at most three items and the badge counts only those. This increment makes For you a complete, grouped list, opens each item where it lives, and makes the badge count a unit we agree on.
+
+SOURCES
+Handoff pilot · Implementation roadmap “An engineer opens the board, sees a short list of questions and cannot tell whether a plan…”
+Confirm
+Edit
+Comment
+Raise question
+Ask agent
+Details
+02
+Problem and why now
+Product
+Draft
+
+needsYou caps its result at three, and the badge shows that capped length. Clicking the badge jumps to the first item. In the walkthrough rehearsal Engineering saw 3 of 15 grouped actions, and a pending plan approval was never shown. Fixing this now removes the main handoff failure before the pilot expands.
+
+SOURCES
+Epic board · For you 3 “The badge reads For you 3 and Needs you lists three rows.”
+Confirm
+Edit
+Comment
+Raise question
+Ask agent
+Details
+03
+Outcome and who it's for
+Product
+Draft
+
+For Product, Engineering, Design and QA teammates opening a shared Epic: a teammate who opens the Epic finds and acts on every item that needs them without help.
+
+SOURCES
+Handoff pilot · Implementation roadmap “An engineer opens the board, sees a short list of questions and cannot tell whether a plan…”
+Confirm
+Edit
+Comment
+Raise question
+Ask agent
+Details
+04
+User experience and flows
+Product
+Draft
+
+The badge opens For you as a grouped list. Each row opens its object directly so the person can act where it lives. The landing preview still shows the first three items, while the badge shows the full total in the agreed unit.
+
+Today: badge stops at For you 3
+Badge opens the grouped For-you list
+PLAN REVIEW
+Each row opens its object directly
+BADGE TOTAL
+?
+Badge counts …
+Select a step to inspect its source or discuss it. Screenshots: Agent Board screen · demo data · captured 15 Dec (f8a6fdc).
+SOURCES
+Handoff pilot · Implementation roadmap “An engineer opens the board, sees a short list of questions and cannot tell whether a plan…”
+Epic board · For you 3 “The badge reads For you 3 and Needs you lists three rows.”
+Confirm
+Edit
+Comment
+Raise question
+Ask agent
+Details
+05
+Technical approach
+Engineering
+Draft
+
+Derive the full list once in needs-you.ts (D07) instead of capping at three (max ?? 3, line 58). The landing preview slices the first three entries from that same derivation, and EpicBoard passes the full count to the badge so the preview, list and badge cannot drift apart. Older boards load unchanged.
+
+SOURCES
+Handoff pilot · Implementation roadmap “An engineer opens the board, sees a short list of questions and cannot tell whether a plan…”
+Epic board · For you 3 “The badge reads For you 3 and Needs you lists three rows.”
+Propose change
+Comment
+Raise question
+Ask agent
+Details
+06
+Scope and exclusions
+Product
+Draft
+
+In scope: one derivation for the full list and preview, opening each item where it lives, an agreed badge counting unit, and second-role verification. Out of scope: notifications outside the board (such as push), read and unread state (D08), role-based permissions, and blocking-only filtering.
+
+SOURCES
+Handoff pilot · Implementation roadmap “An engineer opens the board, sees a short list of questions and cannot tell whether a plan…”
+Confirm
+Edit
+Comment
+Raise question
+Ask agent
+Details
+07
+Success criteria (expectations)
+QA
+Draft
+
+On the 15-action fixture, every action is reachable from For you. The badge equals the list total in the agreed unit for both Product and Engineering. A plan approval is never hidden behind questions. Keyboard and phone both work.
+
+SOURCES
+Handoff pilot · Implementation roadmap “An engineer opens the board, sees a short list of questions and cannot tell whether a plan…”
+Propose change
+Comment
+Raise question
+Ask agent
+Details
+08
+Timeline / when
+Engineering
+Draft
+
+Two-week planning and build window: week 1 covers the single derivation and full grouped list; week 2 covers the agreed badge counting unit and second-role verification. Target review with the pilot team on 8 Jan 2027.
+
+SOURCES
+Handoff pilot · Implementation roadmap “An engineer opens the board, sees a short list of questions and cannot tell whether a plan…”
+Propose change
+Comment
+Raise question
+Ask agent
+Details
+09
+Assumptions
+Product
+Draft
+
+Older boards load unchanged (owner: Theo). Approval permissions stay unchanged for the trusted-team pilot (owner: You). One derivation in needs-you.ts serves both the list and the preview (owner: Kai).
+
+Older boards load unchanged. · Owner: Theo
+Approval permissions stay unchanged for the trusted-team pilot. · Owner: You
+One derivation in needs-you.ts serves both the list and the preview. · Owner: Kai
+SOURCES
+Handoff pilot · Implementation roadmap “An engineer opens the board, sees a short list of questions and cannot tell whether a plan…”
+Epic board · For you 3 “The badge reads For you 3 and Needs you lists three rows.”
+Confirm
+Edit
+Comment
+Raise question
+Ask agent
+Details
+10
+Open questions
+
+No open questions right now.
+
+11
+Sources
+SOURCE	STATUS	ADDED BY
+Handoff pilot · Implementation roadmap	Checked	You
+Epic board · For you 3	Checked	Theo
+Where the preview hides items · Agent finding	Not checked	Theo’s agent
+§1 · PRODUCT · DRAFT
+Summary
+OWNERSHIP
+
+Owned by Product.
+
+Confirm as Product
+SOURCES
+Handoff pilot · Implementation roadmap “An engineer opens the board, sees a short list of questions and cannot tell whether a plan…”
+COMMENTS
+
+No comments yet.
+
+Add comment
+
+--- title/aria-label/placeholder ---
+Collapse navigation
+Story
+Workshop
+Brief
+Plan
+Prototype only · Change sample scenario (now: empty)
+Back to Workshop
+Navigation history
+For You · Product lead · 6 need action
+Agents
+Search and commands (⌘K)
+Focus workspace
+Prototype only · View as (You)
+Brief sections
+Collapse sections
+Summary · Product · Draft
+Problem and why now · Product · Draft
+Outcome and who it's for · Product · Draft
+User experience and flows · Product · Draft
+Technical approach · Engineering · Draft
+Scope and exclusions · Product · Draft
+Success criteria (expectations) · QA · Draft
+Timeline / when · Engineering · Draft
+Assumptions · Product · Draft
+Open questions
+Sources
+Handoff pilot · Implementation roadmap
+Epic board · For you 3
+Illustrated flow
+Section details

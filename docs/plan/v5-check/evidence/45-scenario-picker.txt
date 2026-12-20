@@ -1,0 +1,86 @@
+scenario=planning viewer=You route=(none)
+Agent Board
+Story
+Workshop
+Brief
+Plan
+Scenario: planning
+PROTOTYPE
+Planning pipeline
+Story
+For you
+1
+Agents
+Search
+Y
+Up to date
+Based on Brief v1
+History
+Open Brief
+Everyone who opens the Epic sees all the work waiting for them.
+
+On Tuesday morning Theo opens the board and sees "For you 3". The sidebar lists three rows, and clicking the badge jumps straight to the first one. Nothing on screen hints that twelve more items are waiting behind them, including an approval that needs his sign-off.
+
+Today: the badge stops at 3 and hides the rest of the queue.
+
+After this change, Theo opens the same board and the badge shows the full count. Clicking it opens one grouped list of every waiting item, and each row takes him straight to where he can act. An item stays in the list until he finishes it—merely opening it never clears it.
+
+Epic board
+For you 3
+Question on header count
+Question on preview rows
+Question on mobile drawer
+
+12 more waiting items stay out of sight.
+
+→
+Epic board
+For you 15
+Sign-off waiting · opens directly
+Header count question · opens directly
+13 more grouped items · all listed
+
+Every waiting item is visible until acted on.
+
+The same screen after: full count on the badge and every waiting item in one grouped list.
+
+In our latest rehearsal, Theo’s team saw only 3 of 15 waiting actions and missed a pending approval altogether. Fixing the count and the list removes the main handoff miss before more teams join the pilot.
+
+We are not adding alerts outside the board, read or unread states, role-based permissions, or a separate filter for urgent items.
+
+Target review with the pilot team is 8 Jan 2027, following a two-week build window.
+
+1 question still open
+
+Scenario picker (Prototype only)
+
+Choose a sample starting point. Switching resets simulated edits in this tab.
+
+Prototype only · current scenario: planning
+
+Empty board
+Start the Planning pipeline Epic from your own sources in Workshop.
+Planning
+Brief v1 is confirmed; U12 is the only blocker before Plan agreement.
+Agreed
+Brief v1 and Plan are agreed by Product and Engineering.
+Changed after agreement
+§4 changed after agreement, so only Context needs re-agreement.
+
+--- title/aria-label/placeholder ---
+Collapse navigation
+Story
+Workshop
+Brief
+Plan
+Prototype only · Change sample scenario (now: planning)
+No earlier page
+Back (no earlier page)
+Navigation history
+For You · Product lead · 1 needs action
+Agents
+Search and commands (⌘K)
+Focus workspace
+Prototype only · View as (You)
+Before and after of the Epic board For you list
+Close

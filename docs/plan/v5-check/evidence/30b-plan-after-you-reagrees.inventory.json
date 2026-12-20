@@ -1,0 +1,354 @@
+[
+ {
+  "kind": "label",
+  "text": "Agent Board"
+ },
+ {
+  "kind": "attr",
+  "text": "Collapse navigation"
+ },
+ {
+  "kind": "attr",
+  "text": "Story"
+ },
+ {
+  "kind": "action",
+  "text": "Story"
+ },
+ {
+  "kind": "attr",
+  "text": "Workshop"
+ },
+ {
+  "kind": "action",
+  "text": "Workshop"
+ },
+ {
+  "kind": "attr",
+  "text": "Brief"
+ },
+ {
+  "kind": "action",
+  "text": "Brief"
+ },
+ {
+  "kind": "attr",
+  "text": "Plan"
+ },
+ {
+  "kind": "action",
+  "text": "Plan"
+ },
+ {
+  "kind": "attr",
+  "text": "Prototype only · Change sample scenario (now: agreed)"
+ },
+ {
+  "kind": "action",
+  "text": "Scenario: agreed"
+ },
+ {
+  "kind": "action",
+  "text": "Prototype"
+ },
+ {
+  "kind": "attr",
+  "text": "Back to Brief"
+ },
+ {
+  "kind": "action",
+  "text": "Planning pipeline"
+ },
+ {
+  "kind": "attr",
+  "text": "Navigation history"
+ },
+ {
+  "kind": "label",
+  "text": "Plan"
+ },
+ {
+  "kind": "attr",
+  "text": "For You · Product lead · 1 needs action"
+ },
+ {
+  "kind": "action",
+  "text": "For you"
+ },
+ {
+  "kind": "action",
+  "text": "1"
+ },
+ {
+  "kind": "attr",
+  "text": "Agents"
+ },
+ {
+  "kind": "action",
+  "text": "Agents"
+ },
+ {
+  "kind": "attr",
+  "text": "Search and commands (⌘K)"
+ },
+ {
+  "kind": "action",
+  "text": "Search"
+ },
+ {
+  "kind": "attr",
+  "text": "Focus workspace"
+ },
+ {
+  "kind": "action",
+  "text": "Y"
+ },
+ {
+  "kind": "attr",
+  "text": "Prototype only · View as (You)"
+ },
+ {
+  "kind": "heading",
+  "text": "Plan"
+ },
+ {
+  "kind": "label",
+  "text": "Changed"
+ },
+ {
+  "kind": "action",
+  "text": "Blockers"
+ },
+ {
+  "kind": "action",
+  "text": "0"
+ },
+ {
+  "kind": "action",
+  "text": "History"
+ },
+ {
+  "kind": "attr",
+  "text": "Plan canvas. Drag cards to arrange, drag empty space to pan, wheel or pinch to zoom, F to fit."
+ },
+ {
+  "kind": "label",
+  "text": "Epic · Plan Contract"
+ },
+ {
+  "kind": "attr",
+  "text": "Open details"
+ },
+ {
+  "kind": "label",
+  "text": "6 of 7 dimensions agreed"
+ },
+ {
+  "kind": "action",
+  "text": "More"
+ },
+ {
+  "kind": "action",
+  "text": "Details"
+ },
+ {
+  "kind": "label",
+  "text": "Contract dimension"
+ },
+ {
+  "kind": "label",
+  "text": "Agreed"
+ },
+ {
+  "kind": "action",
+  "text": "Intention"
+ },
+ {
+  "kind": "action",
+  "text": "§2 Problem and why now"
+ },
+ {
+  "kind": "label",
+  "text": "Brief v1"
+ },
+ {
+  "kind": "action",
+  "text": "Outcome + Success criteria"
+ },
+ {
+  "kind": "action",
+  "text": "§7 Success criteria (expectations)"
+ },
+ {
+  "kind": "action",
+  "text": "Context"
+ },
+ {
+  "kind": "action",
+  "text": "§1 Summary"
+ },
+ {
+  "kind": "action",
+  "text": "§4 User experience and flows"
+ },
+ {
+  "kind": "action",
+  "text": "Scope in / Scope out"
+ },
+ {
+  "kind": "label",
+  "text": "In"
+ },
+ {
+  "kind": "label",
+  "text": "an agreed badge counting unit"
+ },
+ {
+  "kind": "label",
+  "text": "second-role verification"
+ },
+ {
+  "kind": "label",
+  "text": "Out"
+ },
+ {
+  "kind": "label",
+  "text": "read and unread state (D08)"
+ },
+ {
+  "kind": "label",
+  "text": "role-based permissions"
+ },
+ {
+  "kind": "label",
+  "text": "blocking-only filtering"
+ },
+ {
+  "kind": "action",
+  "text": "§6 Scope and exclusions"
+ },
+ {
+  "kind": "action",
+  "text": "Approach"
+ },
+ {
+  "kind": "action",
+  "text": "§5 Technical approach"
+ },
+ {
+  "kind": "action",
+  "text": "Uncertainty"
+ },
+ {
+  "kind": "label",
+  "text": "No blocking items."
+ },
+ {
+  "kind": "label",
+  "text": "Assumed (3)"
+ },
+ {
+  "kind": "label",
+  "text": "Older boards load unchanged."
+ },
+ {
+  "kind": "label",
+  "text": "(Theo)"
+ },
+ {
+  "kind": "label",
+  "text": "(You)"
+ },
+ {
+  "kind": "label",
+  "text": "(Kai)"
+ },
+ {
+  "kind": "action",
+  "text": "§9 Assumptions"
+ },
+ {
+  "kind": "action",
+  "text": "§10 Open questions"
+ },
+ {
+  "kind": "action",
+  "text": "Commitment"
+ },
+ {
+  "kind": "label",
+  "text": "Responsible:"
+ },
+ {
+  "kind": "action",
+  "text": "§8 Timeline / when"
+ },
+ {
+  "kind": "label",
+  "text": "Decision · D07"
+ },
+ {
+  "kind": "label",
+  "text": "Decision"
+ },
+ {
+  "kind": "label",
+  "text": "Decision · D09"
+ },
+ {
+  "kind": "label",
+  "text": "Decision · D08"
+ },
+ {
+  "kind": "label",
+  "text": "Decision · U12"
+ },
+ {
+  "kind": "label",
+  "text": "Answered"
+ },
+ {
+  "kind": "label",
+  "text": "Answered: Each action once"
+ },
+ {
+  "kind": "attr",
+  "text": "Canvas"
+ },
+ {
+  "kind": "attr",
+  "text": "Zoom out"
+ },
+ {
+  "kind": "action",
+  "text": "56%"
+ },
+ {
+  "kind": "attr",
+  "text": "Reset zoom"
+ },
+ {
+  "kind": "attr",
+  "text": "Zoom in"
+ },
+ {
+  "kind": "attr",
+  "text": "Fit map (F)"
+ },
+ {
+  "kind": "attr",
+  "text": "Fit map"
+ },
+ {
+  "kind": "action",
+  "text": "Auto layout"
+ },
+ {
+  "kind": "action",
+  "text": "Undo"
+ },
+ {
+  "kind": "label",
+  "text": "Product agreed Context"
+ }
+]

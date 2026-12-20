@@ -1,0 +1,273 @@
+scenario=agreed viewer=Kai route=#brief
+Agent Board
+Story
+Workshop
+Brief
+Plan
+Scenario: agreed
+PROTOTYPE
+Planning pipeline
+Brief
+For you
+Agents
+Search
+PROTOTYPE
+Viewing as Kai · Engineering
+You
+K
+PLANNING PIPELINE · BRIEF
+For you: find and act on every pending item
+
+Brief v2 · from 5 Checked sources (18 Dec 11:40)
+
+Present
+History
+8 of 9 owned sections confirmed
+SECTIONS
+1
+Summary
+Confirmed
+2
+Problem and why now
+Changed
+3
+Outcome and who it's for
+Confirmed
+4
+User experience and flows
+Confirmed
+5
+Technical approach
+Confirmed
+6
+Scope and exclusions
+Confirmed
+7
+Success criteria (expectations)
+Confirmed
+8
+Timeline / when
+Confirmed
+9
+Assumptions
+Confirmed
+10
+Open questions
+11
+Sources
+01
+Summary
+Product
+Confirmed
+
+People who open the Planning pipeline Epic miss work that needs them, because For you shows at most three items and the badge counts only those. This increment makes For you a complete, grouped list, opens each item where it lives, and makes the badge count a unit we agree on.
+
+SOURCES
+Handoff pilot · Implementation roadmap “An engineer opens the board, sees a short list of questions and cannot tell whether a plan…”
+Where the preview hides items · Agent finding “Code fact: needsYou returns at most three items (max ?? 3, line 58) and EpicBoard passes n…”
+Propose change
+Comment
+Raise question
+Ask agent
+Details
+02
+Problem and why now
+Product
+Changed
+
+needsYou caps its result at five, and the badge shows that capped length. Clicking the badge jumps to the first item. In the walkthrough rehearsal Engineering saw 3 of 15 grouped actions, and a pending plan approval was never shown. Fixing this now removes the main handoff failure before the pilot expands.
+
+SOURCES
+Where the preview hides items · Agent finding “Code fact: needsYou returns at most three items (max ?? 3, line 58) and EpicBoard passes n…”
+Epic board · For you 3 “The badge reads For you 3 and Needs you lists three rows. Nothing on screen says whether m…”
+Propose change
+Comment
+Raise question
+Ask agent
+Details
+Meaning edit by You · 20:38
+03
+Outcome and who it's for
+Product
+Confirmed
+
+For Product, Engineering, Design and QA teammates opening a shared Epic: a teammate who opens the Epic finds and acts on every item that needs them without help.
+
+SOURCES
+Handoff pilot · Implementation roadmap “An engineer opens the board, sees a short list of questions and cannot tell whether a plan…”
+Propose change
+Comment
+Raise question
+Ask agent
+Details
+04
+User experience and flows
+Product
+Confirmed
+
+The badge opens For you as a grouped list. Each row opens its object directly so the person can act where it lives. The landing preview still shows the first three items, while the badge shows the full total in the agreed unit.
+
+Today: badge stops at For you 3
+Badge opens the grouped For-you list
+PLAN REVIEW
+Each row opens its object directly
+BADGE TOTAL
+Badge counts each action once
+Answered: each action once
+Select a step to inspect its source or discuss it. Screenshots: Agent Board screen · demo data · captured 15 Dec (f8a6fdc).
+SOURCES
+Handoff pilot · Implementation roadmap “An engineer opens the board, sees a short list of questions and cannot tell whether a plan…”
+Epic board · For you 3 “The badge reads For you 3 and Needs you lists three rows. Nothing on screen says whether m…”
+Propose change
+Comment · 1
+Raise question
+Ask agent
+Details
+05
+Technical approach
+Engineering
+Confirmed
+
+Derive the full list once in needs-you.ts (D07) instead of capping at three (max ?? 3, line 58). The landing preview slices the first three entries from that same derivation, and EpicBoard passes the full count to the badge so the preview, list and badge cannot drift apart. Older boards load unchanged.
+
+SOURCES
+Where the preview hides items · Agent finding “Code fact: needsYou returns at most three items (max ?? 3, line 58) and EpicBoard passes n…”
+Edit
+Comment
+Raise question
+Ask agent
+Details
+06
+Scope and exclusions
+Product
+Confirmed
+
+In scope: one derivation for the full list and preview, opening each item where it lives, an agreed badge counting unit, and second-role verification. Out of scope: notifications outside the board (such as push), read and unread state (D08), role-based permissions, and blocking-only filtering.
+
+SOURCES
+Handoff pilot · Implementation roadmap “An engineer opens the board, sees a short list of questions and cannot tell whether a plan…”
+Propose change
+Comment
+Raise question
+Ask agent
+Details
+07
+Success criteria (expectations)
+QA
+Confirmed
+
+On the 15-action fixture, every action is reachable from For you. The badge equals the list total in the agreed unit for both Product and Engineering. A plan approval is never hidden behind questions. Keyboard and phone both work.
+
+SOURCES
+Handoff pilot · Implementation roadmap “An engineer opens the board, sees a short list of questions and cannot tell whether a plan…”
+Where the preview hides items · Agent finding “Code fact: needsYou returns at most three items (max ?? 3, line 58) and EpicBoard passes n…”
+Propose change
+Comment
+Raise question
+Ask agent
+Details
+08
+Timeline / when
+Engineering
+Confirmed
+
+Two-week planning and build window: week 1 covers the single derivation and full grouped list; week 2 covers the agreed badge counting unit and second-role verification. Target review with the pilot team on 8 Jan 2027.
+
+SOURCES
+Handoff pilot · Implementation roadmap “An engineer opens the board, sees a short list of questions and cannot tell whether a plan…”
+Edit
+Comment
+Raise question
+Ask agent
+Details
+09
+Assumptions
+Product
+Confirmed
+
+Older boards load unchanged (owner: Theo). Approval permissions stay unchanged for the trusted-team pilot (owner: You). One derivation in needs-you.ts serves both the list and the preview (owner: Kai).
+
+Older boards load unchanged. · Owner: Theo
+Approval permissions stay unchanged for the trusted-team pilot. · Owner: You
+One derivation in needs-you.ts serves both the list and the preview. · Owner: Kai
+SOURCES
+Where the preview hides items · Agent finding “Code fact: needsYou returns at most three items (max ?? 3, line 58) and EpicBoard passes n…”
+Propose change
+Comment
+Raise question
+Ask agent
+Details
+10
+Open questions
+
+No open questions right now.
+
+11
+Sources
+SOURCE	STATUS	ADDED BY
+Handoff pilot · Implementation roadmap	Checked	You
+Epic board · For you 3	Checked	Theo
+Where the preview hides items · Agent finding	Checked	Theo’s agent
+Approve, change, Still OK · flow	Checked	Ines
+Walkthrough rehearsal · findings	Checked	You
+Badge count note	Not checked	Theo
+§2 · PRODUCT · CHANGED
+Problem and why now
+OWNERSHIP
+
+Owned by Product.
+
+Only Product confirms this section.
+SOURCES
+Where the preview hides items · Agent finding “Code fact: needsYou returns at most three items (max ?? 3, line 58) and EpicBoard passes n…”Epic board · For you 3 “The badge reads For you 3 and Needs you lists three rows. Nothing on screen says whether m…”
+COMMENTS
+
+No comments yet.
+
+Add comment
+For Kai · Engineering
+K
+Viewing as: Kai · Engineering
+PROTOTYPE
+
+Nothing needs Kai right now.
+
+Viewing as Kai · Engineering. For you now shows Kai’s work.
+
+--- title/aria-label/placeholder ---
+Collapse navigation
+Story
+Workshop
+Brief
+Plan
+Prototype only · Change sample scenario (now: agreed)
+Back to Story
+Navigation history
+For Kai · Engineering · 0 need action
+Agents
+Search and commands (⌘K)
+Focus workspace
+Prototype only · Viewing as Kai · Engineering
+Back to viewing as You
+Prototype only · View as (Kai)
+Brief sections
+Collapse sections
+Summary · Product · Confirmed
+Problem and why now · Product · Changed
+Outcome and who it's for · Product · Confirmed
+User experience and flows · Product · Confirmed
+Technical approach · Engineering · Confirmed
+Scope and exclusions · Product · Confirmed
+Success criteria (expectations) · QA · Confirmed
+Timeline / when · Engineering · Confirmed
+Assumptions · Product · Confirmed
+Open questions
+Sources
+Handoff pilot · Implementation roadmap
+Where the preview hides items · Agent finding
+Epic board · For you 3
+Illustrated flow
+Section details
+Close
+Prototype only · Switch whose work For you shows
+View as

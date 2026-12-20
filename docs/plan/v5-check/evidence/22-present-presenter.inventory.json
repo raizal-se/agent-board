@@ -1,0 +1,110 @@
+[
+ {
+  "kind": "label",
+  "text": "Presenter view"
+ },
+ {
+  "kind": "label",
+  "text": "Brief v1"
+ },
+ {
+  "kind": "action",
+  "text": "Export .pptx"
+ },
+ {
+  "kind": "action",
+  "text": "Audience view (P)"
+ },
+ {
+  "kind": "action",
+  "text": "Exit (Esc)"
+ },
+ {
+  "kind": "label",
+  "text": "Audience display"
+ },
+ {
+  "kind": "label",
+  "text": "§1 · Product"
+ },
+ {
+  "kind": "heading",
+  "text": "Summary"
+ },
+ {
+  "kind": "label",
+  "text": "Product · Confirmed"
+ },
+ {
+  "kind": "label",
+  "text": "0 open questions"
+ },
+ {
+  "kind": "label",
+  "text": "Agent Board"
+ },
+ {
+  "kind": "label",
+  "text": "Planning pipeline · v1"
+ },
+ {
+  "kind": "label",
+  "text": "Slide 1 / 13"
+ },
+ {
+  "kind": "action",
+  "text": "Prev"
+ },
+ {
+  "kind": "attr",
+  "text": "First slide"
+ },
+ {
+  "kind": "action",
+  "text": "Next"
+ },
+ {
+  "kind": "attr",
+  "text": "Presenter tools"
+ },
+ {
+  "kind": "label",
+  "text": "Presenter"
+ },
+ {
+  "kind": "label",
+  "text": "Elapsed time"
+ },
+ {
+  "kind": "label",
+  "text": "00:00"
+ },
+ {
+  "kind": "action",
+  "text": "Start"
+ },
+ {
+  "kind": "action",
+  "text": "Reset"
+ },
+ {
+  "kind": "attr",
+  "text": "Raise a question on this slide"
+ },
+ {
+  "kind": "action",
+  "text": "Raise"
+ },
+ {
+  "kind": "label",
+  "text": "Up next"
+ },
+ {
+  "kind": "label",
+  "text": "Problem and why now"
+ },
+ {
+  "kind": "label",
+  "text": "§2 · Product"
+ }
+]
