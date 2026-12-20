@@ -197,9 +197,11 @@ describe('PlanPage', () => {
       <PlanPage doc={boardBox.current.doc} state={boardBox.current.state} actor="Ines" />,
     );
 
-    // Agree whole plan is disabled while blocker Q1 exists
+    // Blocker Q1 on §4 holds Context and Uncertainty; the header offers the other 5
     const agreeBtn = byTestId(el, 'agree-plan-button') as HTMLButtonElement;
-    expect(agreeBtn.disabled).toBe(true);
+    expect(agreeBtn.disabled).toBe(false);
+    expect(agreeBtn.textContent).toBe('Agree 5 of 7 as Product');
+    expect(byTestId(el, 'plan-agree-held').textContent).toBe('2 held by Q1');
 
     // Inspect Context dimension -> sees live §1 and §4 text
     click(byTestId(el, 'open-node-context'));
@@ -253,6 +255,61 @@ describe('PlanPage', () => {
     for (const part of v2.PLAN_PARTS) {
       expect(byTestId(el, `plan-node-${part.id}`).getAttribute('data-status')).toBe('Agreed');
     }
+  });
+
+  it('header agrees the ready dimensions while a blocker holds the rest, then the rest once answered', () => {
+    boardBox.current = createTestBoard({ briefVersion: 1, confirmAll: true, withBlocker: true });
+    const { el, rerender } = mount(
+      <PlanPage doc={boardBox.current.doc} state={boardBox.current.state} actor="Ines" />,
+    );
+
+    const partial = byTestId(el, 'agree-plan-button') as HTMLButtonElement;
+    expect(partial.textContent).toBe('Agree 5 of 7 as Product');
+    click(partial);
+    rerender(<PlanPage doc={boardBox.current.doc} state={snap()} actor="Ines" />);
+
+    const signed = v2.PLAN_PARTS.filter(
+      (p) => v2.partStatus(boardBox.current.state, p.id).product !== null,
+    ).map((p) => p.id);
+    expect(signed).toEqual(['intention', 'outcome', 'scope', 'approach', 'commitment']);
+
+    // Only held dimensions remain: disabled, with the reason as title and visible text
+    const held = byTestId(el, 'agree-plan-button') as HTMLButtonElement;
+    expect(held.disabled).toBe(true);
+    expect(held.textContent).toBe('Agree as Product');
+    expect(held.title).toBe('Resolve Q1 first.');
+    expect(byTestId(el, 'plan-agree-reason').textContent).toBe('Resolve Q1 first.');
+
+    // Answer Q1 -> the remaining 2 are all ready: plain "Agree as Product"
+    v2.answerQuestion(boardBox.current.doc, { thread: 'th-u12', answer: 'Each action once', rejected: [], by: 'Ines' });
+    rerender(<PlanPage doc={boardBox.current.doc} state={snap()} actor="Ines" />);
+    const rest = byTestId(el, 'agree-plan-button') as HTMLButtonElement;
+    expect(rest.disabled).toBe(false);
+    expect(rest.textContent).toBe('Agree as Product');
+    expect(el.querySelector('[data-testid="plan-agree-held"]')).toBeNull();
+    click(rest);
+    rerender(<PlanPage doc={boardBox.current.doc} state={snap()} actor="Ines" />);
+    expect(byTestId(el, 'plan-waiting-other').textContent).toContain('waiting on Engineering');
+  });
+
+  it('header names unconfirmed cited sections that hold dimensions, and disables with a reason when none are ready', () => {
+    boardBox.current = createTestBoard({ briefVersion: 1, confirmAll: true });
+    // Drop the §7 confirm: Outcome (cites §3, §7) is held
+    const v5 = boardBox.current.state.v5!;
+    v5.confirms = v5.confirms.filter((c) => c.section !== 's7');
+    const { el, rerender } = mount(
+      <PlanPage doc={boardBox.current.doc} state={snap()} actor="Theo" />,
+    );
+    expect(byTestId(el, 'agree-plan-button').textContent).toBe('Agree 6 of 7 as Engineering');
+    expect(byTestId(el, 'plan-agree-held').textContent).toBe('1 held by §7');
+
+    // No section confirmed: nothing is ready
+    v5.confirms = [];
+    rerender(<PlanPage doc={boardBox.current.doc} state={snap()} actor="Theo" />);
+    const none = byTestId(el, 'agree-plan-button') as HTMLButtonElement;
+    expect(none.disabled).toBe(true);
+    expect(none.title).not.toBe('');
+    expect(byTestId(el, 'plan-agree-reason').textContent).toBe(none.title);
   });
 
   it('reopens only the citing dimension on a meaning change and supports per-part re-agreement', () => {

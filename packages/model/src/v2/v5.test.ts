@@ -610,6 +610,30 @@ describe('v5 forYou per role & Yjs sync', () => {
     ]);
   });
 
+  it('one Plan row with the ready count when some dimensions are held', () => {
+    const doc = setupBoard();
+    const v1 = attachDraft(doc, 'workshop-brief-v1.md', SAMPLE_DRAFT_V1);
+    adoptDraftAsBrief(doc, { draft: v1, by: 'Ines', at: 10 });
+    confirmAllSections(doc, 20);
+    // A Blocks item on §5 holds Approach + Uncertainty: one Plan row with the ready count, no per-dimension rows
+    const q = raiseQuestion(doc, { section: 's5', text: 'Which store holds the count?', by: 'Lena', at: 21 });
+    const state = readEpic(doc);
+    expect(forYou(state, 'Ines')).toEqual([
+      { kind: 'agree-plan', text: 'Agree the Plan (5 of 7 ready)', target: { page: 'plan' } },
+    ]);
+    expect(forYou(state, 'Theo')).toEqual([
+      { kind: 'answer-question', text: 'Answer: Which store holds the count?', target: { page: 'plan', id: q } },
+      { kind: 'agree-plan', text: 'Agree the Plan (5 of 7 ready)', target: { page: 'plan' } },
+    ]);
+    // After the partial agree, the row counts only what Product still has to sign
+    expect(agreePlan(doc, { side: 'product', person: 'Ines', at: 22 })).toHaveLength(5);
+    expect(forYou(readEpic(doc), 'Ines')).toEqual([]);
+    assumeQuestion(doc, { thread: q, text: 'Postgres', owner: 'Theo', by: 'Theo', at: 23 });
+    expect(forYou(readEpic(doc), 'Ines')).toEqual([
+      { kind: 'agree-plan', text: 'Agree the Plan (2 of 2 ready)', target: { page: 'plan' } },
+    ]);
+  });
+
   it('syncs all v5 state cleanly between two Yjs docs', () => {
     const docA = setupBoard();
     const v1 = attachDraft(docA, 'workshop-brief-v1.md', SAMPLE_DRAFT_V1);

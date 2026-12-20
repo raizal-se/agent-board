@@ -427,15 +427,25 @@ export function PlanPage({
         check: v2.canAgreePart(state, d.part.id, side),
       }))
     : [];
-  const eligibleForSide = checksForSide.filter((c) => c.check.ok && !c.signed);
-  const allUnagreedEligible =
-    checksForSide.length > 0 && checksForSide.every((c) => c.check.ok);
-  const alreadySignedAll =
-    side !== null &&
-    unagreedDims.length > 0 &&
-    eligibleForSide.length === 0 &&
-    blockers.length === 0 &&
-    checksForSide.every((c) => c.signed);
+  // Dimensions this side still has to sign, and which of those it can sign now.
+  const pendingForSide = checksForSide.filter((c) => !c.signed);
+  const eligibleForSide = pendingForSide.filter((c) => c.check.ok);
+  const heldForSide = pendingForSide.filter((c) => !c.check.ok);
+  const alreadySignedAll = side !== null && unagreedDims.length > 0 && pendingForSide.length === 0;
+  // What holds the rest: blocking items (Q#) and cited Brief sections not yet Confirmed (§n).
+  const heldBy: string[] = [];
+  for (const c of heldForSide) {
+    for (const b of blockersForPart(graph.items, c.dim.part.id)) {
+      const code = itemCode(b);
+      if (!heldBy.includes(code)) heldBy.push(code);
+    }
+    for (const sid of c.dim.part.cites) {
+      const def = v2.BRIEF_SECTIONS.find((d) => d.id === sid);
+      if (!def || def.owner === null || v2.sectionStatus(state, sid) === 'Confirmed') continue;
+      const code = `§${def.n}`;
+      if (!heldBy.includes(code)) heldBy.push(code);
+    }
+  }
 
   const renderAgreeHeaderControl = () => {
     if (graph.overallStatus === 'Agreed') return null;
@@ -446,20 +456,6 @@ export function PlanPage({
         </span>
       );
     }
-    if (blockers.length > 0) {
-      const why = `Resolve ${blockers.map((b) => itemCode(b)).join(', ')} first.`;
-      return (
-        <button
-          type="button"
-          className="v5-plan-btn primary"
-          data-testid="agree-plan-button"
-          disabled
-          title={why}
-        >
-          Agree as {roleLabel(side)}
-        </button>
-      );
-    }
     if (alreadySignedAll) {
       const other = side === 'product' ? 'Engineering' : 'Product';
       return (
@@ -468,20 +464,45 @@ export function PlanPage({
         </span>
       );
     }
-    if (!allUnagreedEligible || eligibleForSide.length === 0) {
+    if (eligibleForSide.length === 0) {
       const why =
-        checksForSide.find((c) => !c.check.ok)?.check.reason ||
-        'Confirm cited Brief sections first.';
+        blockers.length > 0
+          ? `Resolve ${blockers.map((b) => itemCode(b)).join(', ')} first.`
+          : heldForSide[0]?.check.reason || 'Confirm cited Brief sections first.';
       return (
-        <button
-          type="button"
-          className="v5-plan-btn primary"
-          data-testid="agree-plan-button"
-          disabled
-          title={why}
-        >
-          Agree as {roleLabel(side)}
-        </button>
+        <>
+          <button
+            type="button"
+            className="v5-plan-btn primary"
+            data-testid="agree-plan-button"
+            disabled
+            title={why}
+          >
+            Agree as {roleLabel(side)}
+          </button>
+          <span className="v5-plan-reason" data-testid="plan-agree-reason">
+            {why}
+          </span>
+        </>
+      );
+    }
+    if (heldForSide.length > 0) {
+      const held = `${heldForSide.length} held by ${heldBy.join(', ')}`;
+      return (
+        <>
+          <button
+            type="button"
+            className="v5-plan-btn primary"
+            data-testid="agree-plan-button"
+            onClick={handleAgreePlan}
+            title={`Agrees the ${eligibleForSide.length} dimensions you can agree now.`}
+          >
+            Agree {eligibleForSide.length} of {pendingForSide.length} as {roleLabel(side)}
+          </button>
+          <span className="v5-plan-reason" data-testid="plan-agree-held">
+            {held}
+          </span>
+        </>
       );
     }
     return (
