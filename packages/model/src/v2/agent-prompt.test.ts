@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AGENT_BOARD_CLI, agentPromptV2 } from './agent-prompt';
+import { BRIEF_SECTIONS } from './v5';
 
 describe('v2 agent prompt', () => {
   it('tells the agent to join, work only from wait events, write files in the task folder, and finish with reply', () => {
@@ -109,5 +110,57 @@ describe('v2 agent prompt', () => {
     expect(withDefault).toContain(`${AGENT_BOARD_CLI} queue /Users/dewi/checkout`);
     expect(withDefault).toContain(`${AGENT_BOARD_CLI} working /Users/dewi/checkout --thread`);
     expect(withDefault).toContain(`${AGENT_BOARD_CLI} reply /Users/dewi/checkout --thread`);
+  });
+
+  it('documents the v5 Brief 11-section format, change markers, Checked sources, and people-only rules', () => {
+    const prompt = agentPromptV2({
+      name: 'Ines',
+      side: 'product',
+      epicTitle: 'Planning pipeline',
+      invite: null,
+      local: { folder: './planning-pipeline' },
+    });
+
+    expect(prompt).toContain('brief.md');
+    expect(prompt).toContain('workshop-brief-vN.md');
+    expect(prompt).toContain('<!-- change: wording -->');
+    expect(prompt).toContain('<!-- change: meaning -->');
+    expect(prompt).toContain('Checked sources');
+    expect(prompt).toContain('WORKSHOP BRIEF');
+    expect(prompt).toContain('never confirm');
+    expect(prompt).toContain('agree a Plan');
+
+    // Every section from BRIEF_SECTIONS appears in order as `## N. Title`.
+    let prevIdx = -1;
+    for (const s of BRIEF_SECTIONS) {
+      const heading = `## ${s.n}. ${s.title}`;
+      const idx = prompt.indexOf(heading);
+      expect(idx, `missing heading ${heading}`).toBeGreaterThan(prevIdx);
+      prevIdx = idx;
+    }
+  });
+
+  it('documents UPDATE STORY, story-vN.md rules, and all CLI events', () => {
+    const prompt = agentPromptV2({
+      name: 'Lena',
+      side: 'qa',
+      epicTitle: 'Planning pipeline',
+      invite: null,
+      local: { folder: './planning-pipeline' },
+    });
+
+    expect(prompt).toContain('You help Lena (qa) on the epic "Planning pipeline"');
+    expect(prompt).toContain('UPDATE STORY');
+    expect(prompt).toContain('story-vN.md');
+    expect(prompt).toContain('Based on Brief vN');
+    expect(prompt).toContain('220 words');
+    expect(prompt).toContain('Six beats');
+    expect(prompt).toContain('No planning-tool jargon');
+    expect(prompt).toContain('message-for-agent');
+    expect(prompt).toContain('split-request');
+    expect(prompt).toContain('undo');
+    expect(prompt).toContain('put-back');
+    expect(prompt).not.toContain('✓');
+    expect(prompt).not.toContain('→');
   });
 });

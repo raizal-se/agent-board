@@ -1,13 +1,14 @@
 import { AGENT_BOARD_CLI, AGENT_BOARD_DIR } from './agent-prompt';
-import type { PersonSide, Side } from './types';
+import type { PersonSide } from './types';
+import type { Role } from './v5';
 
 export const AGENT_BOARD_REPO_URL = 'https://github.com/raizal-se/agent-board';
 
 export interface StartPromptInput {
   /** Person's name (optional; when empty, the prompt tells the agent to ask). */
   name?: string;
-  /** Person's side (optional; CLI setup only accepts product or engineering). */
-  side?: PersonSide | '';
+  /** Person's side (optional; CLI setup accepts product, engineering, or qa). */
+  side?: PersonSide | Role | '';
   /** Epic name (optional; also used to derive the local folder name). */
   epic?: string;
 }
@@ -26,8 +27,8 @@ export function epicFolderName(epic?: string): string | null {
   return slug ? `./${slug}` : null;
 }
 
-function cliSideOf(side?: PersonSide | ''): Side | null {
-  return side === 'product' || side === 'engineering' ? side : null;
+function cliSideOf(side?: PersonSide | Role | ''): Role | null {
+  return side === 'product' || side === 'engineering' || side === 'qa' ? side : null;
 }
 
 function prereqAndCloneSteps(): string {
@@ -67,7 +68,7 @@ export function startBoardPrompt(input: StartPromptInput = {}): string {
     missing.push(
       input.side === 'sales'
         ? 'their side for the CLI (`product` or `engineering` — sales joins in the browser without a CLI or agent)'
-        : 'their side (`product` or `engineering`)',
+        : 'their side (`product` or `engineering`) — or `qa` for QA',
     );
   }
   if (!folder) missing.push('the epic name (this also names the local folder, for example `./checkout`)');
@@ -86,7 +87,7 @@ ${askList(missing)}${prereqAndCloneSteps()}
 4. Set up the local identity:
 
     ${AGENT_BOARD_CLI} setup --name ${nameArg} --side ${sideArg}
-
+${cliSide ? '' : '\n   Use `--side qa` if the person is QA (QA confirms Success criteria only).\n'}
 5. Create the epic folder if needed and start watching it as a long-running process that stays running after your turn (in a separate terminal or background job, as your tool allows):
 
     mkdir -p ${folderArg}
@@ -118,7 +119,7 @@ export function joinBoardPrompt(input: StartPromptInput = {}): string {
     missing.push(
       input.side === 'sales'
         ? 'their side for the CLI (`product` or `engineering` — sales joins in the browser without a CLI or agent)'
-        : 'their side (`product` or `engineering`)',
+        : 'their side (`product` or `engineering`) — or `qa` for QA',
     );
   }
   if (!folder) missing.push('a local folder name for this epic (for example `./checkout`)');
@@ -137,7 +138,7 @@ ${askList(missing)}${prereqAndCloneSteps()}
 4. Set up the local identity:
 
     ${AGENT_BOARD_CLI} setup --name ${nameArg} --side ${sideArg}
-
+${cliSide ? '' : '\n   Use `--side qa` if the person is QA (QA confirms Success criteria only).\n'}
 5. Join the shared board into \`${folderArg}\` and keep it running after your turn (in a separate terminal or background job, as your tool allows). \`join\` mirrors the board into the folder and keeps watching it:
 
     ${AGENT_BOARD_CLI} join '<invite link>' ${folderArg}
