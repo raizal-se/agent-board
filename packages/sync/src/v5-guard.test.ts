@@ -56,10 +56,10 @@ function peer(src: Y.Doc): Y.Doc {
   return copy;
 }
 
-function guarded(src: Y.Doc) {
+function guarded(src: Y.Doc, legacyBefore?: number) {
   const doc = peer(src);
   const list = new MemberList(doc, () => rootOf(doc));
-  const stop = guardV5(doc, list);
+  const stop = guardV5(doc, list, { legacyBefore });
   return { doc, list, stop };
 }
 
@@ -279,6 +279,28 @@ describe('guardV5', () => {
     v2.v5ConfirmsMap(remover).delete('s5');
     syncOneWay(remover, holder.doc);
     expect(confirmOf(holder.doc, 's5')?.at).toBe(30);
+  });
+
+  it('a peer back online after the upgrade keeps unsigned records from before signing, not new ones', () => {
+    const { doc: base } = setupBoard();
+    const returning = guarded(base, 100);
+    // Made by old-build tabs while this peer was away (before the cutoff), by members.
+    const other = peer(base);
+    v2.confirmSection(other, { section: 's5', person: 'Theo', role: 'engineering', at: 50 });
+    v2.v5AgreementsMap(other).set(v2.partAgreementKey('intention', 'product'), { part: 'intention', side: 'product', person: 'Ines', at: 60, briefVersion: 1, hash: 'h' });
+    // Unsigned after the cutoff, and unsigned under a stranger's name: still rejected.
+    v2.confirmSection(other, { section: 's6', person: 'Theo', role: 'engineering', at: 150 });
+    v2.confirmSection(other, { section: 's7', person: 'Mallory', role: 'product', at: 50 });
+    syncOneWay(other, returning.doc);
+    expect(confirmOf(returning.doc, 's5')?.person).toBe('Theo');
+    expect(v2.v5AgreementsMap(returning.doc).size).toBe(1);
+    expect(confirmOf(returning.doc, 's6')).toBeUndefined();
+    expect(confirmOf(returning.doc, 's7')).toBeUndefined();
+    // A legacy record already held can't be swapped for another unsigned one.
+    const forger = peer(returning.doc);
+    v2.confirmSection(forger, { section: 's5', person: 'Theo', role: 'engineering', at: 70 });
+    syncOneWay(forger, returning.doc);
+    expect(confirmOf(returning.doc, 's5')?.at).toBe(50);
   });
 
   it('puts back a delete-then-rewrite of another side’s Brief section, unsigned or signed', () => {

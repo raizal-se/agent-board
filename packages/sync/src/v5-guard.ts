@@ -102,6 +102,15 @@ const PART_DEF = new Map<string, v2.PartDef>(v2.PLAN_PARTS.map((p) => [p.id, p])
 
 const BRIEF_SCALARS = new Set(['version', 'fromDraft']);
 
+/**
+ * v5 records were unsigned until this release (2026-12-21). A peer that comes back online after the
+ * upgrade receives unsigned confirms, agreements, checks, assumptions and story requests made before
+ * it; rejecting them would make it fight the peers that already hold them. So an unsigned record that
+ * is new to this peer, names an approved member and is dated before this cutoff is kept as legacy.
+ * Like the rest of this guard it stops accidents, not a hostile client that back-dates a record.
+ */
+export const V5_SIGNING_FROM = Date.UTC(2026, 11, 21, 0, 30);
+
 const isStr = (v: unknown): v is string => typeof v === 'string';
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
@@ -389,8 +398,10 @@ interface Held {
  * confirms and agreements are checked against the Brief text that stays. Records already in the
  * document when the guard starts are the trusted baseline.
  */
-export function guardV5(doc: Y.Doc, list: MemberList, opts: GuardV2Options = {}): () => void {
+export function guardV5(doc: Y.Doc, list: MemberList, opts: GuardV2Options & { legacyBefore?: number } = {}): () => void {
   const now = opts.now ?? Date.now;
+  /** Unsigned records dated before this are legacy (see V5_SIGNING_FROM). Default 0: none. */
+  const legacyBefore = opts.legacyBefore ?? 0;
   const holdTtlMs = opts.holdTtlMs ?? DEFAULT_HOLD_TTL_MS;
   const holdMax = opts.holdMax ?? DEFAULT_HOLD_MAX;
 
@@ -493,7 +504,17 @@ export function guardV5(doc: Y.Doc, list: MemberList, opts: GuardV2Options = {})
       keyOk(kind, key, cur) &&
       payloadFor(boardIdOf(doc) ?? '', kind, key, cur) !== null &&
       memberNamed(authorOf(kind, cur));
-    const ok = legacyAdopt ? true : checkV5(doc, list, kind, key, cur as never, { prev: last, briefVersion: versionBefore, wholeAdopt });
+    // An unsigned record from before signing that this peer never saw (it was offline at the upgrade).
+    const legacyRecord =
+      kind !== 'brief-section' &&
+      last === undefined &&
+      !(cur as { sig?: unknown }).sig &&
+      isNum((cur as { at?: unknown }).at) &&
+      (cur as { at: number }).at < legacyBefore &&
+      keyOk(kind, key, cur) &&
+      payloadFor(boardIdOf(doc) ?? '', kind, key, cur) !== null &&
+      memberNamed(authorOf(kind, cur));
+    const ok = legacyAdopt || legacyRecord ? true : checkV5(doc, list, kind, key, cur as never, { prev: last, briefVersion: versionBefore, wholeAdopt });
     if (ok === true) {
       good[kind].set(key, cur);
       held.delete(`${kind}:${key}`);

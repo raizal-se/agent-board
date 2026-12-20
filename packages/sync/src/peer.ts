@@ -8,7 +8,7 @@ import { GatedTransport } from './gate';
 import { MemberList, revoke as revokeDevice, rootOf, verifyRevocation } from './members';
 import { OwnerGuard } from './owner';
 import { autoSignV2, guardV2, signV2Removal } from './v2-guard';
-import { autoSignV5, guardV5 } from './v5-guard';
+import { autoSignV5, guardV5, V5_SIGNING_FROM } from './v5-guard';
 import { GuestDesk, MemberDesk, type ClosedRequest, type GuestStatus, type JoinRequest } from './requests';
 import { cancelTicket, encodeTicket, infoOf, makeTicket, openTickets, recordTicket, ticketCancelsMap, ticketsMap, ticketUsesMap, type OpenTicket, type TicketAsk } from './tickets';
 import type { Transport, Unsubscribe } from './transport';
@@ -161,7 +161,7 @@ export class BoardPeer {
         const stopSign = autoSignV2(o.doc, { device: o.device, name: o.me.name });
         const stopSign5 = autoSignV5(o.doc, { device: o.device, name: o.me.name, kind: o.me.kind });
         const stopGuard = guardV2(o.doc, this.list);
-        const stopGuard5 = guardV5(o.doc, this.list);
+        const stopGuard5 = guardV5(o.doc, this.list, { legacyBefore: V5_SIGNING_FROM });
         this.stopV2Sign = () => {
           stopSign();
           stopSign5();
