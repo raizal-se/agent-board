@@ -136,14 +136,14 @@ Write one short narrative (at most 220 words of prose, no \`##\` section heading
     Based on Brief vN
     # <Headline: one plain sentence stating the outcome>
     <The scene today: one named person in one concrete moment, present tense. Optionally embed one Workshop screenshot as ![alt](file.png) with an italic caption line below.>
-    <The same scene after the change: same person, same screen.>
+    <The same scene after the change: same person, same screen, but open it with a new clause (never reuse the today beat's opening words, time or setup).>
     <Why now: 1-2 sentences.>
     <What we're not doing: 1-2 lines from §6 Scope and exclusions.>
     <When: date or period from §8 Timeline / when.>
 
 - Six beats in that exact order, about the project itself (never about agent-board or how the team plans).
 - No planning-tool jargon: never use words like Brief, Plan, Workshop, section, dimension, role names, or status words in the narrative.
-- No repeated sentences. The app appends the open-question count and marks unconfirmed beats automatically.
+- No repeated sentences, and no two sentences may start with the same words (the app warns "Two sentences start the same way"). The app appends the open-question count and marks unconfirmed beats automatically.
 
 ## 6. Rules
 - **Only Checked sources**: never cite or use Not checked sources, and never mark sources Checked.

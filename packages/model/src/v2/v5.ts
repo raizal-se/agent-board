@@ -1203,3 +1203,60 @@ export function briefMarkdown(state: WithV5): string {
 
   return `${blocks.join('\n\n')}\n`;
 }
+
+/** Words compared at the start of each sentence by `storyRepeatedOpenings`. */
+export const STORY_OPENING_WORDS = 6;
+
+export interface StoryRepeatedOpening {
+  /** Normalized opening (first words, lower case, punctuation removed). */
+  opening: string;
+  /** The full sentences that share this opening, in story order. */
+  sentences: string[];
+}
+
+function storyProseSentences(markdown: string): string[] {
+  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
+  const prose: string[] = [];
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (BASED_ON_RE.test(line)) continue;
+    if (/^#{1,6}\s/.test(line)) continue;
+    if (/^!\[[^\]]*\]\([^)]*\)\s*$/.test(line)) continue;
+    if (/^\*[^*]+\*$|^_[^_]+_$/.test(line)) continue;
+    prose.push(line);
+  }
+  return prose
+    .join(' ')
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+}
+
+function normalizedWords(sentence: string): string[] {
+  return sentence
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, '')
+    .split(/\s+/)
+    .filter((w) => w.length > 0);
+}
+
+/**
+ * Pure check on a story-vN.md body: sentences whose first STORY_OPENING_WORDS words
+ * (normalized) match another sentence's. Ignores the "Based on Brief" line, the headline,
+ * image lines and italic captions. Sentences shorter than 4 words are ignored.
+ */
+export function storyRepeatedOpenings(markdown: string): StoryRepeatedOpening[] {
+  const groups = new Map<string, string[]>();
+  for (const sentence of storyProseSentences(markdown)) {
+    const words = normalizedWords(sentence);
+    if (words.length < 4) continue;
+    const opening = words.slice(0, STORY_OPENING_WORDS).join(' ');
+    const list = groups.get(opening);
+    if (list) list.push(sentence);
+    else groups.set(opening, [sentence]);
+  }
+  return [...groups.entries()]
+    .filter(([, sentences]) => sentences.length > 1)
+    .map(([opening, sentences]) => ({ opening, sentences }));
+}

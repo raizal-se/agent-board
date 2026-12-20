@@ -394,11 +394,72 @@ describe('v5 CLI wait events: WORKSHOP BRIEF and UPDATE STORY', () => {
     expect(out).toContain('Write: brief-attachments/story-v2.md');
     expect(out).toContain('Based on Brief v3');
     expect(out).toContain('agent-board reply ./epic --thread epic');
+    expect(out).toContain("The after scene must not reuse the today scene's opening clause");
+    expect(out).toContain('no sentence may repeat or start with the same words as another');
+    // story-v1.md has no repeated openings, so no fix line.
+    expect(inesEvents[0]!.storyRepeats).toBeUndefined();
+    expect(out).not.toContain('Two sentences start the same way');
 
     // Replying on --thread epic closes the UPDATE STORY request.
     const reply = replyInDoc(doc, { thread: 'epic', by: 'Ines', text: 'Updated Story to v2.', at: 600 });
     expect(reply.closedRequests).toBe(1);
     expect(v2AgentEvents(modelV2.readEpic(doc), 'Ines')).toEqual([]);
+
+    doc.destroy();
+  });
+
+  it('tells the agent on UPDATE STORY when the latest Story has two sentences that start the same way', () => {
+    const doc = modelV2.createEpicDoc({
+      title: 'Planning pipeline',
+      problem: '',
+      goal: '',
+      limits: '',
+      customerVoice: null,
+    });
+    const storyId = modelV2.addAttachment(doc, {
+      target: 'epic',
+      name: 'story-v1.md',
+      size: 200,
+      encoding: 'utf8',
+      content: [
+        'Based on Brief v1',
+        '# Theo sees every open question in one place',
+        '',
+        'At 9:10 on Monday Theo opens the Epic and scrolls through three chats.',
+        '',
+        'At 9:10 on Monday Theo opens the Epic and sees one list.',
+        '',
+        'Launch is close.',
+      ].join('\n'),
+      addedBy: 'Ines',
+      byAgent: true,
+    });
+    const state = modelV2.readEpic(doc);
+    const story = state.attachments.find((a) => a.id === storyId)!;
+    vi.spyOn(modelV2, 'sources').mockReturnValue([]);
+    vi.spyOn(modelV2, 'stories').mockReturnValue([{ file: story, version: 1, basedOn: 1 }]);
+    vi.spyOn(modelV2, 'v5State').mockReturnValue(
+      emptyV5({
+        brief: { ...emptyV5().brief, version: 2 },
+        storyRequests: [{ id: 'sr-2', by: 'Ines', at: 500, briefVersion: 2 }],
+      }),
+    );
+
+    const events = v2AgentEvents(state, 'Ines');
+    expect(events).toHaveLength(1);
+    expect(events[0]!.storyRepeats).toEqual([
+      {
+        file: 'brief-attachments/story-v1.md',
+        sentences: [
+          'At 9:10 on Monday Theo opens the Epic and scrolls through three chats.',
+          'At 9:10 on Monday Theo opens the Epic and sees one list.',
+        ],
+      },
+    ]);
+    const out = formatV2Events(events, 'Ines', 'agent-board wait ./epic', './epic');
+    expect(out).toContain(
+      'Fix from brief-attachments/story-v1.md: Two sentences start the same way ("At 9:10 on Monday Theo opens the Epic and scrolls through three chats." / "At 9:10 on Monday Theo opens the Epic and sees one list."). Start them differently.',
+    );
 
     doc.destroy();
   });

@@ -51,6 +51,11 @@ export function Story({ doc, state, actor, onNavigate }: StoryProps) {
     [latest],
   );
 
+  const repeats = useMemo(
+    () => (latest ? callV5Read(() => v2.storyRepeatedOpenings(latest.file.content), []) : []),
+    [latest],
+  );
+
   function beatIsShaping(beat: ParsedStoryBeat): boolean {
     for (const sid of beat.cites) {
       const secStatus = callV5Read(() => v2.sectionStatus(state, sid), null);
@@ -198,6 +203,17 @@ export function Story({ doc, state, actor, onNavigate }: StoryProps) {
       </div>
 
       <div className="v5-story-flow">
+        {repeats.length > 0 && (
+          <div className="v5-story-warning" role="note" data-testid="story-repeat-warning">
+            <strong>Two sentences start the same way</strong>
+            {repeats.map((r) => (
+              <span key={r.opening} className="v5-reason">
+                “{r.sentences[0]!.split(/\s+/).slice(0, v2.STORY_OPENING_WORDS).join(' ')}…” appears {r.sentences.length}{' '}
+                times. The next Story update asks the agent to fix this.
+              </span>
+            ))}
+          </div>
+        )}
         <article className="v5-story-narrative" data-testid="story-narrative">
           <header className="v5-story-headline" data-beat="headline">
             <h1 tabIndex={-1}>

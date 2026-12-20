@@ -447,6 +447,19 @@
   padding: 40px 24px 80px;
 }
 
+.v5-story-warning {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 24px;
+  padding: 10px 12px;
+  border: 1px solid rgba(142, 85, 7, 0.3);
+  border-radius: 8px;
+  background: rgba(142, 85, 7, 0.06);
+  color: var(--amber, #8e5507);
+  font-size: 13px;
+}
+
 .v5-story-narrative {
   display: flex;
   flex-direction: column;
