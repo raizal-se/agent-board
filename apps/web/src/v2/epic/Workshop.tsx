@@ -70,6 +70,7 @@ export function Workshop({
   const checkedCount = checkedEntries.length;
 
   const drafts = useMemo(() => v2.workshopBriefs(state), [state]);
+  const adoptedDraftId = v2.v5State(state).brief.fromDraft;
   const briefVersion = useMemo(
     () => callV5Read(() => v2.v5State(state).brief.version, 0),
     [state],
@@ -445,7 +446,11 @@ export function Workshop({
                       >
                         Read draft
                       </button>
-                      {actor && (
+                      {draft.id === adoptedDraftId ? (
+                        <span className="v5-muted" data-testid={`adopted-draft-${draft.id}`}>
+                          Adopted as Brief v{ver}
+                        </span>
+                      ) : actor && (
                         <button
                           type="button"
                           className="v5-btn is-sm is-primary"

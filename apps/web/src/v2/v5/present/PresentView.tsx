@@ -50,13 +50,11 @@ function SlideStage({
               {slide.status}
             </span>
           )}
-          <span
-            className={`pres-q-count${slide.openCount > 0 ? ' has-open' : ''}`}
-            data-slide-q-count={slide.id}
-          >
-            {slide.openCount} open question{slide.openCount === 1 ? '' : 's'}
-          </span>
-          <span>Agent Board</span>
+          {slide.openCount > 0 && (
+            <span className="pres-q-count has-open" data-slide-q-count={slide.id}>
+              {slide.openCount} open question{slide.openCount === 1 ? '' : 's'}
+            </span>
+          )}
         </div>
       </div>
 
