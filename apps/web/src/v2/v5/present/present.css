@@ -1,0 +1,625 @@
+/* Brief slide mode (v5 Present) — scoped under .v5-present */
+
+.v5-present {
+  --p-primary: var(--v2-teal, #185845);
+  --p-surface: var(--v2-panel, #ffffff);
+  --p-wash: var(--v2-soft, #f6f5f1);
+  --p-ink: var(--v2-ink, #1d1d1f);
+  --p-muted: var(--v2-muted, #5f5e58);
+  --p-line: var(--v2-line, #e6e5df);
+  --p-slide-bg: #ffffff;
+  --p-slide-ink: #20221f;
+  --p-slide-muted: #5b615a;
+  --p-slide-line: #e2e4de;
+  --p-slide-card: #f7f8f5;
+  --p-slide-font: var(--v2-font, 'Inter Variable', Inter, system-ui, -apple-system, sans-serif);
+  --p-slide-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  background: #111312;
+  color: #f2f4f1;
+  font-family: var(--p-slide-font);
+}
+
+.v5-present *,
+.v5-present *::before,
+.v5-present *::after {
+  box-sizing: border-box;
+}
+
+.v5-present h1,
+.v5-present h2,
+.v5-present h3,
+.v5-present p {
+  margin: 0;
+}
+
+.v5-present .pres-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 11px;
+  border-radius: 7px;
+  border: 1px solid #3a423d;
+  background: #272c29;
+  color: #f2f4f1;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.v5-present .pres-btn:hover:not(:disabled) {
+  background: #313834;
+}
+
+.v5-present .pres-btn:focus-visible {
+  outline: 2px solid #7cd4b3;
+  outline-offset: 2px;
+}
+
+.v5-present .pres-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.v5-present .pres-btn.primary {
+  background: var(--p-primary);
+  border-color: var(--p-primary);
+  color: #ffffff;
+}
+
+.v5-present .pres-btn.primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.v5-present .pres-btn.light {
+  background: #ffffff;
+  color: var(--p-ink);
+  border-color: var(--p-line);
+}
+
+.v5-present .pres-btn.light:hover:not(:disabled) {
+  background: var(--p-wash);
+}
+
+.v5-present .pres-eyebrow {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #a3aba2;
+}
+
+.v5-present .pres-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid #3a423d;
+  background: #232825;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #d4dad3;
+  white-space: nowrap;
+}
+
+.v5-present .pres-pill.ok {
+  color: #8be0bc;
+  border-color: #2f5c4a;
+  background: #1a332a;
+}
+
+.v5-present .pres-pill.warn {
+  color: #f4d37a;
+  border-color: #6b5622;
+  background: #332912;
+}
+
+/* Status pills on white slide cards (strictly the 13 status words) */
+.v5-present .pres-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  border: 1px solid var(--p-slide-line);
+  background: var(--p-slide-card);
+  color: var(--p-slide-ink);
+  white-space: nowrap;
+}
+
+.v5-present .pres-status[data-status='Confirmed'],
+.v5-present .pres-status[data-status='Agreed'],
+.v5-present .pres-status[data-status='Up to date'] {
+  color: #17803d;
+  background: #ecf6ef;
+  border-color: #9ccdab;
+}
+
+.v5-present .pres-status[data-status='Changed'],
+.v5-present .pres-status[data-status='Out of date'] {
+  color: #8f3a0a;
+  background: #fdeee3;
+  border-color: #e6b999;
+}
+
+.v5-present .pres-status[data-status='Draft'] {
+  color: #3f4b5c;
+  background: #eef1f5;
+  border-color: #ccd5e0;
+}
+
+/* 16:9 Slide Stage */
+.v5-present .pres-slide {
+  position: relative;
+  width: 100%;
+  min-height: 460px;
+  background: var(--p-slide-bg);
+  color: var(--p-slide-ink);
+  border: 1px solid var(--p-slide-line);
+  border-radius: 12px;
+  padding: 36px 46px 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  font-family: var(--p-slide-font);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+  overflow: hidden;
+}
+
+.v5-present .pres-slide-accent-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: var(--p-primary);
+}
+
+.v5-present .pres-slide-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.v5-present .pres-brand-mark {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--p-slide-muted);
+}
+
+.v5-present .pres-q-count {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--p-slide-line);
+  background: var(--p-slide-card);
+  color: var(--p-slide-ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.v5-present .pres-q-count.has-open {
+  color: #a11d34;
+  background: #fdecef;
+  border-color: #e9b5bf;
+}
+
+.v5-present .pres-slide-kicker {
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--p-primary);
+  margin-bottom: 4px;
+}
+
+.v5-present .pres-slide-title {
+  font-size: 28px;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--p-slide-ink);
+}
+
+.v5-present .pres-slide-subtitle {
+  margin-top: 6px;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--p-slide-muted);
+  max-width: 72ch;
+}
+
+.v5-present .pres-slide-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+}
+
+.v5-present .pres-slide-prose {
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--p-slide-ink);
+  max-width: 72ch;
+}
+
+.v5-present .pres-bullets {
+  margin: 0;
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--p-slide-ink);
+}
+
+.v5-present .pres-bullets li::marker {
+  color: var(--p-primary);
+}
+
+.v5-present .pres-slide-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--p-slide-line);
+  font-size: 12px;
+  color: var(--p-slide-muted);
+}
+
+/* Full-screen Audience Mode */
+.v5-present.is-present .pres-present-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 28px 16px;
+  gap: 14px;
+  max-width: 1360px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.v5-present.is-present .pres-slide {
+  flex: 1;
+  min-height: calc(100vh - 126px);
+}
+
+.v5-present .pres-present-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: #1c201e;
+  border: 1px solid #2f3531;
+  color: #e6eae5;
+}
+
+.v5-present .pres-bar-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.v5-present .pres-counter {
+  font-size: 13px;
+  font-weight: 600;
+  min-width: 52px;
+  text-align: center;
+}
+
+/* Presenter View */
+.v5-present.is-presenter {
+  background: #141715;
+  color: #edf0ec;
+}
+
+.v5-present .pres-dual-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.v5-present .pres-dual-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 20px;
+  background: #1c201e;
+  border-bottom: 1px solid #2e3430;
+}
+
+.v5-present .pres-dual-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.85fr);
+  gap: 16px;
+  padding: 16px 20px;
+}
+
+.v5-present .pres-dual-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.v5-present .pres-pane-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #b7bfb6;
+}
+
+.v5-present .pres-private-box {
+  background: #1e2320;
+  border: 1px solid #323934;
+  border-radius: 10px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.v5-present .pres-timer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.v5-present .pres-timer-readout {
+  font-family: var(--p-slide-mono);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.v5-present .pres-notes-body {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #dce2db;
+  white-space: pre-wrap;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.v5-present .pres-next-title {
+  font-size: 13px;
+  font-weight: 650;
+  color: #f2f4f1;
+}
+
+.v5-present .pres-next-meta {
+  font-size: 12px;
+  color: #a3aba2;
+  margin-top: 2px;
+}
+
+/* Overview Grid */
+.v5-present .pres-overview-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  align-content: start;
+  gap: 12px;
+  padding: 16px;
+  background: #1c201e;
+  border: 1px solid #323934;
+  border-radius: 10px;
+}
+
+.v5-present .pres-overview-tile {
+  text-align: left;
+  background: #262b28;
+  border: 1px solid #3a423d;
+  border-radius: 8px;
+  padding: 12px;
+  color: #f2f4f1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.v5-present .pres-overview-tile:hover {
+  background: #2d3430;
+}
+
+.v5-present .pres-overview-tile.active {
+  border-color: #7cd4b3;
+  background: #20312b;
+}
+
+.v5-present .pres-overview-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+/* Raise Question Form */
+.v5-present .pres-ask-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #1c201e;
+  border: 1px solid #2f3531;
+}
+
+.v5-present .pres-ask-form.is-inline {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.v5-present .pres-ask-input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid #3a423d;
+  background: #141715;
+  color: #f2f4f1;
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.v5-present .pres-ask-input:focus {
+  outline: 2px solid #7cd4b3;
+  outline-offset: 1px;
+}
+
+/* Export Drawer */
+.v5-present .pres-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 23, 21, 0.56);
+  display: flex;
+  justify-content: flex-end;
+  z-index: 70;
+}
+
+.v5-present .pres-drawer {
+  width: min(520px, 100vw);
+  height: 100%;
+  background: var(--p-surface);
+  color: var(--p-ink);
+  border-left: 1px solid var(--p-line);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.v5-present .pres-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--p-line);
+}
+
+.v5-present .pres-drawer-sub {
+  font-size: 12px;
+  color: var(--p-muted);
+  margin-top: 2px;
+}
+
+.v5-present .pres-drawer-body {
+  flex: 1;
+  overflow: auto;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.v5-present .pres-drawer-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--p-line);
+  background: var(--p-wash);
+}
+
+.v5-present .pres-pptx-card {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid var(--p-line);
+  border-radius: 8px;
+  background: var(--p-wash);
+  align-items: center;
+}
+
+.v5-present .pres-pptx-thumb {
+  width: 84px;
+  height: 50px;
+  border-radius: 5px;
+  border: 1px solid var(--p-slide-line);
+  background: var(--p-slide-bg);
+  color: var(--p-slide-ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 650;
+}
+
+/* Brief action toast */
+.v5-present .pres-toast {
+  position: fixed;
+  bottom: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: #232825;
+  border: 1px solid #3a423d;
+  color: #f2f4f1;
+  font-size: 12.5px;
+  font-weight: 500;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  z-index: 80;
+}
+
+@media (max-width: 980px) {
+  .v5-present .pres-dual-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .v5-present .pres-slide {
+    padding: 20px 16px 16px;
+    min-height: 360px;
+  }
+  .v5-present .pres-slide-title {
+    font-size: 22px;
+  }
+  .v5-present.is-present .pres-present-wrap {
+    padding: 10px 10px 12px;
+  }
+}
