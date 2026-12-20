@@ -4,12 +4,14 @@ import type { v2 } from '@agent-board/model';
 export const SIDE_COLORS: Record<v2.PersonSide, string> = {
   product: '#2F54C8',
   engineering: '#B4480D',
+  qa: '#0F7B6C',
   sales: '#7A3CD6',
 };
 
 export const SIDE_NAMES: Record<v2.PersonSide, string> = {
   product: 'Product',
   engineering: 'Engineering',
+  qa: 'QA',
   sales: 'Sales',
 };
 

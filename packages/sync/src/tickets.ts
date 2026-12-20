@@ -79,7 +79,7 @@ export interface TicketAsk {
 export function ticketTerms(a: TicketAsk): { name: string; side: Side; uses: number; ms: number } {
   const name = normalizeName(a.name);
   if (!name) throw new Error('Give the name of the person the invite is for.');
-  if (!isSide(a.side)) throw new Error('The side must be product, engineering or sales.');
+  if (!isSide(a.side)) throw new Error('The side must be product, engineering, qa or sales.');
   const uses = a.uses ?? 1;
   if (!Number.isInteger(uses) || uses < 1 || uses > TICKET_USES_MAX) throw new Error(`Uses must be a whole number from 1 to ${TICKET_USES_MAX}.`);
   const ms = a.expiresInMs ?? TICKET_DAYS_DEFAULT * DAY_MS;

@@ -8,8 +8,8 @@ import type * as Y from 'yjs';
 
 export type DeviceKind = 'cli' | 'browser';
 /** The side of a person (model `PersonSide`). Sales is the customer voice: a browser only, no agent. */
-export type Side = 'product' | 'engineering' | 'sales';
-export const isSide = (v: unknown): v is Side => v === 'product' || v === 'engineering' || v === 'sales';
+export type Side = 'product' | 'engineering' | 'qa' | 'sales';
+export const isSide = (v: unknown): v is Side => v === 'product' || v === 'engineering' || v === 'qa' || v === 'sales';
 
 export interface Member {
   pk: string;

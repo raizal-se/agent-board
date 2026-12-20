@@ -36,7 +36,7 @@ const PEER_STATUS_TEXT: Record<ConnectionStatus, string> = {
   'other-board': 'another board',
 };
 
-const SIDE_COLOR = { product: '#c2410c', engineering: '#1d4ed8', sales: '#7e22ce' } as const;
+const SIDE_COLOR = { product: '#c2410c', engineering: '#1d4ed8', qa: '#0f766e', sales: '#7e22ce' } as const;
 
 function useStatus(conn: BoardConnection): ConnectionStatus {
   return useSyncExternalStore(conn.onStatus, conn.status);

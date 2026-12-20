@@ -115,6 +115,7 @@ export function AlertIcon({ size = 14, className }: IconProps) {
 export const SIDE_COLORS: Record<v2.PersonSide, string> = {
   product: '#2F54C8',
   engineering: '#B4480D',
+  qa: '#0F7B6C',
   sales: '#7A3CD6',
 };
 

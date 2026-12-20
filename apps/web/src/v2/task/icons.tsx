@@ -153,6 +153,7 @@ export function CloseIcon(props: IconProps) {
 export const SIDE_STYLE: Record<v2.PersonSide, { color: string; shape: 'circle' | 'square' | 'diamond'; label: string }> = {
   product: { color: '#2F54C8', shape: 'circle', label: 'Product' },
   engineering: { color: '#B4480D', shape: 'square', label: 'Engineering' },
+  qa: { color: '#0F7B6C', shape: 'square', label: 'QA' },
   sales: { color: '#7A3CD6', shape: 'diamond', label: 'Sales' },
 };
 
