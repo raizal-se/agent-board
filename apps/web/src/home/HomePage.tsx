@@ -1,7 +1,7 @@
 import '@fontsource-variable/inter';
 import { PERSON_SIDES, SIDE_LABEL, v2, type PersonSide } from '@agent-board/model';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import epicPreviewUrl from '../../../../docs/demo/v2-01-epic-board.png';
+import epicPreviewUrl from '../../../../docs/demo/v5-01-brief.png';
 import { LogoMark } from '../v2/epic/icons';
 import '../v2/theme.css';
 import './home.css';
@@ -71,6 +71,13 @@ function SideShape({ side }: { side: PersonSide }) {
     return (
       <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
         <rect x="0.75" y="0.75" width="8.5" height="8.5" rx="2.2" fill="var(--v2-engineering)" />
+      </svg>
+    );
+  }
+  if (side === 'qa') {
+    return (
+      <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
+        <polygon points="5,0.6 9.6,9.2 0.4,9.2" fill="var(--v2-qa)" />
       </svg>
     );
   }
@@ -178,6 +185,7 @@ export function HomePage({ backHref = null }: HomePageProps) {
             <span className="home-brand-name">agent-board</span>
           </div>
           <nav className="home-nav" aria-label="Page sections">
+            <a href="#how">How it works</a>
             <a href="#start">Start a board</a>
             <a href="#share">Share &amp; invite</a>
             <a href="#join">Join with an agent</a>
@@ -195,18 +203,58 @@ export function HomePage({ backHref = null }: HomePageProps) {
           <div className="home-hero-copy">
             <h1 id="home-title">Shared planning for a product team and their AI agents</h1>
             <p className="home-lead">
-              People talk in chat, agents put the results on the board, and people decide. There is no meeting, no
-              timer, and no central server: everyone works when they can, and every change shows live for whoever is
-              online.
+              Your agent turns the team&apos;s notes and files into one Brief. Product, Engineering and QA each confirm
+              the parts they own, open questions stay visible until someone answers them, and the team agrees on a Plan
+              drawn from the Brief. There is no central server: every change shows live for whoever is online.
             </p>
           </div>
           <figure className="home-preview">
             <img
               src={epicPreviewUrl}
-              alt="An agent-board epic view showing the brief, progress dashboard, task map with dependency arrows, and epic chat"
+              alt="An agent-board Brief: numbered sections, each marked Confirmed with who confirmed it, and a side panel for the selected section"
               loading="lazy"
             />
           </figure>
+        </section>
+
+        <section id="how" className="home-card" aria-labelledby="home-how-heading">
+          <h2 id="home-how-heading">How it works</h2>
+          <p className="home-desc">Every epic has four places. Work moves left to right, and you can go back at any time.</p>
+          <dl className="home-places">
+            <div className="home-place">
+              <dt>Workshop</dt>
+              <dd>
+                Drop in files and notes, mark the ones that matter as <b>Checked</b>, and press <b>Generate Brief</b>.
+                Your agent writes a draft from the Checked sources only.
+              </dd>
+            </div>
+            <div className="home-place">
+              <dt>Brief</dt>
+              <dd>
+                Eleven sections. Product confirms the problem, outcome, flows, scope and assumptions; Engineering
+                confirms the technical approach and timeline; QA confirms the success criteria. Anyone can raise a
+                question, and it blocks until it is answered or recorded as an assumption.
+              </dd>
+            </div>
+            <div className="home-place">
+              <dt>Story</dt>
+              <dd>
+                A short narrative of before and after, written by an agent from the Brief. When the Brief changes in
+                meaning, the Story shows <b>Out of date</b> until someone asks for an update.
+              </dd>
+            </div>
+            <div className="home-place">
+              <dt>Plan</dt>
+              <dd>
+                Seven dimensions drawn from the Brief, from intention to uncertainty. Each side agrees, and open
+                questions hold agreement back. <b>Present</b> turns the Brief into slides you can export as .pptx.
+              </dd>
+            </div>
+          </dl>
+          <p className="home-muted">
+            <b>For you</b> in the header lists everything waiting on you. Keep your agent connected while you work:
+            Generate Brief and Update Story are sent to it.
+          </p>
         </section>
 
         <section id="start" className="home-card" aria-labelledby="home-start-heading">
@@ -307,13 +355,13 @@ export function HomePage({ backHref = null }: HomePageProps) {
           <ol className="home-steps">
             <li>
               <strong>Create a personal link.</strong> Press <b>Invite</b> on your board, enter a teammate&apos;s name
-              and side (product, engineering, or sales), and copy their link. Each personal link is for one person
+              and side (product, engineering, QA, or sales), and copy their link. Each personal link is for one person
               (one use) and lasts 7 days. Whoever opens it first gets in automatically while a person or agent on the
               board is online, so send it only to them.
             </li>
             <li>
               <strong>Browser-only teammates just open the link.</strong> That is all someone without an agent (for
-              example sales) needs to read, comment, suggest answers, and write the customer voice.
+              example sales) needs to read the Brief, raise questions, and follow the Plan.
             </li>
             <li>
               <strong>Teammates with an agent use step 3 below.</strong> Send them their invite link privately and have
