@@ -276,7 +276,7 @@ export async function raiseQuestion(page: Page, id: v2.SectionId, text: string):
 
 /** A question row in §10 Open questions. */
 export function openQuestion(page: Page, text: string): Locator {
-  return briefSection(page, 's10').locator('li, article, [role=listitem], tr').filter({ hasText: text }).first();
+  return briefSection(page, 's10').locator('[data-item]').filter({ hasText: text }).first();
 }
 
 /** The Plan page's dimension (part) node for `id`, by its title. */

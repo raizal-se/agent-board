@@ -335,6 +335,9 @@ export function EpicBoard({
             state={state}
             actor={actorName}
             onPresent={() => setPresenting(true)}
+            initialSection={route.id || undefined}
+            onOpenWorkshop={() => navigate('workshop')}
+            onOpenPlan={(id) => navigate('plan', id ?? '')}
           />
         ) : (
           <PlanPage doc={conn.doc} state={state} actor={actorName} />

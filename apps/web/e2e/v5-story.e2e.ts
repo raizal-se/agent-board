@@ -80,5 +80,5 @@ test('"N questions still open" counts Blocks items and opens §10', async ({ bro
   const link = ines.getByRole('link', { name: /1 questions? still open/ }).or(ines.getByRole('button', { name: /1 questions? still open/ }));
   await expect(link).toBeVisible({ timeout: 30_000 });
   await link.click();
-  await expect(ines.getByRole('heading', { name: /10\.?\s+Open questions/ })).toBeInViewport();
+  await expect(ines.getByTestId('brief-section-s10').last()).toBeInViewport();
 });

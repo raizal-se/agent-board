@@ -21,9 +21,12 @@ test('Present opens slide 1 from the Brief, steps with arrows, and Esc closes it
   team = await V5Team.start(browser);
   const ines = await adoptFirstDraft(team);
   await ines.getByRole('button', { name: 'Present', exact: true }).click();
-  const deck = ines.getByRole('dialog').filter({ hasText: 'Summary' }).first();
+  const deck = ines.getByRole('dialog', { name: 'Brief presentation' });
   await expect(deck).toBeVisible();
+  // Slide 1 is the cover with the summary line; then one slide per section.
   await expect(deck).toContainText('Everyone who opens the Epic sees all the work waiting for them.');
+  await ines.keyboard.press('ArrowRight');
+  await expect(deck).toContainText('Summary');
   await ines.keyboard.press('ArrowRight');
   await expect(deck).toContainText('Problem and why now');
   await ines.keyboard.press('Escape');
@@ -36,6 +39,7 @@ test('Lena raises a question from a slide: it lands in §10 linked to that secti
   const lena = await team.page('Lena');
   await go(lena, 'Brief');
   await lena.getByRole('button', { name: 'Present', exact: true }).click();
+  await lena.keyboard.press('ArrowRight'); // §1
   await lena.keyboard.press('ArrowRight'); // §2
   await lena.getByRole('button', { name: /Raise question/ }).click();
   const text = 'Is two weeks enough? q-' + Date.now();

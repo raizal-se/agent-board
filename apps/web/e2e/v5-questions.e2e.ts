@@ -25,7 +25,7 @@ test('Lena raises a question on §4: it Blocks, appears once in §10 linked to �
   const row = await raiseQuestion(lena, 's4', text);
   await expect(statusWord(row, 'Blocks')).toBeVisible();
   await expect(row).toContainText(/§\s*4|User experience and flows/);
-  await expect(lena.getByText(text)).toHaveCount(1);
+  await expect(briefSection(lena, 's10').getByText(text)).toHaveCount(1);
 
   const ines = await team.page('Ines');
   await go(ines, 'Brief');
@@ -44,8 +44,8 @@ test('an assumption needs text and an owner; then the item is Assumed and shows 
   await save.click();
   await expect(statusWord(openQuestion(ines, text), 'Blocks')).toBeVisible();
 
-  await ines.getByLabel(/Assumption text/).last().fill('Weekend traffic is out of scope for the first release.');
-  await selectPerson(ines.getByLabel(/Assumption owner/).last(), 'Theo');
+  await ines.getByRole('textbox', { name: 'Assumption', exact: true }).last().fill('Weekend traffic is out of scope for the first release.');
+  await selectPerson(ines.getByRole('combobox', { name: 'Owner', exact: true }).last(), 'Theo');
   await save.click();
   await expect(statusWord(openQuestion(ines, text), 'Assumed')).toBeVisible();
   await expect(briefSection(ines, 's9')).toContainText('Weekend traffic is out of scope for the first release.');

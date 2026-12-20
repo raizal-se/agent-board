@@ -56,8 +56,7 @@ export function PlanCard({
     const blockers = blockersForPart(graph.items, node.part.id);
     const alreadySigned = side ? Boolean(ps[side]) : false;
     const check = side ? v2.canAgreePart(state, node.part.id, side) : { ok: false, reason: '' };
-    const canReagree =
-      node.status === 'Changed' && side !== null && check.ok && !alreadySigned;
+    const canReagree = node.status === 'Changed' && side !== null && !alreadySigned;
 
     return (
       <>
@@ -92,9 +91,12 @@ export function PlanCard({
               className="v5-plan-btn primary sm-act"
               data-testid={`agree-part-${node.part.id}`}
               onClick={() => onAgreePart(node.part.id)}
+              disabled={!check.ok}
+              title={check.ok ? undefined : check.reason}
             >
               Agree {node.part.title} as {roleLabel(side)}
             </button>
+            {!check.ok && <span className="v5-plan-reason">{check.reason}</span>}
           </div>
         )}
       </>

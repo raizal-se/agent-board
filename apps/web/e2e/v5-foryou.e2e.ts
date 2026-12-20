@@ -1,5 +1,6 @@
-import { expect, test } from '@playwright/test';
-import { V5Team, adoptFirstDraft, confirmAll, editSection, forYouButton, go, openForYou, raiseQuestion } from './v5-fixtures';
+import {
+  expect, test } from '@playwright/test';
+import { V5Team, adoptFirstDraft, briefSection, confirmAll, editSection, forYouButton, go, openForYou, raiseQuestion } from './v5-fixtures';
 
 /**
  * v5 For you rows per person (rubric Q19; v5.ts ForYouKind).
@@ -39,7 +40,7 @@ test('after adoption each person sees only the sections their role confirms', as
 
   // A row opens the place it points to.
   await lenaList.getByText(/Success criteria/).first().click();
-  await expect(lena.getByRole('heading', { name: /7\.?\s+Success criteria/ })).toBeInViewport();
+  await expect(briefSection(lena, 's7')).toBeInViewport();
 });
 
 test('a Blocks question is a row for the role it is addressed to; the badge counts rows', async ({ browser }) => {
@@ -49,7 +50,7 @@ test('a Blocks question is a row for the role it is addressed to; the badge coun
   const before = Number((await forYouButton(theo).innerText()).match(/\d+/)?.[0] ?? 0);
   const text = 'Which store holds the count? q-' + Date.now();
   await raiseQuestion(ines, 's5', text);
-  await expect(forYouButton(theo)).toHaveText(new RegExp(`\\b${before + 1}\\b`), { timeout: 20_000 });
+  await expect(forYouButton(theo)).toHaveText(new RegExp(`(^|\\D)${before + 1}(\\D|$)`), { timeout: 20_000 });
   const list = await openForYou(theo);
   await expect(list.getByText(text)).toBeVisible();
 });
@@ -70,7 +71,7 @@ test('Plan agreement waiting on you for Product and Engineering, not QA; Out of 
   await expect(ines.getByText('Up to date', { exact: true }).first()).toBeVisible({ timeout: 30_000 });
   await go(ines, 'Brief');
   await editSection(ines, 's4', 'Theo opens the Epic on his phone at 9:10 and sees For you 3.', false);
-  await expect((await openForYou(ines)).getByText(/Story/)).toBeVisible({ timeout: 20_000 });
+  await expect((await openForYou(ines)).getByText(/Story/).first()).toBeVisible({ timeout: 20_000 });
   await expect((await openForYou(theo)).getByText(/Update Story|Story is Out of date/)).toHaveCount(0);
   await expect((await openForYou(lena)).getByText(/Update Story|Story is Out of date/)).toHaveCount(0);
 });

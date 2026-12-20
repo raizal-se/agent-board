@@ -1,3 +1,4 @@
+import { readdirSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
 import type * as Y from 'yjs';
@@ -6,7 +7,7 @@ import { startSweep } from '../sweep';
 import { isIgnored } from '../watcher';
 import { V2FileTracker, type V2Actor, type V2Seal } from './attribute';
 import { clearBoardPid, watchInbox, writeBoardPid } from './inbox';
-import { mirrorEpic, parseAttachmentRelPath, readMirrorManifest } from './mirror';
+import { BRIEF_ATTACHMENTS_DIR, mirrorEpic, parseAttachmentRelPath, readMirrorManifest } from './mirror';
 import { recordPutBack } from './wait-v2';
 
 export interface WatchV2Options {
@@ -148,8 +149,37 @@ export function watchV2Folder(
     });
   }
   const ready = new Promise<void>((resolve) => {
-    w.once('ready', () => resolve());
+    w.once('ready', () => {
+      importExistingBriefAttachments();
+      resolve();
+    });
   });
+
+  /**
+   * The watcher ignores files already on disk at start, so a source dropped into
+   * `brief-attachments/` before the board started would never reach the Epic.
+   * Import those once; files the mirror wrote itself are echoes and are skipped.
+   */
+  function importExistingBriefAttachments() {
+    const known = new Set(Object.keys(readMirrorManifest(folder).files));
+    let names: string[];
+    try {
+      names = readdirSync(join(folder, BRIEF_ATTACHMENTS_DIR));
+    } catch {
+      return;
+    }
+    for (const name of names) {
+      const relPath = `${BRIEF_ATTACHMENTS_DIR}/${name}`;
+      if (known.has(relPath) || isIgnored(relPath) || !isV2File(relPath)) continue;
+      const abs = join(folder, BRIEF_ATTACHMENTS_DIR, name);
+      try {
+        if (!statSync(abs).isFile()) continue;
+      } catch {
+        continue;
+      }
+      onFile(abs);
+    }
+  }
 
   return {
     ready,

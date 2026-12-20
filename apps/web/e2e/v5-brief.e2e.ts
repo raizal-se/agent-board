@@ -179,11 +179,11 @@ test('Workshop sources show Checked or Not checked, and checking one changes onl
   team = await V5Team.start(browser, { sources: { 'requirements.md': '# Requirements\n', 'notes.md': '# Notes\n' } });
   const ines = await team.page('Ines');
   await go(ines, 'Workshop');
-  const req = ines.locator('article, li, [role=listitem], [data-source]').filter({ hasText: 'requirements.md' }).first();
-  const notes = ines.locator('article, li, [role=listitem], [data-source]').filter({ hasText: 'notes.md' }).first();
+  const req = ines.locator('[data-source-status]').filter({ hasText: 'requirements.md' }).first();
+  const notes = ines.locator('[data-source-status]').filter({ hasText: 'notes.md' }).first();
   await expect(statusWord(req, 'Not checked')).toBeVisible({ timeout: 30_000 });
   await expect(statusWord(notes, 'Not checked')).toBeVisible();
-  await req.getByRole('button', { name: /^Check|Mark checked/ }).or(req.getByRole('checkbox')).first().click();
+  await req.getByRole('button', { name: /^Mark Checked$/i }).or(req.getByRole('checkbox')).first().click();
   await expect(statusWord(req, 'Checked')).toBeVisible();
   await expect(statusWord(notes, 'Not checked')).toBeVisible();
   // No other source labels.
