@@ -457,7 +457,7 @@ export function BriefSectionCard({
             Edit
           </button>
         )}
-        {actor && sectionDef.id !== 's11' && (
+        {actor && !isRaisingQuestion && sectionDef.id !== 's11' && (
           <button
             type="button"
             className="bf-btn sm"
@@ -473,6 +473,14 @@ export function BriefSectionCard({
         <button type="button" className="bf-btn quiet sm" onClick={onOpenDetails}>
           Details
         </button>
+        {!isDerived && (status === 'Confirmed' || status === 'Changed') && (() => {
+          const c = v2.v5State(state).confirms.find((x) => x.section === sectionDef.id);
+          return c ? (
+            <span className="bf-attr bf-muted" data-testid={`confirmed-by-${sectionDef.id}`}>
+              Confirmed by {c.person} · {formatTime(c.at)}
+            </span>
+          ) : null;
+        })()}
         {!isDerived && sectionData?.editedBy && (
           <span className="bf-attr bf-muted">
             Edited by {sectionData.editedBy} · {formatTime(sectionData.editedAt)}

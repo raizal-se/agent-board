@@ -35,7 +35,7 @@ test('after adoption each person sees only the sections their role confirms', as
 
   const lenaList = await openForYou(lena);
   await expect(lenaList.getByText(/Success criteria/)).toBeVisible({ timeout: 20_000 });
-  await expect(lenaList.locator('li, [role=listitem], a, button').filter({ hasText: /§|Summary|Technical approach|Timeline/ })).toHaveCount(0);
+  await expect(lenaList.locator('li, [role=listitem], a, button').filter({ hasText: /Summary|Technical approach|Timeline/ })).toHaveCount(0);
 
   // A row opens the place it points to.
   await lenaList.getByText(/Success criteria/).first().click();

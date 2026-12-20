@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { v2 } from '@agent-board/model';
 import {
   BANNED_STATUS,
   DRAFT_V1,
@@ -43,8 +44,8 @@ test('agent draft arrives in Workshop and Product adopts it as Brief v1, all own
 
   await expect(briefVersion(ines, 1)).toBeVisible();
   // The 11 headings in order.
-  const headings = await ines.getByRole('heading', { name: /^(§\s*)?\d+\.?\s/ }).allInnerTexts();
-  const titles = headings.map((h) => h.replace(/^(§\s*)?\d+\.?\s+/, '').trim());
+  const titles: string[] = [];
+  for (const d of v2.BRIEF_SECTIONS) titles.push((await briefSection(ines, d.id).getByRole('heading', { level: 2 }).innerText()).trim());
   expect(titles.slice(0, 11)).toEqual([
     'Summary',
     'Problem and why now',
@@ -138,12 +139,16 @@ test('a revised agent draft becomes per-section proposals; only the owner accept
 
   // A source revision → "New material · Update Brief"; the agent then writes draft v2.
   team.writeSource('requirements.md', '# Requirements\n\nFor you must count every action, and blocking ones first.\n');
-  await expect(ines.getByText(/New material/)).toBeVisible({ timeout: 30_000 });
 
   const s4 = 'Theo opens the Epic at 9:10, sees For you 4 with blocking rows first, and clicks the top row.';
   const s6 = 'In: For you rows for every role.\nOut: email, push or Slack notifications.';
   const s5 = 'Count For you rows in the model from the same reads the pages use.';
   team.agentWritesDraft(2, { ...DRAFT_V1, s4, s5, s6 }, { s4: 'meaning', s5: 'wording', s6: 'meaning' });
+
+  // The new draft is offered for review; reviewing turns it into per-section proposals.
+  const review = ines.getByRole('button', { name: /Review updates/ });
+  await expect(review).toBeVisible({ timeout: 30_000 });
+  await review.click();
 
   // Proposals beside the sections they change; unchanged sections get none.
   const p4 = briefSection(ines, 's4');

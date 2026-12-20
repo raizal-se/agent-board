@@ -1094,7 +1094,7 @@ export function forYou(state: WithV5, person: string): ForYouRow[] {
   if (role === 'product' && storyStatus(state) === 'Out of date') {
     rows.push({
       kind: 'update-story',
-      text: 'Story is out of date',
+      text: 'Story is Out of date',
       target: { page: 'story' },
     });
   }

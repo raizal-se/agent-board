@@ -40,9 +40,9 @@ test('Lena raises a question from a slide: it lands in §10 linked to that secti
   await lena.getByRole('button', { name: /Raise question/ }).click();
   const text = 'Is two weeks enough? q-' + Date.now();
   // Typing must not trigger slide shortcuts (p, arrows).
-  await lena.getByRole('textbox').last().fill(text);
+  await lena.getByRole('dialog', { name: 'Brief presentation' }).getByRole('textbox').last().fill(text);
   await lena.getByRole('button', { name: /^(Raise|Add|Save)( question)?$/ }).last().click();
-  await expect(lena.getByText(/1 question/).first()).toBeVisible();
+  await expect(lena.getByText(/1 (open )?question/).first()).toBeVisible();
   await lena.keyboard.press('Escape');
   const row = openQuestion(lena, text);
   await expect(row).toBeVisible();
@@ -53,8 +53,9 @@ test('Export .pptx downloads a real PowerPoint file', async ({ browser }) => {
   team = await V5Team.start(browser);
   const ines = await adoptFirstDraft(team);
   await ines.getByRole('button', { name: 'Present', exact: true }).click();
+  await ines.getByRole('button', { name: /^Export \.pptx$/ }).first().click();
   const download = ines.waitForEvent('download');
-  await ines.getByRole('button', { name: /pptx/i }).click();
+  await ines.getByRole('dialog', { name: 'Export to PowerPoint' }).getByRole('button', { name: /^Export \.pptx \(\d+ slides\)$/ }).click();
   const file = await download;
   expect(file.suggestedFilename()).toMatch(/\.pptx$/);
   const path = await file.path();

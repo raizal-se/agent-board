@@ -227,9 +227,7 @@ export async function openForYou(page: Page): Promise<Locator> {
 
 /** The Brief section block for `id`, found by its "N. Title" heading (innermost container). */
 export function briefSection(page: Page, id: v2.SectionId): Locator {
-  const def = v2.BRIEF_SECTIONS.find((s) => s.id === id)!;
-  const heading = page.getByRole('heading', { name: new RegExp(`^(§\\s*)?${def.n}\\.?\\s+${esc(def.title)}`) });
-  return page.locator('section, article, [role=region]').filter({ has: heading }).last();
+  return page.getByTestId(`brief-section-${id}`).last();
 }
 
 /** The one status word shown on a section / part / item. */
@@ -271,8 +269,8 @@ export async function raiseQuestion(page: Page, id: v2.SectionId, text: string):
   const s = briefSection(page, id);
   await s.scrollIntoViewIfNeeded();
   await s.getByRole('button', { name: /Raise question/ }).click();
-  await page.getByRole('textbox', { name: /question/i }).last().fill(text);
-  await page.getByRole('button', { name: /^(Raise|Add|Save)( question)?$/ }).last().click();
+  await s.getByRole('textbox', { name: /question/i }).fill(text);
+  await s.getByRole('button', { name: /^(Raise|Add|Save)( question)?$/ }).click();
   return openQuestion(page, text);
 }
 
