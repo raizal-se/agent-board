@@ -12,6 +12,7 @@ import {
   answerQuestion,
   assumeQuestion,
   BRIEF_SECTIONS,
+  storyRepeatedOpenings,
   briefItems,
   briefMarkdown,
   briefSourceNames,
@@ -670,5 +671,64 @@ describe('v5 forYou per role & Yjs sync', () => {
     expect(v5State(stateB).brief.version).toBe(1);
     expect(planStatusV5(stateB)).toBe('Agreed');
     expect(PLAN_PARTS.every((p) => partStatus(stateB, p.id).status === 'Agreed')).toBe(true);
+  });
+});
+
+describe('storyRepeatedOpenings', () => {
+  const story = (...body: string[]) =>
+    ['Based on Brief v2', '# Theo sees every open question in one place', '', ...body].join('\n');
+
+  it('flags the today and after beats starting with the same clause', () => {
+    const md = story(
+      'At 9:10 on Monday Theo opens the Epic and scrolls through three chats.',
+      '',
+      '![Board today](board-today.png)',
+      '*Three chats, no list*',
+      '',
+      'At 9:10 on Monday, Theo opens the Epic and sees one list.',
+      '',
+      'Launch is in two weeks.',
+    );
+    expect(storyRepeatedOpenings(md)).toEqual([
+      {
+        opening: 'at 910 on monday theo opens',
+        sentences: [
+          'At 9:10 on Monday Theo opens the Epic and scrolls through three chats.',
+          'At 9:10 on Monday, Theo opens the Epic and sees one list.',
+        ],
+      },
+    ]);
+  });
+
+  it('flags repeated sentences inside one paragraph and ignores case and punctuation', () => {
+    const md = story('Theo reads the list twice today. THEO READS THE LIST — twice, today, again! Done.');
+    const result = storyRepeatedOpenings(md);
+    expect(result).toHaveLength(1);
+    expect(result[0]!.sentences).toHaveLength(2);
+  });
+
+  it('returns nothing for a story whose sentences all start differently', () => {
+    const md = story(
+      'At 9:10 on Monday Theo opens the Epic and scrolls through three chats.',
+      '',
+      'Now the same Monday starts with one list of open questions.',
+      '',
+      'Launch is in two weeks.',
+    );
+    expect(storyRepeatedOpenings(md)).toEqual([]);
+  });
+
+  it('ignores the headline, the Based on line, captions and short sentences', () => {
+    const md = [
+      'Based on Brief v2',
+      '# Theo sees every open question',
+      '',
+      'Theo sees every open question in one place.',
+      '*Theo sees every open question*',
+      '',
+      'Not yet. Not yet.',
+    ].join('\n');
+    expect(storyRepeatedOpenings(md)).toEqual([]);
+    expect(storyRepeatedOpenings('')).toEqual([]);
   });
 });

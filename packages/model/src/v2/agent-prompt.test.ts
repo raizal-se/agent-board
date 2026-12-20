@@ -156,6 +156,8 @@ describe('v2 agent prompt', () => {
     expect(prompt).toContain('220 words');
     expect(prompt).toContain('Six beats');
     expect(prompt).toContain('No planning-tool jargon');
+    expect(prompt).toContain("never reuse the today beat's opening words");
+    expect(prompt).toContain('no two sentences may start with the same words');
     expect(prompt).toContain('message-for-agent');
     expect(prompt).toContain('split-request');
     expect(prompt).toContain('undo');

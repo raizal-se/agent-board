@@ -70,13 +70,19 @@ export function briefDraftMarkdown(texts: SectionTexts, changes: Partial<Record<
   return out.join('\n') + '\n';
 }
 
-/** A story-vN.md as the agent writes it for UPDATE STORY (contract §2). */
-export function storyMarkdown(basedOn: number, headline = 'Everyone who opens the Epic sees all the work waiting for them'): string {
+/** A story-vN.md as the agent writes it for UPDATE STORY (contract §2). `repeatOpening` reuses the today beat's opening in the after beat. */
+export function storyMarkdown(
+  basedOn: number,
+  headline = 'Everyone who opens the Epic sees all the work waiting for them',
+  o: { repeatOpening?: boolean } = {},
+): string {
   return [
     `Based on Brief v${basedOn}`,
     `# ${headline}`,
     'At 9:10 on Monday Theo opens the Epic and the badge says 3, but the review Lena asked for is not in the list.',
-    'At 9:10 on Monday Theo opens the Epic, the badge says 4, and the review Lena asked for is the first row.',
+    o.repeatOpening
+      ? 'At 9:10 on Monday Theo opens the Epic, the badge says 4, and the review Lena asked for is the first row.'
+      : 'After the change the badge says 4, and the review Lena asked for is the first row.',
     'The next planning cycle starts in two weeks and reviews slip without it.',
     'Email and push notifications stay as they are.',
     'It ships by 30 January.',
@@ -159,9 +165,9 @@ export class V5Team {
   }
 
   /** Agent writes `brief-attachments/story-vN.md`. */
-  agentWritesStory(n: number, basedOn: number, headline?: string): string {
+  agentWritesStory(n: number, basedOn: number, headline?: string, o: { repeatOpening?: boolean } = {}): string {
     const name = `story-v${n}.md`;
-    this.host.write(`brief-attachments/${name}`, storyMarkdown(basedOn, headline));
+    this.host.write(`brief-attachments/${name}`, storyMarkdown(basedOn, headline, o));
     return name;
   }
 

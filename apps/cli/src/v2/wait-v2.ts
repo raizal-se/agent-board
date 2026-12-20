@@ -58,6 +58,8 @@ export interface V2AgentEvent {
   briefVersion?: number;
   /** Target output file path (e.g. `brief-attachments/workshop-brief-v1.md` or `brief-attachments/story-v1.md`). */
   targetFile?: string;
+  /** For `UPDATE STORY`: sentences in the latest story-vN.md that start the same way. */
+  storyRepeats?: { file: string; sentences: string[] }[];
 }
 
 export interface AgentWorkingInfo {
@@ -382,6 +384,12 @@ export function v2AgentEvents(
     });
   }
 
+  const latestStory = modelV2.stories(state)[0] ?? null;
+  const storyRepeats = latestStory
+    ? modelV2
+        .storyRepeatedOpenings(latestStory.file.content)
+        .map((r) => ({ file: `brief-attachments/${latestStory.file.name}`, sentences: r.sentences }))
+    : [];
   for (const req of openStoryRequests(state, owner)) {
     const screenshots = checkedSourcePaths(state, { imagesOnly: true });
     events.push({
@@ -394,6 +402,7 @@ export function v2AgentEvents(
       briefVersion: req.briefVersion,
       targetFile: `brief-attachments/${nextStoryName(state)}`,
       files: [BRIEF_FILE, ...screenshots],
+      ...(storyRepeats.length ? { storyRepeats } : {}),
     });
   }
 
@@ -479,7 +488,10 @@ function printV2Event(e: V2AgentEvent, folder: string, num?: { index: number; to
       `  ${e.who}: ${e.text}`,
       `  Files: ${e.files.join(', ')}`,
       `  Write: ${target}`,
-      `  Next: Read ${BRIEF_FILE} and the Workshop screenshots. Write the updated Story to ${target} starting with "Based on Brief v${version}" on line 1 (headline + narrative, ≤220 words, no section headings, no planning-tool words). Then run: agent-board reply ${folder} --thread epic "<what you updated>"`,
+      ...(e.storyRepeats ?? []).map(
+        (r) => `  Fix from ${r.file}: Two sentences start the same way ("${r.sentences.join('" / "')}"). Start them differently.`,
+      ),
+      `  Next: Read ${BRIEF_FILE} and the Workshop screenshots. Write the updated Story to ${target} starting with "Based on Brief v${version}" on line 1 (headline + narrative, ≤220 words, no section headings, no planning-tool words). The after scene must not reuse the today scene's opening clause, and no sentence may repeat or start with the same words as another. Then run: agent-board reply ${folder} --thread epic "<what you updated>"`,
     ];
   }
   if (e.kind === 'split-request') {

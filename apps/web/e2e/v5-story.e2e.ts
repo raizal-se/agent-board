@@ -26,6 +26,7 @@ test('the agent story file shows as one narrative, Up to date and Based on Brief
   await expect(ines.getByText(/Based on Brief v1/)).toBeVisible();
   // Unconfirmed cited sections are marked per beat.
   await expect(ines.getByText(/still being shaped/).first()).toBeVisible();
+  await expect(ines.getByTestId('story-repeat-warning')).toHaveCount(0);
 });
 
 test('a meaning edit makes the Story Out of date (wording does not); Product requests Update Story, the agent gets UPDATE STORY and its new story is Up to date', async ({ browser }) => {
@@ -81,4 +82,35 @@ test('"N questions still open" counts Blocks items and opens §10', async ({ bro
   await expect(link).toBeVisible({ timeout: 30_000 });
   await link.click();
   await expect(ines.getByTestId('brief-section-s10').last()).toBeInViewport();
+});
+
+test('two sentences that start the same way show a warning to everyone; Update Story still works and tells the agent which ones', async ({ browser }) => {
+  team = await V5Team.start(browser);
+  const ines = await adoptFirstDraft(team);
+  team.agentWritesStory(1, 1, undefined, { repeatOpening: true });
+  await go(ines, 'Story');
+  const warning = ines.getByTestId('story-repeat-warning');
+  await expect(warning).toBeVisible({ timeout: 30_000 });
+  await expect(warning).toContainText('Two sentences start the same way');
+  await expect(warning).toContainText('At 9:10 on Monday Theo opens');
+  // Non-blocking: the narrative still renders and Product can still request an update.
+  await expect(ines.getByRole('heading', { name: 'Everyone who opens the Epic sees all the work waiting for them' })).toBeVisible();
+  await expect(updateStoryButton(ines)).toBeEnabled();
+
+  const theo = await team.page('Theo');
+  await go(theo, 'Story');
+  await expect(theo.getByTestId('story-repeat-warning')).toBeVisible({ timeout: 20_000 });
+
+  const wait = team.agentWait();
+  try {
+    await updateStoryButton(ines).click();
+    await expect.poll(() => wait.output(), { timeout: 30_000 }).toContain('UPDATE STORY');
+    expect(wait.output()).toContain('Two sentences start the same way');
+    expect(wait.output()).toContain('story-v1.md');
+  } finally {
+    await wait.stop();
+  }
+  team.agentWritesStory(2, 1, 'Everyone sees all the work waiting for them in one list');
+  await expect(ines.getByRole('heading', { name: /in one list/ })).toBeVisible({ timeout: 30_000 });
+  await expect(ines.getByTestId('story-repeat-warning')).toHaveCount(0);
 });
