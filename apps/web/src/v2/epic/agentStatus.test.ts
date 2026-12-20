@@ -84,6 +84,32 @@ describe('lastAgentActivity', () => {
   });
 });
 
+describe('future activity times (agent clock ahead)', () => {
+  it('caps a time slightly ahead at now and ignores one far ahead', () => {
+    const doc = board();
+    v2.addMessage(doc, { thread: 'epic', by: 'Ines', byAgent: true, to: 'thread', text: 'Old', at: NOW - 60_000 });
+    v2.addMessage(doc, { thread: 'epic', by: 'Ines', byAgent: true, to: 'thread', text: 'Ahead', at: NOW + 60_000 });
+    const state = v2.readEpic(doc);
+    expect(lastAgentActivity(state, 'Ines', NOW)).toBe(NOW);
+    v2.addMessage(doc, { thread: 'epic', by: 'Ines', byAgent: true, to: 'thread', text: 'Far ahead', at: NOW + 24 * 3_600_000 });
+    const far = v2.readEpic(doc);
+    // The far-future time is ignored; the other activity still counts.
+    expect(lastAgentActivity(far, 'Ines', NOW)).toBe(NOW);
+    // Without the slightly-ahead one, only the old activity is left.
+    const onlyFar = { ...far, messages: far.messages.filter((m) => m.text !== 'Ahead') };
+    expect(lastAgentActivity(onlyFar, 'Ines', NOW)).toBe(NOW - 60_000);
+  });
+
+  it('a clock a day ahead does not keep the agent working', () => {
+    const doc = board();
+    v2.addMessage(doc, { thread: 'epic', by: 'Ines', byAgent: true, to: 'thread', text: 'Ahead', at: NOW + 24 * 3_600_000 });
+    expect(agentStatusOf({ person: 'Ines', agents: [], state: v2.readEpic(doc), now: NOW })).toBe('offline');
+    expect(agentStatusOf({ person: 'Ines', agents: [], working: { r1: { at: NOW + 24 * 3_600_000 } }, state: empty, now: NOW })).toBe('offline');
+    // A few seconds ahead still counts as working now.
+    expect(agentStatusOf({ person: 'Ines', agents: [], working: { r1: { at: NOW + 5_000 } }, state: empty, now: NOW })).toBe('working');
+  });
+});
+
 describe('labels', () => {
   it('uses plain words, never "Connected"', () => {
     expect(agentStatusLabel('listening')).toBe('Agent listening');

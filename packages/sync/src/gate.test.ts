@@ -59,4 +59,35 @@ describe('gate hello', () => {
     await wait(40);
     expect(net.delivered).toBe(sent);
   });
+
+  it('answers at most one resend request per link every 2 s, whatever the other side sends', async () => {
+    const net = new FakeNetwork();
+    let clock = 1_000;
+    const gate = new GatedTransport(net.join('a'), { device: newDeviceKey(), admit: () => false, helloRetryMs: 60_000, now: () => clock });
+    const raw = net.join('m'); // a peer without a gate that floods resend requests
+    const hi = raw.channel('hi');
+    let proofs = 0;
+    hi.onMessage((data) => {
+      if ((JSON.parse(new TextDecoder().decode(data)) as { t: string }).t === 'p') proofs++;
+    });
+    await net.settle();
+    const pk = devicePk(newDeviceKey());
+    const ask = (re: boolean) => hi.send(new TextEncoder().encode(JSON.stringify({ t: 'h', pk, nonce: 'a'.repeat(32), re })), 'a');
+    ask(false);
+    await net.settle();
+    expect(proofs).toBe(1);
+    // 50 requests at once: only the first is answered.
+    for (let i = 0; i < 50; i++) ask(true);
+    await net.settle();
+    expect(proofs).toBe(2);
+    clock += 1_999;
+    ask(true);
+    await net.settle();
+    expect(proofs).toBe(2);
+    clock += 1;
+    for (let i = 0; i < 50; i++) ask(true);
+    await net.settle();
+    expect(proofs).toBe(3);
+    await gate.leave();
+  });
 });

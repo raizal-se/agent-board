@@ -16,8 +16,10 @@ import { RemoteOrigin } from './yjs-sync';
  * - confirm: the section's owner role, and the signer's side is that role;
  * - agreement: the signer's side is the agreement's side;
  * - story request: Product only;
- * - Brief section: the section's owner role, except when the section was still empty (adopting a
- *   draft) or the signer only seals content that was already there.
+ * - Brief section: the section's owner role, except while the Brief is not adopted yet (guarded
+ *   `version` 0) and the section is still empty (adopting a draft, the same rule as
+ *   `adoptDraftAsBrief`), when it replaces another adopt (two people adopting at once, see below),
+ *   or when the signer only seals content that was already there.
  *
  * Agents: an agent works through its person's CLI and shares the CLI's device key, so the key alone
  * cannot tell them apart. `autoSignV5` on a CLI device therefore signs people-only records only
@@ -25,20 +27,37 @@ import { RemoteOrigin } from './yjs-sync';
  * anything the CLI process writes itself (agent replies, inbox intents) stays unsigned, and every
  * other peer drops it.
  *
+ * What this protects against: accidental or confused agent writes (an agent following a prompt,
+ * a bug in a tool). It does NOT stop a deliberately hostile agent on the person's machine: the CLI
+ * treats a WebSocket as the person's tab based on its `Origin` header, which any local process can
+ * set, and the CLI's device key is a file on the same disk the agent can read. Either way the
+ * agent can get its writes signed as the person.
+ *
  * Confirms and agreements: a wording-only edit re-pins other people's confirms/agreements to the
  * new text hash, so `hash` is not part of the signature. Instead a record whose hash matches the
  * current text must have been made at or after the last meaning change of that text
- * (`meaningVersion <= briefVersion`), which is exactly when the model itself would re-pin.
+ * (`meaningVersion <= briefVersion`), which is exactly when the model itself would re-pin. A re-pin
+ * is refused only when it makes a stale record match the current text, or when it un-pins a record
+ * that matched; when neither hash matches the current text (a re-pin that lost a text conflict)
+ * it is accepted, so peers that saw the edits in different orders do not undo each other forever.
+ *
+ * Concurrent adopts: two people (or two tabs) adopting a draft within the sync delay each write a
+ * full Brief at `version` 1. A signed `meaningVersion` 1 section from a member may replace another
+ * `meaningVersion` 1 section while the guarded Brief is still at `version` 1, so every peer keeps
+ * whichever adopt Yjs picks instead of putting its own back.
  *
  * Legacy data: like the v2 guard, records already in the document when the guard starts (loaded
  * from disk or received in the first sync) are the trusted baseline and are never checked, so
  * unsigned v5 records made before signing existed keep working. Only later remote changes are
- * checked; a new unsigned or forged record is put back to the last good value. Two exceptions keep
- * peers with different baselines converging: removing an unsigned record is accepted, and unsigned
- * Brief sections that fill a still-empty section (a pre-signing adopt arriving late) are kept.
+ * checked; a new unsigned or forged record is put back to the last good value. Removals are
+ * accepted only for source checks and assumptions (the only kinds the model deletes); removing any
+ * other record, signed or not, is put back. One exception keeps a late pre-signing adopt: an
+ * unsigned Brief section is kept when it fills an empty section while the guarded Brief is still
+ * at `version` 0 and its `editedBy` is the name of an approved member.
  *
  * Not covered: removals of source checks and assumptions (any person may uncheck or answer, and a
- * removal carries no signature), and `v5Proposals`, which agents may write.
+ * removal carries no signature), `v5Proposals`, which agents may write, and the unsigned Brief
+ * scalars (`version` may only grow; `fromDraft` may change only while the Brief is at `version` 1).
  */
 
 export type V5RecordKind = 'brief-section' | 'confirm' | 'check' | 'assumption' | 'agreement' | 'story-request';
@@ -177,14 +196,31 @@ function freshEnough(doc: Y.Doc, kind: 'confirm' | 'agreement', r: v2.SectionCon
   return def.cites.every((id) => SECTION_DEF.get(id)?.owner === null || (brief.sections[id]?.meaningVersion ?? 0) <= a.briefVersion);
 }
 
-/** A wording-only re-pin: same signed record, new hash. Valid only when the hash is the current text's and still fresh. */
-export function checkV5Repin(doc: Y.Doc, kind: 'confirm' | 'agreement', r: v2.SectionConfirm | v2.PartAgreement): boolean {
+/** True when the hash of `r` matches the current Brief text it points at. */
+function hashMatchesCurrent(doc: Y.Doc, kind: 'confirm' | 'agreement', r: v2.SectionConfirm | v2.PartAgreement): boolean {
   const brief = v2.readV5State(doc).brief;
   const current =
     kind === 'confirm'
       ? v2.sectionHash(brief.sections[(r as v2.SectionConfirm).section]?.text ?? '')
       : v2.partHash(brief, (r as v2.PartAgreement).part);
-  return r.hash === current && freshEnough(doc, kind, r);
+  return r.hash === current;
+}
+
+/**
+ * A re-pin of `prev` to `next` (same signed record, new hash). Refused when it makes a stale record
+ * match the current text, or when it un-pins a record that matched the current text. A re-pin
+ * where neither hash matches the current text (it lost a text conflict) is accepted: both values
+ * show as Changed, and refusing it would make peers that saw the edits in a different order put
+ * their own value back forever.
+ */
+export function checkV5RepinChange(
+  doc: Y.Doc,
+  kind: 'confirm' | 'agreement',
+  prev: v2.SectionConfirm | v2.PartAgreement,
+  next: v2.SectionConfirm | v2.PartAgreement,
+): boolean {
+  if (hashMatchesCurrent(doc, kind, next)) return freshEnough(doc, kind, next);
+  return !hashMatchesCurrent(doc, kind, prev);
 }
 
 function emptySection(s: unknown): boolean {
@@ -203,7 +239,20 @@ function sameSectionContent(a: unknown, b: unknown): boolean {
 export interface V5CheckContext {
   /** Last good value under the same key (Brief sections: decides whether a non-owner may write it). */
   prev?: unknown;
+  /**
+   * The guarded Brief `version` before this change (Brief sections). A non-owner may fill an empty
+   * section only at 0, and replace another adopt only at 1. Defaults to the document's version.
+   */
+  briefVersion?: number;
+  /**
+   * The change replaces every Brief section at once with `meaningVersion` 1 sections by one person
+   * at one time (another adopt). Only then may a non-owner replace an adopted section.
+   */
+  wholeAdopt?: boolean;
 }
+
+/** A section as `adoptDraftAsBrief` writes it. */
+const adoptShaped = (s: unknown): boolean => !!s && typeof s === 'object' && (s as Partial<v2.BriefSection>).meaningVersion === 1;
 
 /**
  * Verify a v5 record under `key`: signature, approved (non-revoked) membership, the signer is the
@@ -235,8 +284,14 @@ export function checkV5<K extends V5RecordKind>(
     case 'brief-section': {
       const owner = SECTION_DEF.get(key)?.owner ?? null;
       if (owner === null || member.side === owner) return true;
-      // Adopting a draft fills every section; sealing keeps content that was already there.
-      return emptySection(ctx.prev) || sameSectionContent(ctx.prev, record);
+      const version = ctx.briefVersion ?? v2.readV5State(doc).brief.version;
+      // Sealing keeps content that was already there.
+      if (sameSectionContent(ctx.prev, record)) return true;
+      // Adopting a draft fills every section, only while no Brief is adopted (like adoptDraftAsBrief).
+      if (emptySection(ctx.prev)) return version === 0;
+      // Two adopts at once: either may win the Yjs conflict, and every peer must keep the winner.
+      // Every edit after an adopt raises `version`, so at 1 the previous section is still an adopt.
+      return version === 1 && ctx.wholeAdopt === true && adoptShaped(ctx.prev) && adoptShaped(record);
     }
     case 'confirm': {
       const c = record as v2.SectionConfirm;
@@ -330,7 +385,7 @@ interface Held {
 
 /**
  * Watch the people-only v5 maps and put back any incoming remote change that fails `checkV5`
- * (or, for a re-pinned confirm/agreement, `checkV5Repin`). Brief sections are judged first, so
+ * (or, for a re-pinned confirm/agreement, `checkV5RepinChange`). Brief sections are judged first, so
  * confirms and agreements are checked against the Brief text that stays. Records already in the
  * document when the guard starts are the trusted baseline.
  */
@@ -373,41 +428,72 @@ export function guardV5(doc: Y.Doc, list: MemberList, opts: GuardV2Options = {})
     else good[kind].delete(key);
   };
 
-  const judgeScalar = (key: string, fixes: (() => void)[]) => {
+  const guardedVersion = (): number => {
+    const v = goodScalars.get('version');
+    return isNum(v) ? v : 0;
+  };
+
+  const judgeScalar = (key: string, versionBefore: number, fixes: (() => void)[]) => {
     const map = maps['brief-section'];
     const cur = map.get(key);
     const last = goodScalars.get(key);
     let ok: boolean;
     if (key === 'version') ok = isNum(cur) && cur >= (isNum(last) ? last : 0);
-    else ok = cur === last || (last == null && (cur === null || isStr(cur)));
+    // A second adopt at the same time may name another draft (see "Concurrent adopts").
+    else ok = cur === last || ((last == null || versionBefore <= 1) && (cur === null || isStr(cur)));
     if (ok) goodScalars.set(key, cur);
     else fixes.push(() => (last === undefined ? map.delete(key) : map.set(key, last)));
   };
 
-  const judge = (kind: V5RecordKind, key: string, fixes: (() => void)[]) => {
+  /** An approved, non-revoked member goes by this name. */
+  const memberNamed = (name: unknown): boolean => isStr(name) && list.list().some((m) => m.name === name);
+
+  /** This remote change rewrote every section as one adopt (same author, same time, meaningVersion 1). */
+  const isWholeAdopt = (briefKeys: Set<string> | undefined): boolean => {
+    if (!briefKeys) return false;
+    let who: unknown;
+    let when: unknown;
+    for (const def of v2.BRIEF_SECTIONS) {
+      if (!briefKeys.has(def.id)) return false;
+      const s = maps['brief-section'].get(def.id) as Partial<v2.BriefSection> | undefined;
+      if (!s || s.meaningVersion !== 1) return false;
+      if (who === undefined) [who, when] = [s.editedBy, s.editedAt];
+      else if (s.editedBy !== who || s.editedAt !== when) return false;
+    }
+    return true;
+  };
+
+  const judge = (kind: V5RecordKind, key: string, versionBefore: number, fixes: (() => void)[], wholeAdopt = false) => {
     const map = maps[kind];
     const cur = map.get(key);
     const last = good[kind].get(key);
     const revert = () => fixes.push(() => (last === undefined ? map.delete(key) : map.set(key, last)));
     if (cur === undefined) {
       held.delete(`${kind}:${key}`);
-      // An unsigned (legacy) record carries no proof to defend, and peers whose baselines differ
-      // must agree on its removal rather than put it back and forth.
-      if (last === undefined || REMOVABLE.has(kind) || !(last as { sig?: unknown }).sig) good[kind].delete(key);
+      // The model only ever removes source checks and assumptions. Any other removal, signed or
+      // not, is put back (an unsigned legacy record is still a person's confirm or section).
+      if (last === undefined || REMOVABLE.has(kind)) good[kind].delete(key);
       else revert();
       return;
     }
     if (last !== undefined && canon(cur) === canon(last)) return;
     if (!kindAt(kind, key)) return revert();
     if (last !== undefined && (kind === 'confirm' || kind === 'agreement') && withoutHash(cur) === withoutHash(last)) {
-      if (checkV5Repin(doc, kind, cur as v2.SectionConfirm)) good[kind].set(key, cur);
+      if (checkV5RepinChange(doc, kind, last as v2.SectionConfirm, cur as v2.SectionConfirm)) good[kind].set(key, cur);
       else revert();
       return;
     }
-    // Filling an empty Brief (adopting a draft) is open to any person; a legacy unsigned adopt that
-    // reaches a peer late is kept instead of wiping the Brief on every peer.
-    const legacyAdopt = kind === 'brief-section' && emptySection(last) && !(cur as { sig?: unknown }).sig && keyOk(kind, key, cur);
-    const ok = legacyAdopt ? true : checkV5(doc, list, kind, key, cur as never, { prev: last });
+    // A pre-signing (unsigned) adopt that reaches a peer late is kept instead of wiping the Brief on
+    // every peer, but only before any Brief exists here and only under an approved member's name.
+    const legacyAdopt =
+      kind === 'brief-section' &&
+      versionBefore === 0 &&
+      emptySection(last) &&
+      !(cur as { sig?: unknown }).sig &&
+      keyOk(kind, key, cur) &&
+      payloadFor(boardIdOf(doc) ?? '', kind, key, cur) !== null &&
+      memberNamed(authorOf(kind, cur));
+    const ok = legacyAdopt ? true : checkV5(doc, list, kind, key, cur as never, { prev: last, briefVersion: versionBefore, wholeAdopt });
     if (ok === true) {
       good[kind].set(key, cur);
       held.delete(`${kind}:${key}`);
@@ -423,16 +509,25 @@ export function guardV5(doc: Y.Doc, list: MemberList, opts: GuardV2Options = {})
     const changed = changedKeys(doc, tr);
     if (!changed.size) return;
     if (isLocalWrite(tr)) {
-      for (const [kind, keys] of changed) for (const key of keys) remember(kind, key);
+      for (const [kind, keys] of changed)
+        for (const key of keys) {
+          remember(kind, key);
+          // A newer local write replaces whatever was held for this key.
+          held.delete(`${kind}:${key}`);
+        }
       return;
     }
     const fixes: (() => void)[] = [];
+    // Judge every section against the Brief version from before this change (an adopt sets
+    // `version` and the sections in one transaction).
+    const versionBefore = guardedVersion();
     // The Brief first: confirms and agreements are judged against the text that stays.
     const briefKeys = changed.get('brief-section');
     if (briefKeys) {
+      const wholeAdopt = isWholeAdopt(briefKeys);
       for (const key of briefKeys) {
-        if (BRIEF_SCALARS.has(key)) judgeScalar(key, fixes);
-        else judge('brief-section', key, fixes);
+        if (BRIEF_SCALARS.has(key)) judgeScalar(key, versionBefore, fixes);
+        else judge('brief-section', key, versionBefore, fixes, wholeAdopt);
       }
       if (fixes.length) {
         doc.transact(() => fixes.forEach((f) => f()), V2_GUARD);
@@ -441,7 +536,7 @@ export function guardV5(doc: Y.Doc, list: MemberList, opts: GuardV2Options = {})
     }
     for (const [kind, keys] of changed) {
       if (kind === 'brief-section') continue;
-      for (const key of keys) judge(kind, key, fixes);
+      for (const key of keys) judge(kind, key, versionBefore, fixes);
     }
     if (fixes.length) doc.transact(() => fixes.forEach((f) => f()), V2_GUARD);
   };
@@ -451,7 +546,7 @@ export function guardV5(doc: Y.Doc, list: MemberList, opts: GuardV2Options = {})
     const fixes: (() => void)[] = [];
     for (const [id, h] of held) {
       const last = good[h.kind].get(h.key);
-      const ok = checkV5(doc, list, h.kind, h.key, h.record as never, { prev: last });
+      const ok = checkV5(doc, list, h.kind, h.key, h.record as never, { prev: last, briefVersion: guardedVersion() });
       if (ok === true) {
         held.delete(id);
         good[h.kind].set(h.key, h.record);

@@ -23,6 +23,10 @@ interface LinkState {
   proven?: string;
   /** Hellos sent again on this link while it is not proven. */
   resent?: number;
+  /** When we last answered a resend request on this link. */
+  answeredResendAt?: number;
+  /** Our proof for their last nonce, so a repeated request is not signed again. */
+  proof?: { nonce: string; sig: string };
 }
 
 export interface GateOptions {
@@ -33,6 +37,10 @@ export interface GateOptions {
   helloChannel?: string;
   /** Send the hello again on a link that is not proven after this long. Default 3 s. */
   helloRetryMs?: number;
+  /** Answer at most one resend request per link within this long. Default 2 s. */
+  resendAnswerMs?: number;
+  /** Clock, for tests. Default `Date.now`. */
+  now?: () => number;
 }
 
 /** A link that never proves (a copy of our own key, a bad proof) stops asking after this many resends. */
@@ -115,11 +123,22 @@ export class GatedTransport implements Transport {
       if (link.theirPk && link.theirPk !== m.pk) return;
       link.theirPk = m.pk;
       link.theirNonce = m.nonce;
-      // Asked again: our hello or our proof did not get there. Send both again (same nonce).
-      if (m.re) this.send(from, { t: 'h', pk: this.pk, nonce: link.myNonce });
-      if (!link.sentProof || m.re) {
+      // Asked again: our hello or our proof did not get there. Send both again (same nonce), at
+      // most once per link every `resendAnswerMs`: an honest peer asks every few seconds, and a
+      // peer that asks faster must not make us sign and send on demand.
+      let answer = false;
+      if (m.re) {
+        const t = (this.opts.now ?? Date.now)();
+        if (link.answeredResendAt === undefined || t - link.answeredResendAt >= (this.opts.resendAnswerMs ?? 2_000)) {
+          link.answeredResendAt = t;
+          answer = true;
+          this.send(from, { t: 'h', pk: this.pk, nonce: link.myNonce });
+        }
+      }
+      if (!link.sentProof || answer) {
         link.sentProof = true;
-        this.send(from, { t: 'p', sig: helloProof(this.opts.device, m.nonce, this.binding(from)) });
+        if (link.proof?.nonce !== m.nonce) link.proof = { nonce: m.nonce, sig: helloProof(this.opts.device, m.nonce, this.binding(from)) };
+        this.send(from, { t: 'p', sig: link.proof.sig });
       }
       if (link.pendingSig) this.check(from, link, link.pendingSig);
     } else if (m.t === 'in') {

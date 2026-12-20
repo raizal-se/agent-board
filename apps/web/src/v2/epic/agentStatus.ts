@@ -21,13 +21,27 @@ export const AGENT_ACTIVE_MS = 5 * 60_000;
  * stories), reply it posted, or file version it saved. These are written by the person's own CLI
  * with `byAgent: true` and reach every peer through the doc, so they work for people who are not
  * online right now too. 0 when the agent never did anything.
+ *
+ * The times come from the agent machine's clock. With `now`, a time ahead of `now` counts as `now`
+ * (`clampActivity`), and one more than AGENT_ACTIVE_MS ahead is ignored, so a fast clock cannot
+ * keep the agent "working" for longer than one window.
  */
-export function lastAgentActivity(state: Pick<v2.EpicState, 'attachments' | 'messages' | 'versions'>, person: string): number {
+export function lastAgentActivity(state: Pick<v2.EpicState, 'attachments' | 'messages' | 'versions'>, person: string, now?: number): number {
   let last = 0;
-  for (const a of state.attachments) if (a.byAgent && a.addedBy === person && a.addedAt > last) last = a.addedAt;
-  for (const m of state.messages) if (m.byAgent && m.by === person && m.at > last) last = m.at;
-  for (const v of Object.values(state.versions)) if (v.byAgent && v.by === person && v.at > last) last = v.at;
+  const see = (at: number) => {
+    const t = now === undefined ? at : clampActivity(at, now);
+    if (t > last) last = t;
+  };
+  for (const a of state.attachments) if (a.byAgent && a.addedBy === person) see(a.addedAt);
+  for (const m of state.messages) if (m.byAgent && m.by === person) see(m.at);
+  for (const v of Object.values(state.versions)) if (v.byAgent && v.by === person) see(v.at);
   return last;
+}
+
+/** A remote activity time capped at `now`; 0 (no activity) when it is more than AGENT_ACTIVE_MS ahead. */
+export function clampActivity(at: number, now: number): number {
+  if (at > now + AGENT_ACTIVE_MS) return 0;
+  return Math.min(at, now);
 }
 
 export interface AgentStatusInput {
@@ -50,9 +64,9 @@ export function agentStatusOf({ person, agents, working, state, now }: AgentStat
   const presence = agents.find((a) => a.name === person)?.state;
   if (presence === 'listening') return 'listening';
   if (presence === 'working') return 'working';
-  const recent = (at: number) => now - at <= AGENT_ACTIVE_MS;
-  if (Object.values(working ?? {}).some((w) => recent(w.at))) return 'working';
-  const last = lastAgentActivity(state, person);
+  const recent = (at: number) => at > 0 && now - at <= AGENT_ACTIVE_MS;
+  if (Object.values(working ?? {}).some((w) => recent(clampActivity(w.at, now)))) return 'working';
+  const last = lastAgentActivity(state, person, now);
   return last > 0 && recent(last) ? 'working' : 'offline';
 }
 

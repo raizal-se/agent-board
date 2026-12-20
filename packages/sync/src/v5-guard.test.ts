@@ -252,7 +252,7 @@ describe('guardV5', () => {
     expect(v2.sectionStatus(v2.readEpic(b.doc), 's5')).toBe('Confirmed');
   });
 
-  it('peers that missed legacy records converge: the late unsigned Brief is kept, a legacy confirm removal is accepted, a signed one is put back', () => {
+  it('a late legacy Brief is kept on a peer with no Brief; removing a legacy or signed confirm is put back', () => {
     const { doc: base, theo } = setupBoard({ brief: false });
     // A stale peer that has no Brief yet (left before the adopt).
     const stale = guarded(base);
@@ -264,12 +264,14 @@ describe('guardV5', () => {
     expect(v2.readV5State(stale.doc).brief.sections.s1.text).toBe(TEXT.s1);
     expect(confirmOf(stale.doc, 's5')).toBeUndefined();
 
-    // A peer that holds the legacy confirm accepts its removal instead of putting it back forever.
+    // A peer that holds the legacy confirm does not accept its removal: no model write deletes one.
     const holder = guarded(legacy);
-    syncOneWay(stale.doc, holder.doc);
-    expect(confirmOf(holder.doc, 's5')).toBeUndefined();
+    const remover0 = peer(legacy);
+    v2.v5ConfirmsMap(remover0).delete('s5');
+    syncOneWay(remover0, holder.doc);
+    expect(confirmOf(holder.doc, 's5')?.person).toBe('Theo');
 
-    // A signed confirm cannot be removed: no model write deletes one.
+    // Same for a signed confirm.
     const theoDoc = signedPeer(holder.doc, theo, 'Theo');
     v2.confirmSection(theoDoc, { section: 's5', person: 'Theo', role: 'engineering', at: 30 });
     syncOneWay(theoDoc, holder.doc);
@@ -279,6 +281,172 @@ describe('guardV5', () => {
     expect(confirmOf(holder.doc, 's5')?.at).toBe(30);
   });
 
+  it('puts back a delete-then-rewrite of another side’s Brief section, unsigned or signed', () => {
+    const { doc: base, ines } = setupBoard();
+    const b = guarded(base);
+
+    // Unsigned (the agent through the CLI): delete §5, then write it again.
+    const agent = peer(base);
+    v2.v5BriefMap(agent).delete('s5');
+    syncOneWay(agent, b.doc);
+    expect(v2.readV5State(b.doc).brief.sections.s5.text).toBe(TEXT.s5);
+    syncOneWay(b.doc, agent);
+    v2.v5BriefMap(agent).delete('s5');
+    v2.v5BriefMap(agent).set('s5', { id: 's5', text: 'Agent rewrote it', meaningVersion: 1, editedBy: 'Ines', editedAt: 60 });
+    syncOneWay(agent, b.doc);
+    expect(v2.readV5State(b.doc).brief.sections.s5.text).toBe(TEXT.s5);
+
+    // Signed by Ines (product) on an engineering section: delete, then fill the "empty" slot.
+    const inesDoc = peer(b.doc);
+    v2.v5BriefMap(inesDoc).delete('s5');
+    syncOneWay(inesDoc, b.doc);
+    expect(v2.readV5State(b.doc).brief.sections.s5.text).toBe(TEXT.s5);
+    const inesDoc2 = peer(base);
+    v2.v5BriefMap(inesDoc2).delete('s5');
+    const rewrite = signV5(inesDoc2, ines, 'brief-section', 's5', { id: 's5', text: 'Product rewrote it', meaningVersion: 1, editedBy: 'Ines', editedAt: 61 });
+    // The slot reads empty to a peer that accepted the delete; the Brief is adopted, so the fill is refused.
+    const list = new MemberList(b.doc, () => rootOf(b.doc));
+    expect(checkV5(b.doc, list, 'brief-section', 's5', rewrite, { prev: undefined, briefVersion: 1 })).toBe(false);
+    expect(checkV5(b.doc, list, 'brief-section', 's5', rewrite, { prev: undefined, briefVersion: 0 })).toBe(true);
+    // Nor may it replace the adopted section outside a whole adopt.
+    const prevS5 = v2.v5BriefMap(b.doc).get('s5');
+    expect(checkV5(b.doc, list, 'brief-section', 's5', rewrite, { prev: prevS5, briefVersion: 1 })).toBe(false);
+    expect(checkV5(b.doc, list, 'brief-section', 's5', rewrite, { prev: prevS5, briefVersion: 1, wholeAdopt: true })).toBe(true);
+    v2.v5BriefMap(inesDoc2).set('s5', rewrite);
+    syncOneWay(inesDoc2, b.doc);
+    expect(v2.readV5State(b.doc).brief.sections.s5.text).toBe(TEXT.s5);
+  });
+
+  it('refuses an unsigned Brief fill on a board with no Brief when the name is not a member', () => {
+    const { doc: base } = setupBoard({ brief: false });
+    const b = guarded(base);
+    const agent = peer(base);
+    doc5Fill(agent, 'Mallory');
+    syncOneWay(agent, b.doc);
+    expect(v2.readV5State(b.doc).brief.sections.s5.text).toBe('');
+    expect(v2.readV5State(b.doc).brief.sections.s1.text).toBe('');
+
+    // The same late legacy adopt under a member's name is kept (pre-signing boards).
+    const b2 = guarded(base);
+    const legacy = peer(base);
+    doc5Fill(legacy, 'Ines');
+    syncOneWay(legacy, b2.doc);
+    expect(v2.readV5State(b2.doc).brief.sections.s5.text).toBe(TEXT.s5);
+
+    // But not once a Brief exists: an unsigned "fill" of an emptied section is refused.
+    const b3 = guarded(legacy);
+    const agent3 = peer(legacy);
+    v2.v5BriefMap(agent3).delete('s10');
+    syncOneWay(agent3, b3.doc);
+    const agent4 = peer(b3.doc);
+    v2.v5BriefMap(agent4).set('s10', { id: 's10', text: 'Agent fill', meaningVersion: 1, editedBy: 'Ines', editedAt: 70 });
+    syncOneWay(agent4, b3.doc);
+    expect(v2.readV5State(b3.doc).brief.sections.s10.text).toBe('');
+  });
+
+  it('a re-pin that lost a text conflict does not bounce between peers (C/D interleaving)', () => {
+    const { doc: base, theo } = setupBoard();
+    const theoDoc = signedPeer(base, theo, 'Theo');
+    v2.confirmSection(theoDoc, { section: 's5', person: 'Theo', role: 'engineering', at: 20 });
+    const withConfirm = peer(theoDoc);
+    const C = guarded(withConfirm);
+    const D = guarded(withConfirm);
+
+    // P1: wording edit T1 -> T2, re-pins Theo's confirm to H2. P2: meaning edit T1 -> T3, concurrent.
+    const p1 = signedPeer(withConfirm, theo, 'Theo');
+    const p2 = signedPeer(withConfirm, theo, 'Theo');
+    // Yjs keeps the value from the higher client id in a conflict: make T3 (P2) win.
+    p1.clientID = 1;
+    p2.clientID = 2 ** 30;
+    v2.editSection(p1, { section: 's5', text: 'Approach, reworded', wordingOnly: true, by: 'Theo', at: 30 });
+    v2.editSection(p2, { section: 's5', text: 'Another approach', wordingOnly: false, by: 'Theo', at: 31 });
+    const h2 = v2.sectionHash('Approach, reworded');
+    expect(confirmOf(p1, 's5')?.hash).toBe(h2);
+
+    // C gets P1 first, D gets P2 first.
+    syncOneWay(p1, C.doc);
+    syncOneWay(p2, C.doc);
+    syncOneWay(p2, D.doc);
+    syncOneWay(p1, D.doc);
+
+    // Exchange until quiet; a ping-pong would never settle.
+    let rounds = 0;
+    for (; rounds < 10; rounds++) {
+      const before = [Y.encodeStateVector(C.doc), Y.encodeStateVector(D.doc)].map((v) => v.join(','));
+      syncOneWay(C.doc, D.doc);
+      syncOneWay(D.doc, C.doc);
+      const after = [Y.encodeStateVector(C.doc), Y.encodeStateVector(D.doc)].map((v) => v.join(','));
+      if (before[0] === after[0] && before[1] === after[1]) break;
+    }
+    expect(rounds).toBeLessThan(10);
+    expect(v2.readV5State(C.doc).brief.sections.s5.text).toBe(v2.readV5State(D.doc).brief.sections.s5.text);
+    expect(confirmOf(C.doc, 's5')?.hash).toBe(confirmOf(D.doc, 's5')?.hash);
+    expect(v2.sectionStatus(v2.readEpic(C.doc), 's5')).toBe('Changed');
+  });
+
+  it('two concurrent adopts converge in either order', () => {
+    const { doc: base, ines, theo } = setupBoard({ brief: false });
+    const draft = (doc: Y.Doc, id: string, body: string) =>
+      v2.attachmentsMap(doc).set(id, { id, name: `${id}.md`, mime: 'text/markdown', encoding: 'utf8', content: body, addedBy: 'Ines', addedAt: 5, byAgent: true } as never);
+    const md = (tag: string) => v2.BRIEF_SECTIONS.map((d, i) => `## ${i + 1}. ${d.title}\n${tag} ${d.id}\n`).join('\n');
+    draft(base, 'att-x', md('X'));
+    draft(base, 'att-y', md('Y'));
+
+    const C = guarded(base);
+    const D = guarded(base);
+    const inesDoc = signedPeer(base, ines, 'Ines');
+    const theoDoc = signedPeer(base, theo, 'Theo');
+    expect(v2.adoptDraftAsBrief(inesDoc, { draft: 'att-x', by: 'Ines', at: 40 })).toBe(true);
+    expect(v2.adoptDraftAsBrief(theoDoc, { draft: 'att-y', by: 'Theo', at: 41 })).toBe(true);
+
+    syncOneWay(inesDoc, C.doc);
+    syncOneWay(theoDoc, C.doc);
+    syncOneWay(theoDoc, D.doc);
+    syncOneWay(inesDoc, D.doc);
+
+    let rounds = 0;
+    for (; rounds < 10; rounds++) {
+      const before = [Y.encodeStateVector(C.doc), Y.encodeStateVector(D.doc)].map((v) => v.join(','));
+      syncOneWay(C.doc, D.doc);
+      syncOneWay(D.doc, C.doc);
+      const after = [Y.encodeStateVector(C.doc), Y.encodeStateVector(D.doc)].map((v) => v.join(','));
+      if (before[0] === after[0] && before[1] === after[1]) break;
+    }
+    expect(rounds).toBeLessThan(10);
+    expect(v2.readV5State(C.doc).brief).toEqual(v2.readV5State(D.doc).brief);
+    expect(v2.readV5State(C.doc).brief.version).toBe(1);
+    expect(v2.readV5State(C.doc).brief.sections.s1.text).toMatch(/^(X|Y) s1$/);
+  });
+
+  it('drops a held record when a newer local write to the same key is recorded', () => {
+    const { doc: base, ines, theo } = setupBoard();
+    const e1 = newDeviceKey();
+    const b = guarded(base);
+    // E1's agreement, held: E1 is not on this peer's list yet.
+    const key = v2.partAgreementKey('approach', 'engineering');
+    const e1Doc = peer(base);
+    v2.v5AgreementsMap(e1Doc).set(key, signV5(e1Doc, e1, 'agreement', key, { part: 'approach', side: 'engineering', person: 'Eli', at: 20, briefVersion: 1, hash: 'x' }));
+    syncOneWay(e1Doc, b.doc);
+    expect(v2.v5AgreementsMap(b.doc).get(key)).toBeUndefined();
+    // Theo agrees the same part and side on this device (local write).
+    const mine = signV5(b.doc, theo, 'agreement', key, { part: 'approach', side: 'engineering', person: 'Theo', at: 30, briefVersion: 1, hash: 'y' });
+    v2.v5AgreementsMap(b.doc).set(key, mine);
+    // The list syncs: E1's older agreement must not replace Theo's.
+    approveMember(b.doc, ines, { pk: devicePk(e1), name: 'Eli', side: 'engineering', kind: 'browser' }, 35);
+    expect(v2.v5AgreementsMap(b.doc).get(key)?.person).toBe('Theo');
+  });
+});
+
+/** An unsigned full Brief fill (the pre-signing adopt shape) in `name`'s name. */
+function doc5Fill(doc: Y.Doc, name: string) {
+  doc.transact(() => {
+    const m = v2.v5BriefMap(doc);
+    m.set('version', 1);
+    for (const def of v2.BRIEF_SECTIONS) m.set(def.id, { id: def.id, text: TEXT[def.id], meaningVersion: 1, editedBy: name, editedAt: 10 });
+  });
+}
+
+describe('guardV5 (more)', () => {
   it('holds a record from a device not on the list yet, then releases it when the member arrives', () => {
     const { doc: base, ines } = setupBoard();
     const kai = newDeviceKey();
