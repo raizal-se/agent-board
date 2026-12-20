@@ -49,6 +49,15 @@ describe('startBoardPrompt', () => {
     expect(prompt).toContain('sales joins in the browser without a CLI or agent');
     expect(prompt).not.toContain('--side sales');
   });
+
+  it('supports qa side for startBoardPrompt and notes --side qa when side is omitted', () => {
+    const qaPrompt = startBoardPrompt({ name: 'Lena', side: 'qa', epic: 'Planning pipeline' });
+    expect(qaPrompt).toContain('setup --name Lena --side qa');
+    expect(qaPrompt).not.toContain('Before running setup, ask the person for:');
+
+    const emptyPrompt = startBoardPrompt();
+    expect(emptyPrompt).toContain('--side qa');
+  });
 });
 
 describe('joinBoardPrompt', () => {
@@ -72,5 +81,11 @@ describe('joinBoardPrompt', () => {
     expect(prompt).toContain('prompt ./checkout');
     expect(prompt).not.toContain('- their name');
     expect(prompt).not.toContain('- their side');
+  });
+
+  it('supports qa side for joinBoardPrompt', () => {
+    const qaPrompt = joinBoardPrompt({ name: 'Lena', side: 'qa', epic: 'Planning pipeline' });
+    expect(qaPrompt).toContain('setup --name Lena --side qa');
+    expect(qaPrompt).not.toContain('- their side');
   });
 });
