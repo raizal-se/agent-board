@@ -260,6 +260,8 @@ describe('guardV5', () => {
 
     // Theo accepts the proposal: the signed section is kept.
     const theoDoc = signedPeer(base, theo, 'Theo');
+    // Theo's device has the put-back before he accepts (otherwise his write races it on clientID).
+    syncOneWay(b.doc, theoDoc);
     expect(v2.acceptProposal(theoDoc, { proposal: 'prop-1', by: 'Theo', at: 40 })).toBe(true);
     expect((v2.v5BriefMap(theoDoc).get('s1') as { sig?: string }).sig).toBeTruthy();
     syncOneWay(theoDoc, b.doc);
