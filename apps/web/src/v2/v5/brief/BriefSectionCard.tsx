@@ -1,10 +1,10 @@
 import { v2 } from '@agent-board/model';
 import { Fragment, useState } from 'react';
 import type * as Y from 'yjs';
-import { BriefText } from '../../epic/BriefText';
 import { formatTime } from '../../epic/formatTime';
 import { CheckIcon } from '../../epic/icons';
 import { BriefItemCard } from './BriefItemCard';
+import { BriefMarkdown } from './BriefMarkdown';
 import { type BriefItem, confirmerLabel, roleLabel, type SourceRow, statusChipClass } from './helpers';
 import { diffParagraphs } from './textDiff';
 
@@ -35,6 +35,8 @@ export interface BriefSectionCardProps {
   onCancelQuestion: () => void;
   onJumpSection: (id: v2.SectionId) => void;
   onOpenPlan?: (threadId?: string) => void;
+  /** Workshop images by file name, for `![](name.png)` in section text. */
+  images?: ReadonlyMap<string, string>;
 }
 
 function ProposalDiff({ before, after }: { before: string; after: string }) {
@@ -103,6 +105,7 @@ export function BriefSectionCard({
   onCancelQuestion,
   onJumpSection,
   onOpenPlan,
+  images,
 }: BriefSectionCardProps) {
   const isDerived = sectionDef.owner === null;
   const isOwner = !isDerived && actor !== null && actorRole === sectionDef.owner;
@@ -320,7 +323,7 @@ export function BriefSectionCard({
             </div>
           ) : (
             <div className="bf-body">
-              <BriefText text={currentText} fallback="Not written yet." />
+              <BriefMarkdown text={currentText} images={images} fallback="Not written yet." />
             </div>
           )}
 

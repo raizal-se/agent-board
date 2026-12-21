@@ -2,10 +2,12 @@ import { v2 } from '@agent-board/model';
 import type * as Y from 'yjs';
 import { formatTime } from '../../epic/formatTime';
 import { CheckIcon, CloseIcon } from '../../epic/icons';
-import { type BriefItem, confirmerLabel, roleLabel, type SourceRow } from './helpers';
+import { BriefMarkdown } from './BriefMarkdown';
+import { type BriefItem, confirmerLabel, questionTextOf, roleLabel, type SourceRow } from './helpers';
 
 export interface BriefSidePanelProps {
   doc: Y.Doc;
+  state: v2.WithV5;
   sectionDef: v2.SectionDef;
   sectionData: v2.BriefSection | undefined;
   status: v2.SectionStatus | null;
@@ -19,10 +21,13 @@ export interface BriefSidePanelProps {
   sourceRows: SourceRow[];
   onCloseSheet: () => void;
   onStartQuestion: () => void;
+  /** Workshop images by file name, for `![](name.png)` in section text. */
+  images?: ReadonlyMap<string, string>;
 }
 
 export function BriefSidePanel({
   doc,
+  state,
   sectionDef,
   sectionData,
   status,
@@ -35,6 +40,7 @@ export function BriefSidePanel({
   sourceRows,
   onCloseSheet,
   onStartQuestion,
+  images,
 }: BriefSidePanelProps) {
   const isDerived = sectionDef.owner === null;
   const canConfirm = !isDerived && actor !== null && actorSide !== null;
@@ -48,7 +54,7 @@ export function BriefSidePanel({
   const checkedCount = sourceRows.filter((s) => s.status === 'Checked').length;
 
   return (
-    <aside className="bf-side" aria-label="Section details" data-testid="brief-side-panel">
+    <aside className="bf-side" aria-label="Section details" data-testid="brief-side-panel" tabIndex={-1}>
       <div className="bf-side-in">
         <button
           type="button"
@@ -68,6 +74,17 @@ export function BriefSidePanel({
 
         {!isDerived ? (
           <>
+            <div className="bf-block">
+              <span className="bf-eyebrow">Section text</span>
+              <BriefMarkdown
+                text={sectionData?.text ?? ''}
+                images={images}
+                fallback="Not written yet."
+                className="bf-side-text"
+                testId="brief-side-text"
+              />
+            </div>
+
             <div className="bf-block">
               <span className="bf-eyebrow">Ownership</span>
               <p className="bf-small">
@@ -133,6 +150,16 @@ export function BriefSidePanel({
                     </span>
                   )}
                 </p>
+              )}
+              {sectionItems.length > 0 && (
+                <ul className="bf-side-questions">
+                  {sectionItems.map((it) => (
+                    <li key={it.id}>
+                      <span className={`bf-chip ${it.status === 'Blocks' ? 'bad' : 'warn'}`}>{it.status}</span>{' '}
+                      {questionTextOf(state, it)}
+                    </li>
+                  ))}
+                </ul>
               )}
               {actor && (
                 <div style={{ marginTop: 8 }}>

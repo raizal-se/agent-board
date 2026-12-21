@@ -227,3 +227,49 @@ test('Workshop sources show Checked or Not checked, and checking one changes onl
   // No other source labels.
   for (const w of ['Include', 'Review', 'Exclude']) await expect(ines.getByRole('button', { name: w, exact: true })).toHaveCount(0);
 });
+
+test('section text renders as markdown: bold, lists and a mermaid diagram', async ({ browser }) => {
+  team = await V5Team.start(browser);
+  const ines = await adoptFirstDraft(team, {
+    ...DRAFT_V1,
+    s5: 'Count rows **in the model**.\n\n- same reads as the pages\n- no new storage\n\n```mermaid\nflowchart LR\n  Reads --> Count\n```',
+  });
+  const s5 = briefSection(ines, 's5');
+  await expect(s5.locator('.bf-body strong')).toHaveText('in the model');
+  await expect(s5.locator('.bf-body li')).toHaveText(['same reads as the pages', 'no new storage']);
+  await expect(s5.locator('.bf-body .mermaid-block svg')).toBeVisible({ timeout: 15_000 });
+  await expect(s5.locator('.bf-body')).not.toContainText('**');
+  // The diagram fits inside the card.
+  const card = (await s5.boundingBox())!;
+  const svg = (await s5.locator('.mermaid-block svg').boundingBox())!;
+  expect(svg.x + svg.width).toBeLessThanOrEqual(card.x + card.width + 1);
+});
+
+test('at 1920x1080, Details on a lower section shows that section in full, below the sticky header', async ({ browser }) => {
+  team = await V5Team.start(browser);
+  const ines = await adoptFirstDraft(team, { ...DRAFT_V1, s8: 'Ship by **30 January**.\n\n- Theo responsible\n- Kai responsible' });
+  await ines.setViewportSize({ width: 1920, height: 1080 });
+  const s8 = briefSection(ines, 's8');
+  await s8.getByRole('button', { name: 'Details', exact: true }).click();
+
+  const panel = ines.getByTestId('brief-side-panel');
+  await expect(panel.getByRole('heading', { level: 3 })).toHaveText('Timeline / when');
+  await expect(panel.getByTestId('brief-side-text').locator('strong')).toHaveText('30 January');
+  await expect(panel.getByTestId('brief-side-text').locator('li')).toHaveCount(2);
+  await expect(panel.getByRole('button', { name: 'Close details' })).toBeVisible();
+
+  // Wait for the smooth scroll to settle, then check nothing is tucked under the header or the window edge.
+  await expect.poll(async () => (await s8.boundingBox())?.y, { timeout: 5_000 }).toBeLessThan(400);
+  await ines.waitForTimeout(500);
+  const head = (await ines.locator('.v5-brief .bf-head').boundingBox())!;
+  const headBottom = head.y + head.height;
+  const p = (await panel.boundingBox())!;
+  const card = (await s8.boundingBox())!;
+  expect(p.y).toBeGreaterThanOrEqual(headBottom);
+  expect(p.y + p.height).toBeLessThanOrEqual(1080);
+  expect(card.y).toBeGreaterThanOrEqual(headBottom);
+  expect(card.y + card.height).toBeLessThanOrEqual(1080);
+  // The panel's own top (eyebrow and title) is what shows, not a scrolled middle.
+  expect(await panel.evaluate((el) => el.scrollTop)).toBe(0);
+  expect(p.width).toBeGreaterThan(320);
+});

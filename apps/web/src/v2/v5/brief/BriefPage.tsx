@@ -1,6 +1,8 @@
 import { v2 } from '@agent-board/model';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type * as Y from 'yjs';
+import { briefImages } from '../../epic/BriefBody';
+import { BriefMarkdown } from './BriefMarkdown';
 import { BriefSectionCard } from './BriefSectionCard';
 import { BriefSidePanel } from './BriefSidePanel';
 import { navStatusClass, roleLabel, sectionForAnchor } from './helpers';
@@ -49,6 +51,26 @@ export function BriefPage({
   const [notice, setNotice] = useState<string | null>(null);
 
   const rootRef = useRef<HTMLDivElement>(null);
+  const images = useMemo(() => briefImages(v2.attachmentsFor(state, 'epic')), [state]);
+  const adopted = brief.version > 0;
+
+  // The sticky nav and details panel sit just under the sticky header, whose height changes with
+  // the window width and its wrapped actions; a fixed offset slid them under it.
+  useEffect(() => {
+    const root = rootRef.current;
+    const head = root?.querySelector<HTMLElement>('.bf-head');
+    if (!root || !head) return;
+    const measure = () => {
+      root.style.setProperty('--bf-head-h', `${head.offsetHeight}px`);
+      root.style.setProperty('--bf-view-h', `${root.clientHeight}px`);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(head);
+    ro.observe(root);
+    return () => ro.disconnect();
+  }, [adopted]);
 
   useEffect(() => {
     const target = sectionForAnchor(initialSection);
@@ -116,6 +138,19 @@ export function BriefPage({
     const node = rootRef.current?.querySelector<HTMLElement>(`[data-sec="${id}"]`);
     node?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
     node?.focus?.({ preventScroll: true });
+  }
+
+  /** Details: select the section, bring its card into view and show the panel from its top. */
+  function openDetails(id: v2.SectionId) {
+    setSelectedSec(id);
+    setSheetOpen(true);
+    const node = rootRef.current?.querySelector<HTMLElement>(`[data-sec="${id}"]`);
+    node?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    requestAnimationFrame(() => {
+      const panel = rootRef.current?.querySelector<HTMLElement>('.bf-side');
+      panel?.scrollTo?.({ top: 0 });
+      panel?.focus?.({ preventScroll: true });
+    });
   }
 
   function handleProposeFromDraft() {
@@ -194,7 +229,12 @@ export function BriefPage({
                   </button>
                 </div>
               </div>
-              <pre className="bf-draft-preview">{activeDraft.content}</pre>
+              <BriefMarkdown
+                text={activeDraft.content}
+                images={images}
+                className="bf-draft-preview"
+                testId="brief-draft-preview"
+              />
             </section>
           ) : (
             <section className="bf-empty" data-testid="brief-empty">
@@ -373,10 +413,8 @@ export function BriefPage({
                 isEditing={editingSec === s.id}
                 isRaisingQuestion={questionSec === s.id}
                 onSelect={() => setSelectedSec(s.id)}
-                onOpenDetails={() => {
-                  setSelectedSec(s.id);
-                  setSheetOpen(true);
-                }}
+                onOpenDetails={() => openDetails(s.id)}
+                images={images}
                 onStartEdit={() => {
                   setSelectedSec(s.id);
                   setQuestionSec(null);
@@ -398,6 +436,8 @@ export function BriefPage({
           {/* Right section details panel */}
           <BriefSidePanel
             doc={doc}
+            state={state}
+            images={images}
             sectionDef={selectedDef}
             sectionData={brief.sections[selectedDef.id]}
             status={statuses[selectedDef.id]}

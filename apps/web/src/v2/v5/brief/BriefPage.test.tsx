@@ -306,12 +306,65 @@ describe('BriefPage', () => {
     );
     expect(container.querySelector('[data-testid="brief-adopt-draft"]')).not.toBeNull();
     expect(container.textContent).toContain('workshop-brief-v1.md');
+    // The draft preview renders as markdown, not raw text.
+    const preview = container.querySelector('[data-testid="brief-draft-preview"]')!;
+    expect(preview.querySelector('h1')?.textContent).toBe('Planning pipeline');
+    expect(preview.querySelector('h2')?.textContent).toBe('1. Summary');
+    expect(container.querySelector('pre.bf-draft-preview')).toBeNull();
     const adoptBtn = container.querySelector<HTMLButtonElement>('[data-testid="adopt-draft-btn"]');
     act(() => adoptBtn!.click());
     expect(mockCalls.adoptDraftAsBrief).toHaveBeenCalledWith(doc, {
       draft: 'att_draft1',
       by: 'Ines',
     });
+  });
+
+  it('renders section text as markdown in the card and the details panel', () => {
+    activeFixture.v5.brief.sections.s2!.text =
+      'Theo **misses** reviews.\n\n- first row\n- second row\n\n```mermaid\nflowchart LR\n  A --> B\n```\n';
+    act(() => root.render(<BriefPage doc={doc} state={makeState()} actor="Ines" initialSection="s2" />));
+    const body = container.querySelector('[data-testid="brief-section-s2"] .bf-body')!;
+    expect(body.querySelector('strong')?.textContent).toBe('misses');
+    expect([...body.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['first row', 'second row']);
+    expect(body.querySelector('.mermaid-block')).not.toBeNull();
+    expect(body.textContent).not.toContain('**');
+    const side = container.querySelector('[data-testid="brief-side-text"]')!;
+    expect(side.querySelector('strong')?.textContent).toBe('misses');
+  });
+
+  it('keeps the proposal diff as a plain-text diff', () => {
+    activeFixture.v5.brief.sections.s2!.text = 'The badge shows the **full** total.';
+    activeFixture.v5.proposals = [
+      { id: 'prop_1', section: 's2', draft: 'att_d2', text: 'The badge shows the **exact** total.', kind: 'wording', state: 'open', by: 'Ines', at: 1_700_000_100_000 } as V2Types.BriefProposal,
+    ];
+    act(() => root.render(<BriefPage doc={doc} state={makeState()} actor="Ines" />));
+    const diff = container.querySelector('[data-testid="proposal-diff"]')!;
+    expect(diff.querySelector('del')?.textContent).toContain('full');
+    expect(diff.querySelector('ins')?.textContent).toContain('exact');
+  });
+
+  it('Details selects the section, brings it into view and shows its full text in the panel', () => {
+    activeFixture.v5.brief.sections.s8!.text = 'Ship by **30 January**.';
+    const scrolled: string[] = [];
+    const orig = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push((this as HTMLElement).dataset.sec ?? '');
+    };
+    try {
+      act(() => root.render(<BriefPage doc={doc} state={makeState()} actor="Ines" />));
+      const card = container.querySelector('[data-testid="brief-section-s8"]')!;
+      const details = [...card.querySelectorAll('button')].find((b) => b.textContent === 'Details')!;
+      act(() => details.click());
+      expect(scrolled).toContain('s8');
+      expect(container.querySelector('.bf')!.classList.contains('sheet')).toBe(true);
+      const panel = container.querySelector('[data-testid="brief-side-panel"]')!;
+      expect(panel.querySelector('h3')?.textContent).toBe('Timeline / when');
+      expect(panel.querySelector('[data-testid="brief-side-text"] strong')?.textContent).toBe('30 January');
+      act(() => panel.querySelector<HTMLButtonElement>('[aria-label="Close details"]')!.click());
+      expect(container.querySelector('.bf')!.classList.contains('sheet')).toBe(false);
+    } finally {
+      Element.prototype.scrollIntoView = orig;
+    }
   });
 
   it('renders all 11 sections in order with owner roles and statuses only on owned sections', () => {
