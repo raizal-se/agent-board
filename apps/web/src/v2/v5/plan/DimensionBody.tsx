@@ -6,14 +6,17 @@ import {
   type BriefItem,
   type DimensionMapNode,
 } from './planModel';
+import { PlanText } from './PlanText';
 
 export interface DimensionBodyProps {
   state: v2.WithV5;
   node: DimensionMapNode;
   items: readonly BriefItem[];
+  /** Render Brief text as markdown (the details panel). */
+  rich?: boolean;
 }
 
-export function DimensionBody({ state, node, items }: DimensionBodyProps) {
+export function DimensionBody({ state, node, items, rich = false }: DimensionBodyProps) {
   const v5 = v2.v5State(state);
   const id = node.part.id;
 
@@ -41,7 +44,7 @@ export function DimensionBody({ state, node, items }: DimensionBodyProps) {
               </ul>
             </div>
           </div>
-          {extra && <p className="v5-plan-text">{extra}</p>}
+          {extra && <PlanText className="v5-plan-text" text={extra} rich={rich} />}
         </>
       );
     }
@@ -65,7 +68,7 @@ export function DimensionBody({ state, node, items }: DimensionBodyProps) {
 
     return (
       <>
-        <p className="v5-plan-text">{s8Text || 'Not written in §8 yet.'}</p>
+        {s8Text ? <PlanText className="v5-plan-text" text={s8Text} rich={rich} /> : <p className="v5-plan-text">Not written in §8 yet.</p>}
         {groups.length > 0 && (
           <p className="v5-plan-meta">
             <b>Responsible:</b> {groups.join(' · ')}
@@ -111,10 +114,11 @@ export function DimensionBody({ state, node, items }: DimensionBodyProps) {
             </ul>
           </div>
         )}
-        {s9Text && <p className="v5-plan-text">{s9Text}</p>}
+        {s9Text && <PlanText className="v5-plan-text" text={s9Text} rich={rich} />}
       </div>
     );
   }
 
-  return <p className="v5-plan-text">{node.text || 'Not written in the Brief yet.'}</p>;
+  if (!node.text) return <p className="v5-plan-text">Not written in the Brief yet.</p>;
+  return <PlanText className="v5-plan-text" text={node.text} rich={rich} />;
 }

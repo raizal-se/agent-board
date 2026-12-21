@@ -777,3 +777,22 @@
     transition: none;
   }
 }
+
+/* Brief text rendered as markdown in the details panel. */
+.v5-plan-md { white-space: normal; }
+.v5-plan-md .markdown-body > :first-child { margin-top: 0; }
+.v5-plan-md .markdown-body > :last-child { margin-bottom: 0; }
+.v5-plan-md p { margin: 0 0 8px; }
+.v5-plan-md ul,
+.v5-plan-md ol { margin: 0 0 8px; padding-left: 20px; }
+.v5-plan-md li { margin: 2px 0; }
+.v5-plan-md h1,
+.v5-plan-md h2,
+.v5-plan-md h3,
+.v5-plan-md h4 { font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
+.v5-plan-md code { font-size: 12px; background: #f4f3ee; padding: 1px 4px; border-radius: 4px; }
+.v5-plan-md pre code { padding: 0; background: none; }
+.v5-plan-md a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.v5-plan-md table { border-collapse: collapse; font-size: 12px; margin: 0 0 8px; }
+.v5-plan-md th,
+.v5-plan-md td { border: 1px solid var(--p-line, #e4e2da); padding: 3px 6px; text-align: left; }

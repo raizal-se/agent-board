@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { v2 } from '@agent-board/model';
 import {
+  DRAFT_V1,
   V5Team,
   adoptFirstDraft,
   agreeAs,
@@ -148,4 +149,18 @@ test('after agreement a meaning edit to §4 makes only Context Changed; re-confi
   await reagree(theo, 'Engineering').click();
   await expect(statusWord(planHeader(ines), 'Agreed')).toBeVisible({ timeout: 20_000 });
   await expect(statusWord(planPart(ines, 'context'), 'Agreed')).toBeVisible();
+});
+
+test('Plan details render Brief markdown (bold, lists, code); the canvas card stays plain', async ({ browser }) => {
+  team = await V5Team.start(browser);
+  const s5 = 'Count For you rows **on read**:\n\n- from the `live` board state\n- no new storage';
+  const ines = await adoptFirstDraft(team, { ...DRAFT_V1, s5 });
+  await go(ines, 'Plan');
+  await ines.getByTestId('open-node-approach').click();
+  const cited = ines.getByTestId('cited-section-s5');
+  await expect(cited.locator('strong')).toHaveText('on read');
+  await expect(cited.locator('li')).toHaveText(['from the live board state', 'no new storage']);
+  await expect(cited.locator('code')).toHaveText('live');
+  await expect(cited).not.toContainText('**');
+  if (process.env.SHOTS_DIR) await ines.screenshot({ path: `${process.env.SHOTS_DIR}/plan-details-markdown.png` });
 });

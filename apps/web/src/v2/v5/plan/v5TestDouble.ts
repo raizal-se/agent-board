@@ -33,6 +33,8 @@ export function createTestBoard(opts?: {
   withBlocker?: boolean;
   withAssumed?: boolean;
   withAnswered?: boolean;
+  /** Override section text. */
+  texts?: Partial<Record<v2.SectionId, string>>;
 }): TestBoard {
   const doc = new Y.Doc();
   const briefVersion = opts?.briefVersion ?? 1;
@@ -54,7 +56,7 @@ export function createTestBoard(opts?: {
   for (const def of v2.BRIEF_SECTIONS) {
     sections[def.id] = {
       id: def.id,
-      text: briefVersion > 0 ? defaults[def.id] : '',
+      text: briefVersion > 0 ? (opts?.texts?.[def.id] ?? defaults[def.id]) : '',
       meaningVersion: briefVersion,
       editedBy: 'Ines',
       editedAt: 1000,

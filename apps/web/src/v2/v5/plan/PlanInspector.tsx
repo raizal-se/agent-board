@@ -2,6 +2,7 @@ import { v2 } from '@agent-board/model';
 import { useEffect, useRef, useState } from 'react';
 import { formatTime } from '../../epic/formatTime';
 import { DimensionBody } from './DimensionBody';
+import { PlanText } from './PlanText';
 import {
   STATUS_TONE,
   blockersForPart,
@@ -130,7 +131,7 @@ export function PlanInspector({
           </>
         )}
 
-        {showSpecialBody && <DimensionBody state={state} node={n} items={graph.items} />}
+        {showSpecialBody && <DimensionBody state={state} node={n} items={graph.items} rich />}
 
         <h3>Cited Brief sections</h3>
         {n.cites.map((sid) => {
@@ -151,7 +152,7 @@ export function PlanInspector({
                 )}
               </div>
               {sec?.text ? (
-                <p className="v5-plan-cited-body">{sec.text}</p>
+                <PlanText className="v5-plan-cited-body" text={sec.text} rich />
               ) : (
                 <p className="v5-plan-muted">No text in §{def.n} yet.</p>
               )}
@@ -426,7 +427,7 @@ export function PlanInspector({
       <h2 ref={headingRef} tabIndex={-1}>
         {n.title}
       </h2>
-      {n.text && <p className="v5-plan-lead">{n.text}</p>}
+      {n.text && <PlanText className="v5-plan-lead" text={n.text} rich />}
       <p className="v5-plan-status-line">
         <span className="v5-plan-chip" data-tone={STATUS_TONE[n.status]}>
           {n.status}

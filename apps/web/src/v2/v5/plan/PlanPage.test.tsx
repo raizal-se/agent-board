@@ -186,6 +186,28 @@ describe('PlanPage', () => {
     }
   });
 
+  it('renders Brief markdown in the details panel; the canvas card keeps plain text', () => {
+    boardBox.current = createTestBoard({
+      briefVersion: 1,
+      confirmAll: true,
+      texts: { s5: 'Compute rows **on read**:\n\n- from `live` state\n- no new storage\n\n<img src=x onerror="alert(1)">' },
+    });
+    const { el } = mount(<PlanPage doc={boardBox.current.doc} state={boardBox.current.state} actor="Ines" />);
+
+    click(byTestId(el, 'open-node-approach'));
+    const cited = byTestId(el, 'cited-section-s5');
+    expect(cited.querySelector('strong')?.textContent).toBe('on read');
+    expect([...cited.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['from live state', 'no new storage']);
+    expect(cited.querySelector('code')?.textContent).toBe('live');
+    expect(cited.textContent).not.toContain('**');
+    // Sanitized: no inline handlers survive.
+    expect(cited.querySelector('[onerror]')).toBeNull();
+
+    // The details body for the dimension itself renders markdown too.
+    const inspector = byTestId(el, 'plan-inspector');
+    expect(inspector.querySelector('.v5-plan-md strong')).not.toBeNull();
+  });
+
   it('inspects a dimension to show live cited section text and resolves a blocker to allow agreement', () => {
     boardBox.current = createTestBoard({
       briefVersion: 1,
