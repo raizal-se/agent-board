@@ -2,7 +2,7 @@ import { v2 } from '@agent-board/model';
 import type * as Y from 'yjs';
 import { formatTime } from '../../epic/formatTime';
 import { CheckIcon, CloseIcon } from '../../epic/icons';
-import { type BriefItem, roleLabel, type SourceRow } from './helpers';
+import { type BriefItem, confirmerLabel, roleLabel, type SourceRow } from './helpers';
 
 export interface BriefSidePanelProps {
   doc: Y.Doc;
@@ -11,7 +11,8 @@ export interface BriefSidePanelProps {
   status: v2.SectionStatus | null;
   confirmRecord: v2.SectionConfirm | null;
   actor: string | null;
-  actorRole: v2.Role | null;
+  /** The actor's side; any side may confirm. */
+  actorSide: v2.PersonSide | null;
   openProposalsCount: number;
   sectionItems: BriefItem[];
   allOpenItems: BriefItem[];
@@ -27,7 +28,7 @@ export function BriefSidePanel({
   status,
   confirmRecord,
   actor,
-  actorRole,
+  actorSide,
   openProposalsCount,
   sectionItems,
   allOpenItems,
@@ -36,7 +37,7 @@ export function BriefSidePanel({
   onStartQuestion,
 }: BriefSidePanelProps) {
   const isDerived = sectionDef.owner === null;
-  const isOwner = !isDerived && actor !== null && actorRole === sectionDef.owner;
+  const canConfirm = !isDerived && actor !== null && actorSide !== null;
 
   const blocksCount = (sectionDef.id === 's10' ? allOpenItems : sectionItems).filter(
     (it) => it.status === 'Blocks',
@@ -74,13 +75,13 @@ export function BriefSidePanel({
                 {status === 'Confirmed' && confirmRecord && (
                   <>
                     {' '}
-                    Confirmed by <b>{confirmRecord.person}</b> ({formatTime(confirmRecord.at)}).
+                    Confirmed by <b>{confirmerLabel(confirmRecord, sectionDef.owner)}</b> ({formatTime(confirmRecord.at)}).
                   </>
                 )}
               </p>
               {status !== 'Confirmed' && (
                 <div style={{ marginTop: 10 }}>
-                  {isOwner && actor && actorRole ? (
+                  {canConfirm && actor && actorSide ? (
                     <button
                       type="button"
                       className="bf-btn primary sm"
@@ -88,16 +89,16 @@ export function BriefSidePanel({
                         v2.confirmSection(doc, {
                           section: sectionDef.id,
                           person: actor,
-                          role: actorRole,
+                          role: actorSide,
                         })
                       }
                     >
                       <CheckIcon size={14} />
-                      Confirm as {roleLabel(sectionDef.owner)}
+                      Confirm{actorSide !== sectionDef.owner ? ` as ${roleLabel(actorSide)}` : ''}
                     </button>
                   ) : (
                     <p className="bf-reason">
-                      Only {roleLabel(sectionDef.owner)} confirms this section.
+                      Only people on this board confirm this section.
                     </p>
                   )}
                 </div>

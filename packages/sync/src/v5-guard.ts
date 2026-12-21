@@ -13,13 +13,17 @@ import { RemoteOrigin } from './yjs-sync';
  * Every record is signed by the device of the person it names (`person` / `by` / `editedBy`), and
  * a remote record is kept only when that device is an approved, non-revoked member with that name
  * and, where the model has a role rule, the right side:
- * - confirm: the section's owner role, and the signer's side is that role;
+ * - confirm: any side may confirm any owned section (§10 / §11 have no owner and are never
+ *   confirmed); the record's `role` must be the signer's own side;
  * - agreement: the signer's side is the agreement's side;
  * - story request: Product only;
  * - Brief section: the section's owner role, except while the Brief is not adopted yet (guarded
  *   `version` 0) and the section is still empty (adopting a draft, the same rule as
  *   `adoptDraftAsBrief`), when it replaces another adopt (two people adopting at once, see below),
- *   or when the signer only seals content that was already there.
+ *   when the signer only seals content that was already there, or when it is an accepted proposal:
+ *   anyone on the board may accept an agent's proposal (`acceptProposal`), so a non-owner's section
+ *   is kept when `v5Proposals` holds a proposal for that section in state `accepted` with the same
+ *   text. A non-owner's direct edit is still put back.
  *
  * Agents: an agent works through its person's CLI and shares the CLI's device key, so the key alone
  * cannot tell them apart. `autoSignV5` on a CLI device therefore signs people-only records only
@@ -56,7 +60,8 @@ import { RemoteOrigin } from './yjs-sync';
  * at `version` 0 and its `editedBy` is the name of an approved member.
  *
  * Not covered: removals of source checks and assumptions (any person may uncheck or answer, and a
- * removal carries no signature), `v5Proposals`, which agents may write, and the unsigned Brief
+ * removal carries no signature), `v5Proposals` (agents write them, and accepting or dismissing one
+ * is a state change any person may make), and the unsigned Brief
  * scalars (`version` may only grow; `fromDraft` may change only while the Brief is at `version` 1).
  */
 
@@ -232,6 +237,12 @@ export function checkV5RepinChange(
   return !hashMatchesCurrent(doc, kind, prev);
 }
 
+/** `v5Proposals` holds an accepted proposal for `section` with exactly this text. */
+function acceptedProposalText(doc: Y.Doc, section: string, text: unknown): boolean {
+  if (!isStr(text)) return false;
+  return v2.readV5State(doc).proposals.some((p) => p.section === section && p.state === 'accepted' && p.text === text);
+}
+
 function emptySection(s: unknown): boolean {
   if (!s || typeof s !== 'object') return true;
   const o = s as Partial<v2.BriefSection>;
@@ -296,6 +307,8 @@ export function checkV5<K extends V5RecordKind>(
       const version = ctx.briefVersion ?? v2.readV5State(doc).brief.version;
       // Sealing keeps content that was already there.
       if (sameSectionContent(ctx.prev, record)) return true;
+      // Anyone on the board may accept a proposal; acceptProposal writes the proposal's text.
+      if (acceptedProposalText(doc, key, (record as v2.BriefSection).text)) return true;
       // Adopting a draft fills every section, only while no Brief is adopted (like adoptDraftAsBrief).
       if (emptySection(ctx.prev)) return version === 0;
       // Two adopts at once: either may win the Yjs conflict, and every peer must keep the winner.
@@ -305,7 +318,8 @@ export function checkV5<K extends V5RecordKind>(
     case 'confirm': {
       const c = record as v2.SectionConfirm;
       const owner = SECTION_DEF.get(c.section)?.owner ?? null;
-      if (owner === null || c.role !== owner || member.side !== owner) return false;
+      // Any side confirms; the record names the confirmer's own side.
+      if (owner === null || c.role !== member.side) return false;
       return freshEnough(doc, 'confirm', c);
     }
     case 'agreement': {

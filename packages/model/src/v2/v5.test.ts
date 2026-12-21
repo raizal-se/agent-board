@@ -250,7 +250,7 @@ Default meaning without marker.
 });
 
 describe('v5 proposals (propose, accept, dismiss)', () => {
-  it('creates per-section proposals only for changed owned sections, enforces owner role, and avoids duplicates', () => {
+  it('creates per-section proposals only for changed owned sections, refuses people not on the board, and avoids duplicates', () => {
     const doc = setupBoard();
     const v1 = attachDraft(doc, 'workshop-brief-v1.md', SAMPLE_DRAFT_V1);
     adoptDraftAsBrief(doc, { draft: v1, by: 'Ines', at: 20 });
@@ -284,9 +284,9 @@ Ignored derived section.
     const s1Prop = props.find((p) => p.section === 's1')!;
     const s5Prop = props.find((p) => p.section === 's5')!;
 
-    // Wrong role cannot accept or dismiss
-    expect(acceptProposal(doc, { proposal: s1Prop.id, by: 'Theo', at: 50 })).toBe(false);
-    expect(dismissProposal(doc, { proposal: s5Prop.id, by: 'Ines', at: 50 })).toBe(false);
+    // Someone not on the board cannot accept or dismiss
+    expect(acceptProposal(doc, { proposal: s1Prop.id, by: 'Nobody', at: 50 })).toBe(false);
+    expect(dismissProposal(doc, { proposal: s5Prop.id, by: 'Nobody', at: 50 })).toBe(false);
 
     // Product accepts wording proposal -> version bumps, §1 stays Confirmed, meaningVersion unchanged
     expect(acceptProposal(doc, { proposal: s1Prop.id, by: 'Ines', at: 51 })).toBe(true);
@@ -372,18 +372,102 @@ describe('v5 edit wording vs meaning & confirm -> Changed', () => {
     expect(planStatusV5(readEpic(doc))).toBe('Agreed');
   });
 
-  it('enforces QA confirms §7 only and cannot agree the Plan', () => {
+  it('lets anyone on the board confirm any owned section as their own side; never §10 / §11 or a spoofed role', () => {
     const doc = setupBoard();
     const v1 = attachDraft(doc, 'workshop-brief-v1.md', SAMPLE_DRAFT_V1);
     adoptDraftAsBrief(doc, { draft: v1, by: 'Ines', at: 10 });
 
-    expect(confirmSection(doc, { section: 's1', person: 'Lena', role: 'qa', at: 20 })).toBe(false);
-    expect(confirmSection(doc, { section: 's5', person: 'Lena', role: 'qa', at: 20 })).toBe(false);
-    expect(confirmSection(doc, { section: 's7', person: 'Lena', role: 'qa', at: 20 })).toBe(true);
-    expect(sectionStatus(readEpic(doc), 's7')).toBe('Confirmed');
+    // QA confirms an Engineering section
+    expect(confirmSection(doc, { section: 's5', person: 'Lena', role: 'qa', at: 20 })).toBe(true);
+    let state = readEpic(doc);
+    expect(sectionStatus(state, 's5')).toBe('Confirmed');
+    expect(v5State(state).confirms.find((c) => c.section === 's5')).toMatchObject({ person: 'Lena', role: 'qa' });
+    // The owning side no longer sees "Confirm §5"; Lena gets no row for it either
+    expect(forYou(state, 'Theo').some((r) => r.kind === 'confirm-section' && r.target.id === 's5')).toBe(false);
+    expect(forYou(state, 'Lena').some((r) => r.kind === 'confirm-section' && r.target.id === 's5')).toBe(false);
 
-    // Lena cannot confirm with a spoofed role either
-    expect(confirmSection(doc, { section: 's1', person: 'Lena', role: 'product', at: 21 })).toBe(false);
+    expect(confirmSection(doc, { section: 's7', person: 'Lena', role: 'qa', at: 21 })).toBe(true);
+    // Sales and Product confirm other sides' sections
+    expect(confirmSection(doc, { section: 's8', person: 'Sam', role: 'sales', at: 22 })).toBe(true);
+    expect(confirmSection(doc, { section: 's1', person: 'Theo', role: 'engineering', at: 23 })).toBe(true);
+    state = readEpic(doc);
+    expect(sectionStatus(state, 's8')).toBe('Confirmed');
+    expect(sectionStatus(state, 's1')).toBe('Confirmed');
+
+    // Sections with no owner stay unconfirmable
+    expect(confirmSection(doc, { section: 's10', person: 'Lena', role: 'qa', at: 24 })).toBe(false);
+    expect(confirmSection(doc, { section: 's11', person: 'Ines', role: 'product', at: 24 })).toBe(false);
+    // The role must be the confirmer's own side, and the person must be on the board
+    expect(confirmSection(doc, { section: 's2', person: 'Lena', role: 'product', at: 25 })).toBe(false);
+    expect(confirmSection(doc, { section: 's2', person: 'Nobody', role: 'product', at: 25 })).toBe(false);
+    expect(sectionStatus(readEpic(doc), 's2')).toBe('Draft');
+  });
+
+  it('counts a confirm by another side for Plan agreement and For you', () => {
+    const doc = setupBoard();
+    const v1 = attachDraft(doc, 'workshop-brief-v1.md', SAMPLE_DRAFT_V1);
+    adoptDraftAsBrief(doc, { draft: v1, by: 'Ines', at: 10 });
+    // Engineering's §5 is confirmed only by Lena (QA); Approach cites §5
+    expect(canAgreePart(readEpic(doc), 'approach', 'engineering').ok).toBe(false);
+    expect(confirmSection(doc, { section: 's5', person: 'Lena', role: 'qa', at: 20 })).toBe(true);
+    expect(canAgreePart(readEpic(doc), 'approach', 'engineering').ok).toBe(true);
+    // Every owned section confirmed by someone from another side
+    for (const def of BRIEF_SECTIONS) {
+      if (def.owner === null) continue;
+      const by = def.owner === 'product' ? ['Theo', 'engineering'] : ['Ines', 'product'];
+      confirmSection(doc, { section: def.id, person: by[0]!, role: by[1] as 'product' | 'engineering', at: 30 });
+    }
+    const state = readEpic(doc);
+    expect(BRIEF_SECTIONS.filter((d) => d.owner !== null).every((d) => sectionStatus(state, d.id) === 'Confirmed')).toBe(true);
+    for (const who of ['Ines', 'Theo', 'Lena']) {
+      expect(forYou(state, who).filter((r) => r.kind === 'confirm-section')).toEqual([]);
+    }
+    expect(canAgreePart(state, 'intention', 'product').ok).toBe(true);
+  });
+
+  it('keeps Confirm rows in For you for the owning side only', () => {
+    const doc = setupBoard();
+    const v1 = attachDraft(doc, 'workshop-brief-v1.md', SAMPLE_DRAFT_V1);
+    adoptDraftAsBrief(doc, { draft: v1, by: 'Ines', at: 10 });
+    const state = readEpic(doc);
+    const confirmRows = (who: string) => forYou(state, who).filter((r) => r.kind === 'confirm-section').map((r) => r.target.id);
+    expect(confirmRows('Lena')).toEqual(['s7']);
+    expect(confirmRows('Theo')).toEqual(['s5', 's8']);
+    expect(confirmRows('Sam')).toEqual([]);
+  });
+
+  it('lets Engineering accept a proposal on a Product section but not edit it directly', () => {
+    const doc = setupBoard();
+    const v1 = attachDraft(doc, 'workshop-brief-v1.md', SAMPLE_DRAFT_V1);
+    adoptDraftAsBrief(doc, { draft: v1, by: 'Ines', at: 10 });
+    const before = v5State(readEpic(doc)).brief.sections.s1.text;
+    expect(editSection(doc, { section: 's1', text: 'Theo rewrote the summary', wordingOnly: false, by: 'Theo', at: 20 })).toBe(false);
+    expect(v5State(readEpic(doc)).brief.sections.s1.text).toBe(before);
+
+    const v2Md = `# Planning pipeline
+## 1. Summary
+A new summary from the agent.
+
+## 2. Problem and why now
+Another problem from the agent.
+`;
+    const draft = attachDraft(doc, 'workshop-brief-v2.md', v2Md, 'Theo', 30);
+    const props = proposeFromDraft(doc, { draft, at: 31 });
+    const s1Prop = props.find((p) => p.section === 's1')!;
+    const s2Prop = props.find((p) => p.section === 's2')!;
+    // Owner side still sees the proposal in For you; the other side does not get a row
+    expect(forYou(readEpic(doc), 'Ines').some((r) => r.kind === 'review-proposal' && r.target.id === 's1')).toBe(true);
+    expect(forYou(readEpic(doc), 'Theo').some((r) => r.kind === 'review-proposal')).toBe(false);
+
+    expect(acceptProposal(doc, { proposal: s1Prop.id, by: 'Theo', at: 40 })).toBe(true);
+    let sec = v5State(readEpic(doc)).brief.sections.s1;
+    expect(sec.text).toBe('A new summary from the agent.');
+    expect(sec.editedBy).toBe('Theo');
+    // QA and Sales may dismiss too
+    expect(dismissProposal(doc, { proposal: s2Prop.id, by: 'Sam', at: 41 })).toBe(true);
+    expect(v5State(readEpic(doc)).proposals.find((p) => p.id === s2Prop.id)?.state).toBe('dismissed');
+    sec = v5State(readEpic(doc)).brief.sections.s1;
+    expect(sec.text).toBe('A new summary from the agent.');
   });
 });
 

@@ -41,6 +41,7 @@ vi.mock('@agent-board/model', async (importOriginal) => {
       ...actual.v2,
       v5State: () => activeFixture.v5,
       roleOf: (_state: V2Types.WithV5, person: string) => activeFixture.roles[person] ?? null,
+      sideOf: (_state: V2Types.WithV5, person: string) => activeFixture.roles[person] ?? null,
       sectionStatus: (_state: V2Types.WithV5, section: V2Types.SectionId) => {
         if (section === 's10' || section === 's11') return null;
         return activeFixture.statuses[section] ?? 'Draft';
@@ -71,7 +72,7 @@ vi.mock('@agent-board/model', async (importOriginal) => {
       },
       confirmSection: (
         doc: Y.Doc,
-        o: { section: V2Types.SectionId; person: string; role: V2Types.Role; at?: number },
+        o: { section: V2Types.SectionId; person: string; role: V2Types.PersonSide; at?: number },
       ) => {
         mockCalls.confirmSection(doc, o);
         return true;
@@ -337,18 +338,44 @@ describe('BriefPage', () => {
     }
   });
 
-  it('enforces role ownership for Confirm (QA confirms s7 only, not s1 or s5)', () => {
+  it('lets anyone on the board Confirm any owned section as their own side; Edit stays owner-only', () => {
     act(() => root.render(<BriefPage doc={doc} state={makeState()} actor="Lena" />));
     expect(container.querySelector('[data-testid="confirm-btn-s7"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="confirm-btn-s2"]')).toBeNull();
-    expect(container.querySelector('[data-testid="confirm-btn-s5"]')).toBeNull();
+    expect(container.querySelector('[data-testid="confirm-btn-s2"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="confirm-btn-s5"]')).not.toBeNull();
+    // Already Confirmed, and no-owner sections, show no Confirm
+    expect(container.querySelector('[data-testid="confirm-btn-s1"]')).toBeNull();
+    expect(container.querySelector('[data-testid="confirm-btn-s10"]')).toBeNull();
+    expect(container.querySelector('[data-testid="confirm-btn-s11"]')).toBeNull();
+    // Lena (QA) edits only §7
+    expect(container.querySelector('[data-testid="edit-btn-s7"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="edit-btn-s5"]')).toBeNull();
+    expect(container.querySelector('[data-testid="edit-btn-s2"]')).toBeNull();
 
-    act(() => container.querySelector<HTMLButtonElement>('[data-testid="confirm-btn-s7"]')!.click());
+    act(() => container.querySelector<HTMLButtonElement>('[data-testid="confirm-btn-s5"]')!.click());
     expect(mockCalls.confirmSection).toHaveBeenCalledWith(doc, {
-      section: 's7',
+      section: 's5',
       person: 'Lena',
       role: 'qa',
     });
+  });
+
+  it('shows no Confirm to someone who is not on the board', () => {
+    act(() => root.render(<BriefPage doc={doc} state={makeState()} actor="Nobody" />));
+    expect(container.querySelector('[data-testid="confirm-btn-s5"]')).toBeNull();
+  });
+
+  it('names the confirmer and their side when it is not the owner side', () => {
+    activeFixture.statuses.s5 = 'Confirmed';
+    activeFixture.v5.confirms = [
+      { section: 's1', person: 'Ines', role: 'product', at: 1_700_000_000_000, briefVersion: 1, hash: 'h1' },
+      { section: 's5', person: 'Lena', role: 'qa', at: 1_700_000_000_000, briefVersion: 1, hash: 'h5' },
+    ];
+    act(() => root.render(<BriefPage doc={doc} state={makeState()} actor="Theo" />));
+    expect(container.querySelector('[data-testid="confirmed-by-s5"]')!.textContent).toContain('Confirmed by Lena (QA)');
+    const s1 = container.querySelector('[data-testid="confirmed-by-s1"]')!.textContent!;
+    expect(s1).toContain('Confirmed by Ines');
+    expect(s1).not.toContain('(Product)');
   });
 
   it('allows owner to edit with Wording only unchecked by default, and toggles wordingOnly', () => {
@@ -390,7 +417,7 @@ describe('BriefPage', () => {
     });
   });
 
-  it('shows proposals from later drafts with diff view and role-gated Accept/Dismiss', () => {
+  it('shows proposals from later drafts with diff view and Accept/Dismiss for every side', () => {
     const draft1: V2Types.Attachment = {
       id: 'att_draft1',
       target: 'epic',
@@ -428,7 +455,7 @@ describe('BriefPage', () => {
       },
     ];
 
-    // As Engineering (Theo), cannot accept/dismiss Product section s4 proposal
+    // As Engineering (Theo), can accept/dismiss a proposal on Product's s4 too
     act(() =>
       root.render(
         <BriefPage doc={doc} state={makeState({ attachments: [draft1, draft2] })} actor="Theo" />,
@@ -436,7 +463,9 @@ describe('BriefPage', () => {
     );
     const propEl = container.querySelector('[data-testid="brief-proposal-prop_1"]')!;
     expect(propEl.querySelector('[data-testid="proposal-diff"]')).not.toBeNull();
-    expect(propEl.textContent).toContain('Only Product can accept or dismiss this change.');
+    const theoAccept = [...propEl.querySelectorAll('button')].find((b) => b.textContent === 'Accept')!;
+    act(() => theoAccept.click());
+    expect(mockCalls.acceptProposal).toHaveBeenCalledWith(doc, { proposal: 'prop_1', by: 'Theo' });
 
     // Newer draft button triggers proposeFromDraft
     const proposeBtn = container.querySelector<HTMLButtonElement>('[data-testid="propose-draft-btn"]')!;

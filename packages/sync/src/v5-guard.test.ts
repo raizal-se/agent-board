@@ -77,7 +77,7 @@ function signedPeer(src: Y.Doc, device: DeviceKey, name: string, kind: 'browser'
 const confirmOf = (doc: Y.Doc, section: v2.SectionId) => v2.v5ConfirmsMap(doc).get(section);
 
 describe('signV5 and checkV5', () => {
-  it('accepts a confirm signed by the owning role and refuses impersonation, wrong side and unknown devices', () => {
+  it('accepts a confirm signed by the owning side and refuses impersonation, a role that is not the signer’s side and unknown devices', () => {
     const { doc, ines, theo } = setupBoard();
     const list = new MemberList(doc, () => rootOf(doc));
     const base = { section: 's5' as const, role: 'engineering' as const, at: 20, briefVersion: 1, hash: v2.sectionHash(TEXT.s5) };
@@ -90,9 +90,9 @@ describe('signV5 and checkV5', () => {
     expect(checkV5(doc, list, 'confirm', 's5', { ...good, person: 'Ines' })).toBe(false);
     // Ines (product) signing as Theo: impersonation.
     expect(checkV5(doc, list, 'confirm', 's5', signV5(doc, ines, 'confirm', 's5', { ...base, person: 'Theo' }))).toBe(false);
-    // Ines (product) confirming an engineering section as herself: wrong side.
+    // Ines (product) confirming an engineering section as herself but claiming engineering: not her side.
     expect(checkV5(doc, list, 'confirm', 's5', signV5(doc, ines, 'confirm', 's5', { ...base, person: 'Ines' }))).toBe(false);
-    // Ines claiming the engineering role on a product-owned section: role does not match the owner.
+    // Ines claiming the engineering role on a product-owned section: not her side.
     expect(checkV5(doc, list, 'confirm', 's1', signV5(doc, ines, 'confirm', 's1', { ...base, section: 's1', person: 'Ines' }))).toBe(false);
     // Unsigned is refused.
     expect(checkV5(doc, list, 'confirm', 's5', { ...base, person: 'Theo' })).toBe(false);
@@ -101,6 +101,21 @@ describe('signV5 and checkV5', () => {
     // Revoked device fails.
     revokeMember(doc, ines, devicePk(theo), 30);
     expect(checkV5(doc, list, 'confirm', 's5', good)).toBe(false);
+  });
+
+  it('any side confirms any owned section with its own side as the role; §10 / §11 never', () => {
+    const { doc, ines, lena } = setupBoard();
+    const list = new MemberList(doc, () => rootOf(doc));
+    const base = { at: 20, briefVersion: 1 };
+    // Lena (QA) confirms the engineering-owned §5 as QA.
+    const lenaS5 = signV5(doc, lena, 'confirm', 's5', { ...base, section: 's5', person: 'Lena', role: 'qa', hash: v2.sectionHash(TEXT.s5) });
+    expect(checkV5(doc, list, 'confirm', 's5', lenaS5)).toBe(true);
+    // Ines (product) confirms §5 as Product.
+    expect(checkV5(doc, list, 'confirm', 's5', signV5(doc, ines, 'confirm', 's5', { ...base, section: 's5', person: 'Ines', role: 'product', hash: v2.sectionHash(TEXT.s5) }))).toBe(true);
+    // Lena claiming Engineering: the role must be her own side.
+    expect(checkV5(doc, list, 'confirm', 's5', signV5(doc, lena, 'confirm', 's5', { ...base, section: 's5', person: 'Lena', role: 'engineering', hash: v2.sectionHash(TEXT.s5) }))).toBe(false);
+    // Sections with no owner stay unconfirmable.
+    expect(checkV5(doc, list, 'confirm', 's10', signV5(doc, lena, 'confirm', 's10', { ...base, section: 's10', person: 'Lena', role: 'qa', hash: v2.sectionHash('') }))).toBe(false);
   });
 
   it('agreements must match the signer side; story requests are Product only', () => {
@@ -220,6 +235,43 @@ describe('guardV5', () => {
     syncOneWay(forger, b.doc);
     expect(v2.sectionStatus(v2.readEpic(b.doc), 's5')).toBe('Changed');
     expect(confirmOf(b.doc, 's5')?.hash).toBe(old.hash);
+  });
+
+  it('keeps a confirm by QA on an Engineering section', () => {
+    const { doc: base, lena } = setupBoard();
+    const b = guarded(base);
+    const lenaDoc = signedPeer(base, lena, 'Lena');
+    expect(v2.confirmSection(lenaDoc, { section: 's5', person: 'Lena', role: 'qa', at: 20 })).toBe(true);
+    syncOneWay(lenaDoc, b.doc);
+    expect(confirmOf(b.doc, 's5')).toMatchObject({ person: 'Lena', role: 'qa' });
+    expect(v2.sectionStatus(v2.readEpic(b.doc), 's5')).toBe('Confirmed');
+  });
+
+  it('keeps a Product section written by Engineering when it accepts a proposal, and puts back other non-owner writes', () => {
+    const { doc: base, theo } = setupBoard();
+    v2.v5ProposalsMap(base).set('prop-1', { id: 'prop-1', section: 's1', text: 'Agent summary', kind: 'meaning', draft: 'att-2', by: 'Ines', at: 30, state: 'open' });
+    const b = guarded(base);
+
+    // Theo (engineering) edits §1 directly to the proposal's text while it is still open: put back.
+    const early = signedPeer(base, theo, 'Theo');
+    v2.v5BriefMap(early).set('s1', { id: 's1', text: 'Agent summary', meaningVersion: 2, editedBy: 'Theo', editedAt: 39 });
+    syncOneWay(early, b.doc);
+    expect(v2.readV5State(b.doc).brief.sections.s1.text).toBe(TEXT.s1);
+
+    // Theo accepts the proposal: the signed section is kept.
+    const theoDoc = signedPeer(base, theo, 'Theo');
+    expect(v2.acceptProposal(theoDoc, { proposal: 'prop-1', by: 'Theo', at: 40 })).toBe(true);
+    expect((v2.v5BriefMap(theoDoc).get('s1') as { sig?: string }).sig).toBeTruthy();
+    syncOneWay(theoDoc, b.doc);
+    const s1 = v2.readV5State(b.doc).brief.sections.s1;
+    expect(s1.text).toBe('Agent summary');
+    expect(s1.editedBy).toBe('Theo');
+    expect(v2.v5ProposalsMap(b.doc).get('prop-1')?.state).toBe('accepted');
+
+    // A later direct edit by Theo to other text is put back.
+    v2.v5BriefMap(theoDoc).set('s1', { id: 's1', text: 'Theo rewrote it', meaningVersion: 3, editedBy: 'Theo', editedAt: 50 });
+    syncOneWay(theoDoc, b.doc);
+    expect(v2.readV5State(b.doc).brief.sections.s1.text).toBe('Agent summary');
   });
 
   it('refuses a Brief section edit by someone outside the owning role', () => {

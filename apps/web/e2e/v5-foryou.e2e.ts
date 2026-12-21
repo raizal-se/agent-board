@@ -19,7 +19,7 @@ test.afterEach(async () => {
   expect(errors, 'no page errors').toEqual([]);
 });
 
-test('after adoption each person sees only the sections their role confirms', async ({ browser }) => {
+test('after adoption For you lists Confirm rows only for the sections each person’s side owns', async ({ browser }) => {
   team = await V5Team.start(browser);
   const ines = await adoptFirstDraft(team);
   const theo = await team.page('Theo');

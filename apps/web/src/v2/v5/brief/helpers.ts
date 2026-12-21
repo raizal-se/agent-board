@@ -1,10 +1,16 @@
 import { v2 } from '@agent-board/model';
 
-export function roleLabel(role: v2.Role | null): string {
+export function roleLabel(role: v2.PersonSide | null): string {
   if (role === 'product') return 'Product';
   if (role === 'engineering') return 'Engineering';
   if (role === 'qa') return 'QA';
+  if (role === 'sales') return 'Sales';
   return '';
+}
+
+/** "Lena", or "Lena (QA)" when the confirmer's side is not the section's owner. */
+export function confirmerLabel(c: { person: string; role: v2.PersonSide }, owner: v2.Role | null): string {
+  return owner !== null && c.role !== owner ? `${c.person} (${roleLabel(c.role)})` : c.person;
 }
 
 const ANCHORS: Record<string, v2.SectionId> = {
