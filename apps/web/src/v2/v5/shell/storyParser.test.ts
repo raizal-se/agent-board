@@ -70,4 +70,35 @@ describe('parseStoryMarkdown', () => {
     expect(parsed.beats[2]!.id).toBe('after');
     expect(parsed.beats[2]!.text).toBe('After the change Theo sees them in one place.');
   });
+
+  it('keeps a mermaid fence (with blank lines) and a list with the beat before them, line breaks intact', () => {
+    const md = [
+      'Based on Brief v1',
+      '# Headline',
+      '',
+      'Today Theo **misses** rows.',
+      '',
+      '```mermaid',
+      'flowchart LR',
+      '',
+      '  A[Open Epic] --> B[For you]',
+      '```',
+      '',
+      'After the change:',
+      '',
+      '- every row shows',
+      '- within one second',
+      '',
+      'Why now.',
+      '',
+      'Not doing push.',
+      '',
+      'Ships 30 January.',
+    ].join('\n');
+    const { beats } = parseStoryMarkdown(md);
+    expect(beats.map((b) => b.id)).toEqual(['headline', 'today', 'after', 'why-now', 'not-doing', 'when']);
+    expect(beats[1]!.text).toBe('Today Theo **misses** rows.\n\n```mermaid\nflowchart LR\n\n  A[Open Epic] --> B[For you]\n```');
+    expect(beats[2]!.text).toBe('After the change:\n\n- every row shows\n- within one second');
+    expect(beats[5]!.text).toBe('Ships 30 January.');
+  });
 });

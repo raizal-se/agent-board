@@ -29,6 +29,22 @@ test('the agent story file shows as one narrative, Up to date and Based on Brief
   await expect(ines.getByTestId('story-repeat-warning')).toHaveCount(0);
 });
 
+test('Story beats render markdown and mermaid: a list stays a list, the diagram draws, no raw symbols', async ({ browser }) => {
+  team = await V5Team.start(browser);
+  const ines = await adoptFirstDraft(team);
+  team.agentWritesStory(1, 1, undefined, { rich: true });
+  await go(ines, 'Story');
+  await expect(ines.getByRole('heading', { name: 'Everyone who opens the Epic sees all the work waiting for them' })).toBeVisible({ timeout: 30_000 });
+  const prose = ines.locator('.v5-story-prose');
+  await expect(prose.locator('strong', { hasText: '3' })).toBeVisible();
+  await expect(prose.locator('li', { hasText: 'the review Lena asked for' })).toBeVisible();
+  await expect(prose.locator('li', { hasText: 'the sign-off from sales' })).toBeVisible();
+  await expect(prose.locator('.mermaid-block svg')).toBeVisible({ timeout: 20_000 });
+  await expect(ines.getByText('```mermaid')).toHaveCount(0);
+  await expect(ines.getByText(/\*\*3\*\*/)).toHaveCount(0);
+  if (process.env.SHOTS_DIR) await ines.screenshot({ path: `${process.env.SHOTS_DIR}/story-markdown.png`, fullPage: true });
+});
+
 test('a meaning edit makes the Story Out of date (wording does not); Product requests Update Story, the agent gets UPDATE STORY and its new story is Up to date', async ({ browser }) => {
   team = await V5Team.start(browser);
   const ines = await adoptFirstDraft(team);

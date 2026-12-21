@@ -1,5 +1,6 @@
 import { v2 } from '@agent-board/model';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { hasMermaid, loadMermaid, mermaidReady, renderMarkdown } from '../../blocks/markdown';
 import type * as Y from 'yjs';
 import { queuedText, type AgentStatus } from './agentStatus';
 import { briefImages } from './BriefBody';
@@ -29,6 +30,17 @@ function resolveImageSrc(rawSrc: string, images: Map<string, string>): string | 
   }
   if (/^(data:image\/|https?:\/\/|\/)/i.test(rawSrc)) return rawSrc;
   return null;
+}
+
+/** One Story beat as markdown (lists, bold, links, code, tables, mermaid). Images resolve from the Epic's files. */
+function StoryProse({ text, images }: { text: string; images: Map<string, string> }) {
+  const [ready, setReady] = useState(mermaidReady);
+  const waiting = !ready && hasMermaid(text);
+  useEffect(() => {
+    if (waiting) void loadMermaid().then(() => setReady(true));
+  }, [waiting]);
+  const html = useMemo(() => renderMarkdown(text, images), [text, images, ready]);
+  return <div className="v5-story-prose markdown-body" dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
 export function Story({ doc, state, actor, agentStatus = 'listening', onConnect, onNavigate }: StoryProps) {
@@ -249,7 +261,7 @@ export function Story({ doc, state, actor, agentStatus = 'listening', onConnect,
                   : 'v5-story-beat';
             return (
               <div key={beat.id} className={beatClass} data-beat={beat.id}>
-                {beat.text && <p className="v5-story-prose">{beat.text}</p>}
+                {beat.text && <StoryProse text={beat.text} images={epicImages} />}
                 {beatIsShaping(beat) && (
                   <div className="v5-story-shaping">still being shaped</div>
                 )}

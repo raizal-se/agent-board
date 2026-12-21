@@ -491,7 +491,7 @@ function printV2Event(e: V2AgentEvent, folder: string, num?: { index: number; to
       ...(e.storyRepeats ?? []).map(
         (r) => `  Fix from ${r.file}: Two sentences start the same way ("${r.sentences.join('" / "')}"). Start them differently.`,
       ),
-      `  Next: Read ${BRIEF_FILE} and the Workshop screenshots. Write the updated Story to ${target} starting with "Based on Brief v${version}" on line 1 (headline + narrative, ≤220 words, no section headings, no planning-tool words). The after scene must not reuse the today scene's opening clause, and no sentence may repeat or start with the same words as another. Then run: agent-board reply ${folder} --thread epic "<what you updated>"`,
+      `  Next: Read ${BRIEF_FILE} and the Workshop screenshots. Write the updated Story to ${target} starting with "Based on Brief v${version}" on line 1 (headline + narrative, ≤220 words, one blank line between beats, no section headings, no planning-tool words; markdown lists and a \`\`\`mermaid diagram are fine inside a beat). The after scene must not reuse the today scene's opening clause, and no sentence may repeat or start with the same words as another. Then run: agent-board reply ${folder} --thread epic "<what you updated>"`,
     ];
   }
   if (e.kind === 'split-request') {

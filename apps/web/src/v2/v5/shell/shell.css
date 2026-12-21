@@ -1101,3 +1101,20 @@
     padding: 16px;
   }
 }
+
+/* Story beats render markdown: keep the prose rhythm, tighten nested blocks. */
+.v5-story-prose > :first-child { margin-top: 0; }
+.v5-story-prose > :last-child { margin-bottom: 0; }
+.v5-story-prose p { margin: 0 0 12px; }
+.v5-story-prose ul,
+.v5-story-prose ol { margin: 0 0 12px; padding-left: 22px; }
+.v5-story-prose li { margin: 4px 0; }
+.v5-story-prose code { font-size: 0.88em; background: #f4f3ee; padding: 1px 5px; border-radius: 4px; }
+.v5-story-prose pre code { padding: 0; background: none; }
+.v5-story-prose blockquote { margin: 0 0 12px; padding-left: 14px; border-left: 3px solid var(--line); color: var(--muted); }
+.v5-story-prose table { border-collapse: collapse; font-size: 14px; margin: 0 0 12px; }
+.v5-story-prose th,
+.v5-story-prose td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; }
+.v5-story-prose .mermaid-block { margin: 8px 0 12px; overflow-x: auto; }
+.v5-story-prose .mermaid-block svg { max-width: 100%; height: auto; }
+.v5-story-prose img { max-width: 100%; border-radius: 6px; }

@@ -141,6 +141,7 @@ Write one short narrative (at most 220 words of prose, no \`##\` section heading
     <What we're not doing: 1-2 lines from §6 Scope and exclusions.>
     <When: date or period from §8 Timeline / when.>
 
+- Put one blank line between beats; the app splits beats on blank lines. Inside a beat you may use markdown (bold, lists, a table) or one \`\`\`mermaid fence for a small diagram.
 - Six beats in that exact order, about the project itself (never about agent-board or how the team plans).
 - No planning-tool jargon: never use words like Brief, Plan, Workshop, section, dimension, role names, or status words in the narrative.
 - No repeated sentences, and no two sentences may start with the same words (the app warns "Two sentences start the same way"). The app appends the open-question count and marks unconfirmed beats automatically.

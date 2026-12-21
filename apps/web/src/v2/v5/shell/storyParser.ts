@@ -42,6 +42,8 @@ const BODY_BEAT_ORDER: readonly Exclude<StoryBeatId, 'headline'>[] = [
 ];
 
 const IMG_LINE_RE = /^!\[([^\]]*)\]\(([^)]+)\)\s*$/;
+/** Markdown that belongs to the prose before it: a fence, a list item, a table row or a quote. */
+const CONTINUATION_RE = /^(`{3,}|~{3,}|[-*+]\s|\d+[.)]\s|\||>)/;
 const ITALIC_LINE_RE = /^\*([^*]+)\*$|^_([^_]+)_$/;
 
 interface RawBlock {
@@ -84,10 +86,24 @@ export function parseStoryMarkdown(markdown: string): ParsedStory {
 
   // Split remaining lines into blank-line-separated paragraphs, attaching standalone
   // image+caption paragraphs to the preceding prose beat when appropriate.
+  // A fenced block (``` or ~~~, e.g. a mermaid diagram) is one paragraph, blank lines and indentation kept.
   const rawParagraphs: string[][] = [];
   let current: string[] = [];
+  let fence: string | null = null;
   for (let i = cursor; i < lines.length; i++) {
-    const line = lines[i]!.trim();
+    const raw = lines[i]!;
+    const line = raw.trim();
+    if (fence) {
+      current.push(raw);
+      if (line.startsWith(fence) && line.replace(/[`~]/g, '') === '') fence = null;
+      continue;
+    }
+    const open = line.match(/^(`{3,}|~{3,})/);
+    if (open) {
+      fence = open[1]!;
+      current.push(line);
+      continue;
+    }
     if (!line) {
       if (current.length) {
         rawParagraphs.push(current);
@@ -141,6 +157,12 @@ export function parseStoryMarkdown(markdown: string): ParsedStory {
       }
     }
 
+    // A code fence, list, table or quote continues the beat before it instead of taking the next beat.
+    if (!image && textLines.length > 0 && CONTINUATION_RE.test(textLines[0]!) && blocks.length > 0) {
+      blocks[blocks.length - 1]!.textLines.push('', ...textLines);
+      continue;
+    }
+
     blocks.push({ textLines, image });
   }
 
@@ -156,7 +178,7 @@ export function parseStoryMarkdown(markdown: string): ParsedStory {
   // Map up to 5 body blocks to the 5 body beats; if there are extra blocks, append to the last beat.
   for (let i = 0; i < blocks.length; i++) {
     const block = blocks[i]!;
-    const text = block.textLines.join(' ').trim();
+    const text = block.textLines.join('\n').trim();
     if (i < BODY_BEAT_ORDER.length) {
       const id = BODY_BEAT_ORDER[i]!;
       beats.push({
