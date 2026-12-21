@@ -23,7 +23,7 @@ import {
   v5ProposalsMap,
   v5StoryRequestsMap,
 } from './maps';
-import type { Attachment, EpicState, Thread } from './types';
+import type { Attachment, EpicState, PersonSide, Thread } from './types';
 import { addThread, appendV5History, newId, setThreadType } from './writes';
 
 // ---------- Fixed structure ----------
@@ -113,7 +113,8 @@ export interface BriefProposal {
 export interface SectionConfirm {
   section: SectionId;
   person: string;
-  role: Role;
+  /** The confirmer's own side (any side may confirm any owned section; it need not be the owner). */
+  role: PersonSide;
   at: number;
   briefVersion: number;
   hash: string; // hash of the section text confirmed
@@ -242,6 +243,12 @@ function samePerson(a: string, b: string): boolean {
 function ownerAllowed(state: WithV5, person: string, owner: Role): boolean {
   if (state.people.length === 0) return true;
   return roleOf(state, person) === owner;
+}
+
+/** Anyone on the board (any side). With no people yet (tests, a fresh doc), anyone. */
+function onBoard(state: WithV5, person: string): boolean {
+  if (state.people.length === 0) return true;
+  return sideOf(state, person) !== null;
 }
 
 function blockingItemsForPart(state: WithV5, part: PartId) {
@@ -413,7 +420,8 @@ export function acceptProposal(
   const def = SECTION_BY_ID.get(prop.section);
   if (!def || def.owner === null) return false;
   const state = readEpic(doc);
-  if (!ownerAllowed(state, o.by, def.owner)) return false;
+  // Anyone on the board may accept a proposal on any section (not only the owning side).
+  if (!onBoard(state, o.by)) return false;
 
   const at = o.at ?? Date.now();
   const kind = o.kind ?? prop.kind;
@@ -446,7 +454,8 @@ export function dismissProposal(doc: Y.Doc, o: { proposal: string; by: string; a
   const def = SECTION_BY_ID.get(prop.section);
   if (!def || def.owner === null) return false;
   const state = readEpic(doc);
-  if (!ownerAllowed(state, o.by, def.owner)) return false;
+  // Anyone on the board may dismiss a proposal on any section.
+  if (!onBoard(state, o.by)) return false;
 
   const at = o.at ?? Date.now();
   doc.transact(() => {
@@ -499,15 +508,18 @@ export function editSection(
   return true;
 }
 
-/** Only a person whose role owns the section. */
+/**
+ * Anyone on the board (any side) confirms any owned section; `role` is the confirmer's own side,
+ * not necessarily the section's owner. §10 / §11 (no owner) are never confirmed.
+ */
 export function confirmSection(
   doc: Y.Doc,
-  o: { section: SectionId; person: string; role: Role; at?: number; device?: string; sig?: string },
+  o: { section: SectionId; person: string; role: PersonSide; at?: number; device?: string; sig?: string },
 ): boolean {
   const def = SECTION_BY_ID.get(o.section);
-  if (!def || def.owner === null || def.owner !== o.role) return false;
+  if (!def || def.owner === null) return false;
   const state = readEpic(doc);
-  if (state.people.length > 0 && roleOf(state, o.person) !== o.role) return false;
+  if (state.people.length > 0 && sideOf(state, o.person) !== o.role) return false;
   const v5 = v5State(state);
   if (v5.brief.version === 0) return false;
 
@@ -819,6 +831,14 @@ export function roleOf(state: WithV5, person: string): Role | null {
   if (!found) return null;
   if (found.side === 'product' || found.side === 'engineering' || found.side === 'qa') return found.side;
   return null;
+}
+
+/** The person's side on the board, including Sales (which has no Brief role). */
+export function sideOf(state: WithV5, person: string): PersonSide | null {
+  const found = state.people.find((p) => p.name === person) ?? state.people.find((p) => samePerson(p.name, person));
+  if (!found) return null;
+  const side: string = found.side;
+  return side === 'product' || side === 'engineering' || side === 'qa' || side === 'sales' ? side : null;
 }
 
 export function sectionStatus(state: WithV5, section: SectionId): SectionStatus | null {

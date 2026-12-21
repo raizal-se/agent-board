@@ -203,8 +203,8 @@ export function HomePage({ backHref = null }: HomePageProps) {
           <div className="home-hero-copy">
             <h1 id="home-title">Shared planning for a product team and their AI agents</h1>
             <p className="home-lead">
-              Your agent turns the team&apos;s notes and files into one Brief. Product, Engineering and QA each confirm
-              the parts they own, open questions stay visible until someone answers them, and the team agrees on a Plan
+              Your agent turns the team&apos;s notes and files into one Brief. Product, Engineering and QA each own
+              parts of it and anyone on the board can confirm them, open questions stay visible until someone answers them, and the team agrees on a Plan
               drawn from the Brief. There is no central server: every change shows live for whoever is online.
             </p>
           </div>
@@ -231,9 +231,10 @@ export function HomePage({ backHref = null }: HomePageProps) {
             <div className="home-place">
               <dt>Brief</dt>
               <dd>
-                Eleven sections. Product confirms the problem, outcome, flows, scope and assumptions; Engineering
-                confirms the technical approach and timeline; QA confirms the success criteria. Anyone can raise a
-                question, and it blocks until it is answered or recorded as an assumption.
+                Eleven sections. Product owns the problem, outcome, flows, scope and assumptions; Engineering owns
+                the technical approach and timeline; QA owns the success criteria. Only the owning side edits a
+                section, but anyone on the board can confirm it or accept an agent&apos;s proposed change. Anyone can
+                raise a question, and it blocks until it is answered or recorded as an assumption.
               </dd>
             </div>
             <div className="home-place">

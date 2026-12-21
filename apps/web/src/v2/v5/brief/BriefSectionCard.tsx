@@ -5,7 +5,7 @@ import { BriefText } from '../../epic/BriefText';
 import { formatTime } from '../../epic/formatTime';
 import { CheckIcon } from '../../epic/icons';
 import { BriefItemCard } from './BriefItemCard';
-import { type BriefItem, roleLabel, type SourceRow, statusChipClass } from './helpers';
+import { type BriefItem, confirmerLabel, roleLabel, type SourceRow, statusChipClass } from './helpers';
 import { diffParagraphs } from './textDiff';
 
 export interface BriefSectionCardProps {
@@ -15,7 +15,10 @@ export interface BriefSectionCardProps {
   sectionData: v2.BriefSection | undefined;
   status: v2.SectionStatus | null;
   actor: string | null;
+  /** Owning role of the actor; only the owning side edits a section directly. */
   actorRole: v2.Role | null;
+  /** The actor's side (any side may confirm a section and accept or dismiss a proposal). */
+  actorSide: v2.PersonSide | null;
   selected: boolean;
   proposals: v2.BriefProposal[];
   sectionItems: BriefItem[];
@@ -83,6 +86,7 @@ export function BriefSectionCard({
   status,
   actor,
   actorRole,
+  actorSide,
   selected,
   proposals,
   sectionItems,
@@ -129,11 +133,11 @@ export function BriefSectionCard({
   }
 
   function handleConfirm() {
-    if (!actor || !actorRole || !isOwner) return;
+    if (!actor || !actorSide || isDerived) return;
     v2.confirmSection(doc, {
       section: sectionDef.id,
       person: actor,
-      role: actorRole,
+      role: actorSide,
     });
   }
 
@@ -354,7 +358,7 @@ export function BriefSectionCard({
 
               <ProposalDiff before={currentText} after={prop.text} />
 
-              {isOwner && actor ? (
+              {actor && actorSide ? (
                 <div className="bf-prop-acts">
                   <button
                     type="button"
@@ -373,7 +377,7 @@ export function BriefSectionCard({
                 </div>
               ) : (
                 <p className="bf-reason">
-                  Only {roleLabel(sectionDef.owner)} can accept or dismiss this change.
+                  Only people on this board can accept or dismiss this change.
                 </p>
               )}
             </div>
@@ -436,7 +440,7 @@ export function BriefSectionCard({
 
       {/* Footer actions */}
       <footer className="bf-acts">
-        {!isDerived && isOwner && status !== 'Confirmed' && (
+        {!isDerived && actor && actorSide && status !== 'Confirmed' && (
           <button
             type="button"
             className="bf-btn primary sm"
@@ -477,7 +481,7 @@ export function BriefSectionCard({
           const c = v2.v5State(state).confirms.find((x) => x.section === sectionDef.id);
           return c ? (
             <span className="bf-attr bf-muted" data-testid={`confirmed-by-${sectionDef.id}`}>
-              Confirmed by {c.person} · {formatTime(c.at)}
+              Confirmed by {confirmerLabel(c, sectionDef.owner)} · {formatTime(c.at)}
             </span>
           ) : null;
         })()}

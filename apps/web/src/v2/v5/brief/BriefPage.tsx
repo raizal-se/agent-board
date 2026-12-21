@@ -32,6 +32,7 @@ export function BriefPage({
   const v5 = v2.v5State(state);
   const brief = v5.brief;
   const actorRole = actor ? v2.roleOf(state, actor) : null;
+  const actorSide = actor ? v2.sideOf(state, actor) : null;
   const items = v2.briefItems(state);
   const sourceRows = v2.sources(state);
   const drafts = v2.workshopBriefs(state);
@@ -362,6 +363,7 @@ export function BriefPage({
                 status={statuses[s.id]}
                 actor={actor}
                 actorRole={actorRole}
+                actorSide={actorSide}
                 selected={selectedSec === s.id}
                 proposals={v5.proposals.filter((p) => p.section === s.id)}
                 sectionItems={openItems.filter((it) => it.section === s.id)}
@@ -401,7 +403,7 @@ export function BriefPage({
             status={statuses[selectedDef.id]}
             confirmRecord={selectedConfirm}
             actor={actor}
-            actorRole={actorRole}
+            actorSide={actorSide}
             openProposalsCount={selectedOpenProposals}
             sectionItems={selectedSectionItems}
             allOpenItems={openItems}
